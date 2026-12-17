@@ -198,7 +198,7 @@ func _daily_roll(sim: Simulation, day: int, now: int) -> void:
 			skipped_rolls += 1
 			last_skip = {"day": day, "type": type, "reason": reason}
 			continue  # skipped, never deferred
-		_start(sim, type, target, now)
+		_start(sim, type, target, now, true)
 
 
 ## Test hook: starts an event of `type` now, skipping the roll and every guard (the same code path as a
@@ -209,7 +209,7 @@ func force(sim: Simulation, type: String, target_uid: int = -1, now: int = -1) -
 	return _start(sim, type, target_uid, sim.clock.minute if now < 0 else now)
 
 
-func _start(sim: Simulation, type: String, target: int, now: int) -> EventRecord:
+func _start(sim: Simulation, type: String, target: int, now: int, natural: bool = false) -> EventRecord:
 	var rec: EventRecord = (_kinds[type] as Dictionary)["factory"].call() as EventRecord
 	rec.uid = _next_uid
 	_next_uid += 1
@@ -218,6 +218,7 @@ func _start(sim: Simulation, type: String, target: int, now: int) -> EventRecord
 	rec.phase = EventRecord.Phase.WARNING
 	rec.start_min = now
 	rec.target_uid = target
+	rec.natural = natural
 	_active.append(rec)
 	if rec.is_major:
 		_last_major_start_day = now / sim.config.minutes_per_day

@@ -23,6 +23,7 @@ var _ride_shaft: Dictionary = {}  ## person uid -> shaft uid (pending, waiting o
 var _next_step: int = 0
 var _seen_version: int = -1
 var _mode_minute: int = -1
+var closed_floors: Dictionary = {}  ## floor -> true; cars skip these stops (spec m6 edge 6). The ground floor never closes.
 
 
 func _init(p_model: TowerModel, p_config: SimConfig) -> void:
@@ -35,6 +36,12 @@ func _init(p_model: TowerModel, p_config: SimConfig) -> void:
 		if not model.lift_block_ids.has(b.id):
 			model.lift_block_ids.append(b.id)
 	sync()
+
+
+## Replaces the closed-floor set (the Simulation owns it) and re-syncs the stops on the next sync().
+func set_closed_floors(set: Dictionary) -> void:
+	closed_floors = set.duplicate()
+	_seen_version = -2
 
 
 # --- sync with the tower ---------------------------------------------------------------
@@ -74,6 +81,13 @@ func sync() -> void:
 				if stop_floor_valid(p, int(f)):
 					valid.append(int(f))
 			conf["stops"] = valid
+		if not closed_floors.is_empty() or sh.stops.size() != p.floors_tall:
+			var base: Array = conf["stops"] if conf.has("stops") else range(p.cell.y, p.cell.y + p.floors_tall)
+			var open_stops: Array[int] = []
+			for f2: Variant in base:
+				if int(f2) == 0 or not closed_floors.has(int(f2)):
+					open_stops.append(int(f2))
+			conf["stops"] = open_stops
 		sh.apply_config(conf)
 	for uid: int in _sorted_keys(_shafts):
 		if not live.has(uid):

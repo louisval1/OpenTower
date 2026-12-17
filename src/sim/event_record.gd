@@ -26,6 +26,7 @@ var cost_charged: int = 0  ## What the funds floor let through.
 var loss: int = 0  ## Part of cost_charged that was a loss (not a paid order).
 var destroyed: int = 0
 var note_key: String = ""
+var natural: bool = false  ## Set by the director: started by the daily roll (not forced).
 var orders: Array[Dictionary] = []  ## {id, minute} in the order given (later orders may be ignored by the kind).
 
 
@@ -47,6 +48,11 @@ func on_order(_sim: Simulation, _dir: EventDirector, _order_id: String, _now: in
 ## Called after the event ended (outcome set); kinds undo overlays (closed floors) here.
 func on_end(_sim: Simulation, _dir: EventDirector) -> void:
 	pass
+
+
+## Floors this event holds closed right now (lifts skip them); the Simulation unions them every minute.
+func closed_floors() -> Array[int]:
+	return []
 
 
 ## Kind-specific save data (JSON-safe). Restored with `extra_from_dict`.

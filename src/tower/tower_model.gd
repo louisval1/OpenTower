@@ -302,6 +302,18 @@ func undo() -> bool:
 
 
 ## True when there is something to undo.
+## Removes a placement with no refund (a fire destroyed it; the slab stays). False for shafts and unknown uids.
+func destroy_placement(uid: int) -> bool:
+	var p: Placement = _placements.get(uid, null) as Placement
+	if p == null or not p.config.is_empty():
+		return false
+	_remove_placement(p)
+	_undo_stack.clear()
+	version += 1
+	changed.emit()
+	return true
+
+
 func can_undo() -> bool:
 	return not _undo_stack.is_empty()
 

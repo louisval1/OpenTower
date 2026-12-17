@@ -105,6 +105,11 @@ var events: EventDirector  ## Event framework; read-only for the UI (use queries
 var problem_feed: ProblemFeed = ProblemFeed.new()  ## Ranked attention list (read-only for the UI).
 var event_log: EventLog = EventLog.new()
 
+var income_last_q: Dictionary = {}  ## placement uid -> income posted last quarter (rent, stays, sales); spec m6 scare/power losses
+var closed_until: Dictionary = {}  ## floor -> minute a timed closure ends (fire repairs, evacuations)
+
+var _income_cur: Dictionary = {}
+var _closed_set: Dictionary = {}  ## floors closed now (timed closures plus active events); rebuilt every minute
 var _persons: Dictionary = {}  ## uid -> Person (insertion order = ascending uid)
 const VIEW_SPAN_UNKNOWN := Vector2i(-(1 << 30), 1 << 30)
 var _moving: Dictionary = {}  ## uid -> Vector2i(min floor, max floor) of the trip, for people with a trip (view index)
@@ -152,6 +157,8 @@ func _init(p_model: TowerModel, p_config: SimConfig, p_prestige: PrestigeConfig 
 	problem_feed.snooze_minutes = event_config.snooze_game_hours * 60
 	event_log.capacity = event_config.log_capacity
 	events = EventDirector.new(event_config, config.rng_seed, config.days_per_quarter, problem_feed, event_log)
+	FireEvent.register(events)
+	ScareEvent.register(events)
 	events.event_started.connect(func(r: EventRecord) -> void: event_started.emit(r))
 	events.event_phase_changed.connect(func(r: EventRecord, o: int, n: int) -> void: event_phase_changed.emit(r, o, n))
 	events.event_ended.connect(func(r: EventRecord) -> void: event_ended.emit(r))
@@ -205,6 +212,7 @@ func step_minute() -> void:
 	if prestige.loaded and mod == prestige.census_minute:
 		_take_census(day)
 	events.tick(self, _now)
+	refresh_closed_floors()
 	_process_events(_now)
 	if _in_shift(mod):
 		_dispatch_cleaners(float(_now))
@@ -567,8 +575,10 @@ func _settle_quarter(day: int) -> void:
 			grade = Evaluation.evaluate(fs, fsim.is_snack_bar(), config)
 		var leaves: bool = Evaluation.apply_streak(fs, grade, config)
 		if fsim.has_tenants():
-			rent_total += Settlement.rent_for(roundi(float(fsim.rent_per_quarter) * rent_income(uid) * rent_mult_n(uid)),
+			var rent_i: int = Settlement.rent_for(roundi(float(fsim.rent_per_quarter) * rent_income(uid) * rent_mult_n(uid)),
 					fs.occupied_days, config.days_per_quarter)
+			rent_total += rent_i
+			_post_income(uid, rent_i)
 			if leaves and fs.occupied:
 				leavers.append(fs)
 		fs.grade = grade
@@ -577,6 +587,8 @@ func _settle_quarter(day: int) -> void:
 			if grade == FacilityState.Grade.GREEN:
 				green += 1
 		fs.reset_quarter()
+	income_last_q = _income_cur
+	_income_cur = {}
 	var plant_upkeep: int = 0
 	var plants: int = 0
 	for pl2: TowerModel.Placement in model.placements():
@@ -1110,7 +1122,9 @@ func _on_served(p: Person, ev: Ev) -> void:
 	bar_fs.served += 1
 	bar_fs.visit_stress_sum += p.stress  # stress at the end of the visit, before relief
 	p.stress = stress.clamp_stress(p.stress - config.lunch_relief)
-	settlement.record_snack_sale(roundi(float(_fsim(bar.def_id).price_per_visit) * rent_income(bar.uid)))
+	var snack: int = roundi(float(_fsim(bar.def_id).price_per_visit) * rent_income(bar.uid))
+	settlement.record_snack_sale(snack)
+	_post_income(bar.uid, snack)
 
 
 func _apply_trip_stress(p: Person, fs: FacilityState, wait: float, trip_min: float,
@@ -1577,6 +1591,78 @@ func unservable_rooms() -> Array[int]:
 	return out
 
 
+# --- event hooks (spec m6) ---------------------------------------------------------------
+
+## Adds posted income of a placement to this quarter's tally (the last full quarter feeds `income_last_q`).
+func _post_income(uid: int, amount: int) -> void:
+	if amount != 0:
+		_income_cur[uid] = int(_income_cur.get(uid, 0)) + amount
+
+
+## Income of a placement in the last settled quarter (0 when unknown).
+func income_of_last_quarter(uid: int) -> int:
+	return int(income_last_q.get(uid, 0))
+
+
+## Holds `floor_index` closed until `until_min` (the later of two closures wins).
+func close_floor_until(floor_index: int, until_min: int) -> void:
+	closed_until[floor_index] = maxi(int(closed_until.get(floor_index, 0)), until_min)
+
+
+## True while the floor is closed by an event (lifts skip it).
+func is_floor_closed(floor_index: int) -> bool:
+	return _closed_set.has(floor_index)
+
+
+## Closed floors, ascending.
+func closed_floor_list() -> Array[int]:
+	var out: Array[int] = []
+	for f: Variant in _closed_set:
+		out.append(int(f))
+	out.sort()
+	return out
+
+
+## Rebuilds the closed set from timed closures and active events; on a change tells the lifts and bumps the model
+## `version` once so the planner re-plans (spec m6 3.2).
+func refresh_closed_floors() -> void:
+	var set: Dictionary = {}
+	for f: Variant in closed_until.keys():
+		if int(closed_until[f]) > _now:
+			set[int(f)] = true
+		else:
+			closed_until.erase(f)
+	for r: EventRecord in events.active():
+		for f2: int in r.closed_floors():
+			set[f2] = true
+	var a: Array = set.keys()
+	var b: Array = _closed_set.keys()
+	a.sort()
+	b.sort()
+	if a == b:
+		return
+	_closed_set = set
+	lifts.set_closed_floors(set)
+	model.version += 1
+
+
+## Destroys a placement without refund (fire). Returns false when it is gone or a shaft.
+func destroy_facility(uid: int) -> bool:
+	var ok: bool = model.destroy_placement(uid)
+	if ok:
+		sync_with_model()
+	return ok
+
+
+## Security Posts with a public route from the lobby, ascending uid.
+func security_posts() -> Array[TowerModel.Placement]:
+	var out: Array[TowerModel.Placement] = []
+	for pl: TowerModel.Placement in model.placements():
+		if pl.def_id == "security_post" and planner.is_reachable_from_street(pl):
+			out.append(pl)
+	return out
+
+
 ## Penthouse hook for the Critic (M6): the room is clean and vacant.
 func critic_ready(placement_uid: int) -> bool:
 	var fs: FacilityState = facility_state(placement_uid)
@@ -1679,6 +1765,7 @@ func _guest_done(p: Person, failed: bool) -> void:
 		if fs != null and fs.room == FacilityState.Room.OCCUPIED:
 			var price: int = roundi(float(_fsim(fs.def_id).price_per_night) * rent_income(fs.uid) * rent_mult_n(fs.uid))
 			settlement.record_hotel_stay(price)
+			_post_income(fs.uid, price)
 			fs.completed_stays += 1
 			fs.room = FacilityState.Room.DIRTY
 			fs.unservable = false
@@ -1972,7 +2059,9 @@ func _visit_end(p: Person, t: float) -> void:
 	var fsim: FacilitySim = _fsim(fs.def_id)
 	fs.visits_served += 1
 	_visitors_served_day += 1
-	settlement.record_visit_sale(roundi(float(fsim.price_per_visit) * rent_income(fs.uid)))
+	var visit_sale: int = roundi(float(fsim.price_per_visit) * rent_income(fs.uid))
+	settlement.record_visit_sale(visit_sale)
+	_post_income(fs.uid, visit_sale)
 	_apply_neighbour_stress(p, fsim.dwell_min)
 	_park_acc += (1.0 - 1.0 / _park_mult) * float(_park_fee)
 	if _park_acc >= 1.0:
@@ -2210,7 +2299,7 @@ func to_dict() -> Dictionary:
 			"census_days": _census_days_to_array(), "last_census": _census_to_dict(_last_census),
 			"pending_grant": _pending_grant, "last_content": [_last_content.x, _last_content.y],
 			"enq_floor": _enq_floor, "events": events.to_dict(), "event_log": event_log.to_dict(),
-			"problem_feed": problem_feed.to_dict(),
+			"problem_feed": problem_feed.to_dict(), "event_state": _event_state_to_dict(),
 			"people": _people_to_dict(), "lifts": _lifts_to_dict(), "facilities": _facilities_to_dict()}
 
 
@@ -2268,7 +2357,49 @@ func load_dict(d: Dictionary) -> bool:
 	_pending_grant = int(d["pending_grant"])
 	_last_content = Vector2i(int(lc[0]), int(lc[1]))
 	_enq_floor = int(d["enq_floor"])
+	_event_state_load(d.get("event_state"))
+	_closed_set = {}
+	refresh_closed_floors()
 	return true
+
+
+func _event_state_to_dict() -> Dictionary:
+	return {"income_last_q": _pairs(income_last_q), "income_cur": _pairs(_income_cur), "closed_until": _pairs(closed_until)}
+
+
+static func _pairs(d: Dictionary) -> Array:
+	var keys: Array = d.keys()
+	keys.sort()
+	var out: Array = []
+	for k: Variant in keys:
+		out.append([int(k), int(d[k])])
+	return out
+
+
+static func _unpairs(rows: Variant) -> Variant:
+	var out: Dictionary = {}
+	if not (rows is Array):
+		return null
+	for r: Variant in rows:
+		if not (r is Array) or (r as Array).size() != 2 or not StateIO.is_num(r[0]) or not StateIO.is_num(r[1]):
+			return null
+		out[int(r[0])] = int(r[1])
+	return out
+
+
+func _event_state_load(d: Variant) -> void:
+	income_last_q = {}
+	_income_cur = {}
+	closed_until = {}
+	if not (d is Dictionary):
+		return
+	var a: Variant = _unpairs(d.get("income_last_q"))
+	var b: Variant = _unpairs(d.get("income_cur"))
+	var c: Variant = _unpairs(d.get("closed_until"))
+	if a != null and b != null and c != null:
+		income_last_q = a
+		_income_cur = b
+		closed_until = c
 
 
 func _census_valid(c: Dictionary) -> bool:
