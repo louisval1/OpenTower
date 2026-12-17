@@ -33,6 +33,7 @@ ground and 10 below. Godot 2D nodes, Compatibility renderer.
   [loops/core-loops.md](loops/core-loops.md).
 - Feel, feedback, pacing, rituals and failure tone: [loops/loop-feel-and-feedback.md](loops/loop-feel-and-feedback.md).
 - Candidate extra loops, not adopted until chosen: [loops/candidate-loops.md](loops/candidate-loops.md).
+- **Adopted extra loop:** Tenant Wishes (section 8b, adopted 2026-12-17, draft); built after M2's stress model.
 - Proposed GDD changes C-1 to C-8 in core-loops.md section 0 are NOT applied here until approved.
 
 ## 4. Facilities — draft (names and numbers are ours, tunable)
@@ -101,6 +102,120 @@ need not be 100 floors tall (the lot still allows 100). All numbers are tunable 
   commerce and offices nearby. Each facility shows what it likes and dislikes in its info panel.
 - Hotel rooms get dirty after each stay; uncleaned rooms attract pests.
 - Car Park and Transit Hub raise visitor numbers; Recycling Plant lowers upkeep growth above tier III.
+
+## 8b. Tenant Wishes — adopted 2026-12-17, draft
+
+Unnumbered so sections 9 to 15 keep their numbers. Adopted from candidate loop 1
+([loops/candidate-loops.md](loops/candidate-loops.md)). Every number is a tunable placeholder in
+`assets/data/tenant_wishes.json` (snake_case keys), not a tuned value. Built after M2's stress model; see
+[loops/core-loops.md](loops/core-loops.md) section 6.
+
+**Purpose.** Gives the problem feed a human voice: the unhappiest tenant of a facility says what would help, in
+a small concrete ask the player can grant, ignore or dismiss. Wishes are an early warning for amber and red
+facilities and a reason to look at one floor between settlements. They are optional (sandbox rule, P3): no
+wish ever blocks progress.
+
+**Detailed rules**
+- **Unlock.** Wishes start when Prestige tier II is awarded (`unlock_tier` = 2), so the first 250 people are not
+  buried in asks.
+- **Spawn roll.** At the 06:00 `day_started` tick, each occupied, rated facility (Office Suite, Apartment, Hotel
+  Room; shops and food later) with at least one person homed there rolls once: `wish_spawn_chance` = 10 %.
+  A facility with no people, a vacant unit, or one that already has an open wish does not roll. No rolls while a
+  pinned event (fire, security, power cut) is active.
+- **Daily cap.** Of the successful rolls, keep at most `wish_new_per_day_max` = 2, chosen by highest current
+  facility stress first, ties by the wish RNG. Never more than `wish_open_cap` = 5 open wishes in the whole
+  tower; at the cap, new rolls are dropped, not queued. This keeps the bubbles readable.
+- **Who asks.** The occupant with the highest current stress in that facility (ties: wish RNG). The wish is
+  attached to that person; the stress effects below apply to that person only.
+- **What is asked.** A type is drawn only from the table below and only if it is currently unmet (a "Snack Bar
+  within 5 floors" wish never spawns next to a Snack Bar). So every wish points at a real, fixable problem.
+
+| Wish id | Text | Met when | Eligible facilities | Wave |
+|---|---|---|---|---|
+| `food_nearby` | "A Snack Bar within 5 floors" | A Snack Bar (or better food facility) stands within `food_nearby_floors` = 5 | Office, Apartment | v1 |
+| `short_wait` | "Lift wait under 30 s on my floor" | Rolling average wait on my floor's route stays under `short_wait_s` = 30 for `wish_check_hours` = 3 game hours | Office, Apartment, Hotel | v1 |
+| `quiet_neighbour` | "A quieter neighbour" | The person's disliked-neighbour count (section 8, nuisance cap 3) falls to 0 | Apartment, Hotel, Office | v1 |
+| `clean_corridor` | "A cleaner corridor" | No dirty room or pest flag within `clean_floors` = 2 floors | Apartment, Hotel | later (needs Tier II cleaning) |
+| `lower_rent` | "Lower my rent" | Facility rent level set to low | Office, Apartment | later (needs rent UI) |
+
+Moving a tenant to a higher floor was in the candidate list and is deferred: it needs a re-homing rule that
+touches the lease system.
+
+- **Granting.** The player never presses "grant". The game checks each open wish's condition at every
+  `hour_changed` tick and when a facility is built, bulldozed or a lift is edited. When the condition holds,
+  the wish is **granted** automatically. The player's decision is how to meet the condition (build, move, retune
+  a lift, change rent), or whether to.
+- **Ignoring.** A wish lives `wish_lifetime_days` = 2 days (expires at the second 06:00 tick after it spawned).
+  The lifetime clock pauses during a pinned event. On expiry the wish is **expired**.
+- **Dismissing.** The player may dismiss a wish from its bubble or feed line. It is removed at once (freeing a
+  cap slot), the facility cannot roll again for `wish_dismiss_cooldown_days` = 1 day, and the person takes
+  `wish_dismiss_stress` = +2.5 (half of expiry; the tenant is told no). Note: this refines the candidate text,
+  which said dismissing costs nothing; a free dismiss would make the +5 expiry penalty toothless.
+
+**Numbers (placeholders, all `tunable`)**
+
+| Key | Value | Range | Category |
+|---|---|---|---|
+| `wish_spawn_chance` | 0.10 per facility per day | 0.02-0.25 | curve |
+| `wish_lifetime_days` | 2 | 1-4 | gate |
+| `wish_open_cap` | 5 | 3-8 | feel |
+| `wish_new_per_day_max` | 2 | 1-4 | feel |
+| `wish_grant_relief` | -15 stress (that person) | -5 to -25 | curve |
+| `wish_expire_stress` | +5 | 0-10 | curve |
+| `wish_dismiss_stress` | +2.5 | 0-5 | curve |
+| `wish_tip_pct_quarterly_rent` | 1 % (about $48 on an office, base rent $4,800) | 0-5 % | curve |
+| `wish_dismiss_cooldown_days` | 1 | 0-3 | gate |
+| `unlock_tier` | 2 | 2-3 | gate |
+
+Relief sits at the top of the existing relief table in core-loops 2.3 (Snack Bar -6 up to Cinema -15), so a
+granted wish is worth about a Cinema visit, never more. Stress is clamped to 0-100. The tip is cash flavour:
+the real reward is the permanent fix behind the wish.
+
+**Feedback**
+- A **speech-bubble icon** on the facility, with a shape per wish type (never colour alone, section 12), and a
+  line in the left-dock problem feed with jump-to: "Office 12F: wants a Snack Bar within 5 floors (1 d 18 h
+  left)". Feed dedupe and 50-entry cap follow section 11. Oldest wish is first in the jump-to order.
+- The right-dock info panel for the facility lists its open wish and which tenant asked.
+- **Granted:** bubble turns to a tick, the person's stress number drops, "+$48" floats up, and a feed line
+  "Wish granted". **Expired:** bubble greys, +5 shows on the person, feed line "Wish expired". **Dismissed:**
+  bubble pops, no tip.
+- No toast pauses the game and no wish ever changes the game speed.
+
+**Failure state.** Soft only. An expired or dismissed wish adds a few stress points to one person. No game over,
+no tenant leaves because of a wish, no tier effect. The only cost of ignoring is that the underlying problem
+(a missing Snack Bar, a long wait, a bad neighbour) stays, and that problem is what the evaluation measures.
+
+**Links to stress and evaluation (sections 3 and 6; core-loops 2.3 and 3.3)**
+- Wish stress changes use the same per-person stress as everything else, so they enter the facility's daily
+  `peaks` and therefore `D_f = 0.7 x mean(peaks) + 0.3 x p90(peaks)`, `S_f`, and
+  `E_f = clamp(100 - S_f - 30 x Q_f, 0, 100)`. No new evaluation term, no new band, thresholds unchanged
+  (green >= 60, amber 35-59, red < 35; stress bands Calm 0-29, Uneasy 30-59, Stressed 60-79, Furious 80+).
+- Sizing, so no one worries about whack-a-mole: one +5 on one of 8 office workers moves `mean(peaks)` by about
+  0.6, so E changes by about 0.5. Wishes alone cannot turn a facility red. A -15 grant mostly helps the rest of
+  that day (peaks already recorded stay), so its direct evaluation effect is small too. The lasting benefit
+  is the fix behind the wish, which lowers the stress source for every tenant.
+- Wishes read from the stress model (highest stressed occupant, wait average, neighbour count) and from facility
+  state. They write only person stress deltas, tagged by source. A wish stress delta is not "event" flagged, so
+  it counts in `peaks`, except that nothing spawns or expires during a pinned event.
+- Prestige Standing (Content) is untouched except through those small evaluation moves.
+
+**Edge cases**
+- Condition already met at spawn: reroll another type; if none is unmet, no wish spawns.
+- Facility bulldozed, vacated or its asking person leaves: the wish is cancelled with no stress and no tip.
+- The asking person gives up (stress 100) or goes home: the wish stays; the relief still applies on grant.
+- Two wishes on one facility: not allowed (one open at a time).
+- Granting by accident (a build for another reason satisfies it): still a full grant. That is a pleasant surprise.
+- Paused game: UI edits can satisfy a wish; the check runs at the next `hour_changed` after unpausing.
+- Degenerate: building a Snack Bar next to every office to farm tips. Costs far more than the tip; harmless.
+- Degenerate: dismiss everything. Costs +2.5 per dismissal and a lost chance; nothing breaks.
+- Save: open wishes (id, facility, person, days left) and the wish RNG state are saved and versioned.
+
+**Precedent.** Tiny Tower (NimbleBit, 2011): residents have a dream job that pays when met, and VIP visitors
+arrive with special requests. Confirmed in the 2026-12-17 verification pass in
+[loops/candidate-loops.md](loops/candidate-loops.md).
+
+**Open for the director.** Is the tip worth keeping at about $48, or should wishes be goodwill only? Should the
+asking person ever be the calmest rather than the unhappiest tenant, for variety?
 
 ## 9. Economy — draft
 
