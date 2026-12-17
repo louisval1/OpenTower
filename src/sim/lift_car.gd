@@ -21,3 +21,47 @@ var target_dir: int = 0  ## Direction the car serves after reaching `target`.
 var nonstop: bool = false  ## Peak-mode trip that ignores every call except `target`.
 var retiring: bool = false  ## Removed by the player; delivers riders then disappears.
 var riders: Array[Rider] = []
+
+
+const _NUM_KEYS: Array = ["idx", "floor", "dir", "state", "timer", "dwell", "target", "target_dir"]
+
+
+## Save data (JSON safe).
+func to_dict() -> Dictionary:
+	var rs: Array = []
+	for r: Rider in riders:
+		rs.append([r.uid, r.dest, r.requested, r.board_step])
+	return {"idx": idx, "floor": floor, "dir": dir, "state": int(state), "timer": timer, "dwell": dwell,
+			"target": target, "target_dir": target_dir, "nonstop": nonstop, "retiring": retiring, "riders": rs}
+
+
+## Replaces this car's state. False and unchanged when the data is malformed.
+func load_dict(d: Dictionary) -> bool:
+	if not StateIO.nums(d, _NUM_KEYS) or not StateIO.has_bool(d, "nonstop") or not StateIO.has_bool(d, "retiring") \
+			or not StateIO.has_arr(d, "riders"):
+		return false
+	var st: int = int(d["state"])
+	if st < 0 or st > int(State.DOORS_CLOSING):
+		return false
+	var new_riders: Array[Rider] = []
+	for row: Variant in d["riders"]:
+		if not StateIO.num_row(row, 4):
+			return false
+		var r := Rider.new()
+		r.uid = int(row[0])
+		r.dest = int(row[1])
+		r.requested = int(row[2])
+		r.board_step = int(row[3])
+		new_riders.append(r)
+	idx = int(d["idx"])
+	floor = int(d["floor"])
+	dir = int(d["dir"])
+	state = st as State
+	timer = int(d["timer"])
+	dwell = int(d["dwell"])
+	target = int(d["target"])
+	target_dir = int(d["target_dir"])
+	nonstop = bool(d["nonstop"])
+	retiring = bool(d["retiring"])
+	riders = new_riders
+	return true

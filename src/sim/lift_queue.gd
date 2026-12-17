@@ -79,3 +79,33 @@ func live_entries() -> Array[Entry]:
 		if not _items[i].removed:
 			out.append(_items[i])
 	return out
+
+
+## Save data (JSON safe): live entries in FIFO order as [uid, dest, join_step] (tombstones are dropped).
+func to_dict() -> Dictionary:
+	var rows: Array = []
+	for e: Entry in live_entries():
+		rows.append([e.uid, e.dest, e.join_step])
+	return {"entries": rows}
+
+
+## Replaces the queue from `to_dict()` data and rebuilds the uid index. False and unchanged when malformed.
+func load_dict(d: Dictionary) -> bool:
+	if not StateIO.has_arr(d, "entries"):
+		return false
+	var items: Array[Entry] = []
+	var index: Dictionary = {}
+	for row: Variant in d["entries"]:
+		if not StateIO.num_row(row, 3) or index.has(int(row[0])):
+			return false
+		var e := Entry.new()
+		e.uid = int(row[0])
+		e.dest = int(row[1])
+		e.join_step = int(row[2])
+		items.append(e)
+		index[e.uid] = e
+	_items = items
+	_index = index
+	_head = 0
+	_count = items.size()
+	return true

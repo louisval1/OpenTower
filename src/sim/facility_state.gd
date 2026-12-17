@@ -82,3 +82,58 @@ func status_text() -> String:
 		Vacancy.RELET_WAIT: return "No tenants: being re-let"
 		Vacancy.NOT_CHECKED: return "No tenants yet: arrive at the next 06:00"
 	return ""
+
+
+const _INT_KEYS: Array = ["uid", "vacancy", "relet_day", "red_streak", "grade", "samples", "scheduled", "completed",
+		"served", "turned_away", "occupied_days", "failed_trips", "room", "cleaner_uid", "rolls_ok",
+		"booked_nights", "lost_nights", "completed_stays", "failed_checkins"]
+const _FLOAT_KEYS: Array = ["last_score", "last_stress_avg", "last_service", "peak_sum", "visit_stress_sum",
+		"wait_minutes", "long_stress", "crowd_stress"]
+const _BOOL_KEYS: Array = ["occupied", "sold", "unservable", "unreachable"]
+
+
+## Save data (JSON safe).
+func to_dict() -> Dictionary:
+	var out: Dictionary = {"def_id": def_id, "tenants": tenants.duplicate(), "last_causes": last_causes.duplicate()}
+	for k: String in _INT_KEYS + _FLOAT_KEYS + _BOOL_KEYS:
+		var v: Variant = get(k)
+		out[k] = int(v) if k in ["vacancy", "grade", "room"] else v
+	return out
+
+
+## Replaces this state. False and unchanged when malformed.
+func load_dict(d: Dictionary) -> bool:
+	if not StateIO.nums(d, _INT_KEYS + _FLOAT_KEYS) or not StateIO.has_str(d, "def_id") \
+			or not StateIO.has_arr(d, "tenants") or not StateIO.has_dict(d, "last_causes"):
+		return false
+	for k: String in _BOOL_KEYS:
+		if not StateIO.has_bool(d, k):
+			return false
+	if int(d["vacancy"]) < 0 or int(d["vacancy"]) > int(Vacancy.RELET_WAIT) \
+			or int(d["grade"]) < 0 or int(d["grade"]) > int(Grade.RED) \
+			or int(d["room"]) < 0 or int(d["room"]) > int(Room.CLEANING):
+		return false
+	var new_tenants: Array[int] = []
+	for t: Variant in d["tenants"]:
+		if not StateIO.is_num(t):
+			return false
+		new_tenants.append(int(t))
+	var causes_in: Dictionary = d["last_causes"] as Dictionary
+	var new_causes: Dictionary = {}
+	for k: Variant in causes_in:
+		if not StateIO.is_num(causes_in[k]):
+			return false
+		new_causes[String(k)] = int(causes_in[k]) if String(k) == "failed_trips" else float(causes_in[k])
+	for k: String in _INT_KEYS:
+		set(k, int(d[k]))
+	for k: String in _FLOAT_KEYS:
+		set(k, float(d[k]))
+	for k: String in _BOOL_KEYS:
+		set(k, bool(d[k]))
+	vacancy = int(d["vacancy"]) as Vacancy
+	grade = int(d["grade"]) as Grade
+	room = int(d["room"]) as Room
+	def_id = String(d["def_id"])
+	tenants = new_tenants
+	last_causes = new_causes
+	return true

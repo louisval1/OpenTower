@@ -24,6 +24,27 @@ class Leg extends RefCounted:
 	var shaft_uid: int = 0  ## Lift legs: placement uid of the shaft.
 	var minutes: float = 0.0  ## Base minutes without queueing (lift legs: FL1 wait + ride estimate).
 
+	## Save data (JSON safe).
+	func to_dict() -> Dictionary:
+		return {"kind": int(kind), "floor": floor_index, "floor_to": floor_to, "x0": x0, "x1": x1,
+				"stairs": stairs_uid, "shaft": shaft_uid, "minutes": minutes}
+
+	## Builds a leg from `to_dict()` data; null when malformed.
+	static func from_dict(d: Dictionary) -> Leg:
+		if not StateIO.nums(d, ["kind", "floor", "floor_to", "x0", "x1", "stairs", "shaft", "minutes"]) \
+				or int(d["kind"]) < 0 or int(d["kind"]) > int(Kind.LIFT):
+			return null
+		var l := Leg.new()
+		l.kind = int(d["kind"]) as Kind
+		l.floor_index = int(d["floor"])
+		l.floor_to = int(d["floor_to"])
+		l.x0 = float(d["x0"])
+		l.x1 = float(d["x1"])
+		l.stairs_uid = int(d["stairs"])
+		l.shaft_uid = int(d["shaft"])
+		l.minutes = float(d["minutes"])
+		return l
+
 ## A complete route. `ok` is false when no route exists within the limits.
 class Route extends RefCounted:
 	var ok: bool = false
@@ -36,6 +57,40 @@ class Route extends RefCounted:
 	var start_x: float = 0.0
 	var end_floor: int = 0
 	var end_x: float = 0.0
+
+	## Save data (JSON safe).
+	func to_dict() -> Dictionary:
+		var ls: Array = []
+		for l: Leg in legs:
+			ls.append(l.to_dict())
+		return {"ok": ok, "legs": ls, "distance_cells": distance_cells, "stair_floors": stair_floors,
+				"lift_legs": lift_legs, "minutes": minutes, "start_floor": start_floor, "start_x": start_x,
+				"end_floor": end_floor, "end_x": end_x}
+
+	## Builds a route from `to_dict()` data; null when malformed.
+	static func from_dict(d: Dictionary) -> Route:
+		if not StateIO.has_bool(d, "ok") or not StateIO.has_arr(d, "legs") or not StateIO.nums(d,
+				["distance_cells", "stair_floors", "lift_legs", "minutes", "start_floor", "start_x",
+				"end_floor", "end_x"]):
+			return null
+		var r := Route.new()
+		for row: Variant in d["legs"]:
+			if not (row is Dictionary):
+				return null
+			var l: Leg = Leg.from_dict(row as Dictionary)
+			if l == null:
+				return null
+			r.legs.append(l)
+		r.ok = bool(d["ok"])
+		r.distance_cells = float(d["distance_cells"])
+		r.stair_floors = int(d["stair_floors"])
+		r.lift_legs = int(d["lift_legs"])
+		r.minutes = float(d["minutes"])
+		r.start_floor = int(d["start_floor"])
+		r.start_x = float(d["start_x"])
+		r.end_floor = int(d["end_floor"])
+		r.end_x = float(d["end_x"])
+		return r
 
 var _model: TowerModel
 var _cfg: SimConfig
