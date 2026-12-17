@@ -33,7 +33,7 @@ func test_keyframe_hours_return_exact_key_values() -> void:
 	assert_bool(night.sky_top.is_equal_approx(Color("#0F1632"))).is_true()
 	assert_float(night.darkness).is_equal_approx(1.0, EPS)
 	assert_float(night.star_alpha).is_equal_approx(1.0, EPS)
-	var expected := Color.WHITE.lerp(Color("#5B6A9A"), 0.55)
+	var expected := Color.WHITE.lerp(Color("#55608E"), 0.90)
 	assert_bool(night.ambient.is_equal_approx(expected)).is_true()
 
 
