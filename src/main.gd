@@ -39,14 +39,53 @@ var _ambient_minute: float = -1.0  ## Clock time of the last ambient update.
 @onready var _hud: Hud = %Hud
 
 
+## Connects the touch path: HUD blocker rects for touch-down, Confirm bar, floating cluster, detail card.
+## Spec: design/ui/touch-controls-spec.md sections 3, 5 and 6.
+func _wire_touch_ui() -> void:
+	_camera.set_touch_ui_blocker(_hud.blocks_point)
+	_hud.confirm_pressed.connect(_controller.confirm)
+	_hud.cancel_pressed.connect(_controller.cancel)
+	_hud.zoom_pressed.connect(func(step: int) -> void:
+		_camera.zoom_step_at(step, _camera.get_viewport_rect().size * 0.5))
+	_hud.hand_toggled.connect(func(on: bool) -> void: _controller.hand_mode = on)
+	_hud.quick_build_toggled.connect(func(on: bool) -> void: settings.set_value("quick_build", on))
+	_controller.pending_changed.connect(_hud.set_pending)
+	_controller.inspect_card_requested.connect(_hud.show_cell_card)
+	_controller.inspect_card_dismissed.connect(_hud.close_card)
+	_controller.tool_changed.connect(func(_t: int, _id: String) -> void:
+		_hud.set_touch_toggles(_controller.hand_mode, _controller.quick_build)
+		_hud.close_card())
+	_camera.input_mode.input_mode_changed.connect(func(m: int) -> void:
+		_hud.set_touch_mode(m == InputModeService.Mode.TOUCH))
+	_hud.set_touch_mode(_camera.input_mode.is_touch())
+	_apply_touch_settings()
+	settings.changed.connect(func(key: String, _v: Variant) -> void:
+		if key == "quick_build" or key == "left_handed":
+			_apply_touch_settings())
+
+
+## Pushes the quick_build and left_handed settings to BuildController, Hud and the cluster toggles.
+func _apply_touch_settings() -> void:
+	_controller.quick_build = bool(settings.get_value("quick_build"))
+	_hud.left_handed = bool(settings.get_value("left_handed"))
+	_hud.set_touch_toggles(_controller.hand_mode, _controller.quick_build)
+
+
 func _ready() -> void:
 	RenderingServer.set_default_clear_color(SKY)
-	catalog = FacilityCatalog.load_from_file(CATALOG_PATH)
-	model = TowerModel.new(catalog)
-	model.variants = RoomVariants.load_from_file(VARIANTS_PATH)
 	var args := evidence_args(OS.get_cmdline_user_args())
+	var big := BigTower.parse_options(OS.get_cmdline_user_args(), _web_query())
+	if big["enabled"]:
+		var b := BigTower.build_scaled(BigTower.DEFAULT_FLOORS, BigTower.DEFAULT_POPULATION)
+		catalog = b["catalog"]
+		model = b["model"]
+	else:
+		catalog = FacilityCatalog.load_from_file(CATALOG_PATH)
+		model = TowerModel.new(catalog)
+		model.variants = RoomVariants.load_from_file(VARIANTS_PATH)
 	settings = SettingsStore.shared()
 	settings.load_file()
+	InputActions.register_all(settings)
 	settings.apply_all(get_window())
 
 	_view.camera = _camera
@@ -76,6 +115,7 @@ func _ready() -> void:
 	_hud.undo_pressed.connect(_controller.undo)
 	_hud.pointer_over_ui_changed.connect(_controller.set_pointer_over_ui)
 	_controller.status_changed.connect(_hud.set_status)
+	_wire_touch_ui()
 	_controller.tool_changed.connect(_hud.set_active)
 	_controller.selection_changed.connect(_on_selection_changed)
 
@@ -85,6 +125,17 @@ func _ready() -> void:
 	_frame_start()
 	if SaveSession.pending_load_slot != "":
 		save_session.load_pending()  # the menu asked for a saved tower
+	elif big["enabled"]:
+		_camera.edge_scroll_enabled = false
+		_fast_forward_to_rush()
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2), -2.5 * TowerGrid.FLOOR_H))
+		sim.set_speed(big["speed"])
+		var overlay := PerfOverlay.new()
+		overlay.name = "PerfOverlay"
+		overlay.setup(sim)
+		add_child(overlay)
+		print("[evidence] bigtower, %s, population %d, speed %d" % [sim.clock.time_text(), sim.population(), sim.speed()])
 	elif _evidence_daynight_minute(args) >= 0:
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
@@ -256,10 +307,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_pause.open_menu()
 		get_viewport().set_input_as_handled()
 		return
-	if key.keycode == KEY_F5:
+	if InputActions.pressed(event, &"quick_save"):
 		save_session.quick_save()
 		get_viewport().set_input_as_handled()
-	elif key.keycode == KEY_F9:
+	elif InputActions.pressed(event, &"quick_load"):
 		save_session.quick_load()
 		get_viewport().set_input_as_handled()
 
@@ -348,6 +399,13 @@ func _on_save_finished(kind: String, result: int) -> void:
 
 
 ## Returns the user args that start with `--evidence-`, for captures and tests.
+## Query string of the page URL in web builds ("?perf=bigtower&speed=3"); empty elsewhere.
+static func _web_query() -> String:
+	if not OS.has_feature("web"):
+		return ""
+	return str(JavaScriptBridge.eval("window.location.search", true))
+
+
 static func evidence_args(args: PackedStringArray) -> PackedStringArray:
 	var out := PackedStringArray()
 	for a in args:
