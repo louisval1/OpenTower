@@ -637,7 +637,7 @@ func _choose_speed(s: int) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
-	if k != null and k.pressed and not k.echo and k.keycode == KEY_F1:
+	if k != null and k.pressed and not k.echo and InputActions.pressed(event, &"show_help"):
 		_request_help()
 		get_viewport().set_input_as_handled()
 		return
@@ -646,32 +646,35 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if _choose_by_digit(k.keycode - KEY_1, k.alt_pressed):
 			get_viewport().set_input_as_handled()
 			return
-	if k != null and k.pressed and not k.echo and k.keycode == KEY_T and not k.ctrl_pressed \
-			and not k.meta_pressed and not k.alt_pressed and _report_button != null:
+	if k != null and k.pressed and not k.echo and InputActions.pressed(event, &"toggle_report") \
+			and _report_button != null:
 		_report_button.button_pressed = not _report_button.button_pressed
 		_on_report_pressed()
 		get_viewport().set_input_as_handled()
 		return
-	if k != null and k.pressed and not k.echo and k.keycode == KEY_F and not k.ctrl_pressed \
-			and not k.meta_pressed and not k.alt_pressed and _fin_button != null:
+	if k != null and k.pressed and not k.echo and InputActions.pressed(event, &"toggle_finance") \
+			and _fin_button != null:
 		if _allow(&"toggle_finance_report", &"hud.top.finance"):
 			set_finance_report(not _fin.visible)
 		get_viewport().set_input_as_handled()
 		return
-	if k != null and k.pressed and not k.echo and k.keycode == KEY_L and not k.ctrl_pressed \
-			and not k.meta_pressed and not k.alt_pressed and _lift_button != null:
+	if k != null and k.pressed and not k.echo and InputActions.pressed(event, &"toggle_lift_overlay") \
+			and _lift_button != null:
 		_lift_button.button_pressed = not _lift_button.button_pressed
 		_on_lift_overlay_pressed()
 		get_viewport().set_input_as_handled()
 		return
-	if _sim == null or k == null or not k.pressed or k.echo or k.ctrl_pressed or k.meta_pressed or k.alt_pressed:
+	if _sim == null or k == null or not k.pressed or k.echo:
 		return
 	var nonzero: Array[int] = []
 	for s: int in _sim.config.speeds:
 		if s != 0:
 			nonzero.append(s)
-	var idx: int = k.keycode - KEY_1
-	if k.keycode == KEY_SPACE:
+	var idx: int = -1
+	for i: int in 3:
+		if InputActions.pressed(event, StringName("speed_%d" % (i + 1))):
+			idx = i
+	if InputActions.pressed(event, &"speed_pause"):
 		_choose_speed(_speed_before_pause if _sim.speed() == 0 else 0)
 	elif idx >= 0 and idx < mini(3, nonzero.size()):
 		_choose_speed(nonzero[idx])

@@ -119,3 +119,59 @@ func test_uses_shared_theme() -> void:
 	var m: OptionsMenu = _menu()
 	assert_bool(m.theme != null).is_true()
 	assert_bool(m.theme.has_stylebox("panel", ThemeBuilder.VARIATION_CARD)).is_true()
+
+
+func test_controls_tab_lists_every_action_with_default_keys() -> void:
+	var m: OptionsMenu = _menu()
+	m.show_tab("controls")
+	var rows: Array[Dictionary] = m.control_rows()
+	assert_int(rows.size()).is_equal(InputActions.ids().size())
+	assert_str(rows[0]["id"]).is_equal("cam_up")
+	var quick: Dictionary = rows.filter(func(r: Dictionary) -> bool: return r["id"] == &"quick_save")[0]
+	assert_str(quick["primary_text"]).is_equal("F5")
+	assert_str(quick["secondary_text"]).is_equal("Unbound")
+	assert_bool(quick["changed"]).is_false()
+
+
+func test_controls_capture_binds_a_free_key_and_resets() -> void:
+	var m: OptionsMenu = _menu()
+	m.show_tab("controls")
+	assert_bool(m.begin_capture(&"quick_save", 0)).is_true()
+	assert_bool(m.submit_binding(KEY_F6)).is_true()
+	assert_bool(m.is_capturing()).is_false()
+	assert_bool(m.has_pending_save()).is_true()
+	assert_bool(m.control_rows().filter(func(r: Dictionary) -> bool: return r["id"] == &"quick_save")[0]["changed"]).is_true()
+	m.reset_control(&"quick_save")
+	assert_bool(m.control_rows().filter(func(r: Dictionary) -> bool: return r["id"] == &"quick_save")[0]["changed"]).is_false()
+
+
+func test_controls_conflict_warns_then_swaps_or_cancels() -> void:
+	var m: OptionsMenu = _menu()
+	m.show_tab("controls")
+	m.begin_capture(&"quick_save", 0)
+	assert_bool(m.submit_binding(KEY_F9)).is_false()
+	assert_str(String(m.pending_conflict())).is_equal("quick_load")
+	m.resolve_conflict(false)
+	assert_str(String(m.pending_conflict())).is_equal("")
+	assert_bool(m.is_capturing()).is_false()
+	m.begin_capture(&"quick_save", 0)
+	m.submit_binding(KEY_F9)
+	m.resolve_conflict(true)
+	var rows: Array[Dictionary] = m.control_rows()
+	assert_str(rows.filter(func(r: Dictionary) -> bool: return r["id"] == &"quick_save")[0]["primary_text"]).is_equal("F9")
+	assert_str(rows.filter(func(r: Dictionary) -> bool: return r["id"] == &"quick_load")[0]["primary_text"]).is_equal("F5")
+
+
+func test_controls_esc_cancels_capture_and_reset_all_restores() -> void:
+	var m: OptionsMenu = _menu()
+	m.show_tab("controls")
+	m.begin_capture(&"show_help", 0)
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.pressed = true
+	m._input(esc)
+	assert_bool(m.is_capturing()).is_false()
+	m.begin_capture(&"show_help", 0)
+	m.submit_binding(KEY_H)
+	m.reset_tab("controls")
+	assert_bool(m.control_rows().filter(func(r: Dictionary) -> bool: return r["changed"]).is_empty()).is_true()

@@ -18,11 +18,14 @@ extends RefCounted
 
 ## Emitted after a value actually changes (also for reset).
 signal changed(key: String, value: Variant)
+## Emitted after any key binding override changes, is reset or is loaded.
+signal bindings_changed
 
 const SCHEMA_PATH := "res://assets/data/settings_schema.json"
 const DEFAULT_FILE := "user://settings.cfg"
 const SECTION := "settings"
 const META_SECTION := "meta"
+const BINDINGS_SECTION := "bindings"
 
 ## Config file path; tests point this at a temp directory.
 var path: String = DEFAULT_FILE
@@ -36,6 +39,7 @@ var _speed_presets: Dictionary = {}
 var _min_db: float = -60.0
 var _auto_scale_range: Dictionary = {}
 var _values: Dictionary = {}
+var _bindings: Dictionary = {}  ## action id (String) -> [primary, secondary] codes; overrides only
 
 static var _shared: SettingsStore = null
 
@@ -95,6 +99,10 @@ func reset_key(key: String) -> void:
 
 ## Restores every key to its default; `notify` false suppresses `changed`.
 func reset_all(notify: bool = true) -> void:
+	if not _bindings.is_empty():
+		_bindings.clear()
+		if notify:
+			bindings_changed.emit()
 	for key: String in _entries:
 		if notify:
 			set_value(key, get_default(key))
@@ -146,8 +154,14 @@ func load_file() -> Error:
 	for key: String in cfg.get_section_keys(SECTION) if cfg.has_section(SECTION) else PackedStringArray():
 		if _entries.has(key):  # unknown keys ignored
 			_values[key] = clamp_value(key, cfg.get_value(SECTION, key))
+	if cfg.has_section(BINDINGS_SECTION):
+		for action: String in cfg.get_section_keys(BINDINGS_SECTION):
+			var pair: Array = InputActions.sanitize_pair(StringName(action), cfg.get_value(BINDINGS_SECTION, action))
+			if not pair.is_empty() and pair != InputActions.default_pair(StringName(action)):
+				_bindings[action] = pair
 	for key: String in _entries:
 		changed.emit(key, _values[key])
+	bindings_changed.emit()
 	return OK
 
 
@@ -157,6 +171,8 @@ func save_file() -> Error:
 	cfg.set_value(META_SECTION, "settings_version", settings_version)
 	for key: String in _entries:
 		cfg.set_value(SECTION, key, _values[key])
+	for action: String in _bindings:
+		cfg.set_value(BINDINGS_SECTION, action, _bindings[action])
 	var tmp: String = path + ".tmp"
 	var err: Error = cfg.save(tmp)
 	if err != OK:
@@ -165,6 +181,44 @@ func save_file() -> Error:
 		DirAccess.remove_absolute(path)
 		return DirAccess.rename_absolute(tmp, path)
 	return OK
+
+
+## Key binding override for `action` as [primary, secondary], or an empty Array for the default.
+func binding_override(action: String) -> Array:
+	return (_bindings.get(action, []) as Array).duplicate()
+
+
+## All overrides (action -> [primary, secondary]).
+func binding_overrides() -> Dictionary:
+	return _bindings.duplicate(true)
+
+
+## Stores an override after validation (unknown, fixed or malformed input returns false). A pair equal
+## to the default removes the override. Emits `bindings_changed` on change.
+func set_binding_override(action: String, pair: Array) -> bool:
+	var clean: Array = InputActions.sanitize_pair(StringName(action), pair)
+	if clean.is_empty():
+		return false
+	if clean == InputActions.default_pair(StringName(action)):
+		clear_binding_override(action)
+		return true
+	if _bindings.get(action, []) != clean:
+		_bindings[action] = clean
+		bindings_changed.emit()
+	return true
+
+
+## Drops the override for `action` (back to its default keys).
+func clear_binding_override(action: String) -> void:
+	if _bindings.erase(action):
+		bindings_changed.emit()
+
+
+## Drops every key binding override.
+func clear_all_binding_overrides() -> void:
+	if not _bindings.is_empty():
+		_bindings.clear()
+		bindings_changed.emit()
 
 
 ## Percent (0..100) to decibels; 0 maps to the schema's minimum (bus is muted by the caller).

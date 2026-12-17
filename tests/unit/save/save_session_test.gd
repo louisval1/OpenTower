@@ -82,6 +82,11 @@ func test_load_emits_model_changed() -> void:
 	assert_int(hits[0]).is_greater_equal(1)
 
 
+func test_summary_date_text_format() -> void:
+	assert_str(SaveSession.date_text(0, 460)).is_equal("Day 1, 07:40")
+	assert_str(SaveSession.date_text(2, 5)).is_equal("Day 3, 00:05")
+
+
 func test_autosave_on_quarter_and_interval_setting() -> void:
 	var m: TowerModel = _tower()
 	var sim: Simulation = SimFixtures.make_sim(m)
@@ -93,7 +98,7 @@ func test_autosave_on_quarter_and_interval_setting() -> void:
 	assert_int(rows.size()).is_equal(1)
 	assert_str(str(rows[0]["slot_id"])).starts_with("auto_")
 	assert_int(int(rows[0]["summary"]["tier"])).is_equal(sim.tier())
-	assert_str(str(rows[0]["summary"]["date"])).is_not_empty()
+	assert_str(str(rows[0]["summary"]["date"])).starts_with("Day ")
 	store.set_value("autosave_interval", 0)
 	assert_int(ses.system.autosave_interval).is_equal(0)
 	SimFixtures.run(sim, qmin)

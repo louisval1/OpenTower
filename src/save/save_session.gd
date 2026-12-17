@@ -114,7 +114,12 @@ func _on_quarter_settled(quarter: int, _ledger: Ledger) -> void:
 
 func _summary() -> Dictionary:
 	return {"tier": sim.tier(), "population": sim.population(), "funds": model.funds,
-			"date": "Day %d, %s" % [sim.clock.day() + 1, sim.clock.time_text()]}
+			"date": date_text(sim.clock.day(), sim.clock.minute_of_day())}
+
+
+## Load-list date, e.g. "Day 1, 07:40". Day is 1-based, matching the HUD clock.
+static func date_text(day: int, minute_of_day: int) -> String:
+	return "Day %d, %02d:%02d" % [day + 1, minute_of_day / 60, minute_of_day % 60]
 
 
 func _on_setting_changed(key: String, _value: Variant) -> void:
