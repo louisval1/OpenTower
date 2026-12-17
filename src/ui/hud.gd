@@ -20,6 +20,8 @@ signal finance_report_toggled(on: bool)
 
 const COST_OK := Color("#E9E1D3")
 const COST_SHORT := Color("#D9534F")
+## Short-of-funds text on the dark card (lighter than COST_SHORT so it reads at 4.5:1).
+const COST_SHORT_ON_DARK := Color("#FF8C86")
 const SELECT := Color("#F2B33D")
 const ICON_DIR := "res://assets/ui/icons/"
 const GLOSSY_ICON_DIR := "res://assets/sprites/glossy/ui/"
@@ -32,8 +34,14 @@ const GLOSSY_NAMES := {
 	"cleaning_crew": "cleaning", "security_post": "security", "service_lift": "servicelift",
 }
 const ITEM_ICON_PX := 64
+const CARD_SIZE := Vector2(116, 112)
+## Status colours readable on the cream report paper (the bright set above is for dark plates).
+const PAPER_STATUS_COLORS := {"green": "#2E7D4F", "amber": "#8A6100", "red": "#B03A36"}
 const TOOL_ICON_PX := 24
 
+var _theme: Theme
+var _tier_plate: Control
+var _hint_strip: Control
 var _model: TowerModel
 var _catalog: FacilityCatalog
 var _tab: String = ""
@@ -91,6 +99,7 @@ const WAIT_COLORS: Array[Color] = [Color("#9C9A94"), Color("#7DB35A"), Color("#E
 func setup(model: TowerModel, catalog: FacilityCatalog) -> void:
 	_model = model
 	_catalog = catalog
+	_theme = ThemeBuilder.build_hud()
 	_build_top_bar()
 	_build_bottom_bar()
 	_build_lift_overlay_ui()
@@ -121,6 +130,8 @@ func set_active(tool: int, def_id: String) -> void:
 func _panel(anchor_bottom: bool) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	p.theme = _theme
+	p.theme_type_variation = ThemeBuilder.HUD_BAR
 	p.set_anchors_preset(Control.PRESET_BOTTOM_WIDE if anchor_bottom else Control.PRESET_TOP_WIDE)
 	p.grow_vertical = Control.GROW_DIRECTION_BEGIN if anchor_bottom else Control.GROW_DIRECTION_END
 	p.mouse_entered.connect(_pointer_entered)
@@ -143,12 +154,12 @@ func _pointer_exited() -> void:
 func _build_top_bar() -> void:
 	var bar := _panel(false)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)  # 24 pushed the Finance button off a 1280 wide screen
+	row.add_theme_constant_override("separation", 8)  # 24 pushed the Finance button off a 1280 wide screen
 	bar.add_child(row)
 	_top_row = row
 	var title := Label.new()
 	title.text = tr("OpenTower")
-	title.add_theme_color_override("font_color", SELECT)
+	title.theme_type_variation = ThemeBuilder.HUD_BRAND
 	row.add_child(title)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -157,8 +168,31 @@ func _build_top_bar() -> void:
 	_funds_label = Label.new()
 	_pop_label = Label.new()
 	_tier_label = Label.new()
-	for l: Label in [_funds_label, _pop_label, _tier_label]:
-		row.add_child(l)
+	row.add_child(_stat_plate("Funds", _funds_label, 128.0))
+	row.add_child(_stat_plate("Population", _pop_label, 84.0))
+	_tier_label.theme_type_variation = ThemeBuilder.HUD_HEADING
+	_tier_label.add_theme_color_override("font_color", ThemeTokens.INK)
+	_tier_plate = PanelContainer.new()
+	_tier_plate.theme_type_variation = ThemeBuilder.HUD_BADGE
+	_tier_plate.add_child(_tier_label)
+	row.add_child(_tier_plate)
+
+
+## Captioned numeric readout on a dark inset plate (funds, population): caption above, Fraunces value below.
+func _stat_plate(caption: String, value: Label, min_w: float) -> Control:
+	var plate := PanelContainer.new()
+	plate.theme_type_variation = ThemeBuilder.HUD_PLATE
+	plate.custom_minimum_size.x = min_w
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", -2)
+	plate.add_child(col)
+	var cap := Label.new()
+	cap.text = tr(caption).to_upper()
+	cap.theme_type_variation = ThemeBuilder.HUD_CAPTION
+	col.add_child(cap)
+	value.theme_type_variation = ThemeBuilder.HUD_VALUE
+	col.add_child(value)
+	return plate
 
 
 func _build_bottom_bar() -> void:
@@ -167,7 +201,11 @@ func _build_bottom_bar() -> void:
 	bar.add_child(col)
 	_status = Label.new()
 	_status.text = ""
-	col.add_child(_status)
+	_status.theme_type_variation = ThemeBuilder.VARIATION_INK
+	_status.clip_text = true
+	_hint_strip = PanelContainer.new()
+	_hint_strip.theme_type_variation = ThemeBuilder.HUD_STRIP
+	_hint_strip.add_child(_status)
 	var top := HBoxContainer.new()
 	col.add_child(top)
 	_tab_row = HBoxContainer.new()
@@ -176,34 +214,40 @@ func _build_bottom_bar() -> void:
 	for t in _catalog.tabs:
 		var b := Button.new()
 		b.text = tr(String(t["name"]))
+		b.theme_type_variation = ThemeBuilder.HUD_TAB
 		b.toggle_mode = true
 		var id := String(t["id"])
 		b.pressed.connect(_show_tab.bind(id))
 		_tab_row.add_child(b)
 		_tab_buttons[id] = b
 	var tools := HBoxContainer.new()
+	tools.add_theme_constant_override("separation", 6)
 	top.add_child(tools)
 	_add_tool(tools, "Inspect", BuildController.Tool.INSPECT)
 	_add_tool(tools, "Bulldoze", BuildController.Tool.BULLDOZE)
 	_add_tool(tools, "Move", BuildController.Tool.PAN)
 	_undo_button = Button.new()
 	_undo_button.text = tr("Undo")
+	_undo_button.theme_type_variation = ThemeBuilder.HUD_BUTTON
 	_undo_button.icon = _icon("undo")
 	_undo_button.add_theme_constant_override("icon_max_width", TOOL_ICON_PX)
 	_undo_button.tooltip_text = tr("Undo the last placement (Ctrl+Z)")
 	_undo_button.pressed.connect(func() -> void: undo_pressed.emit())
 	tools.add_child(_undo_button)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 80)
+	scroll.custom_minimum_size = Vector2(0, CARD_SIZE.y + 8.0)
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	col.add_child(scroll)
+	col.add_child(_hint_strip)
 	_item_row = HBoxContainer.new()
+	_item_row.add_theme_constant_override("separation", 6)
 	scroll.add_child(_item_row)
 
 
 func _add_tool(parent: Control, label: String, tool: int) -> void:
 	var b := Button.new()
 	b.text = tr(label)
+	b.theme_type_variation = ThemeBuilder.HUD_BUTTON
 	b.icon = _icon(label.to_lower())
 	b.add_theme_constant_override("icon_max_width", TOOL_ICON_PX)
 	b.toggle_mode = true
@@ -234,6 +278,31 @@ func _item_icon(id: String, state: String) -> Texture2D:
 	return _icon(id, state == "disabled")
 
 
+## Pure: build card text. Locked cards show the tier they need, unaffordable ones add a "Short $X"
+## line (a non-colour cue), otherwise name and cost.
+static func card_text(display_name: String, cost: int, is_structure: bool, need_tier: int, tier: int, funds: int) -> String:
+	if need_tier > tier:
+		return "%s\n%s\n%s" % [display_name, TranslationServer.translate("Locked"), HudFormat.tier_badge(need_tier)]
+	var cost_text := HudFormat.money(cost) + (" /cell" if is_structure else "")
+	if funds < cost:
+		return "%s\n%s\n%s" % [display_name, TranslationServer.translate("Short") + " " + HudFormat.money(cost - funds), cost_text]
+	return "%s\n%s" % [display_name, cost_text]
+
+
+## Pure: tab caption; a tab whose cheapest tier is above the current tier shows that tier.
+static func tab_text(display_name: String, min_tier: int, tier: int) -> String:
+	if min_tier > tier and min_tier < 99:
+		return "%s (%s)" % [display_name, HudFormat.tier_badge(min_tier)]
+	return display_name
+
+
+func _tab_name(tab_id: String) -> String:
+	for t in _catalog.tabs:
+		if String(t["id"]) == tab_id:
+			return String(t["name"])
+	return tab_id
+
+
 ## Opens a build-bar tab by id (used by evidence captures; same as pressing its button).
 func show_tab(tab_id: String) -> void:
 	_show_tab(tab_id)
@@ -248,15 +317,22 @@ func _show_tab(tab_id: String) -> void:
 	for def in _catalog.defs_in_tab(tab_id):
 		var b := Button.new()
 		b.toggle_mode = true
+		b.theme_type_variation = ThemeBuilder.HUD_CARD
+		b.custom_minimum_size = CARD_SIZE
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.expand_icon = false
 		var locked := def.tier > _model.tier
 		b.disabled = locked
+		if locked:
+			b.draw.connect(func() -> void: ThemeBuilder.draw_padlock(b, Rect2(b.size.x - 26.0, 6.0, 18.0, 20.0), ThemeBuilder.BRASS_HI))
 		b.icon = _item_icon(def.id, "disabled" if locked else "normal")
 		b.add_theme_constant_override("icon_max_width", ITEM_ICON_PX)
 		if not locked:
 			var item_id: String = def.id
 			b.mouse_entered.connect(func() -> void: b.icon = _item_icon(item_id, "hover"))
 			b.mouse_exited.connect(func() -> void: b.icon = _item_icon(item_id, "normal"))
-		b.text = "%s\n%s" % [tr(def.name), HudFormat.money(def.cost) + (" /cell" if def.is_structure() else "")]
+		b.text = card_text(tr(def.name), def.cost, def.is_structure(), def.tier, _model.tier, _model.funds)
 		var tip := "%s - %s - %s" % [tr(def.name), HudFormat.money(def.cost), HudFormat.size_text(def.width, def.floors_tall)]
 		if locked:
 			tip += "\n" + tr("Needs tier %d") % def.tier
@@ -271,15 +347,21 @@ func _show_tab(tab_id: String) -> void:
 func _refresh_numbers() -> void:
 	if _model == null or _funds_label == null:
 		return
-	_funds_label.text = tr("Funds") + " " + HudFormat.money(_model.funds)
-	_pop_label.text = tr("Population") + " %d" % _model.population()
+	_funds_label.text = HudFormat.money(_model.funds)
+	_pop_label.text = "%d" % _model.population()
 	if _sim == null:
 		_tier_label.text = HudFormat.tier_badge(_model.tier)
 	_undo_button.disabled = not _model.can_undo()
 	for id: String in _item_buttons:
 		var def := _catalog.get_def(id)
 		var b: Button = _item_buttons[id]
-		b.add_theme_color_override("font_color", COST_SHORT if _model.funds < def.cost else COST_OK)
+		b.text = card_text(tr(def.name), def.cost, def.is_structure(), def.tier, _model.tier, _model.funds)
+		b.add_theme_color_override("font_color", COST_SHORT_ON_DARK if _model.funds < def.cost and def.tier <= _model.tier else COST_OK)
+	for tid: String in _tab_buttons:
+		var first_tier := 99
+		for d in _catalog.defs_in_tab(tid):
+			first_tier = mini(first_tier, d.tier)
+		(_tab_buttons[tid] as Button).text = tab_text(tr(_tab_name(tid)), first_tier, _model.tier)
 
 
 func _refresh_highlights() -> void:
@@ -304,14 +386,18 @@ func bind_simulation(sim: Simulation) -> void:
 	_sim = sim
 	_refresh_legend()
 	_clock_label = Label.new()
+	_clock_label.theme_type_variation = ThemeBuilder.HUD_CLOCK
 	_quarter_label = Label.new()
+	_quarter_label.theme_type_variation = ThemeBuilder.HUD_CAPTION
 	_top_row.add_child(_clock_label)
 	_top_row.add_child(_quarter_label)
 	_top_row.move_child(_clock_label, 2)  # after title and spacer, before funds
 	_top_row.move_child(_quarter_label, 3)
 	var speeds := HBoxContainer.new()
+	speeds.add_theme_constant_override("separation", 4)
 	for s: int in sim.config.speeds:
 		var b := Button.new()
+		b.theme_type_variation = ThemeBuilder.HUD_BUTTON
 		b.text = HudFormat.speed_label(s)
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_NONE  # keep Space for the pause shortcut
@@ -373,7 +459,7 @@ func _refresh_sim() -> void:
 	var c: SimClock = _sim.clock
 	_clock_label.text = HudFormat.clock_line(c.day(), c.minute_of_day(), c.is_weekend())
 	_quarter_label.text = HudFormat.quarter_label(c.quarter())
-	_pop_label.text = tr("Population") + " %d" % _sim.population()
+	_pop_label.text = "%d" % _sim.population()
 	var prog: Dictionary = _sim.tier_progress()
 	_tier_label.text = tr(HudFormat.tier_badge(_sim.tier()))
 	_tier_label.tooltip_text = tr(HudFormat.tier_tooltip(prog))
@@ -433,13 +519,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _build_toast() -> void:
 	_toast_stack = VBoxContainer.new()
+	_toast_stack.theme = _theme
 	_toast_stack.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_toast_stack.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_toast_stack.offset_top = 44.0  # below the top bar
+	_toast_stack.offset_top = 68.0  # below the top bar
 	_toast_stack.offset_right = -8.0  # small margin from the window edge
 	_toast_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_toast_stack)
 	_toast = PanelContainer.new()
+	_toast.theme_type_variation = ThemeBuilder.HUD_TOAST
 	_toast.mouse_filter = Control.MOUSE_FILTER_STOP
 	_toast.visible = false
 	_toast.mouse_entered.connect(_pointer_entered)
@@ -447,8 +535,10 @@ func _build_toast() -> void:
 	var col := VBoxContainer.new()
 	_toast.add_child(col)
 	_toast_label = Label.new()
+	_toast_label.theme_type_variation = ThemeBuilder.VARIATION_INK
 	col.add_child(_toast_label)
 	var dismiss := Button.new()
+	dismiss.theme_type_variation = ThemeBuilder.HUD_GOLD_BUTTON
 	dismiss.text = tr("Dismiss")
 	dismiss.pressed.connect(_dismiss_toast)
 	col.add_child(dismiss)
@@ -479,6 +569,7 @@ func show_shaft(shaft_uid: int) -> void:
 		return
 	if _lift_editor == null:
 		_lift_editor = LiftEditor.new()
+		_lift_editor.theme = _theme
 		_lift_editor.mouse_filter = Control.MOUSE_FILTER_STOP
 		_lift_editor.mouse_entered.connect(func() -> void:
 			_editor_over = true
@@ -506,6 +597,7 @@ func set_lift_overlay(on: bool) -> void:
 
 func _build_lift_overlay_ui() -> void:
 	_lift_button = Button.new()
+	_lift_button.theme_type_variation = ThemeBuilder.HUD_BUTTON
 	_lift_button.text = tr("Lift overlay")
 	_lift_button.toggle_mode = true
 	_lift_button.focus_mode = Control.FOCUS_NONE
@@ -514,13 +606,15 @@ func _build_lift_overlay_ui() -> void:
 	_top_row.add_child(_lift_button)
 	_top_row.move_child(_lift_button, 2)
 	_legend = PanelContainer.new()
+	_legend.theme = _theme
+	_legend.theme_type_variation = ThemeBuilder.HUD_BAR
 	_legend.visible = false
 	_legend.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_legend.offset_top = 44.0
+	_legend.offset_top = 68.0
 	_legend.offset_left = 8.0
 	_legend.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_legend_row = HBoxContainer.new()
-	_legend_row.add_theme_constant_override("separation", 12)
+	_legend_row.add_theme_constant_override("separation", 8)
 	_legend.add_child(_legend_row)
 	add_child(_legend)
 	_refresh_legend()
@@ -568,14 +662,10 @@ func set_tower_report(on: bool) -> void:
 	_on_report_pressed()
 
 
-## Opaque dark window background so report text stays readable over the busy tower art.
+## Opaque charcoal and brass window frame (HudWindow variation) so report text stays readable over the tower art.
 func _opaque_window(panel: PanelContainer) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.08, 0.09, 0.12, 1.0)
-	sb.set_content_margin_all(8)
-	sb.set_border_width_all(1)
-	sb.border_color = Color(0.35, 0.38, 0.46)
-	panel.add_theme_stylebox_override("panel", sb)
+	panel.theme = _theme
+	panel.theme_type_variation = ThemeBuilder.HUD_WINDOW
 
 
 func _build_tier_ui() -> void:
@@ -586,8 +676,9 @@ func _build_tier_ui() -> void:
 	_tier_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_tier_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top_row.add_child(_tier_bar)
-	_top_row.move_child(_tier_bar, _tier_label.get_index() + 1)
+	_top_row.move_child(_tier_bar, _tier_plate.get_index() + 1)
 	_report_button = Button.new()
+	_report_button.theme_type_variation = ThemeBuilder.HUD_BUTTON
 	_report_button.text = tr("Tower report")
 	_report_button.toggle_mode = true
 	_report_button.focus_mode = Control.FOCUS_NONE
@@ -611,17 +702,27 @@ func _build_tier_ui() -> void:
 			_pointer_exited())
 	var col := VBoxContainer.new()
 	_report.add_child(col)
+	var rtitle := Label.new()
+	rtitle.text = tr("Tower report")
+	rtitle.theme_type_variation = ThemeBuilder.VARIATION_TITLE
+	col.add_child(rtitle)
+	var rpaper := PanelContainer.new()
+	rpaper.theme_type_variation = ThemeBuilder.HUD_PAPER
+	col.add_child(rpaper)
 	_report_label = RichTextLabel.new()
+	_report_label.theme_type_variation = ThemeBuilder.HUD_PAPER_TEXT
 	_report_label.bbcode_enabled = true
 	_report_label.fit_content = true
 	_report_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(_report_label)
+	rpaper.add_child(_report_label)
 	var close := Button.new()
+	close.theme_type_variation = ThemeBuilder.HUD_GOLD_BUTTON
 	close.text = tr("Close")
 	close.pressed.connect(func() -> void: set_tower_report(false))
 	col.add_child(close)
 	add_child(_report)
 	_banner = PanelContainer.new()
+	_banner.theme_type_variation = ThemeBuilder.HUD_TOAST
 	_banner.visible = false
 	_banner.mouse_filter = Control.MOUSE_FILTER_STOP
 	_banner.mouse_entered.connect(_pointer_entered)
@@ -629,9 +730,10 @@ func _build_tier_ui() -> void:
 	var bcol := VBoxContainer.new()
 	_banner.add_child(bcol)
 	_banner_label = Label.new()
-	_banner_label.add_theme_color_override("font_color", SELECT)
+	_banner_label.theme_type_variation = ThemeBuilder.HUD_PAPER_HEAD
 	bcol.add_child(_banner_label)
 	var ok := Button.new()
+	ok.theme_type_variation = ThemeBuilder.HUD_GOLD_BUTTON
 	ok.text = tr("Dismiss")
 	ok.pressed.connect(_dismiss_banner)
 	bcol.add_child(ok)
@@ -659,7 +761,7 @@ func _refresh_report(prog: Dictionary) -> void:
 		var line := tr(HudFormat.requirement_line(r))
 		if String(r["id"]) == String(prog["nearest_unmet"]):
 			line = "> " + line
-		t += "[color=%s]%s[/color]\n" % [STATUS_COLORS.get(String(r["status"]), "#FFFFFF"), line]
+		t += "[color=%s]%s[/color]\n" % [PAPER_STATUS_COLORS.get(String(r["status"]), "#2E2A24"), line]
 	t += "%s\n" % tr(HudFormat.tier_tooltip(prog))
 	var hint := HudFormat.nearest_unmet_text(prog)
 	if hint != "":
@@ -702,6 +804,7 @@ func set_finance_report(on: bool) -> void:
 
 func _build_finance_ui() -> void:
 	_fin_button = Button.new()
+	_fin_button.theme_type_variation = ThemeBuilder.HUD_BUTTON
 	_fin_button.text = tr("Finance report")
 	_fin_button.toggle_mode = true
 	_fin_button.focus_mode = Control.FOCUS_NONE
@@ -724,9 +827,19 @@ func _build_finance_ui() -> void:
 			_pointer_exited())
 	var col := VBoxContainer.new()
 	_fin.add_child(col)
+	var ftitle := Label.new()
+	ftitle.text = tr("Finance report")
+	ftitle.theme_type_variation = ThemeBuilder.VARIATION_TITLE
+	col.add_child(ftitle)
+	var fpaper := PanelContainer.new()
+	fpaper.theme_type_variation = ThemeBuilder.HUD_PAPER
+	col.add_child(fpaper)
+	var fcol := VBoxContainer.new()
+	fpaper.add_child(fcol)
 	var nav := HBoxContainer.new()
-	col.add_child(nav)
+	fcol.add_child(nav)
 	_fin_prev = Button.new()
+	_fin_prev.theme_type_variation = ThemeBuilder.HUD_BUTTON
 	_fin_prev.text = "<"
 	_fin_prev.tooltip_text = tr("Earlier quarter")
 	_fin_prev.pressed.connect(_fin_step.bind(-1))
@@ -734,23 +847,27 @@ func _build_finance_ui() -> void:
 	_fin_heading = Label.new()
 	_fin_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_fin_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_fin_heading.add_theme_color_override("font_color", SELECT)
+	_fin_heading.theme_type_variation = ThemeBuilder.HUD_PAPER_HEAD
 	nav.add_child(_fin_heading)
 	_fin_next = Button.new()
+	_fin_next.theme_type_variation = ThemeBuilder.HUD_BUTTON
 	_fin_next.text = ">"
 	_fin_next.tooltip_text = tr("Later quarter")
 	_fin_next.pressed.connect(_fin_step.bind(1))
 	nav.add_child(_fin_next)
 	_fin_table = RichTextLabel.new()
+	_fin_table.theme_type_variation = ThemeBuilder.HUD_PAPER_TEXT
 	_fin_table.bbcode_enabled = true
 	_fin_table.fit_content = true
 	_fin_table.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(_fin_table)
+	fcol.add_child(_fin_table)
 	_fin_graph = FinanceGraph.new()
-	col.add_child(_fin_graph)
+	fcol.add_child(_fin_graph)
 	_fin_todate = Label.new()
-	col.add_child(_fin_todate)
+	_fin_todate.theme_type_variation = ThemeBuilder.VARIATION_INK
+	fcol.add_child(_fin_todate)
 	var close := Button.new()
+	close.theme_type_variation = ThemeBuilder.HUD_GOLD_BUTTON
 	close.text = tr("Close")
 	close.pressed.connect(func() -> void: set_finance_report(false))
 	col.add_child(close)
