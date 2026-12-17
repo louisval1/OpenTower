@@ -154,6 +154,16 @@ func run_scenario(floors: int, target: int, legs_override: int) -> Dictionary:
 		if sim.clock.minute % mpd == 0:
 			pop_at[sim.clock.minute / mpd] = sim.population()
 	var wall_s := float(Time.get_ticks_usec() - t_wall) / 1.0e6
+	if OS.get_cmdline_user_args().has("--spikes"):
+		var order: Array[int] = []
+		for i in total.size():
+			order.append(i)
+		order.sort_custom(func(a: int, b: int) -> bool: return total[a] > total[b])
+		for k in mini(8, order.size()):
+			var i: int = order[k]
+			print("SPIKE pop=%d minute=%d (day %d %02d:%02d) total=%.1f ms events=%.1f lifts=%.1f handle=%.1f" % [
+					target, absmin[i], absmin[i] / mpd, (absmin[i] % mpd) / 60, absmin[i] % 60,
+					total[i], phase[i].x, phase[i].y, phase[i].z])
 	var mem1 := OS.get_static_memory_usage()
 	var obj1 := Performance.get_monitor(Performance.OBJECT_COUNT)
 

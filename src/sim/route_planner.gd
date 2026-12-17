@@ -41,6 +41,8 @@ var _model: TowerModel
 var _cfg: SimConfig
 var _lifts: LiftSystem
 var _version: int = -1
+## Route searches run so far (cache misses); the simulation reads it to budget work per minute.
+var cold_plan_count: int = 0
 var _cache: Dictionary = {}  ## String key -> Route
 var _stairs: Array[TowerModel.Placement] = []
 var _lobby_xs: Array[int] = []
@@ -86,6 +88,7 @@ func plan(from_floor: int, from_x: float, to_floor: int, to_x: float, staff: boo
 	var cached: Route = _cache.get(key, null) as Route
 	if cached != null:
 		return cached
+	cold_plan_count += 1
 	var route: Route = _search(from_floor, from_x, to_floor, to_x, staff)
 	_cache[key] = route
 	return route
