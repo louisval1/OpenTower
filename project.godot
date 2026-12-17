@@ -30,3 +30,11 @@ enabled=PackedStringArray("res://addons/gdUnit4/plugin.cfg")
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+; 0 Nearest, 1 Linear, 2 Linear Mipmap, 3 Nearest Mipmap (verified against the 4.8 property list)
+textures/canvas_textures/default_texture_filter=2
+
+[importer_defaults]
+
+texture={
+"mipmaps/generate": true
+}

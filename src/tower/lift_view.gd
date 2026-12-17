@@ -20,8 +20,8 @@ const LEVEL_COLORS: Array[Color] = [
 	Color("#8C8F96", 0.35), Color("#5FA36A", 0.45), Color("#E8D44D", 0.5), Color("#E8893A", 0.55), Color("#D9534F", 0.6)]
 ## Colour-blind safe cue per level: letter and hatch spacing in pixels (0 = none).
 const LEVEL_LETTERS: Array[String] = ["-", "G", "Y", "O", "R"]
-const LEVEL_HATCH: Array[int] = [0, 0, 48, 24, 12]
-const MARGIN := 3.0
+const LEVEL_HATCH: Array[int] = [0, 0, 96, 48, 24]
+const MARGIN := 3.0 * TowerGrid.LEGACY_SCALE
 
 var model: TowerModel
 var sim: Simulation
@@ -87,7 +87,7 @@ func _visible_rect() -> Rect2:
 func _draw() -> void:
 	if model == null or sim == null:
 		return
-	var vis := _visible_rect().grow(64.0)
+	var vis := _visible_rect().grow(float(TowerGrid.CELL_W) * 2.0)
 	var zoom_f := camera.zoom.x if camera != null else 1.0
 	var font := ThemeDB.fallback_font
 	var fsize := clampi(roundi(14.0 / zoom_f), 12, 26)
@@ -102,6 +102,7 @@ func _draw() -> void:
 
 func _draw_shaft(p: TowerModel.Placement, vis: Rect2, font: Font, fsize: int, zoom_f: float) -> void:
 	var sh: LiftShaft = sim.lifts.shaft(p.uid)
+	var k := TowerGrid.LEGACY_SCALE
 	for f in range(p.cell.y, p.cell.y + p.floors_tall):
 		var r := segment_rect(p.cell.x, p.width, f)
 		if not r.intersects(vis):
@@ -110,15 +111,15 @@ func _draw_shaft(p: TowerModel.Placement, vis: Rect2, font: Font, fsize: int, zo
 		draw_rect(r.grow(-1.0), Color(0, 0, 0, 0), false, 1.0 / zoom_f)
 		var is_stop := sh == null or sh.is_stop(f)
 		if is_stop:  # stop marker: amber landing bar and call lamp
-			draw_rect(Rect2(r.position.x + 2.0, r.end.y - 5.0, r.size.x - 4.0, 4.0), SHAFT_STOP)
-			var lamp := Vector2(r.end.x - 7.0, r.position.y + r.size.y * 0.45)
-			draw_circle(lamp, 3.0, SHAFT_STOP if sh != null and sh.queue_length(f) > 0 else CAR_DOOR)
+			draw_rect(Rect2(r.position.x + 2.0 * k, r.end.y - 5.0 * k, r.size.x - 4.0 * k, 4.0 * k), SHAFT_STOP)
+			var lamp := Vector2(r.end.x - 7.0 * k, r.position.y + r.size.y * 0.45)
+			draw_circle(lamp, 3.0 * k, SHAFT_STOP if sh != null and sh.queue_length(f) > 0 else CAR_DOOR)
 		if sh != null:
 			var q := sh.queue_length(f)
 			if q > 0:
 				var shown := mini(q, sim.config.lifts.queue_draw_max) if sim.config.lifts.queue_draw_max > 0 else q
 				var txt := str(q) if q == shown else "%d+" % q
-				draw_string(font, Vector2(r.position.x + 3.0, r.position.y + float(fsize) + 1.0), txt,
+				draw_string(font, Vector2(r.position.x + 3.0 * k, r.position.y + float(fsize) + 1.0), txt,
 						HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color.WHITE)
 	if sh == null:  # lone segment: no cars run yet
 		var r0 := segment_rect(p.cell.x, p.width, p.cell.y)
@@ -131,6 +132,7 @@ func _draw_shaft(p: TowerModel.Placement, vis: Rect2, font: Font, fsize: int, zo
 
 func _draw_car(p: TowerModel.Placement, car: LiftCar, font: Font, fsize: int) -> void:
 	var lc: LiftConfig = sim.config.lifts
+	var k := TowerGrid.LEGACY_SCALE
 	var r := car_rect(p.cell.x, p.width, sim.lifts.car_floor_pos(car))
 	draw_rect(r.grow(1.0), OUTLINE)
 	draw_rect(r, CAR_BODY)
@@ -138,24 +140,24 @@ func _draw_car(p: TowerModel.Placement, car: LiftCar, font: Font, fsize: int) ->
 	# Interior shows through the doorway; doors slide to the sides as they open.
 	var gap := r.size.x * 0.7 * open
 	if open > 0.0:
-		draw_rect(Rect2(r.get_center().x - gap * 0.5, r.position.y + 4.0, gap, r.size.y - 4.0), CAR_INSIDE)
+		draw_rect(Rect2(r.get_center().x - gap * 0.5, r.position.y + 4.0 * k, gap, r.size.y - 4.0 * k), CAR_INSIDE)
 	var door_w := (r.size.x - gap) * 0.5
-	draw_rect(Rect2(r.position.x, r.position.y + 4.0, door_w, r.size.y - 4.0), CAR_DOOR)
-	draw_rect(Rect2(r.end.x - door_w, r.position.y + 4.0, door_w, r.size.y - 4.0), CAR_DOOR)
+	draw_rect(Rect2(r.position.x, r.position.y + 4.0 * k, door_w, r.size.y - 4.0 * k), CAR_DOOR)
+	draw_rect(Rect2(r.end.x - door_w, r.position.y + 4.0 * k, door_w, r.size.y - 4.0 * k), CAR_DOOR)
 	# Occupancy bar along the bottom of the car and a count badge.
 	var n := car.riders.size()
 	var frac := clampf(float(n) / float(maxi(lc.car_capacity, 1)), 0.0, 1.0)
-	draw_rect(Rect2(r.position.x, r.end.y - 5.0, r.size.x, 5.0), OUTLINE)
-	draw_rect(Rect2(r.position.x, r.end.y - 5.0, r.size.x * frac, 5.0), CAR_FILL if n < lc.car_capacity else Color("#D9534F"))
+	draw_rect(Rect2(r.position.x, r.end.y - 5.0 * k, r.size.x, 5.0 * k), OUTLINE)
+	draw_rect(Rect2(r.position.x, r.end.y - 5.0 * k, r.size.x * frac, 5.0 * k), CAR_FILL if n < lc.car_capacity else Color("#D9534F"))
 	if n > 0:
-		var c := Vector2(r.end.x - 11.0, r.position.y + 13.0)
-		draw_circle(c, 11.0, BADGE_BG)
+		var c := Vector2(r.end.x - 11.0 * k, r.position.y + 13.0 * k)
+		draw_circle(c, 11.0 * k, BADGE_BG)
 		draw_string(font, c + Vector2(-10.0, fsize * 0.35), str(n), HORIZONTAL_ALIGNMENT_CENTER, 20.0, fsize, Color.WHITE)
 	# Direction arrow.
 	if car.dir != 0:
-		var m := Vector2(r.position.x + 9.0, r.position.y + 10.0)
+		var m := Vector2(r.position.x + 9.0 * k, r.position.y + 10.0 * k)
 		var d := -float(car.dir)
-		draw_colored_polygon(PackedVector2Array([m + Vector2(0, 5.0 * d), m + Vector2(-5, -3.0 * d), m + Vector2(5, -3.0 * d)]), Color.WHITE)
+		draw_colored_polygon(PackedVector2Array([m + Vector2(0, 5.0 * d * k), m + Vector2(-5.0 * k, -3.0 * d * k), m + Vector2(5.0 * k, -3.0 * d * k)]), Color.WHITE)
 
 
 func _draw_overlay(vis: Rect2, font: Font, fsize: int) -> void:
@@ -175,8 +177,8 @@ func _draw_overlay(vis: Rect2, font: Font, fsize: int) -> void:
 	# Letter next to each floor label column (left of the lot).
 	for f in range(f_lo, f_hi + 1):
 		var level: int = sim.lift_overlay_level(f)
-		var y := float(-f * TowerGrid.FLOOR_H) - 40.0
-		draw_string(font, Vector2(-30.0, y), LEVEL_LETTERS[level], HORIZONTAL_ALIGNMENT_CENTER, 24.0, fsize + 6, LEVEL_COLORS[level].lightened(0.3) if level > 0 else Color.WHITE)
+		var y := float(-f * TowerGrid.FLOOR_H) - 40.0 * TowerGrid.LEGACY_SCALE
+		draw_string(font, Vector2(-30.0 * TowerGrid.LEGACY_SCALE, y), LEVEL_LETTERS[level], HORIZONTAL_ALIGNMENT_CENTER, 24.0, fsize + 6, LEVEL_COLORS[level].lightened(0.3) if level > 0 else Color.WHITE)
 
 
 func _overlay_run(xa: int, xb: int, f: int, level: int, col: Color) -> void:
