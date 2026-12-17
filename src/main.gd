@@ -22,6 +22,7 @@ var _people_view: PeopleView
 var _lift_view: LiftView
 var _day_night: DayNight
 var _sky: SkyBackdrop
+var _glow: GlowLayer
 var _sky_step_minute: float = -1.0  ## Quantised minute of the last sky update.
 var _sky_step_dark: float = -1.0  ## Quantised darkness of the last sky update.
 var _ambient_minute: float = -1.0  ## Clock time of the last ambient update.
@@ -246,8 +247,25 @@ func _setup_day_night() -> void:
 	_sky.name = "SkyBackdrop"
 	add_child(_sky)
 	_sky.setup(_day_night, _camera)
+	_glow = GlowLayer.new()
+	_glow.name = "GlowLayer"
+	_view.get_parent().add_child(_glow)  # sibling after TowerView: not tinted by the structure modulate
+	_glow.setup(model, _day_night, _camera, func() -> float: return sim.clock.time_minutes(), _glow_occupied)
 	sim.minute_ticked.connect(_on_minute_ticked)
 	_on_minute_ticked(sim.clock.minute)
+
+
+## Sim occupancy for the glow gate: tenancy for offices and apartments (workers and residents live
+## there; the office shift and bedtime come from the schedule in GlowModel), checked-in guest for
+## hotel rooms, otherwise present. Per-person presence is not read (cheap schedule-only approximation).
+func _glow_occupied(p: TowerModel.Placement) -> bool:
+	var fs: FacilityState = sim.facility_state(p.uid)
+	match p.def_id:
+		"office", "apartment":
+			return fs != null and fs.occupied
+		"hotel_single", "hotel_double", "hotel_penthouse":
+			return fs != null and fs.room == FacilityState.Room.OCCUPIED
+	return true
 
 
 ## Sky and clear colour update on quantised steps (5 game minutes or a new 1/32 darkness step).
