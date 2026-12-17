@@ -1,6 +1,7 @@
 # AR-015: Glossy 3D Sky Garden (tier V landmark)
 
-- **Status:** in progress
+- **Status:** delivered
+- **Delivery note:** Added the palm house and both 1792x1024 glow masks. Checked the night composites and black cut walls and slabs. Mask peaks are 191/255 (l5p1) and 187/255 (l5p2). Accepted l5p1 day art unchanged.
 - **Intended use:** facility `sky_garden` (Sky Garden, 28 cells x 4 floors, visitors tab, tier V landmark, floor 50+). The crowning landmark of the tower: the most lavish room in the game. Glossy 3D style (design/art-bible.md), same rules as AR-005 and AR-013: interior cutaway, straight-on orthographic, 64 px/m, key light upper left, fully opaque PNG at exact slot size, 110 px walking band clear on the bottom storey, no text, no people.
 - **Icons (first, 3 files):** `assets/sprites/glossy/ui/ui_btn_build_skygarden_<normal|hover|disabled>_64.png`: a glass dome with a tree and leaves, same rounded tile style as AR-005.
 - **Room variants (2):** `assets/sprites/glossy/rooms/env_skygarden_l5p1_1792x1024.png`, `env_skygarden_l5p2_1792x1024.png`. One tall glass-roofed conservatory four storeys high with the slab bands at 256 px intervals: lush trees, hanging vines, a small pond with a stone bridge, winding paths, walkway galleries with brass railings, benches, lanterns, a cafe kiosk, a view of the sky through a glass dome. Variant 1: sunny botanical hall with a cherry tree. Variant 2: tropical palm house with a waterfall. Palette: living greens (#5FAE7A family), warm stone, brass, glass.
