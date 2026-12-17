@@ -120,6 +120,8 @@ var _tab_buttons: Dictionary = {}
 var _tab_digits: Dictionary = {}  ## tab id -> hotkey digit, restored when touch mode ends
 var _top_row: HBoxContainer
 var _sim: Simulation
+var _ruler: FloorRuler
+var _minimap: Minimap
 var _clock_label: Label
 var _quarter_label: Label
 var _speed_buttons: Dictionary = {}  ## speed (int) -> Button
@@ -173,6 +175,7 @@ func setup(model: TowerModel, catalog: FacilityCatalog) -> void:
 	_build_bottom_bar()
 	_build_lift_overlay_ui()
 	_build_touch_ui()
+	_build_navigation()
 	_popup = CardDetailPopup.new()
 	add_child(_popup)
 	_apply_evidence_popup_args(OS.get_cmdline_user_args())
@@ -181,6 +184,46 @@ func setup(model: TowerModel, catalog: FacilityCatalog) -> void:
 	if not catalog.tabs.is_empty():
 		_show_tab(String(catalog.tabs[0]["id"]))
 	_refresh_numbers()
+
+
+## Floor ruler (right edge) and minimap (bottom-right): ui targets `hud.floor_nav` and `hud.minimap`.
+## Both read the model and camera rect only; see FloorRuler / Minimap for the camera hand-off.
+func _build_navigation() -> void:
+	var provider := Callable(self, "_nav_problems")
+	_ruler = FloorRuler.new()
+	_ruler.theme = _theme
+	add_child(_ruler)
+	_ruler.bind(_model, provider)
+	_minimap = Minimap.new()
+	_minimap.theme = _theme
+	add_child(_minimap)
+	_minimap.bind(_model, provider)
+	camera_moved.connect(func(r: Rect2) -> void:
+		_ruler.set_view_rect(r)
+		_minimap.set_view_rect(r))
+	_minimap.collapse_toggled.connect(func(c: bool) -> void:
+		_layout_navigation()
+		notify_dock_toggled(&"minimap", c))
+	get_viewport().size_changed.connect(_layout_navigation)
+	_bottom_bar.resized.connect(_layout_navigation)
+	_layout_navigation()
+	register_target(&"hud.floor_nav", _ruler)
+	register_target(&"hud.minimap", _minimap)
+
+
+func _layout_navigation() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	var bar_top := vp.y
+	if _bottom_bar != null and _bottom_bar.is_inside_tree():
+		bar_top = _bottom_bar.global_position.y if _bottom_bar.size.y > 0.0 else vp.y
+	_minimap.layout(vp, bar_top)
+	_ruler.layout(vp, 88.0, vp.y - _minimap.position.y + Minimap.DOCK_GAP)
+
+
+func _nav_problems() -> Dictionary:
+	if OS.get_cmdline_user_args().has("--evidence-nav-pips"):
+		return {2: FloorRuler.SEV_WARN, 5: FloorRuler.SEV_CRIT, 9: FloorRuler.SEV_WARN, 17: FloorRuler.SEV_CRIT}
+	return FloorRuler.collect_problems(_model, _sim)
 
 
 ## Shows a short message above the build bar.
@@ -1511,7 +1554,7 @@ func _target_controls(id: StringName) -> Array[Control]:
 			"hud.window.lift_editor": c = _lift_editor
 			"hud.status": c = _status
 			"hud.toast": c = _toast_stack
-			_: c = null  # docks, minimap, floor_nav, redo: not built yet
+			_: c = null  # docks, redo: not built yet
 	if c != null and is_instance_valid(c):
 		out.append(c)
 	return out
@@ -1614,3 +1657,21 @@ func notify_placement_rejected(def_id: String, reason: String) -> void:
 ## Call when a dock collapses or expands (docks are not built yet). side is &"left" or &"right".
 func notify_dock_toggled(side: StringName, collapsed: bool) -> void:
 	dock_toggled.emit(side, collapsed)
+
+
+var _rent_panel: RentPanel
+
+
+## M5 inspector add-on: builds the rent level control and neighbour hint (right edge, below the top bar) and
+## shows it whenever a facility is selected through inspect_placement(). Call once after bind_simulation().
+func attach_rent_panel() -> RentPanel:
+	if _rent_panel == null:
+		_rent_panel = RentPanel.new()
+		_rent_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		_rent_panel.position.y = 120.0
+		_rent_panel.mouse_entered.connect(_pointer_entered)
+		_rent_panel.mouse_exited.connect(_pointer_exited)
+		add_child(_rent_panel)
+		facility_selected.connect(_rent_panel.show_for)
+	_rent_panel.bind(_sim, _catalog)
+	return _rent_panel

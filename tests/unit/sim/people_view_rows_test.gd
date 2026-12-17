@@ -49,3 +49,24 @@ func test_buffer_is_cleared_and_offsite_skipped() -> void:
 	var rows := PackedFloat32Array([1.0, 2.0])
 	assert_int(sim.people_view_rows(FULL, rows)).is_equal(9)
 	assert_int(rows.size()).is_equal(9 * Simulation.VIEW_ROW_STRIDE)
+
+
+func _sorted_rows(rows: PackedFloat32Array, n: int) -> Array:
+	var out: Array = []
+	for i in n:
+		var o := i * Simulation.VIEW_ROW_STRIDE
+		out.append(Array(rows.slice(o, o + Simulation.VIEW_ROW_STRIDE)))
+	out.sort_custom(func(a: Array, b: Array) -> bool: return a[5] < b[5])
+	return out
+
+
+func test_floor_bucketed_query_equals_full_scan() -> void:
+	var sim := PeopleSynth.make_sim()
+	PeopleSynth.fill(sim, 600, 50, 120)
+	for rect: Rect2 in [FULL, Rect2(10.0, 10.0, 30.0, 5.0), Rect2(0.0, 0.0, 120.0, 1.0), Rect2(5.5, 20.5, 40.0, 3.0)]:
+		var a := PackedFloat32Array()
+		var b := PackedFloat32Array()
+		var na := sim.people_view_rows(rect, a)
+		var nb := sim.people_view_rows_scan(rect, b)
+		assert_int(na).is_equal(nb)
+		assert_array(_sorted_rows(a, na)).is_equal(_sorted_rows(b, nb))

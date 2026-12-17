@@ -32,4 +32,5 @@ static func fill(sim: Simulation, count: int, floors: int = 100, width: int = 12
 			tr.add(Person.State.CLIMBING, t + 1.0, t + 9.0, f, p.home_x + 3.0, p.home_x + 5.0, 1, f + 1)
 			p.trip = tr
 		persons[p.uid] = p
+	sim._floor_index_dirty = true  # persons were written directly: rebuild the view index
 	return count

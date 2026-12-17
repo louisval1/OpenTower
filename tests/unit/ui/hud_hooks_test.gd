@@ -35,10 +35,10 @@ func test_every_static_id_resolves_or_is_null_safely() -> void:
 	for id: StringName in [&"hud.top.menu", &"hud.top.help", &"hud.top.date", &"hud.top.speed", &"hud.top.speed.pause",
 			&"hud.top.funds", &"hud.top.population", &"hud.top.prestige", &"hud.top.report", &"hud.top.finance",
 			&"hud.tools.inspect", &"hud.tools.bulldoze", &"hud.tools.pan", &"hud.tools.overlays", &"hud.tools.undo",
-			&"hud.lift.button", &"hud.window.tower_report", &"hud.window.finance", &"hud.status", &"hud.toast"]:
+			&"hud.lift.button", &"hud.window.tower_report", &"hud.window.finance", &"hud.status", &"hud.toast", &"hud.minimap", &"hud.floor_nav"]:
 		assert_bool(built.has(id)).is_true()
 	# Not built yet: safe nulls.
-	for id: StringName in [&"hud.dock.left", &"hud.dock.right.handle", &"hud.minimap", &"hud.floor_nav", &"hud.tools.redo", &"hud.bogus"]:
+	for id: StringName in [&"hud.dock.left", &"hud.dock.right.handle", &"hud.tools.redo", &"hud.bogus"]:
 		assert_object(_hud.get_ui_target(id)).is_null()
 
 
