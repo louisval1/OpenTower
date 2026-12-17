@@ -14,7 +14,7 @@ const LIFT_FLOORS := 29  ## each shaft covers 30 floors (y .. y+29); next shaft 
 const CARS := 8
 
 ## [floors, target population]
-const SCENARIOS := [[20, 500], [50, 2000], [100, 5000], [100, 11000]]
+const SCENARIOS := [[20, 500], [50, 2000], [100, 5000], [100, 9650], [100, 11000]]
 
 
 ## Simulation with phase timers: events, lift run (+cleaner dispatch), lift-event handling.
