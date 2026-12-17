@@ -117,6 +117,8 @@ var _title_label: Label
 var _help_button: Button
 var _speed_box: HBoxContainer
 var _input_filter: Callable = Callable()
+var _ev_card_state := Vector2i(-1, -1)  ## Evidence only: (funds, tier) the cards show instead of the model's.
+var _popup: CardDetailPopup  ## Card detail popup (hover, long-press, right-click, (i) button).
 var _extra_targets: Dictionary = {}  ## id (StringName) -> Control, set by register_target()
 var _last_speed: int = -1
 var _last_camera_rect: Rect2 = Rect2()
@@ -135,6 +137,9 @@ func setup(model: TowerModel, catalog: FacilityCatalog) -> void:
 	_build_top_bar()
 	_build_bottom_bar()
 	_build_lift_overlay_ui()
+	_popup = CardDetailPopup.new()
+	add_child(_popup)
+	_apply_evidence_popup_args(OS.get_cmdline_user_args())
 	model.funds_changed.connect(func(_f: int) -> void: _refresh_numbers())
 	model.changed.connect(_refresh_numbers)
 	if not catalog.tabs.is_empty():
@@ -382,6 +387,8 @@ func show_tab(tab_id: String) -> void:
 
 func _show_tab(tab_id: String) -> void:
 	_tab = tab_id
+	if _popup != null:
+		_popup.close()
 	for c in _item_row.get_children():
 		c.queue_free()
 	_item_buttons.clear()
@@ -391,13 +398,18 @@ func _show_tab(tab_id: String) -> void:
 		var b := BuildCard.new()
 		b.setup(def, index, [_item_icon(def.id, "normal"), _item_icon(def.id, "hover"), _item_icon(def.id, "disabled")],
 				_theme, tr(_tab_name(tab_id)), _catalog.refund_for(def))
-		b.refresh(_model.funds, _model.tier)
+		b.refresh(_card_funds(), _card_tier())
 		var hover_def: FacilityDef = def
 		b.mouse_entered.connect(_on_card_hover.bind(hover_def))
 		b.focus_entered.connect(_on_card_hover.bind(hover_def))
 		b.mouse_exited.connect(_on_card_hover.bind(null))
 		b.focus_exited.connect(_on_card_hover.bind(null))
+		b.detail_requested.connect(_on_card_detail)
+		b.detail_hide_requested.connect(_on_card_detail_hide)
 		b.pressed.connect(func() -> void:
+			if b.take_press_suppressed():
+				_refresh_highlights()  # A long-press showed the popup; do not also select the card.
+				return
 			if _allow(&"choose_item", StringName(HudTargets.ITEM_PREFIX + String(def.id))):
 				item_chosen.emit(def.id)
 			else:
@@ -418,7 +430,7 @@ func _refresh_numbers() -> void:
 		_tier_label.text = HudFormat.tier_badge(_model.tier)
 	_undo_button.disabled = not _model.can_undo()
 	for id: String in _item_buttons:
-		(_item_buttons[id] as BuildCard).refresh(_model.funds, _model.tier)
+		(_item_buttons[id] as BuildCard).refresh(_card_funds(), _card_tier())
 	var compact: bool = get_viewport().get_visible_rect().size.x < 1280.0
 	for tid: String in _tab_buttons:
 		var first_tier := 99
@@ -447,6 +459,47 @@ func _update_footer() -> void:
 	else:
 		_status.text = BuildCard.description_text(shown, tr(shown.name))
 	_preview_label.text = BuildCard.funds_preview(_model.funds, shown, BuildCard.resolve_state(_model.funds, _model.tier, shown))
+
+
+func _card_funds() -> int:
+	return _ev_card_state.x if _ev_card_state.x >= 0 else _model.funds
+
+
+func _card_tier() -> int:
+	return _ev_card_state.y if _ev_card_state.y >= 0 else _model.tier
+
+
+func _on_card_detail(card: BuildCard, mode: int) -> void:
+	if _popup != null and _model != null:
+		_popup.show_for(card, mode, _card_tier(), _theme, _tab_row.get_global_rect().position.y)
+
+
+func _on_card_detail_hide(card: BuildCard) -> void:
+	if _popup != null and _popup.mode == CardDetailPopup.Mode.HOVER and _popup.shown_card() == card:
+		_popup.close()
+
+
+## Evidence only (additive, no main.gd change): `--evidence-card-popup=<facility id>` opens that
+## card's tab and its pinned detail popup shortly after boot. Does nothing without the flag.
+func _apply_evidence_popup_args(args: PackedStringArray) -> void:
+	for a in args:
+		if a.begins_with("--evidence-card-state="):  # funds,tier: cards show SHORT / NEW / locked for it
+			var p := a.substr("--evidence-card-state=".length()).split(",")
+			if p.size() == 2:
+				_ev_card_state = Vector2i(int(p[0]), int(p[1]))
+	for a in args:
+		if not a.begins_with("--evidence-card-popup="):
+			continue
+		var id := a.substr("--evidence-card-popup=".length())
+		get_tree().create_timer(1.0).timeout.connect(func() -> void:
+			var def := _catalog.get_def(id)
+			if def == null:
+				return
+			_show_tab(def.tab)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			if _item_buttons.has(id):
+				_on_card_detail(_item_buttons[id] as BuildCard, CardDetailPopup.Mode.PINNED))
 
 
 func _on_card_hover(def: FacilityDef) -> void:

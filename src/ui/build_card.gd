@@ -8,8 +8,13 @@ extends Button
 ##   unaffordable striped red chip with a warning triangle and "SHORT $X", struck price; selectable
 ## The state mapping and the tooltip text are pure statics so they test without a scene.
 
+## Minimum touch/click target in px for every build-bar control (Tsuda: tablet and PC).
+const MIN_HIT := 48.0
 const CARD_W := 140.0
 const CARD_H := 126.0
+const INFO_HIT := Vector2(48.0, 48.0)  ## The (i) button hit rect; the drawn disc is smaller.
+const HOVER_DELAY_S := 0.3  ## Mouse hover time before the detail popup opens.
+const LONG_PRESS_MOVE_PX := 12.0  ## Finger drift that cancels a long-press (a scroll drag).
 const TAG_ROOM := 12.0
 const TILE_H := 60.0
 const LIP := 3.0
@@ -19,19 +24,29 @@ const CHIP_DARK := Color("#2B303B")
 const SHORT_FILL := Color("#B03A36")
 const SHORT_STRIPE := Color("#8E2D2A")
 
+## Emitted when the card wants the detail popup: mode is a CardDetailPopup.Mode value.
+signal detail_requested(card: BuildCard, mode: int)
+## Emitted when a hover popup for this card should close (pointer left, or the card was pressed).
+signal detail_hide_requested(card: BuildCard)
+
 var def: FacilityDef
 var number: int = 0  ## 1-based position in the tab; shown on the badge.
-var state: Dictionary = {"locked": false, "unaffordable": false, "short_amount": 0, "reason": ""}
+var state: Dictionary = {"locked": false, "unaffordable": false, "short_amount": 0, "reason": "", "is_new": false}
 var tab_name: String = ""
 var refund: int = 0
 var hud_theme: Theme  ## Theme for the custom tooltip (a tooltip window does not inherit the card's).
 var _icon_normal: Texture2D
 var _icon_hover: Texture2D
 var _icon_disabled: Texture2D
+var _long_timer: Timer
+var _hover_timer: Timer
+var _info: Button
+var _press_pos: Vector2 = Vector2.ZERO
+var _suppress_press: bool = false
 
 
 ## Resolves what a card must show for the current funds and tower tier. Pure.
-## Returns {locked: bool, unaffordable: bool, short_amount: int, reason: String}. A locked card is
+## Returns {locked, unaffordable, short_amount, reason, is_new}. A locked card is
 ## never "unaffordable" (the tier reason is the one to show); an unaffordable card stays selectable.
 static func resolve_state(funds: int, tier: int, item: FacilityDef) -> Dictionary:
 	var locked := item.tier > tier
@@ -43,6 +58,33 @@ static func resolve_state(funds: int, tier: int, item: FacilityDef) -> Dictionar
 		"unaffordable": short > 0,
 		"short_amount": short,
 		"reason": HudFormat.tier_badge(item.tier) if locked else "",
+		"is_new": not locked and is_new(item, tier),
+	}
+
+
+## Pure: text inside the SHORT chip. Exact below $1,000; above that rounded UP to whole thousands
+## ("SHORT $21K") so the chip fits a 140 px card without understating the gap. Full amount is in
+## the footer and the popup.
+static func short_chip_text(amount: int) -> String:
+	var shown := HudFormat.money(amount) if amount < 1000 else "$%dK" % int(ceil(float(amount) / 1000.0))
+	return "%s %s" % [TranslationServer.translate("SHORT"), shown]
+
+
+## Pure: whether a card carries the NEW tag. Stub rule (no per-player "seen" data exists yet): an
+## item is NEW while the tower sits at the tier that unlocked it, and only past the starting tier
+## (tier 1 is the opening set, nothing there is "new"). Driven by catalog `tier`, no extra flag.
+## When a seen-items save field lands, replace the body; callers and tests keep this signature.
+static func is_new(item: FacilityDef, tier: int) -> bool:
+	return item.tier > 1 and item.tier == tier
+
+
+## Pure: every control the build bar sizes, as {name: Vector2} minimum sizes, for the hit-target
+## test. Cards and tabs must be at least MIN_HIT high (and the (i) hit rect MIN_HIT square).
+static func bar_min_sizes() -> Dictionary:
+	return {
+		"card": Vector2(CARD_W, CARD_H),
+		"tab": Vector2(BuildTab.MIN_TAB_W, BuildTab.TAB_H),
+		"info": INFO_HIT,
 	}
 
 
@@ -199,71 +241,116 @@ func setup(item: FacilityDef, index: int, icons: Array, theme_ref: Theme, tab_la
 	mouse_exited.connect(queue_redraw)
 	focus_entered.connect(queue_redraw)
 	focus_exited.connect(queue_redraw)
+	_long_timer = Timer.new()
+	_long_timer.one_shot = true
+	_long_timer.wait_time = CardDetailPopup.LONG_PRESS_S
+	_long_timer.timeout.connect(_on_long_press)
+	add_child(_long_timer)
+	_hover_timer = Timer.new()
+	_hover_timer.one_shot = true
+	_hover_timer.wait_time = HOVER_DELAY_S
+	_hover_timer.timeout.connect(func() -> void:
+		if is_inside_tree() and _pointer_inside():
+			detail_requested.emit(self, CardDetailPopup.Mode.HOVER))
+	add_child(_hover_timer)
+	_info = Button.new()
+	_info.focus_mode = Control.FOCUS_NONE
+	_info.size = INFO_HIT
+	_info.tooltip_text = ""
+	_info.accessibility_name = TranslationServer.translate("Details")
+	var empty_sb := StyleBoxEmpty.new()
+	for n: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed", &"disabled", &"focus"]:
+		_info.add_theme_stylebox_override(n, empty_sb)
+	_info.draw.connect(_draw_info)
+	_info.pressed.connect(func() -> void: detail_requested.emit(self, CardDetailPopup.Mode.PINNED))
+	add_child(_info)
+	resized.connect(_layout_info)
+	_layout_info()
+	mouse_entered.connect(_on_mouse_entered)
+	mouse_exited.connect(_on_mouse_exited)
+	gui_input.connect(_on_gui_input)
 
 
 ## Re-resolves the state for the current funds and tier and redraws.
 func refresh(funds: int, tier: int) -> void:
 	state = resolve_state(funds, tier, def)
 	disabled = bool(state["locked"])
-	tooltip_text = tooltip_text_for(tier)
+	accessibility_name = tooltip_text_for(tier).replace("\n", ". ")
 	queue_redraw()
 
 
-## Plain tooltip for the current tier (also the fallback when no custom tooltip is shown).
+## Plain tooltip for the current tier (kept for tests and screen readers).
 func tooltip_text_for(tier: int) -> String:
 	return tooltip_plain(def, tr(def.name), refund, tier)
 
 
-func _make_custom_tooltip(_for_text: String) -> Object:
-	var tier := 99 if not bool(state["locked"]) else def.tier - 1
-	var outer := PanelContainer.new()
-	outer.theme = hud_theme
-	outer.theme_type_variation = ThemeBuilder.HUD_BAR
-	outer.custom_minimum_size = Vector2(320, 0)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 6)
-	outer.add_child(col)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 10)
-	col.add_child(head)
-	var tex := TextureRect.new()
-	tex.texture = _icon_normal
-	tex.custom_minimum_size = Vector2(48, 48)
-	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	head.add_child(tex)
-	var titles := VBoxContainer.new()
-	head.add_child(titles)
-	var title := Label.new()
-	title.text = tr(def.name)
-	title.theme_type_variation = ThemeBuilder.HUD_BRAND
-	titles.add_child(title)
-	var sub := Label.new()
-	sub.text = tab_name
-	sub.theme_type_variation = ThemeBuilder.HUD_CAPTION
-	titles.add_child(sub)
-	var paper := PanelContainer.new()
-	paper.theme_type_variation = ThemeBuilder.HUD_PAPER
-	col.add_child(paper)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 4)
-	paper.add_child(grid)
-	for r in tooltip_rows(def, refund, tier):
-		var k := Label.new()
-		k.text = String(r["label"])
-		k.theme_type_variation = ThemeBuilder.VARIATION_CAPTION
-		k.custom_minimum_size = Vector2(84, 0)
-		grid.add_child(k)
-		var v := Label.new()
-		v.text = String(r["value"])
-		v.theme_type_variation = ThemeBuilder.VARIATION_INK
-		v.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		v.custom_minimum_size = Vector2(190, 0)
-		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(v)
-	return outer
+## The normal-state art, for the detail popup header.
+func icon_normal() -> Texture2D:
+	return _icon_normal
+
+
+## True once if a long-press already showed the popup for the press that is now releasing; the HUD
+## then ignores the button's `pressed` so the card is not also selected.
+func take_press_suppressed() -> bool:
+	var was := _suppress_press
+	_suppress_press = false
+	return was
+
+
+func _pointer_inside() -> bool:
+	return get_global_rect().has_point(get_global_mouse_position())
+
+
+func _layout_info() -> void:
+	if _info != null:
+		_info.position = Vector2(size.x - INFO_HIT.x - 2.0, TAG_ROOM + 8.0)
+
+
+func _on_mouse_entered() -> void:
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_hover_timer.start()
+
+
+func _on_mouse_exited() -> void:
+	if _pointer_inside():
+		return  # Moved onto the (i) child; still over the card.
+	_hover_timer.stop()
+	detail_hide_requested.emit(self)
+
+
+func _on_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_suppress_press = false
+				_press_pos = mb.position
+				_hover_timer.stop()
+				detail_hide_requested.emit(self)
+				_long_timer.start()
+			else:
+				_long_timer.stop()
+		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			_hover_timer.stop()
+			detail_requested.emit(self, CardDetailPopup.Mode.PINNED)
+			accept_event()
+	elif event is InputEventMouseMotion and not _long_timer.is_stopped():
+		if (event as InputEventMouseMotion).position.distance_to(_press_pos) > LONG_PRESS_MOVE_PX:
+			_long_timer.stop()
+
+
+func _on_long_press() -> void:
+	_suppress_press = true
+	detail_requested.emit(self, CardDetailPopup.Mode.HELD)
+
+
+## Draws the (i) disc inside the 48 px hit rect (bottom right of it, clear of the lock and tag).
+func _draw_info() -> void:
+	var c := Vector2(INFO_HIT.x - 16.0, INFO_HIT.y - 14.0)
+	_info.draw_circle(c, 10.0, ThemeBuilder.CHARCOAL_LO)
+	_info.draw_arc(c, 10.0, 0.0, TAU, 20, ThemeBuilder.BRASS_HI, 1.5)
+	var f := ThemeBuilder.ui_font()
+	_info.draw_string(f, c + Vector2(-2.5, 4.5), "i", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ThemeBuilder.CREAM)
 
 
 func _draw() -> void:
@@ -308,6 +395,12 @@ func _draw() -> void:
 		var pc := Vector2(tile.end.x - 15.0, tile.position.y + 15.0)
 		draw_circle(pc, 12.0, ThemeBuilder.BRASS_HI)
 		ThemeBuilder.draw_padlock(self, Rect2(pc - Vector2(6.0, 7.0), Vector2(12.0, 14.0)), ThemeBuilder.INK)
+	if bool(state.get("is_new", false)):
+		var nt := TranslationServer.translate("NEW")
+		var nw2 := f.get_string_size(nt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		var ntag := Rect2(tile.end.x - nw2 - 18.0, tile.position.y + 5.0, nw2 + 12.0, 16.0)
+		_box(ntag, ThemeBuilder.BRASS_HI, ThemeBuilder.BRASS_LO, 1, 8)
+		draw_string(f, Vector2(ntag.position.x + 6.0, ntag.position.y + 12.0), nt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeBuilder.INK)
 	# Nameplate.
 	var plate := Rect2(inner.position.x, tile.end.y, inner.size.x, inner.end.y - tile.end.y)
 	var plate_col: Color = PLATE_LOCKED if locked else ThemeBuilder.CREAM
@@ -322,20 +415,20 @@ func _draw() -> void:
 		_chip_text(chip, BRONZE, String(state["reason"]), ThemeBuilder.CREAM, f, true)
 	elif short:
 		var price := price_text(def)
-		var pw := f.get_string_size(price, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-		var struck := Rect2(chip.position, Vector2(pw + 4.0, chip.size.y))
+		var pw := f.get_string_size(price, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		var struck := Rect2(chip.position, Vector2(pw + 2.0, chip.size.y))
 		var py := chip.position.y + 14.0
-		draw_string(f, Vector2(struck.position.x + 2.0, py), price, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#5A5A66"))
+		draw_string(f, Vector2(struck.position.x + 2.0, py), price, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#5A5A66"))
 		draw_line(Vector2(struck.position.x, py - 4.0), Vector2(struck.end.x - 2.0, py - 4.0), Color("#5A5A66"), 1.5)
-		var sc := Rect2(struck.end.x + 3.0, chip.position.y, chip.end.x - struck.end.x - 3.0, chip.size.y)
+		var sc := Rect2(struck.end.x + 1.0, chip.position.y, chip.end.x - struck.end.x - 1.0, chip.size.y)
 		_box(sc, SHORT_FILL, ThemeBuilder.CREAM, 1, 9)
 		_hatch(sc.grow(-2.0), SHORT_STRIPE, 6.0)
-		var stext := "%s %s" % [TranslationServer.translate("SHORT"), HudFormat.money(int(state["short_amount"]))]
-		var sz := _fit(stext, f, 11, sc.size.x - 22.0)
+		var stext := short_chip_text(int(state["short_amount"]))
+		var sz := _fit(stext, f, 11, sc.size.x - 18.0)
 		var tw := f.get_string_size(stext, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
-		var tx := sc.get_center().x - (tw + 14.0) * 0.5
-		_triangle(Vector2(tx + 6.0, sc.get_center().y + 0.5), 6.0, ThemeBuilder.CREAM, SHORT_FILL)
-		_outlined(f, Vector2(tx + 14.0, sc.get_center().y + 4.0), stext, sz, ThemeBuilder.CREAM, SHORT_FILL)
+		var tx := sc.get_center().x - (tw + 12.0) * 0.5
+		_triangle(Vector2(tx + 5.0, sc.get_center().y + 0.5), 6.0, ThemeBuilder.CREAM, SHORT_FILL)
+		_outlined(f, Vector2(tx + 12.0, sc.get_center().y + 4.0), stext, sz, ThemeBuilder.CREAM, SHORT_FILL)
 	else:
 		_chip_text(chip, CHIP_DARK, price_text(def), ThemeBuilder.BRASS_HI, f, false)
 	# Tags.
