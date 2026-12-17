@@ -86,10 +86,20 @@
 			"env_condo_l3p2",
 			"env_condo_l3p3",
 			"env_condo_l3p4"
+		],
+		"penthouse_critic": [
+			"env_critic_l3p1",
+			"env_critic_l3p2",
+			"env_critic_l3p3"
+		],
+		"transit_hub": [
+			"env_transithub_l4p1",
+			"env_transithub_l4p2"
 		]
 	},
 	"size_suffix": {
 		"cinema": "1920x512",
+		"transit_hub": "1920x768",
 		"escalator": "384x512"
 	},
 	"animation": {
@@ -118,7 +128,8 @@
 	"dirty_infix": {
 		"hotel_single": "dirty",
 		"hotel_double": "dirty",
-		"hotel_penthouse": "dirty"
+		"hotel_penthouse": "dirty",
+		"penthouse_critic": "dirty"
 	},
 	"tiles": {
 		"lobby": {
