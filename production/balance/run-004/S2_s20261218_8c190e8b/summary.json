@@ -1,0 +1,42 @@
+{
+	"awards": {
+		"2": 2
+	},
+	"data_hash": "8c190e8b",
+	"end_reason": "complete",
+	"first_size_met_q": {
+		"2": 1
+	},
+	"lifts_state_hash": 2887530844,
+	"max_negative_streak": 0,
+	"min_funds": 0,
+	"peak_population": 456,
+	"quarters_run": 14,
+	"run_id": "S2_s20261218_8c190e8b",
+	"seed": 20261218,
+	"strategy": "S2",
+	"strategy_name": "S2",
+	"verdicts": {
+		"2": "too_fast",
+		"3": "incomplete",
+		"4": "not_implemented"
+	},
+	"wall_ms_per_quarter": [
+		928,
+		3676,
+		7511,
+		8189,
+		4785,
+		2980,
+		3070,
+		3476,
+		2923,
+		3082,
+		4273,
+		3544,
+		3475,
+		3181
+	],
+	"wall_seconds": 55.124,
+	"working_floor": 29
+}

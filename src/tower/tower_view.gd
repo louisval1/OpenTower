@@ -78,6 +78,8 @@ func _room_texture(p: TowerModel.Placement) -> Texture2D:
 	return _abs_sprite(model.variants.sprite_path(p.def_id, p.variant, w))
 
 
+const GHOST_LABEL_MIN_PX := 14.0
+
 ## Shows ghost rectangles: {cell:Vector2i, size:Vector2i, valid:bool, label:String}.
 func set_preview(rects: Array[Dictionary]) -> void:
 	_preview = rects
@@ -166,7 +168,17 @@ func _draw() -> void:
 		draw_rect(rect, Color(GHOST_OK.r, GHOST_OK.g, GHOST_OK.b, 1.0) if ok else Color(GHOST_BAD.r, GHOST_BAD.g, GHOST_BAD.b, 1.0), false, 2.0 / zoom_f)
 		var label: String = r.get("label", "")
 		if label != "":
-			draw_string(font, rect.position + Vector2(4.0, -6.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color.WHITE)
+			_draw_ghost_label(font, rect.position, label, zoom_f)
+
+
+## Ghost reason label: at least GHOST_LABEL_MIN_PX on screen at any zoom, on a dark backing plate.
+func _draw_ghost_label(font: Font, rect_pos: Vector2, label: String, zoom_f: float) -> void:
+	var fs := maxi(1, ceili(GHOST_LABEL_MIN_PX / maxf(zoom_f, 0.01)))
+	var pad := 4.0 / maxf(zoom_f, 0.01)
+	var ts := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+	var plate := Rect2(rect_pos + Vector2(0.0, -ts.y - pad * 2.0), ts + Vector2(pad * 2.0, pad * 2.0))
+	draw_rect(plate, Color(0.08, 0.07, 0.1, 0.85))
+	draw_string(font, plate.position + Vector2(pad, pad + font.get_ascent(fs)), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
 
 
 func _placement_rect(p: TowerModel.Placement) -> Rect2:

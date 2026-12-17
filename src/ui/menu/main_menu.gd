@@ -39,6 +39,7 @@ var _build_label: Label
 var _modal: Control
 var _overlay: Control  ## Options or Load screen currently open over the backdrop
 var _continue_slot: String = ""
+var _input_mode: InputModeService = InputModeService.new()
 
 
 func _ready() -> void:
@@ -64,6 +65,24 @@ func _ready() -> void:
 	_layout()
 	_layout.call_deferred()
 	_focus_first()
+	_input_mode.input_mode_changed.connect(func(m: int) -> void:
+		set_touch_mode(m == InputModeService.Mode.TOUCH))
+	set_touch_mode(DisplayServer.is_touchscreen_available())
+
+
+## Raw events pick Touch vs Mouse mode for the 48 px touch targets.
+func _input(event: InputEvent) -> void:
+	_input_mode.notify_event(event)
+
+
+## Touch mode: every menu button (plates and footer links) is at least 48 px tall.
+func set_touch_mode(on: bool) -> void:
+	for id in buttons:
+		(buttons[id] as PlateButton).set_touch_mode(on)
+	if _footer != null:
+		for c in _footer.get_children():
+			if c is Button:
+				(c as Button).custom_minimum_size.y = PlateButton.TOUCH_MIN_HEIGHT if on else 0.0
 
 
 ## Project version string, or VERSION_FALLBACK when the setting is absent or empty.

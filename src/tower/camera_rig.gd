@@ -10,15 +10,11 @@ extends Camera2D
 ## Emitted whenever position or zoom changes (the view redraws on it).
 signal moved
 
+const TOUCH_CONFIG_PATH := "res://assets/data/touch_input.json"
+
 ## Allowed zoom factors. At 64 px/m, 0.5 shows what 1.0 showed at 32 px/m, so the old indices keep their framing.
 const ZOOM_STEPS: Array[float] = [0.25, 0.5, 1.0, 2.0]
 const DEFAULT_ZOOM_INDEX: int = 1
-const ACTIONS := {
-	&"cam_left": [KEY_A, KEY_LEFT],
-	&"cam_right": [KEY_D, KEY_RIGHT],
-	&"cam_up": [KEY_W, KEY_UP],
-	&"cam_down": [KEY_S, KEY_DOWN],
-}
 
 ## Keyboard / edge pan speed in screen pixels per second.
 @export var pan_speed: float = 900.0
@@ -31,9 +27,16 @@ const ACTIONS := {
 var _zoom_index: int = DEFAULT_ZOOM_INDEX
 var _mid_dragging: bool = false
 
+## Touch vs Mouse detection (design/ui/touch-controls-spec.md section 1).
+var input_mode: InputModeService = InputModeService.new()
+## Gesture classifier fed from raw touch events; BuildController and this rig subscribe to it.
+var touch_router: TouchGestureRouter = TouchGestureRouter.load_from_file(TOUCH_CONFIG_PATH)
+
 
 func _ready() -> void:
 	_register_actions()
+	touch_router.pan.connect(func(d: Vector2) -> void: pan_by_screen(-d))
+	touch_router.pinch_step.connect(zoom_step_at)
 	_apply_zoom()
 
 
@@ -71,7 +74,24 @@ func frame_rect(rect: Rect2) -> void:
 	_set_center(rect.get_center())
 
 
+## Zooms one ZOOM_STEPS step in (+1) or out (-1) keeping the world point under `screen_pos` fixed.
+func zoom_step_at(step: int, screen_pos: Vector2) -> void:
+	_zoom_at(step, screen_pos)
+
+
+## Feeds the HUD blocker hit test used on touch-down (Callable(Vector2) -> bool).
+func set_touch_ui_blocker(blocker: Callable) -> void:
+	touch_router.ui_blocker = blocker
+
+
+## Raw events are read in _input so touch releases are never lost behind the HUD.
+func _input(event: InputEvent) -> void:
+	input_mode.notify_event(event)
+	touch_router.handle_event(event, Time.get_ticks_msec())
+
+
 func _process(delta: float) -> void:
+	touch_router.update(Time.get_ticks_msec())
 	var dir := Input.get_vector(&"cam_left", &"cam_right", &"cam_up", &"cam_down")
 	dir += _edge_direction()
 	if dir != Vector2.ZERO:
@@ -79,6 +99,8 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if InputModeService.is_emulated_mouse(event):
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		match mb.button_index:
@@ -95,7 +117,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _edge_direction() -> Vector2:
-	if not edge_scroll_enabled or not get_window().has_focus():
+	if not edge_scroll_enabled or input_mode.is_touch() or not get_window().has_focus():
 		return Vector2.ZERO
 	var vp := get_viewport()
 	var size := vp.get_visible_rect().size
@@ -139,10 +161,4 @@ func _set_center(p: Vector2) -> void:
 
 
 func _register_actions() -> void:
-	for action: StringName in ACTIONS:
-		if not InputMap.has_action(action):
-			InputMap.add_action(action)
-			for key: int in ACTIONS[action]:
-				var ev := InputEventKey.new()
-				ev.physical_keycode = key as Key
-				InputMap.action_add_event(action, ev)
+	InputActions.ensure_registered()  # cam_* actions and their keys: assets/data/input_actions.json

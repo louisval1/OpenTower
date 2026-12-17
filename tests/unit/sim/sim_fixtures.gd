@@ -22,6 +22,8 @@ static func catalog_dict(funds: int = START_FUNDS) -> Dictionary:
 		"facilities": [
 			{"id": "lobby", "kind": "structure", "tab": "structure", "cost": 300, "floors": "ground"},
 			{"id": "floor", "kind": "structure", "tab": "structure", "cost": 150, "floors": "above"},
+			{"id": "sky_lobby", "kind": "structure", "tab": "structure", "tier": 3, "cost": 400, "floors": "sky",
+					"sim": {"upkeep_per_cell_per_quarter": 2}},
 			{"id": "office", "kind": "facility", "tab": "structure", "width": OFFICE_W, "cost": 18000,
 					"floors": "above", "sim": {"role": "office_worker", "occupants": 6,
 					"rent_per_quarter": 5000, "upkeep_per_quarter": 600}},
@@ -35,6 +37,13 @@ static func catalog_dict(funds: int = START_FUNDS) -> Dictionary:
 			{"id": "lift", "kind": "shaft", "tab": "structure", "width": 4, "floors_min": 2,
 					"floors_max": 30, "cost": 2500, "floors": "any", "sim": {"cars_min": 1, "cars_max": 8,
 					"car_cost": 8000, "upkeep_per_floor_per_quarter": 15, "upkeep_per_car_per_quarter": 150}},
+			{"id": "express_lift", "kind": "shaft", "tab": "structure", "tier": 3, "width": 6, "floors_min": 15,
+					"floors_max": 100, "cost": 4000, "floors": "any", "sim": {"cars_min": 1, "cars_max": 8,
+					"car_cost": 14000, "speed_mult": 3.0, "car_capacity": 16, "default_depart_wait_s": 10,
+					"stop_floor_kind": ["lobby", "sky_lobby"], "upkeep_per_floor_per_quarter": 20,
+					"upkeep_per_car_per_quarter": 250}},
+			{"id": "escalator", "kind": "facility", "tab": "structure", "width": 6, "floors_tall": 2,
+					"cost": 20000, "floors": "any", "sim": {"upkeep_per_quarter": 500}},
 			{"id": "kiosk", "kind": "facility", "tab": "structure", "width": 2, "cost": 100, "floors": "any"},
 		],
 	}

@@ -1,0 +1,42 @@
+{
+	"awards": {
+		"2": 3
+	},
+	"data_hash": "1d88ad89",
+	"end_reason": "complete",
+	"first_size_met_q": {
+		"2": 2
+	},
+	"lifts_state_hash": 2818214923,
+	"max_negative_streak": 0,
+	"min_funds": 0,
+	"peak_population": 1013,
+	"quarters_run": 14,
+	"run_id": "S3_s20261217_1d88ad89",
+	"seed": 20261217,
+	"strategy": "S3",
+	"strategy_name": "S3",
+	"verdicts": {
+		"2": "on_target",
+		"3": "incomplete",
+		"4": "not_implemented"
+	},
+	"wall_ms_per_quarter": [
+		1100,
+		1781,
+		2163,
+		2904,
+		5282,
+		4370,
+		4235,
+		10782,
+		11194,
+		24638,
+		26612,
+		38347,
+		22584,
+		8507
+	],
+	"wall_seconds": 164.537,
+	"working_floor": 29
+}

@@ -25,6 +25,12 @@ var _mode_box: VBoxContainer
 var _mode_menus: Dictionary = {}  ## block id -> OptionButton
 var _readout: Label
 var _message: Label
+var _depart_label: Label  ## Touch mode: the depart tooltip text, visible (no hover on touch)
+var _close: Button
+var _touch: bool = false
+
+const TOUCH_MIN_HEIGHT := 48.0
+var _touch_h: float = TOUCH_MIN_HEIGHT
 
 
 ## Builds the controls and binds them to the model (and the sim for the live readout; may be null).
@@ -65,6 +71,10 @@ func setup(model: TowerModel, sim: Simulation) -> void:
 	_depart.suffix = "s"
 	_depart.value_changed.connect(_on_depart)
 	col.add_child(_depart)
+	_depart_label = Label.new()
+	_depart_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_depart_label.visible = false
+	col.add_child(_depart_label)
 	col.add_child(_heading("Stops"))
 	_stops_label = Label.new()
 	_stops_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -87,9 +97,35 @@ func setup(model: TowerModel, sim: Simulation) -> void:
 	close.text = tr("Close")
 	close.pressed.connect(show_shaft.bind(-1))
 	col.add_child(close)
+	_close = close
 	model.changed.connect(_refresh)
 	if sim != null:
 		sim.minute_ticked.connect(func(_m: int) -> void: _refresh_readout())
+
+
+## Style hook: touch mode gives every control a 48 px minimum height and shows the depart text as a label.
+func set_touch_mode(on: bool) -> void:
+	_touch = on
+	_apply_touch()
+
+
+## Sets the touch minimum height (virtual px) so controls render at least 48 px on screen.
+func set_target_px(px: float) -> void:
+	_touch_h = px
+	_apply_touch()
+
+
+func _apply_touch() -> void:
+	var h := _touch_h if _touch else 0.0
+	var ctrls: Array = [_cars, _depart, _close]
+	ctrls.append_array(_stop_boxes.values())
+	ctrls.append_array(_mode_menus.values())
+	for c in ctrls:
+		if c != null:
+			(c as Control).custom_minimum_size.y = h
+	if _depart_label != null:
+		_depart_label.visible = _touch
+		_depart_label.text = _depart.tooltip_text
 
 
 ## Shows the editor for a shaft uid; -1 (or a uid that is not a shaft) hides it.
@@ -155,6 +191,7 @@ func _rebuild() -> void:
 			_mode_box.add_child(row)
 			_mode_menus[b.id] = ob
 	_syncing = false
+	_apply_touch()
 	_refresh()
 
 
@@ -187,6 +224,8 @@ func _refresh() -> void:
 		var cur: String = str(modes.get(id, _default_mode(id)))
 		(_mode_menus[id] as OptionButton).select(maxi(0, LiftConfig.MODES.find(cur)))
 	_syncing = false
+	if _depart_label != null:
+		_depart_label.text = _depart.tooltip_text
 	_refresh_readout()
 
 
