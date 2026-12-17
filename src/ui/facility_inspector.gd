@@ -41,6 +41,12 @@ var _rent_slot: VBoxContainer
 var _scroll: ScrollContainer
 var _body: VBoxContainer
 var _target_px: float = MIN_TARGET
+var _opened_ms: int = 0  ## Ticks when the panel last became visible (or restart_view_timer was called).
+var _was_shown: bool = false
+var _last_view_s: float = 0.0  ## Seconds the panel was visible the last time it was hidden.
+
+## Test seam: returns the current time in milliseconds. Defaults to Time.get_ticks_msec.
+var time_source: Callable = Callable()
 
 
 ## Pure: which rows to show for an info Dictionary, in ROW_ORDER. Each row is {id, label, value, fraction}
@@ -110,6 +116,7 @@ static func panel_rect(viewport: Vector2, insets: Dictionary, top_y: float, bott
 func _init() -> void:
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	visibility_changed.connect(_on_visibility_changed)
 	theme_type_variation = ThemeBuilder.HUD_WINDOW
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
@@ -199,6 +206,33 @@ func show_info(info: Dictionary, icon: Texture2D = null) -> void:
 	_stats_box.get_parent().visible = _any_visible(["occupancy", "visits", "stress", "service"])
 	_money_box.get_parent().visible = _any_visible(["upkeep", "income"])
 	visible = true
+
+
+## Seconds the panel has been visible (real time, not game time): running while visible, the final
+## value of the last viewing once hidden. Read by Hud to report `facility_panel_viewed`.
+func visible_seconds() -> float:
+	if visible:
+		return maxf(float(_now_ms() - _opened_ms) / 1000.0, 0.0)
+	return _last_view_s
+
+
+## Restarts the visible-time stopwatch (the panel switched to another facility without hiding).
+func restart_view_timer() -> void:
+	_opened_ms = _now_ms()
+
+
+func _now_ms() -> int:
+	return int(time_source.call()) if time_source.is_valid() else Time.get_ticks_msec()
+
+
+func _on_visibility_changed() -> void:
+	if visible == _was_shown:
+		return  # an ancestor toggled; the panel's own flag did not change
+	_was_shown = visible
+	if visible:
+		_opened_ms = _now_ms()
+	else:
+		_last_view_s = maxf(float(_now_ms() - _opened_ms) / 1000.0, 0.0)
 
 
 ## Hides the panel and reports it through `closed`.

@@ -40,6 +40,7 @@ var _structs: Dictionary = {}  ## Vector2i -> def id, last seen
 var _known: Dictionary = {}  ## placement uid -> {def_id, cars, stops, modes, usable}
 var _reachable: Dictionary = {}  ## placement uid -> true once facility_reachable fired
 var _wait_baseline_s: float = 0.0  ## Tower wait sampled at the T07 peak window; 0.0 = none yet.
+var _numbers_seen: Dictionary = {}  ## which -> true for hud_numbers_inspected (distinct count for T01).
 var _wait_tries: int = 0  ## Re-run verdicts emitted since the baseline was taken.
 
 
@@ -77,7 +78,7 @@ func bind_simulation(sim: Simulation) -> void:
 	sim.lift_event.connect(_on_lift_event)
 
 
-## Connects the HUD's existing overlay and report toggles. `hud` is any object with those signals.
+## Connects the HUD's overlay/report toggles and inspection signals. `hud` is any object with those signals.
 func bind_hud(hud: Object) -> void:
 	if hud.has_signal("lift_overlay_toggled"):
 		hud.connect("lift_overlay_toggled", func(on: bool) -> void: emit_event("lift_overlay_toggled", {"on": on}))
@@ -85,6 +86,28 @@ func bind_hud(hud: Object) -> void:
 		hud.connect("tower_report_toggled", func(on: bool) -> void: emit_event("tower_report_toggled", {"on": on}))
 	if hud.has_signal("finance_report_toggled"):
 		hud.connect("finance_report_toggled", func(on: bool) -> void: emit_event("finance_report_toggled", {"on": on}))
+	# Inspection events; each is guarded so a HUD without the signal still binds.
+	_numbers_seen.clear()
+	if hud.has_signal("hud_numbers_inspected"):
+		hud.connect("hud_numbers_inspected", _on_numbers_inspected)
+	if hud.has_signal("person_selected"):
+		hud.connect("person_selected", func(uid: int, tint: int) -> void: emit_event("person_selected", {"uid": uid, "tint": tint}))
+	if hud.has_signal("facility_panel_viewed"):
+		hud.connect("facility_panel_viewed", func(uid: int, def_id: String, visible_s: float) -> void:
+			emit_event("facility_panel_opened", {"uid": uid, "def_id": def_id, "visible_s": visible_s}))
+	if hud.has_signal("tower_report_tab"):
+		hud.connect("tower_report_tab", func(tab: StringName) -> void: emit_event("tower_report_tab", {"tab": String(tab)}))
+	if hud.has_signal("requirement_row_inspected"):
+		hud.connect("requirement_row_inspected", func(row: StringName) -> void: emit_event("requirement_row_inspected", {"row_id": String(row)}))
+	if hud.has_signal("continue_pressed"):
+		hud.connect("continue_pressed", func() -> void: emit_event("continue_pressed"))
+
+
+## hud_numbers_inspected carries `which` and `distinct` (different numbers inspected so far; T01's trigger
+## needs distinct >= min_numbers).
+func _on_numbers_inspected(which: StringName) -> void:
+	_numbers_seen[String(which)] = true
+	emit_event("hud_numbers_inspected", {"which": String(which), "distinct": _numbers_seen.size()})
 
 
 ## Disconnects from the model and simulation.
