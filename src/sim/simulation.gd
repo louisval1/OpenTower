@@ -109,6 +109,7 @@ var income_last_q: Dictionary = {}  ## placement uid -> income posted last quart
 var closed_until: Dictionary = {}  ## floor -> minute a timed closure ends (fire repairs, evacuations)
 
 var _income_cur: Dictionary = {}
+var rush_room_uid: int = 0  ## Hotel room the crew cleans before any other job (critic rush order; 0 none).
 var infested_rooms: Dictionary = {}  ## Hotel room uid -> first infested day (shared with the active pest event; view flag `infested`).
 var dirty_since: Dictionary = {}  ## Hotel room uid -> minute it became dirty (not saved; unknown entries start when first seen).
 var _pest_lost: int = 0  ## Lost nights on infested rooms not yet taken by the pest event.
@@ -166,6 +167,8 @@ func _init(p_model: TowerModel, p_config: SimConfig, p_prestige: PrestigeConfig 
 	ScareEvent.register(events)
 	PowerCutEvent.register(events)
 	PestEvent.register(events)
+	CriticEvent.register(events)
+	TimeCapsuleEvent.register(events)
 	room_dirty_changed.connect(_track_dirty_since)
 	events.event_started.connect(func(r: EventRecord) -> void: event_started.emit(r))
 	events.event_phase_changed.connect(func(r: EventRecord, o: int, n: int) -> void: event_phase_changed.emit(r, o, n))
@@ -720,7 +723,10 @@ func _build_met_map(row: PrestigeConfig.Row) -> Dictionary:
 			present[pl4.def_id] = true
 	var out: Dictionary = {}
 	for b: String in row.build:
-		out[b] = present.has(b)
+		if b == CriticEvent.PSEUDO_ID:  # pseudo id: a Penthouse stands and a good review was received (spec m6 3.6)
+			out[b] = present.has(CriticEvent.PENTHOUSE_ID) and events.critic_good
+		else:
+			out[b] = present.has(b)
 	return out
 
 
@@ -1118,6 +1124,8 @@ func _on_phase_end(p: Person, ev: Ev) -> void:
 		_guest_done(p, ev.failed)
 	elif p.role == "visitor":
 		_visitor_done(p, ev.failed)
+	elif p.role == "critic":
+		_critic_done(p, ev.failed, ev.minutes)
 	elif p.role == "staff":
 		_staff_done(p, ev.failed, float(_now))
 
@@ -1184,6 +1192,8 @@ func _abort_trip(p: Person, t: float) -> void:
 		_guest_done(p, true)
 	elif p.role == "visitor":
 		_visitor_done(p, true)
+	elif p.role == "critic":
+		_critic_done(p, true, 0.0)
 	elif p.role == "staff":
 		_staff_done(p, true, t)
 
@@ -1746,6 +1756,47 @@ func security_posts() -> Array[TowerModel.Placement]:
 	return out
 
 
+## Spawns the critic (role "critic": not in the census, stress 0, a normal public lift user) at the street,
+## bound for the Penthouse. Returns the person uid, or -1 when the Penthouse is gone. A critic with no route
+## ends up with `trip == null` (the event scores it 0).
+func spawn_critic(penthouse_uid: int) -> int:
+	var pl: TowerModel.Placement = _live.get(penthouse_uid, null) as TowerModel.Placement
+	if pl == null:
+		return -1
+	var p := Person.new()
+	p.uid = _next_person_uid
+	_next_person_uid += 1
+	p.role = "critic"
+	p.home_uid = pl.uid
+	p.home_floor = pl.cell.y
+	p.home_x = pl.cell.x + pl.width * 0.5
+	p.lane = p.uid % config.lane_count
+	p.loc = Person.Loc.OFFSITE
+	p.rest_since = float(_now)
+	p.rest_rate_per_hour = _rest_rate(p)
+	_persons[p.uid] = p
+	_floor_index_dirty = true
+	person_spawned.emit(p.uid)
+	_street_trip(p, float(_now), true)
+	model.set_population(_persons.size())
+	return p.uid
+
+
+## Removes the critic person (leaves the tower).
+func remove_critic(uid: int) -> void:
+	if person(uid) != null:
+		_remove_person(uid)
+		model.set_population(_persons.size())
+
+
+## The critic's trip ended (or failed): tells the active critic event, which scores the visit.
+func _critic_done(p: Person, failed: bool, minutes: float) -> void:
+	for r: EventRecord in events.active_of_type(CriticEvent.TYPE):
+		var rec: CriticEvent = r as CriticEvent
+		if rec.critic_uid == p.uid:
+			rec.arrived_at(self, events, failed, minutes, _now)
+
+
 ## Penthouse hook for the Critic (M6): the room is clean and vacant.
 func critic_ready(placement_uid: int) -> bool:
 	var fs: FacilityState = facility_state(placement_uid)
@@ -1946,7 +1997,7 @@ func _dispatch_cleaners(t: float) -> void:
 		var best_df: float = INF
 		var best_dx: float = INF
 		var best_route: RoutePlanner.Route = null
-		var best_inf: bool = false
+		var best_pri: int = -1
 		for fs: FacilityState in dirty:
 			if fs.cleaner_uid != 0:
 				continue
@@ -1958,9 +2009,10 @@ func _dispatch_cleaners(t: float) -> void:
 			fs.unservable = false
 			var df: float = absf(float(pl.cell.y - p.at_floor))
 			var dx: float = absf(ax - p.at_x)
-			var inf: bool = infested_rooms.has(fs.uid)  # infested rooms are the crew's first job (spec m6 3.5)
-			if best == null or (inf and not best_inf) or (inf == best_inf and (df < best_df or (df == best_df and dx < best_dx))):
-				best_inf = inf
+			# rush-clean order first, then infested rooms (spec m6 3.5, 3.6), then the nearest
+			var pri: int = 2 if (rush_room_uid != 0 and fs.uid == rush_room_uid) else (1 if infested_rooms.has(fs.uid) else 0)
+			if best == null or pri > best_pri or (pri == best_pri and (df < best_df or (df == best_df and dx < best_dx))):
+				best_pri = pri
 				best = fs
 				best_df = df
 				best_dx = dx
@@ -2024,6 +2076,8 @@ func _on_cleaned(p: Person, ev: Ev) -> void:
 		fs.room = FacilityState.Room.CLEAN
 		fs.cleaner_uid = 0
 		infested_rooms.erase(fs.uid)
+		if fs.uid == rush_room_uid:
+			rush_room_uid = 0
 		room_dirty_changed.emit(fs.uid, false)
 	var crew: FacilityState = facility_state(p.home_uid)
 	if crew != null:

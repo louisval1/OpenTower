@@ -13,6 +13,6 @@
   "pests": {"class": "minor", "min_tier": 2, "spawn_p": 0.15, "dirty_age_min": 1440, "max_spawn_per_day": 2, "spread_p": 0.5, "max_infested_total": 12, "apartment_notice_days": 3, "exterminate_min": 60,
     "exterminator_cost": 4000, "pest_guest_stress": 25, "pest_nearby_stress": 4, "lost_nights_handled": 4, "nearby_floors": 1, "nearby_cells": 12, "apartment_ids": ["apartment", "condo"]},
   "critic": {"class": "minor", "min_tier": 3, "delay_days": [1, 3], "arrival_minute": 600, "stay_min": 120, "pass_score": 60, "retry_quarters": 2, "trip_free_min": 4, "trip_penalty": 6, "clean_penalty": 25,
-    "neighbour_penalty": 15, "neighbour_floors": 2, "rush_clean_cost": 2000, "quiet_days_before": 1},
+    "neighbour_penalty": 15, "neighbour_floors": 2, "rush_clean_cost": 2000, "quiet_days_before": 1, "gate_tier": 4, "required_ids": ["clinic", "recycling_plant"]},
   "time_capsule": {"class": "minor", "triggers": ["basement_first_built"], "p": 0.02, "pity_floor": 4, "bonus": 20000, "max": 3, "milestone_floors": [20, 40]}},
  "feed": {"capacity": 50, "snooze_game_hours": 24, "resolved_strike_s": 3, "severity": {"fire": 3, "security_scare": 3, "power_cut": 3, "pests": 2, "critic": 2, "time_capsule": 1}}}
