@@ -14,7 +14,7 @@ signal rent_level_changed(uid: int, level: String)  ## A placement's rent level 
 enum Result {
 	OK, UNKNOWN_ITEM, LOCKED, NO_FUNDS, OUT_OF_LOT, WRONG_FLOOR, NO_SUPPORT,
 	NO_FLOOR, OCCUPIED, ALREADY_BUILT, NOTHING_THERE, SUPPORTS_BUILDING,
-	TOO_SHORT, TOO_TALL, INVALID_VALUE, BAD_FLOOR, TOO_NARROW,
+	TOO_SHORT, TOO_TALL, INVALID_VALUE, BAD_FLOOR, TOO_NARROW, TOO_MANY,
 }
 
 const SKY_LOBBY_ID: String = "sky_lobby"
@@ -103,6 +103,7 @@ static func result_text(r: Result) -> String:
 		Result.INVALID_VALUE: return "Invalid setting."
 		Result.BAD_FLOOR: return "Sky lobbies go on floors 15, 30, 45 and so on."
 		Result.TOO_NARROW: return "Sky lobby is too narrow."
+		Result.TOO_MANY: return "The tower already has the most of these it can hold."
 	return ""
 
 
@@ -146,6 +147,11 @@ func check_place(def_id: String, cell: Vector2i) -> Result:
 			# "any": every floor, but ground holds the lobby only (a slab or shaft cell is not a lobby).
 			if def.is_structure() and cell.y == 0:
 				return Result.WRONG_FLOOR
+	if bool(def.sim.get("hub", false)):
+		if cell.y != endgame.hub_top_floor:
+			return Result.WRONG_FLOOR  # the hub's top floor sits directly under the lobby
+		if hub_count() >= endgame.max_hubs:
+			return Result.TOO_MANY
 	if def.is_structure():
 		if _structures.has(cell):
 			if not _is_convertible(def, cell):
@@ -169,6 +175,16 @@ func check_place(def_id: String, cell: Vector2i) -> Result:
 	if funds < cost:
 		return Result.NO_FUNDS
 	return Result.OK
+
+
+## Number of Transit Hubs (facilities with `sim.hub`) in the tower.
+func hub_count() -> int:
+	var n: int = 0
+	for pl: Placement in placements():
+		var d: FacilityDef = catalog.get_def(pl.def_id)
+		if d != null and bool(d.sim.get("hub", false)):
+			n += 1
+	return n
 
 
 ## Lowest buildable floor index: the lower of the saved `min_build_floor` and the underground rule.
