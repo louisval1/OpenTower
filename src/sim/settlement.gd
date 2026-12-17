@@ -5,6 +5,7 @@ extends RefCounted
 
 var current: Ledger = Ledger.new()
 var history: Array[Ledger] = []
+var max_history: int = 0  ## Quarters kept (oldest trimmed); 0 keeps all.
 
 
 ## rent_i = rent_per_quarter * occupied_days / days_per_quarter (integer).
@@ -21,12 +22,16 @@ func record_snack_sale(amount: int) -> void:
 
 
 ## Finishes the quarter with the given rent and upkeep totals; returns the closed ledger.
-func close_quarter(quarter: int, rent: int, upkeep: int) -> Ledger:
+func close_quarter(quarter: int, rent: int, upkeep: int, construction: Dictionary = {}) -> Ledger:
 	var closed: Ledger = current
 	closed.quarter = quarter
 	closed.rent = rent
 	closed.upkeep = upkeep
+	closed.construction_spent = int(construction.get("spent", 0))
+	closed.construction_refunded = int(construction.get("refunded", 0))
 	history.append(closed)
+	while max_history > 0 and history.size() > max_history:
+		history.pop_front()
 	current = Ledger.new()
 	return closed
 
@@ -34,3 +39,15 @@ func close_quarter(quarter: int, rent: int, upkeep: int) -> Ledger:
 ## Funds change still owed at quarter end (apartment sales were already credited at move-in).
 static func amount_to_post(ledger: Ledger) -> int:
 	return ledger.net() - ledger.apartment_sales
+
+
+func record_grant(amount: int) -> void:
+	current.grants += amount
+
+
+## Trend arrow of net vs the previous quarter: 1 up, -1 down, 0 flat (within flat_band of |previous|).
+static func trend(net: int, previous_net: int, flat_band: float) -> int:
+	var diff: int = net - previous_net
+	if absf(float(diff)) <= flat_band * absf(float(previous_net)):
+		return 0
+	return 1 if diff > 0 else -1

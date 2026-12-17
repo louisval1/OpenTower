@@ -13,6 +13,9 @@ extends RefCounted
 signal minute_ticked(minute: int)  ## After each whole minute step.
 signal day_changed(day: int)  ## At each midnight rollover, with the new day index.
 signal quarter_settled(quarter: int, ledger: Ledger)  ## After evaluation and settlement, with the ended quarter.
+signal tier_changed(new_tier: int, grant: int)  ## A tier was awarded at quarter end (unlock panel; the UI pauses). Fires once per tier.
+signal tier_checked(quarter: int, qualified: bool, hold_count: int)  ## After every tier check.
+signal census_taken(day: int, census: Dictionary)  ## Daily 22:00 census: {day, total, worker, resident, guest, visitor}.
 signal person_spawned(uid: int)
 signal person_removed(uid: int)
 signal lift_event(event: LiftEvent)  ## Every lift event, after the Simulation handled it (stats, tests, view effects).
@@ -82,6 +85,8 @@ var lifts: LiftSystem  ## Lift shafts and cars; sub-stepped inside step_minute (
 var stress: StressModel
 var crowd: CrowdMap
 var settlement: Settlement = Settlement.new()
+var prestige: PrestigeConfig  ## Tier data; a config without rows disables the tier check.
+var tier_state: TierState = TierState.new()
 
 var _persons: Dictionary = {}  ## uid -> Person (insertion order = ascending uid)
 var _states: Dictionary = {}  ## placement uid -> FacilityState
@@ -93,14 +98,22 @@ var _queue: Dictionary = {}  ## absolute minute -> Array[Ev]
 var _next_person_uid: int = 1
 var _seen_version: int = -1
 var _now: int = 0
+var _census_days: Array[Dictionary] = []  ## This quarter's 22:00 censuses.
+var _last_census: Dictionary = {}
+var _pending_grant: int = 0  ## Credited at the next tenant_check_minute (06:00).
+var _last_content: Vector2i = Vector2i.ZERO  ## (green, rated) of the last settled quarter.
 var _enq_floor: int = 0  ## Earliest minute _enqueue may use (now + 1 while lift events are handled).
 
 
-func _init(p_model: TowerModel, p_config: SimConfig) -> void:
+func _init(p_model: TowerModel, p_config: SimConfig, p_prestige: PrestigeConfig = null) -> void:
 	model = p_model
 	config = p_config
+	prestige = p_prestige if p_prestige != null else PrestigeConfig.new()
+	if prestige.loaded:
+		settlement.max_history = prestige.finance_history_quarters
 	clock = SimClock.new(config)
 	lifts = LiftSystem.new(model, config)
+	lifts.peak_windows = prestige.peak_windows
 	planner = RoutePlanner.new(model, config, lifts)
 	stress = StressModel.new(config)
 	crowd = CrowdMap.new(config.crowd_bucket_cells)
@@ -133,6 +146,12 @@ func step_minute() -> void:
 			_settle_quarter(day)
 	if mod == config.tenant_check_minute:
 		_run_tenancy(day)
+		if _pending_grant > 0:
+			model.credit(_pending_grant)
+			settlement.record_grant(_pending_grant)
+			_pending_grant = 0
+	if prestige.loaded and mod == prestige.census_minute:
+		_take_census(day)
 	_process_events(_now)
 	lifts.run_minute(_now)
 	_handle_lift_events()
@@ -372,6 +391,8 @@ func _settle_quarter(day: int) -> void:
 	var rent_total: int = 0
 	var upkeep_total: int = 0
 	var leavers: Array[FacilityState] = []
+	var green: int = 0
+	var rated: int = 0
 	for uid: int in _sorted_keys(_states):
 		var fs: FacilityState = _states[uid] as FacilityState
 		var pl: TowerModel.Placement = _live.get(uid, null) as TowerModel.Placement
@@ -385,17 +406,189 @@ func _settle_quarter(day: int) -> void:
 			if leaves and fs.occupied:
 				leavers.append(fs)
 		fs.grade = grade
+		if grade != FacilityState.Grade.GREY and prestige.content_types.has(pl.def_id):
+			rated += 1
+			if grade == FacilityState.Grade.GREEN:
+				green += 1
 		fs.reset_quarter()
 	for pl2: TowerModel.Placement in model.placements():
 		upkeep_total += _fsim(pl2.def_id).upkeep_per_quarter + model.shaft_upkeep(pl2)
-	var ledger: Ledger = settlement.close_quarter(quarter, rent_total, upkeep_total)
+	var ledger: Ledger = settlement.close_quarter(quarter, rent_total, upkeep_total, model.take_construction_totals())
 	var owed: int = Settlement.amount_to_post(ledger)
 	if owed != 0:
 		model.credit(owed)
+	ledger.closing_funds = model.funds
 	for fs3: FacilityState in leavers:
 		_vacate(fs3, day)
+	_last_content = Vector2i(green, rated)
+	_tier_check(quarter)
+	_census_days.clear()
 	lifts.reset_quarter_stats()
 	quarter_settled.emit(quarter, ledger)
+
+
+# --- census and tiers ------------------------------------------------------------------
+
+## Last 22:00 census ({day, total, worker, resident, guest, visitor}), empty before the first.
+func last_census() -> Dictionary:
+	return _last_census
+
+
+## This quarter's censuses so far.
+func census_days() -> Array[Dictionary]:
+	return _census_days
+
+
+## Current tier (1 to 5).
+func tier() -> int:
+	return tier_state.current
+
+
+func _take_census(day: int) -> void:
+	var c: Dictionary = _count_roles()
+	c["day"] = day
+	_census_days.append(c)
+	_last_census = c
+	census_taken.emit(day, c)
+
+
+## Roster counts by role (workers in occupied offices, residents in occupied apartments, guests booked
+## tonight). Staff and guards are never counted; visitors arrive in M5.
+func _count_roles() -> Dictionary:
+	var workers: int = 0
+	var residents: int = 0
+	for uid: int in _persons:
+		match (_persons[uid] as Person).role:
+			"office_worker": workers += 1
+			"resident": residents += 1
+	var guests: int = _guests_booked_tonight()
+	return {"total": workers + residents + guests, "worker": workers, "resident": residents,
+			"guest": guests, "visitor": 0}
+
+
+## Hook for the hotel (Part A2): guests holding a booking tonight.
+func _guests_booked_tonight() -> int:
+	return 0
+
+
+## Quarter figures from the censuses so far: {size, mix} (mix NA with no population). `fallback_live`
+## uses the live roster when no census was taken yet (progress queries mid-quarter).
+func _census_stats(fallback_live: bool) -> Dictionary:
+	var days: Array[Dictionary] = _census_days
+	if days.is_empty() and fallback_live:
+		days = [_count_roles()]
+	if days.is_empty():
+		return {"size": 0.0, "mix": PrestigeConfig.NA}
+	var total: float = 0.0
+	var roles: Dictionary = {"worker": 0.0, "resident": 0.0, "guest": 0.0, "visitor": 0.0}
+	for c: Dictionary in days:
+		total += float(c["total"])
+		for r: String in roles:
+			roles[r] = float(roles[r]) + float(c[r])
+	var n: float = float(days.size())
+	var mean_total: float = total / n
+	var mix: float = PrestigeConfig.NA
+	if mean_total > 0.0:
+		var best: float = 0.0
+		for r: String in roles:
+			best = maxf(best, float(roles[r]) / n / mean_total)
+		mix = best
+	return {"size": mean_total, "mix": mix}
+
+
+func _content_value(green: int, rated: int) -> float:
+	return PrestigeConfig.NA if rated <= 0 else float(green) / float(rated)
+
+
+func _wait_value() -> float:
+	var w: float = lifts.lift_wait_peak_avg_s()
+	return PrestigeConfig.NA if w < 0.0 else w
+
+
+func _build_met_map(row: PrestigeConfig.Row) -> Dictionary:
+	var present: Dictionary = {}
+	for pl: TowerModel.Placement in model.placements():
+		present[pl.def_id] = true
+	var out: Dictionary = {}
+	for b: String in row.build:
+		out[b] = present.has(b)
+	return out
+
+
+func _all_build_met(row: PrestigeConfig.Row) -> bool:
+	for met: Variant in _build_met_map(row).values():
+		if not bool(met):
+			return false
+	return true
+
+
+## Runs once per quarter after evaluation and settlement (spec 3.2).
+func _tier_check(quarter: int) -> void:
+	var ts: TierState = tier_state
+	var row: PrestigeConfig.Row = prestige.row_for(ts.current + 1) if prestige.loaded else null
+	if row == null:
+		return
+	var stats: Dictionary = _census_stats(false)
+	var content: float = _content_value(_last_content.x, _last_content.y)
+	var wait: float = _wait_value()
+	var ok: bool = PrestigeConfig.qualifies(row, float(stats["size"]), content, wait, float(stats["mix"]))
+	ts.hold_count = ts.hold_count + 1 if ok else 0
+	var build_ok: bool = _all_build_met(row)
+	var awarded: bool = ts.hold_count >= prestige.hold_quarters and build_ok
+	ts.history.append({"quarter": quarter, "target_tier": row.tier, "size": stats["size"], "content": content,
+			"wait": wait, "mix": stats["mix"], "qualifies": ok, "hold_count": ts.hold_count,
+			"build_met": build_ok, "awarded": awarded})
+	if awarded:
+		ts.current = row.tier
+		ts.hold_count = 0
+		ts.awarded_quarter[row.tier] = quarter
+		model.tier = ts.current
+		_pending_grant += row.grant
+	tier_checked.emit(quarter, ok, ts.hold_count)
+	if awarded:
+		tier_changed.emit(ts.current, row.grant)
+
+
+## Progress to the next tier for the Tower report, from live quarter-to-date numbers:
+## {tier, next_tier (0 when maxed), hold_count, hold_needed, qualifies, nearest_unmet (row id or ""),
+## rows: Array[Dictionary]} where each row is {id, label, current, target, status "green"/"amber"/"red",
+## met, na, higher_is_better}; ids are size, content, wait, mix and "build:<facility id>".
+## NA values (no data) are PrestigeConfig.NA (-1.0) and the row is red.
+func tier_progress() -> Dictionary:
+	var out: Dictionary = {"tier": tier_state.current, "next_tier": 0, "hold_count": tier_state.hold_count,
+			"hold_needed": prestige.hold_quarters, "qualifies": false, "nearest_unmet": "", "rows": [] as Array[Dictionary]}
+	var row: PrestigeConfig.Row = prestige.row_for(tier_state.current + 1) if prestige.loaded else null
+	if row == null:
+		return out
+	out["next_tier"] = row.tier
+	var stats: Dictionary = _census_stats(true)
+	var green: int = 0
+	var rated: int = 0
+	for pl: TowerModel.Placement in model.placements():
+		var fs: FacilityState = _states.get(pl.uid, null) as FacilityState
+		if fs != null and fs.grade != FacilityState.Grade.GREY and prestige.content_types.has(pl.def_id):
+			rated += 1
+			if fs.grade == FacilityState.Grade.GREEN:
+				green += 1
+	var content: float = _content_value(green, rated)
+	var wait: float = _wait_value()
+	var rows: Array[Dictionary] = prestige.requirement_rows(row, float(stats["size"]), content, wait,
+			float(stats["mix"]), _build_met_map(row))
+	out["rows"] = rows
+	out["qualifies"] = PrestigeConfig.qualifies(row, float(stats["size"]), content, wait, float(stats["mix"]))
+	var worst: float = -1.0
+	for r: Dictionary in rows:
+		if bool(r["met"]):
+			continue
+		# Nearest unmet = smallest relative shortfall; NA counts as full shortfall.
+		var target: float = float(r["target"])
+		var gap: float = 1.0
+		if not bool(r["na"]):
+			gap = absf(target - float(r["current"])) / maxf(absf(target), 1.0)
+		if worst < 0.0 or gap < worst:
+			worst = gap
+			out["nearest_unmet"] = r["id"]
+	return out
 
 
 # --- events ----------------------------------------------------------------------------

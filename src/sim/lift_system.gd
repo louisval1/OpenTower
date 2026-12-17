@@ -12,6 +12,10 @@ var model: TowerModel
 var config: SimConfig
 var cfg: LiftConfig
 
+## Weekday windows (from, to) minute of day whose boardings count for lift_wait_peak_avg_s; the
+## Simulation fills them from PrestigeConfig. Empty counts nothing.
+var peak_windows: Array[Vector2i] = []
+
 var _shafts: Dictionary = {}  ## placement uid -> LiftShaft (iterated in ascending uid)
 var _events: Array[LiftEvent] = []
 var _pending: Dictionary = {}  ## join step -> Array of [person uid, shaft uid, from, to]
@@ -208,10 +212,16 @@ func step_once() -> void:
 
 func _refresh_modes(minute: int) -> void:
 	var mod: int = minute % config.minutes_per_day
+	var weekday: bool = not config.is_weekend(minute / config.minutes_per_day)
+	var in_window: bool = false
+	if weekday:
+		for w: Vector2i in peak_windows:
+			if mod >= w.x and mod < w.y:
+				in_window = true
 	var block: LiftConfig.Block = cfg.block_for(mod, config.is_weekend(minute / config.minutes_per_day))
 	for uid: int in _shafts:
 		var sh: LiftShaft = _shafts[uid] as LiftShaft
-		sh.set_mode(_mode_in(uid, block), block != null and block.peak)
+		sh.set_mode(_mode_in(uid, block), in_window)
 
 
 func _mode_in(uid: int, block: LiftConfig.Block) -> String:
@@ -283,7 +293,7 @@ func overlay_level(floor_index: int, minute: int) -> Level:
 	return Level.RED
 
 
-## Mean wait in seconds of boardings during peak blocks this quarter (-1.0 when none).
+## Mean wait in seconds of boardings inside the fixed weekday peak windows this quarter (-1.0 when none).
 func lift_wait_peak_avg_s() -> float:
 	var steps: int = 0
 	var n: int = 0

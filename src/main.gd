@@ -35,7 +35,7 @@ func _ready() -> void:
 	_controller.setup(model, _view, _camera, catalog)
 	_hud.setup(model, catalog)
 
-	sim = Simulation.new(model, SimConfig.load_from_file(SIM_CONFIG_PATH))
+	sim = Simulation.new(model, SimConfig.load_from_file(SIM_CONFIG_PATH), PrestigeConfig.load_from_file())
 	_lift_view = LiftView.new()
 	_lift_view.name = "LiftView"
 	_view.add_child(_lift_view)  # before PeopleView: figures draw in front of cars
