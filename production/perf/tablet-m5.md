@@ -36,3 +36,15 @@ no scan to remove. The largest remaining block is the lift sub-stepping (12 step
 allocation in `LiftShaft._dispatch`, `_expire`, `_work_beyond` and `cars.duplicate()`.
 
 Caveat: `big_tower` reaches pop 8,382, not 9,650 (the label is the target the scaler aims at).
+
+## After lift step change
+
+Commit `perf: lift shaft step skips idle expiry/dispatch passes and allocations`. `sim_bench.gd --only=9650 --spikes`, 100 floors, pop 8,382, same machine as `after-sim-m5b.md`. Review of the diff found no behaviour risk (expiry order, floor order and car order are unchanged whenever a pass runs; skipped passes cannot assign or expire); `tests/unit/sim` 470/470 pass.
+
+| Window | before mean (m5b) | after mean | before p95 | after p95 |
+|---|---|---|---|---|
+| day2_rush_0730_0930 | 6.62 | 6.39 | 10.8 | 10.89 |
+| day2_all mean | n/a | 1.95 | n/a | 9.94 |
+| day2_evening_1700_1900 | n/a | 9.23 | n/a | 21.75 |
+
+Rush mean improves about 3.5% (lift run 2.81 ms/min); p95 is within run noise (10.8 vs 10.9). A single run, so treat the gain as small. The lift sub-stepping is no longer the dominant allocation source.
