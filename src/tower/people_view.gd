@@ -52,6 +52,24 @@ const ALPHA_THRESHOLD := 32  ## 8-bit alpha above which a pixel counts as figure
 const HEAD_TOP: PackedInt32Array = [12, 33, 14, 17, 13, 11, 18, 39]
 ## One walk cycle (4 frames) spans this many world px of travel; frame phase follows distance, not time.
 const WALK_CYCLE_PX := 96.0
+## AR-018 animation sheet (optional `<name>_anim_sheet_96x128.png`): 16 cells, same baseline and facing as the old sheet.
+const ANIM_SUFFIX := "_anim_sheet_96x128.png"
+const A_WALK_FIRST := 0
+const A_WALK_FRAMES := 8
+const A_IDLE_FIRST := 8
+const A_WAIT_FIRST := 10
+const A_WORK_FIRST := 12
+const A_EAT_FIRST := 14
+## One walk cycle of the 8-frame animation spans this many world px of travel (retune with the walk speed).
+const ANIM_WALK_CYCLE_PX := 96.0
+## Standing/seated two-frame loops flip once per this many game minutes.
+const ANIM_FLIP_MINUTES := 0.4
+## View-row activity codes (optional field index 6 when Simulation.VIEW_ROW_STRIDE > 6).
+const ACT_UNKNOWN := 0
+const ACT_WORK := 1
+const ACT_EAT := 2
+const ACT_REST := 3
+const ANIM_KEY_OFFSET := ROLE_SHEET_TOTAL  ## draw-group key offset of anim sheets
 ## Stress tint that maps to AR-006 "stress 3" (slump + overlay 3) and "stress 4" (overlay 4).
 const STRESS3_TINT := StressModel.Tint.UNEASY
 const DOT_CROWD_MIN := 300  ## dots are only a perf fallback: used only when more than this many people are visible
@@ -68,6 +86,10 @@ const ANGRY := Color("#D9534F")
 const OUTLINE := Color(0.08, 0.1, 0.14, 0.9)
 
 var sim: Simulation
+## Evidence-only override: every person uses this pool sheet index (-1 = off).
+var debug_force_sheet: int = -1
+var _anim_sheets: Dictionary = {}  ## sheet index -> anim Texture2D (or null when absent)
+var _cell_of := PackedInt32Array()  ## scratch: anim cell per row, -1 = old sheet
 var _rows := PackedFloat32Array()  ## reused row buffer for Simulation.people_view_rows
 var _sheets: Dictionary = {}  ## sheet index -> Texture2D (or null when missing)
 var _overlays: Dictionary = {}  ## stress level (3/4) -> Texture2D (or null)
@@ -213,6 +235,40 @@ static func frame_index(state: Person.State, stress: int, travel_px: float) -> i
 	return F_STAND_SLUMP if slump else F_STAND
 
 
+## Walk frame (0..7) of the AR-018 sheet from travelled distance in world px.
+static func anim_walk_frame(travel_px: float) -> int:
+	return int(floorf(fposmod(travel_px, ANIM_WALK_CYCLE_PX) / ANIM_WALK_CYCLE_PX * float(A_WALK_FRAMES))) % A_WALK_FRAMES
+
+
+## 0 or 1: the slow two-frame alternation at `clock_minutes` (game clock, frozen when paused), offset per uid.
+static func anim_flip(clock_minutes: float, uid: int) -> int:
+	var offset := ((absi(uid) * 2654435761) >> 16) & 1
+	return (int(floorf(clock_minutes / ANIM_FLIP_MINUTES)) + offset) & 1
+
+
+## Cell of the AR-018 anim sheet for a person, or -1 when the old sheet must be used (USING with unknown/rest activity).
+## WALKING/CLIMBING walk by distance; QUEUING/LIFT_WAIT wait (10-11); USING work (12-13) or eat (14-15); else idle (8-9).
+static func anim_cell(state: Person.State, activity: int, travel_px: float, clock_minutes: float, uid: int) -> int:
+	var flip := anim_flip(clock_minutes, uid)
+	match state:
+		Person.State.WALKING, Person.State.CLIMBING:
+			return A_WALK_FIRST + anim_walk_frame(travel_px)
+		Person.State.QUEUING, Person.State.LIFT_WAIT:
+			return A_WAIT_FIRST + flip
+		Person.State.USING:
+			if activity == ACT_WORK:
+				return A_WORK_FIRST + flip
+			if activity == ACT_EAT:
+				return A_EAT_FIRST + flip
+			return -1
+	return A_IDLE_FIRST + flip
+
+
+## Anim sheet path for an old sheet path (`..._sheet_96x128.png` -> `..._anim_sheet_96x128.png`).
+static func anim_path_for(path: String) -> String:
+	return path.replace("_sheet_96x128.png", ANIM_SUFFIX)
+
+
 ## First row (0-based) in each of the 8 cells of a sheet image that has alpha above ALPHA_THRESHOLD.
 ## A cell with no ink falls back to the HEAD_TOP constant. Pure, so it is unit-testable with a built Image.
 static func head_top_rows(img: Image) -> PackedInt32Array:
@@ -256,6 +312,8 @@ func _head_top(index: int, tex: Texture2D, frame: int) -> int:
 
 ## Sheet index to draw for a uid: its role sheet when that file loads, else the pool sheet.
 func _index_for_uid(uid: int) -> int:
+	if debug_force_sheet >= 0:
+		return debug_force_sheet
 	if not _role_of.has(uid):
 		var pr: Person = sim.person(uid)
 		_role_of[uid] = pr.role if pr != null else ""
@@ -270,6 +328,13 @@ func _sheet(index: int) -> Texture2D:
 		var path := sheet_path_for_index(index)
 		_sheets[index] = load(path) as Texture2D if ResourceLoader.exists(path) else null
 	return _sheets[index] as Texture2D
+
+
+func _anim_sheet(index: int) -> Texture2D:
+	if not _anim_sheets.has(index):
+		var path := anim_path_for(sheet_path_for_index(index))
+		_anim_sheets[index] = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	return _anim_sheets[index] as Texture2D
 
 
 func _overlay(level: int) -> Texture2D:
@@ -303,10 +368,21 @@ func _draw() -> void:
 	var lc := cfg.lane_count
 	_lane_of.resize(n)
 	_sheet_of.resize(n)
+	_cell_of.resize(n)
+	var clock_min := sim.clock.time_minutes()
+	var has_activity := Simulation.VIEW_ROW_STRIDE > 6
 	for i in n:
-		_lane_of[i] = int(_rows[i * Simulation.VIEW_ROW_STRIDE + 2]) % lc
-		_sheet_of[i] = _index_for_uid(int(_rows[i * Simulation.VIEW_ROW_STRIDE + 5]))
-	group_order(_lane_of, _sheet_of, n, lc, ROLE_SHEET_TOTAL, _order, _lane_start)
+		var ro := i * Simulation.VIEW_ROW_STRIDE
+		_lane_of[i] = int(_rows[ro + 2]) % lc
+		var sidx := _index_for_uid(int(_rows[ro + 5]))
+		var cell := -1
+		if stress_level(int(_rows[ro + 3]) as StressModel.Tint) < 3 and _anim_sheet(sidx) != null:
+			var act := int(_rows[ro + 6]) if has_activity else 0
+			var trv := _rows[ro] * float(TowerGrid.CELL_W) + _rows[ro + 1] * float(TowerGrid.FLOOR_H)
+			cell = anim_cell(int(_rows[ro + 4]) as Person.State, act, trv, clock_min, int(_rows[ro + 5]))
+		_cell_of[i] = cell
+		_sheet_of[i] = sidx + (ANIM_KEY_OFFSET if cell >= 0 else 0)
+	group_order(_lane_of, _sheet_of, n, lc, ROLE_SHEET_TOTAL * 2, _order, _lane_start)
 	var dots := use_dots(_screen_scale(), n)
 	_draw_calls = 0
 	for k in n:
@@ -327,16 +403,17 @@ func _draw() -> void:
 		if dots:
 			_draw_dot(foot, tint_color(tint), li)
 			continue
-		var sidx := _sheet_of[_order[k]]
-		var tex := _sheet(sidx)
+		var cell := _cell_of[_order[k]]
+		var sidx := _sheet_of[_order[k]] - (ANIM_KEY_OFFSET if cell >= 0 else 0)
+		var tex := _anim_sheet(sidx) if cell >= 0 else _sheet(sidx)
 		if tex == null:
 			_draw_figure(foot, tint_color(tint), li)
 			continue
 		var travel := foot.x + _rows[o + 1] * float(TowerGrid.FLOOR_H)
 		var level := stress_level(tint)
-		var frame := frame_index(int(_rows[o + 4]) as Person.State, level, travel)
+		var frame := cell if cell >= 0 else frame_index(int(_rows[o + 4]) as Person.State, level, travel)
 		_draw_sprite(tex, foot, frame, bool(_facing_left.get(uid, false)), li)
-		if level >= 3:
+		if level >= 3 and cell < 0:
 			_pend_foot.append(foot)
 			_pend_info.append(_head_top(sidx, tex, frame))
 			_pend_info.append(level)
