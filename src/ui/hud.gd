@@ -98,23 +98,31 @@ const PAPER_STATUS_COLORS := {"green": "#2E7D4F", "amber": "#8A6100", "red": "#B
 const TOOL_ICON_PX := 24
 const CARD_WIDTH := 320.0
 const TOOL_RAIL_W := 60.0
-const HANDLE_H := 48.0
 
 var _theme: Theme
 var _touch: bool = false
 var _cluster: TouchCluster
 var _bottom_bar: PanelContainer
 var _brand: Label
-var _bar_handle: Button
 var _item_scroll: ScrollContainer
-var _bar_collapsed: bool = true
+var _tray: BuildTray  ## Sliding card tray above the strip (`_bottom_bar` is the strip: tabs only).
+var _active_tab_id: String = ""
+var _placing_tag: Button  ## Touch: 'Placing: X' tag on the strip while the tray is closed and a card is armed.
+var _tap_start: Vector2 = Vector2.ZERO  ## World press position, to tell a tap from a drag (tray dismiss).
+var _tap_down: bool = false
+const TAP_SLOP := 10.0  ## Px a press may move and still count as a tap.
+## Reduce motion setting (wired by Main from SettingsStore "reduce_motion"): the tray changes state instantly.
+var reduce_motion: bool = false:
+	set(v):
+		reduce_motion = v
+		if _tray != null:
+			_tray.reduce_motion = v
 ## Left-handed setting (SettingsStore "left_handed", wired by Main): mirrors the floating cluster to the bottom-left.
 var left_handed: bool = false:
 	set(v):
 		left_handed = v
 		_layout_touch()
 var _tier_plate: Control
-var _hint_strip: Control
 var _model: TowerModel
 var _catalog: FacilityCatalog
 var _tab: String = ""
@@ -129,7 +137,6 @@ var _funds_label: Label
 var _pop_label: Label
 var _tier_label: Label
 var _status: Label
-var _bar_state_key: String = ""
 var _hint_label: Label
 var _touch_px: float = TouchCluster.MIN_TARGET  ## Virtual min size giving >= 48 screen px.
 var _tab_row: HBoxContainer
@@ -214,6 +221,9 @@ func setup(model: TowerModel, catalog: FacilityCatalog) -> void:
 	_build_lift_overlay_ui()
 	_build_touch_ui()
 	_build_navigation()
+	# Draw order (spec 3.7): world, docks, tray, strip, then windows and popups added after this.
+	move_child(_tray, get_child_count() - 1)
+	move_child(_bottom_bar, get_child_count() - 1)
 	_popup = CardDetailPopup.new()
 	add_child(_popup)
 	_endgame_card = EndgameCard.new()
@@ -321,7 +331,7 @@ func set_active(tool: int, def_id: String) -> void:
 	if _active_item != "":
 		var def := _catalog.get_def(_active_item)
 		if def != null and def.tab != _tab:
-			_show_tab(def.tab)
+			_show_tab(def.tab, true)
 	_refresh_highlights()
 	_update_footer()
 
@@ -403,8 +413,9 @@ func _device_pixel_ratio() -> float:
 func _apply_touch_hints(on: bool) -> void:
 	if _hint_label != null:
 		_hint_label.text = tr(HINT_TEXT_TOUCH) if on else tr(HINT_TEXT)
-		_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if on else TextServer.AUTOWRAP_OFF
-		_hint_label.custom_minimum_size.x = 220.0 if on else 0.0
+		_hint_label.autowrap_mode = TextServer.AUTOWRAP_OFF  # one line on the slim strip; clipped when narrow
+		_hint_label.clip_text = true
+		_hint_label.custom_minimum_size.x = 0.0
 	for id in _tab_buttons:
 		var t := _tab_buttons[id] as BuildTab
 		t.digit = 0 if on else _tab_digits.get(id, 0)
@@ -459,7 +470,7 @@ func _layout_touch() -> void:
 	var portrait := vp.y > vp.x
 	if _brand != null:
 		_brand.visible = not _compact and not _brand_squeezed and not (_touch and portrait)
-	_apply_bar_state(_touch and portrait)
+	_layout_tray()
 	_layout_rail()
 	_layout_attention()
 	if not _touch:
@@ -513,29 +524,77 @@ func _top_bar_height() -> float:
 	return _top_bar.size.y if _top_bar != null else 0.0
 
 
-## Portrait touch: handle visible, hint strip hidden, card row only when expanded.
-func _apply_bar_state(portrait_touch: bool) -> void:
-	if _bar_handle == null:
-		return
-	_bar_handle.visible = portrait_touch
-	_hint_strip.visible = not portrait_touch
-	_item_scroll.visible = not (portrait_touch and _bar_collapsed)
-	_bar_handle.text = tr("Show cards") if (_bar_collapsed and portrait_touch) else tr("Hide cards")
-	var key := "%s|%s" % [portrait_touch, _bar_collapsed]
-	if _bottom_bar != null and key != _bar_state_key:  # only on a real change: reset_size re-fires resized
-		_bar_state_key = key
-		_bottom_bar.reset_size.call_deferred()
-
-
-## Collapses or expands the portrait build bar (also driven by the handle; auto-collapses on card select).
-func set_bar_collapsed(on: bool) -> void:
-	_bar_collapsed = on
-	_layout_touch()
-
-
-## True when the portrait build bar is collapsed.
+## Compatibility shim for the old portrait build-bar handle: true when the card tray is closed.
 func is_bar_collapsed() -> bool:
-	return _bar_collapsed
+	return _tray == null or not _tray.is_open()
+
+
+## Compatibility shim: `true` slides the card tray down, `false` opens it on the current tab.
+func set_bar_collapsed(on: bool) -> void:
+	if on:
+		close_tray()
+	else:
+		open_tray(_tab)
+
+
+## Opens the card tray on `tab_id` ("" keeps the current tab). A tab change while open crossfades the cards.
+func open_tray(tab_id: String = "") -> void:
+	if _tray == null:
+		return
+	if tab_id != "" and tab_id != _tab:
+		_show_tab(tab_id, _tray.is_open())
+	_layout_tray()
+	_tray.open()
+	_refresh_highlights()
+
+
+## Slides the card tray down (no-op when it is closed).
+func close_tray() -> void:
+	if _tray != null:
+		_tray.close()
+
+
+## True when the card tray is open or opening.
+func is_tray_open() -> bool:
+	return _tray != null and _tray.is_open()
+
+
+## Places the tray window directly above the strip, capped so strip plus tray stay within 30% of the viewport.
+## The world rect never sees it: `_bottom_bar` (the strip) is the only bottom height LayoutMetrics gets.
+func _layout_tray() -> void:
+	if _tray == null or _bottom_bar == null or not is_inside_tree():
+		return
+	var strip := _bottom_bar.get_global_rect()
+	if strip.size.y <= 0.0:
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var h := LayoutMetrics.tray_height(vp.y, strip.size.y, _tray.natural_height(), _tray.natural_height())
+	_tray.place(Rect2(strip.position.x, strip.position.y - h, strip.size.x, h))
+
+
+## Y of the tray's visible top edge (the strip's top when closed); card popups sit above it.
+func _tray_top_y() -> float:
+	if _tray != null and _tray.visible:
+		return _tray.global_position.y + _tray.visible_top_local()
+	return _bottom_bar.global_position.y if _bottom_bar != null else INF
+
+
+func _on_tray_open_changed(_open: bool) -> void:
+	if _popup != null:
+		_popup.close()
+	_refresh_highlights()
+
+
+## Touch: shows 'Placing: <name>' on the strip while a card is armed and the tray is closed; tapping it
+## reopens the tray on that item's tab.
+func _update_placing_tag() -> void:
+	if _placing_tag == null:
+		return
+	var def: FacilityDef = _catalog.get_def(_active_item) if _active_item != "" and _catalog != null else null
+	var show_tag := _touch and def != null and not is_tray_open()
+	_placing_tag.visible = show_tag
+	if show_tag:
+		_placing_tag.text = tr("Placing: %s") % tr(def.name)
 
 
 func _pointer_entered() -> void:
@@ -716,8 +775,21 @@ func _stat_plate(caption: String, value: Label, min_w: float) -> Control:
 func _build_bottom_bar() -> void:
 	var bar := _panel(true)
 	_bottom_bar = bar
-	var col := VBoxContainer.new()
-	bar.add_child(col)
+	bar.custom_minimum_size.y = LayoutMetrics.STRIP_H
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	bar.add_child(row)
+	_tab_row = HBoxContainer.new()
+	_tab_row.add_theme_constant_override("separation", 4)
+	row.add_child(_tab_row)
+	_placing_tag = Button.new()
+	_placing_tag.theme_type_variation = ThemeBuilder.HUD_BUTTON
+	_placing_tag.focus_mode = Control.FOCUS_NONE
+	_placing_tag.visible = false
+	_placing_tag.pressed.connect(func() -> void:
+		var def := _catalog.get_def(_active_item)
+		open_tray(def.tab if def != null else _tab))
+	row.add_child(_placing_tag)
 	_status = Label.new()
 	_status.text = ""
 	_status.theme_type_variation = ThemeBuilder.VARIATION_INK
@@ -725,35 +797,20 @@ func _build_bottom_bar() -> void:
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.max_lines_visible = 2
 	_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_status.custom_minimum_size.x = 240.0
-	_hint_strip = PanelContainer.new()
-	_hint_strip.theme_type_variation = ThemeBuilder.HUD_STRIP
-	var foot := HBoxContainer.new()
-	foot.add_theme_constant_override("separation", 12)
+	_status.custom_minimum_size.x = 120.0
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	foot.add_child(_status)
+	_status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_status)
 	_preview_label = Label.new()
 	_preview_label.theme_type_variation = ThemeBuilder.VARIATION_INK
-	foot.add_child(_preview_label)
+	row.add_child(_preview_label)
 	var hints := Label.new()
 	_hint_label = hints
 	hints.text = tr(HINT_TEXT)
+	hints.clip_text = true  # never widens the strip
 	hints.theme_type_variation = ThemeBuilder.VARIATION_CAPTION
 	hints.add_theme_color_override("font_color", Color("#5A5566"))
-	foot.add_child(hints)
-	_hint_strip.add_child(foot)
-	_bar_handle = Button.new()
-	_bar_handle.focus_mode = Control.FOCUS_NONE
-	_bar_handle.custom_minimum_size = Vector2(0.0, HANDLE_H)
-	_bar_handle.visible = false
-	_bar_handle.pressed.connect(func() -> void: set_bar_collapsed(not _bar_collapsed))
-	col.add_child(_bar_handle)
-	var top := HBoxContainer.new()
-	col.add_child(top)
-	_tab_row = HBoxContainer.new()
-	_tab_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(_tab_row)
-	_tab_row.add_theme_constant_override("separation", 4)
+	row.add_child(hints)
 	var tab_no := 0
 	for t in _catalog.tabs:
 		var b := BuildTab.new()
@@ -765,6 +822,14 @@ func _build_bottom_bar() -> void:
 		_tab_row.add_child(b)
 		_tab_buttons[id] = b
 		_tab_digits[id] = tab_no
+	# The card tray: a clip window above the strip; Hud places it (`_layout_tray`) and re-orders it in setup().
+	_tray = BuildTray.new()
+	_tray.panel.theme = _theme
+	_tray.panel.theme_type_variation = ThemeBuilder.HUD_BAR
+	_tray.reduce_motion = reduce_motion
+	_tray.hover_changed.connect(func(over: bool) -> void: if over: _pointer_entered() else: _pointer_exited())
+	_tray.open_changed.connect(_on_tray_open_changed)
+	add_child(_tray)
 	# Tools live in a vertical rail at the left edge (mockup v8), not in the tab row.
 	var rail := PanelContainer.new()
 	rail.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -793,9 +858,9 @@ func _build_bottom_bar() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(0, CARD_SIZE.y + 8.0)
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_item_scroll = scroll
-	col.add_child(scroll)
-	col.add_child(_hint_strip)
+	_tray.body.add_child(scroll)
 	_item_row = HBoxContainer.new()
 	_item_row.add_theme_constant_override("separation", 6)
 	scroll.add_child(_item_row)
@@ -870,10 +935,23 @@ func show_tab(tab_id: String) -> void:
 	_refresh_highlights()
 
 
-func _show_tab(tab_id: String) -> void:
+## Selects a tab and rebuilds its cards; with `fade` (tray open) the card row crossfades (70 ms out, 70 ms in).
+func _show_tab(tab_id: String, fade: bool = false) -> void:
 	_tab = tab_id
 	if _popup != null:
 		_popup.close()
+	if fade and _tray != null and _tray.is_open():
+		_refresh_highlights()
+		_tray.crossfade(_rebuild_cards)
+	else:
+		_rebuild_cards()
+
+
+func _rebuild_cards() -> void:
+	var tab_id := _tab
+	_layout_tray.call_deferred()  # card row height may differ a few px between tabs
+	if _item_scroll != null:
+		_item_scroll.scroll_horizontal = 0
 	for c in _item_row.get_children():
 		c.queue_free()
 	_item_buttons.clear()
@@ -902,8 +980,8 @@ func _show_tab(tab_id: String) -> void:
 			if _allow(&"choose_item", StringName(HudTargets.ITEM_PREFIX + String(def.id))):
 				item_chosen.emit(def.id)
 				_fold_attention()
-				if _touch:
-					set_bar_collapsed(true)  # ghost must be visible (spec section 6)
+				if BuildTray.card_pick_closes(_touch):
+					close_tray()  # ghost must be visible (spec 3.6); desktop keeps the tray open
 			else:
 				_refresh_highlights())
 		_item_row.add_child(b)
@@ -966,7 +1044,7 @@ func _card_tier() -> int:
 func _on_card_detail(card: BuildCard, mode: int) -> void:
 	if _popup != null and _model != null:
 		_popup.right_limit = _ruler.position.x - LayoutMetrics.GAP if _ruler != null and _ruler.visible else INF
-		_popup.show_for(card, mode, _card_tier(), _theme, _tab_row.get_global_rect().position.y)
+		_popup.show_for(card, mode, _card_tier(), _theme, _tray_top_y())
 
 
 func _on_card_detail_hide(card: BuildCard) -> void:
@@ -1007,8 +1085,19 @@ func _refresh_highlights() -> void:
 		(_item_buttons[id] as Button).set_pressed_no_signal(id == _active_item)
 	for t: int in _tool_buttons:
 		(_tool_buttons[t] as Button).set_pressed_no_signal(t == _active_tool and _active_item == "")
+	var tray_open := is_tray_open()
+	var active_id := _tab if tray_open else ""
+	if active_id != _active_tab_id:
+		var old: BuildTab = _tab_buttons.get(_active_tab_id)
+		var nt: BuildTab = _tab_buttons.get(active_id)
+		if old != null and nt != null and old.is_inside_tree() and nt.is_inside_tree():
+			nt.slide_cap_from(old.global_position.x - nt.global_position.x)
+		_active_tab_id = active_id
 	for id: String in _tab_buttons:
-		(_tab_buttons[id] as Button).set_pressed_no_signal(id == _tab)
+		(_tab_buttons[id] as BuildTab).reduce_motion = reduce_motion
+		(_tab_buttons[id] as Button).set_pressed_no_signal(id == active_id)  # active = its tray is open
+		(_tab_buttons[id] as BuildTab).sync_active(id == active_id)
+	_update_placing_tag()
 
 
 # --- Milestone 2: simulation binding -------------------------------------------------------
@@ -1191,6 +1280,12 @@ func _choose_speed(s: int) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
+	# Esc: placing or a tool armed cancels that first (BuildController); otherwise it slides the tray down.
+	if k != null and k.pressed and not k.echo and k.keycode == KEY_ESCAPE and is_tray_open() \
+			and _active_item == "" and _active_tool == BuildController.Tool.INSPECT:
+		close_tray()
+		get_viewport().set_input_as_handled()
+		return
 	if k != null and k.pressed and not k.echo and InputActions.pressed(event, &"show_help"):
 		_request_help()
 		get_viewport().set_input_as_handled()
@@ -1237,6 +1332,38 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
+## A tap (press and release within TAP_SLOP, never a drag or pan) on the world outside the tray and strip
+## slides an open tray down (spec 3.6). Events the HUD or the camera consumed never get here.
+func _unhandled_input(event: InputEvent) -> void:
+	if _tray == null or not _tray.is_open():
+		_tap_down = false
+		return
+	var pos := Vector2.ZERO
+	var pressed := false
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index != MOUSE_BUTTON_LEFT or InputModeService.is_emulated_mouse(event):
+			return
+		pos = mb.position
+		pressed = mb.pressed
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.index != 0:
+			return
+		pos = st.position
+		pressed = st.pressed
+	else:
+		return
+	if pressed:
+		_tap_start = pos
+		_tap_down = not blocks_point(pos)
+	elif _tap_down:
+		_tap_down = false
+		var placing := _active_item != "" and _active_tool == BuildController.Tool.PLACE
+		if BuildTray.world_tap_closes(true, pos.distance_to(_tap_start) > TAP_SLOP, placing):
+			close_tray()
+
+
 ## Shift+N opens tab N, Alt+N picks card N of the open tab (same gates as a click). The plain
 ## digits stay with the speed keys. True when a tab or card was chosen.
 func _choose_by_digit(idx: int, card: bool) -> bool:
@@ -1249,7 +1376,7 @@ func _choose_by_digit(idx: int, card: bool) -> bool:
 		return true
 	if idx >= _catalog.tabs.size():
 		return false
-	_on_tab_pressed(String(_catalog.tabs[idx]["id"]))
+	_on_tab_pressed(String(_catalog.tabs[idx]["id"]), false)
 	return true
 
 
@@ -1495,6 +1622,7 @@ func _on_report_pressed() -> void:
 	var was_open := _report.visible
 	_report.visible = _report_button.button_pressed
 	if _report.visible:
+		close_tray()  # a window never shares the screen with the open tray (spec 3.6)
 		set_finance_report(false)  # the two windows share one spot
 		_refresh_report(_sim.tier_progress())
 	tower_report_toggled.emit(_report.visible)
@@ -1568,6 +1696,7 @@ func set_finance_report(on: bool) -> void:
 	if not on:
 		window_closed.emit(&"hud.window.finance")
 	if on:
+		close_tray()  # a window never shares the screen with the open tray (spec 3.6)
 		set_tower_report(false)
 		_fin_index = -1
 		_refresh_finance()
@@ -1892,11 +2021,18 @@ func _tool_target_id(tool: int) -> StringName:
 	return &""
 
 
-func _on_tab_pressed(tab_id: String) -> void:
+## Tab press (spec 3.6): closed opens the tray, the active tab again closes it, another tab crossfades.
+## `toggle` false (Shift+N hotkeys) never closes: the key always means 'show this tab'.
+func _on_tab_pressed(tab_id: String, toggle: bool = true) -> void:
 	if not _allow(&"choose_tab", StringName(HudTargets.TAB_PREFIX + tab_id)):
 		_refresh_highlights()
 		return
-	_show_tab(tab_id)
+	var action := BuildTray.tab_action(is_tray_open(), _tab, tab_id)
+	if action == BuildTray.TabAction.CLOSE and toggle:
+		close_tray()
+	else:
+		open_tray(tab_id)
+	_refresh_highlights()
 	tab_chosen.emit(tab_id)
 
 
@@ -2014,7 +2150,8 @@ func get_reveal_path(id: StringName) -> Array[StringName]:
 	var item := HudTargets.item_id_of(id)
 	if item != "" and _catalog != null:
 		var def := _catalog.get_def(item)
-		if def != null and def.tab != _tab:
+		# The card is only visible while the tray is open on its tab (closed: the tab press opens it).
+		if def != null and (def.tab != _tab or not is_tray_open()):
 			path.append(StringName(HudTargets.TAB_PREFIX + def.tab))
 		return path
 	match String(id):
