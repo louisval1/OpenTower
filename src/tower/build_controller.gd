@@ -274,7 +274,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			# Consume the event so Main (parent) does not also open the pause menu this press.
 			if handle_escape():
 				get_viewport().set_input_as_handled()
-		elif k.keycode == KEY_Z and (k.ctrl_pressed or k.meta_pressed):
+		elif InputActions.pressed(event, &"undo"):
 			undo()
 
 

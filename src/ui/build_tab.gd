@@ -5,7 +5,8 @@ extends Button
 ## It stays clickable so the player can browse the locked items. Draws itself; see build_card.gd.
 
 const ICON_PX := 24.0
-const TAB_H := 36.0
+const TAB_H := 48.0  ## >= BuildCard.MIN_HIT so a finger can hit it.
+const MIN_TAB_W := 48.0
 
 var label: String = ""
 var digit: int = 0
@@ -66,7 +67,7 @@ func _refit() -> void:
 		w += 14.0 + f.get_string_size(lock_reason, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 	elif digit > 0:
 		w += 18.0
-	custom_minimum_size = Vector2(w + 8.0, TAB_H)
+	custom_minimum_size = Vector2(maxf(w + 8.0, MIN_TAB_W), TAB_H)
 
 
 func _draw() -> void:

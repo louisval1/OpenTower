@@ -48,7 +48,7 @@ func _wire_touch_ui() -> void:
 	_hud.zoom_pressed.connect(func(step: int) -> void:
 		_camera.zoom_step_at(step, _camera.get_viewport_rect().size * 0.5))
 	_hud.hand_toggled.connect(func(on: bool) -> void: _controller.hand_mode = on)
-	_hud.quick_build_toggled.connect(func(on: bool) -> void: _controller.quick_build = on)
+	_hud.quick_build_toggled.connect(func(on: bool) -> void: settings.set_value("quick_build", on))
 	_controller.pending_changed.connect(_hud.set_pending)
 	_controller.inspect_card_requested.connect(_hud.show_cell_card)
 	_controller.inspect_card_dismissed.connect(_hud.close_card)
@@ -58,6 +58,17 @@ func _wire_touch_ui() -> void:
 	_camera.input_mode.input_mode_changed.connect(func(m: int) -> void:
 		_hud.set_touch_mode(m == InputModeService.Mode.TOUCH))
 	_hud.set_touch_mode(_camera.input_mode.is_touch())
+	_apply_touch_settings()
+	settings.changed.connect(func(key: String, _v: Variant) -> void:
+		if key == "quick_build" or key == "left_handed":
+			_apply_touch_settings())
+
+
+## Pushes the quick_build and left_handed settings to BuildController, Hud and the cluster toggles.
+func _apply_touch_settings() -> void:
+	_controller.quick_build = bool(settings.get_value("quick_build"))
+	_hud.left_handed = bool(settings.get_value("left_handed"))
+	_hud.set_touch_toggles(_controller.hand_mode, _controller.quick_build)
 
 
 func _ready() -> void:
@@ -68,6 +79,7 @@ func _ready() -> void:
 	var args := evidence_args(OS.get_cmdline_user_args())
 	settings = SettingsStore.shared()
 	settings.load_file()
+	InputActions.register_all(settings)
 	settings.apply_all(get_window())
 
 	_view.camera = _camera
@@ -278,10 +290,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_pause.open_menu()
 		get_viewport().set_input_as_handled()
 		return
-	if key.keycode == KEY_F5:
+	if InputActions.pressed(event, &"quick_save"):
 		save_session.quick_save()
 		get_viewport().set_input_as_handled()
-	elif key.keycode == KEY_F9:
+	elif InputActions.pressed(event, &"quick_load"):
 		save_session.quick_load()
 		get_viewport().set_input_as_handled()
 

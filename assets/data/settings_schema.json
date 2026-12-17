@@ -177,6 +177,20 @@
 			"label": "Edge scrolling",
 			"description": "Move the camera by pushing the pointer to the screen edge."
 		},
+		"quick_build": {
+			"type": "bool",
+			"default": false,
+			"tab": "gameplay",
+			"label": "Quick build",
+			"description": "Place rooms with fewer taps or clicks: a single press places the selected room."
+		},
+		"left_handed": {
+			"type": "bool",
+			"default": false,
+			"tab": "gameplay",
+			"label": "Left-handed layout",
+			"description": "Mirror the touch controls to the left side of the screen."
+		},
 		"reduce_motion": {
 			"type": "bool",
 			"default": false,

@@ -1,6 +1,6 @@
 class_name OptionsMenu
 extends Control
-## Full-screen Options: tabs Gameplay, Display, Audio, Controls (later), Accessibility.
+## Full-screen Options: tabs Gameplay, Display, Audio, Controls (key rebinding), Accessibility.
 ## Rows are built from `SettingsStore.describe(key)` (schema in assets/data/settings_schema.json,
 ## optional fields: tab, label, description, format, option_labels, special_labels, hidden_on).
 ## Changes apply live (`set_value` then `apply_all`) and are saved to disk after a short debounce.
@@ -49,6 +49,14 @@ var _row_controls: Dictionary = {}  ## key -> primary focusable Control
 var _row_panels: Dictionary = {}  ## key -> PanelContainer
 var _row_descs: Dictionary = {}  ## key -> Label
 var _built: bool = false
+## Controls tab state: action being captured, its slot, and a pending conflict (other action + code).
+var _cap_id: StringName = &""
+var _cap_slot: int = 0
+var _conflict_id: StringName = &""
+var _conflict_code: int = 0
+var _ctl_buttons: Dictionary = {}  ## "id:slot" -> Button
+var _ctl_warn: Dictionary = {}  ## id -> PanelContainer (inline conflict warning)
+var _ctl_warn_text: Dictionary = {}  ## id -> Label
 
 
 ## Uses `store` instead of the shared one. Call before adding to the tree.
@@ -173,7 +181,7 @@ func show_tab(tab: String) -> void:
 		(_tab_buttons[tab] as Button).button_pressed = true
 		_heading.text = tr(String(TAB_TITLES[tab]))
 		_reset_button.text = tr("Reset %s to defaults") % tr(String(TAB_TITLES[tab]))
-		_reset_button.visible = tab != "controls"
+		cancel_capture()
 		_rebuild_rows()
 
 
@@ -191,6 +199,14 @@ func change(key: String, value: Variant) -> Variant:
 
 ## Restores every setting on `tab` to its default (applied and saved like any change).
 func reset_tab(tab: String) -> void:
+	if tab == "controls":
+		cancel_capture()
+		InputActions.reset_all(_store)
+		_apply_bindings()
+		_schedule_save()
+		if _built and tab == _tab:
+			_rebuild_rows()
+		return
 	for row: Dictionary in rows_for_tab(tab):
 		_store.reset_key(String(row["key"]))
 	if apply_live:
@@ -224,6 +240,19 @@ func back() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _cap_id != &"" and is_visible_in_tree() and event is InputEventKey and event.pressed and not event.echo:
+		get_viewport().set_input_as_handled()
+		if (event as InputEventKey).keycode == KEY_ESCAPE:
+			cancel_capture()
+		else:
+			var code: int = InputActions.code_from_event(_cap_id, event)
+			if code != 0 and _conflict_id == &"":
+				submit_binding(code)
+		return
+	if _conflict_id != &"" and is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		cancel_capture()
+		return
 	if is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		back()
@@ -350,12 +379,11 @@ func _rebuild_rows() -> void:
 	_row_controls.clear()
 	_row_panels.clear()
 	_row_descs.clear()
+	_ctl_buttons.clear()
+	_ctl_warn.clear()
+	_ctl_warn_text.clear()
 	if _tab == "controls":
-		var note := UiStyle.label(tr("Key and button rebinding is coming later. Default controls are listed in How to play."),
-				UiStyle.INK, 18)
-		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		note.custom_minimum_size = Vector2(400, 80)
-		_rows_box.add_child(note)
+		_build_controls_rows()
 		return
 	for row: Dictionary in rows_for_tab(_tab):
 		_add_row(row)
@@ -531,3 +559,225 @@ func _collect_focusables(node: Node, out: Array[Control]) -> void:
 		if c is Control and (c as Control).focus_mode != Control.FOCUS_NONE:
 			out.append(c)
 		_collect_focusables(c, out)
+
+
+# ---------------------------------------------------------------- controls tab (key rebinding)
+
+## Rebind table rows in registry order: {id, label, category, primary, secondary (codes),
+## primary_text, secondary_text, changed, rebindable}.
+func control_rows() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for id: StringName in InputActions.ids():
+		var p: Array[int] = InputActions.pair(_store, id)
+		var inf: Dictionary = InputActions.info(id)
+		out.append({
+			"id": id, "label": inf["label"], "category": inf["category"],
+			"primary": p[0], "secondary": p[1],
+			"primary_text": InputActions.code_text(id, p[0]),
+			"secondary_text": InputActions.code_text(id, p[1]),
+			"changed": InputActions.is_changed(_store, id),
+			"rebindable": inf["rebindable"],
+		})
+	return out
+
+
+## Starts listening for a key for `slot` (0 primary, 1 secondary) of action `id`.
+func begin_capture(id: StringName, slot: int) -> bool:
+	if not InputActions.is_rebindable(id) or slot < 0 or slot > 1:
+		return false
+	cancel_capture()
+	_cap_id = id
+	_cap_slot = slot
+	_refresh_capture_ui()
+	return true
+
+
+## True while waiting for a key press.
+func is_capturing() -> bool:
+	return _cap_id != &""
+
+
+## Action whose binding clashes with the captured key (shown as "Already used by ..."), or &"".
+func pending_conflict() -> StringName:
+	return _conflict_id
+
+
+## Leaves capture or conflict state without changing any binding (Esc).
+func cancel_capture() -> void:
+	_cap_id = &""
+	_conflict_id = &""
+	_conflict_code = 0
+	if _built and _tab == "controls":
+		_refresh_capture_ui()
+
+
+## Offers `code` for the action being captured. Binds it when free; otherwise enters the conflict
+## state (`pending_conflict`) and returns false until [method resolve_conflict].
+func submit_binding(code: int) -> bool:
+	if _cap_id == &"":
+		return false
+	var other: StringName = InputActions.find_conflict(_store, _cap_id, code)
+	if other != &"":
+		_conflict_id = other
+		_conflict_code = code
+		_refresh_capture_ui()
+		return false
+	InputActions.set_binding(_store, _cap_id, _cap_slot, code)
+	_finish_binding()
+	return true
+
+
+## Answers the conflict warning: swap the two actions' keys, or cancel.
+func resolve_conflict(swap: bool) -> void:
+	if _conflict_id == &"":
+		return
+	if swap and InputActions.swap_binding(_store, _cap_id, _cap_slot, _conflict_code):
+		_finish_binding()
+	else:
+		cancel_capture()
+
+
+## Resets one action to its default keys.
+func reset_control(id: StringName) -> void:
+	cancel_capture()
+	InputActions.reset_action(_store, id)
+	_finish_binding()
+
+
+func _finish_binding() -> void:
+	_cap_id = &""
+	_conflict_id = &""
+	_conflict_code = 0
+	_apply_bindings()
+	_schedule_save()
+	if _built and _tab == "controls":
+		_rebuild_rows()
+
+
+func _apply_bindings() -> void:
+	if apply_live:
+		InputActions.register_all(_store)
+
+
+func _build_controls_rows() -> void:
+	var note := UiStyle.label(tr("Click a key, then press the new key. Esc cancels. Esc and Enter are fixed."),
+			UiStyle.MUTED_INK, 14)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var note_pad := MarginContainer.new()
+	for side: String in ["left", "top", "bottom"]:
+		note_pad.add_theme_constant_override("margin_" + side, 8)
+	note_pad.add_child(note)
+	_rows_box.add_child(note_pad)
+	var category: String = ""
+	for row: Dictionary in control_rows():
+		if String(row["category"]) != category:
+			category = String(row["category"])
+			var head := UiStyle.label(tr(category), UiStyle.INK, 16)
+			head.add_theme_constant_override("line_spacing", 0)
+			var pad := MarginContainer.new()
+			pad.add_theme_constant_override("margin_top", 10)
+			pad.add_theme_constant_override("margin_left", 10)
+			pad.add_child(head)
+			_rows_box.add_child(pad)
+		_add_control_row(row)
+
+
+func _add_control_row(row: Dictionary) -> void:
+	var id: StringName = row["id"]
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _row_box(false))
+	_rows_box.add_child(panel)
+	var col := VBoxContainer.new()
+	panel.add_child(col)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	col.add_child(h)
+	var name_row := HBoxContainer.new()
+	name_row.custom_minimum_size = Vector2(300, 0)
+	name_row.add_theme_constant_override("separation", 8)
+	h.add_child(name_row)
+	name_row.add_child(UiStyle.label(tr(String(row["label"])), UiStyle.INK, 18))
+	var dot := Panel.new()
+	dot.custom_minimum_size = Vector2(10, 10)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dot.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.SELECT, UiStyle.BRASS_LO, 1, 5, 0))
+	dot.tooltip_text = tr("Changed from default")
+	dot.visible = bool(row["changed"])
+	name_row.add_child(dot)
+	for slot: int in 2:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(170, 36)
+		UiStyle.style_button(b, "segment")
+		b.text = tr(String(row["primary_text" if slot == 0 else "secondary_text"]))
+		b.toggle_mode = true
+		b.disabled = not bool(row["rebindable"])
+		b.pressed.connect(begin_capture.bind(id, slot))
+		h.add_child(b)
+		_ctl_buttons["%s:%d" % [id, slot]] = b
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(sp)
+	var reset := Button.new()
+	reset.text = tr("Reset")
+	reset.custom_minimum_size = Vector2(80, 36)
+	UiStyle.style_button(reset, "segment")
+	reset.disabled = not bool(row["changed"])
+	reset.pressed.connect(reset_control.bind(id))
+	h.add_child(reset)
+	_row_controls[id] = _ctl_buttons["%s:0" % id]
+	# Inline conflict warning, shown only for the row being rebound.
+	var warn := PanelContainer.new()
+	warn.add_theme_stylebox_override("panel", UiStyle.box(Color("#F3D9C6"), UiStyle.BRASS_LO, 1, 4, 8))
+	warn.visible = false
+	var wh := HBoxContainer.new()
+	wh.add_theme_constant_override("separation", 10)
+	warn.add_child(wh)
+	var wl := UiStyle.label("", UiStyle.INK, 16)
+	wl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wh.add_child(wl)
+	var swap := Button.new()
+	swap.text = tr("Swap")
+	UiStyle.style_button(swap, "primary")
+	swap.pressed.connect(resolve_conflict.bind(true))
+	wh.add_child(swap)
+	var cancel := Button.new()
+	cancel.text = tr("Cancel")
+	UiStyle.style_button(cancel, "segment")
+	cancel.pressed.connect(resolve_conflict.bind(false))
+	wh.add_child(cancel)
+	col.add_child(warn)
+	_ctl_warn[id] = warn
+	_ctl_warn_text[id] = wl
+	var sep := HSeparator.new()
+	sep.add_theme_stylebox_override("separator", UiStyle.box(UiStyle.CREAM_SHADE, Color(0, 0, 0, 0), 0, 0, 0))
+	sep.add_theme_constant_override("separation", 1)
+	_rows_box.add_child(sep)
+	_refresh_capture_ui()
+
+
+## Updates button captions and the inline warning for the current capture/conflict state.
+func _refresh_capture_ui() -> void:
+	for id: StringName in _ctl_warn:
+		var warn: PanelContainer = _ctl_warn[id]
+		if not is_instance_valid(warn):
+			continue
+		var show_warn: bool = id == _cap_id and _conflict_id != &""
+		warn.visible = show_warn
+		if show_warn:
+			(_ctl_warn_text[id] as Label).text = tr("Already used by %s. Swap or Cancel") % tr(
+					String(InputActions.info(_conflict_id).get("label", _conflict_id)))
+			var btns: Array[Node] = warn.get_child(0).get_children()
+			(btns[1] as Control).grab_focus.call_deferred()
+	for k: String in _ctl_buttons:
+		var b: Button = _ctl_buttons[k]
+		if not is_instance_valid(b):
+			continue
+		var parts: PackedStringArray = k.split(":")
+		var id := StringName(parts[0])
+		var slot: int = int(parts[1])
+		if id == _cap_id and slot == _cap_slot:
+			b.text = tr("Press a key") if _conflict_id == &"" else InputActions.code_text(id, _conflict_code)
+			b.set_pressed_no_signal(true)
+		else:
+			b.text = tr(InputActions.code_text(id, InputActions.pair(_store, id)[slot]))
+			b.set_pressed_no_signal(false)
