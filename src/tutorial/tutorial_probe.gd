@@ -41,6 +41,9 @@ var _known: Dictionary = {}  ## placement uid -> {def_id, cars, stops, modes, us
 var _reachable: Dictionary = {}  ## placement uid -> true once facility_reachable fired
 var _wait_baseline_s: float = 0.0  ## Tower wait sampled at the T07 peak window; 0.0 = none yet.
 var _wait_tries: int = 0  ## Re-run verdicts emitted since the baseline was taken.
+var _prev_ratings: Dictionary = {}  ## placement uid -> {score, grade} at the previous settlement (T12 baseline).
+var _tracked_uid: int = -1  ## Lowest-scoring rated facility at the previous settlement; the T12 subject.
+var _settlements: int = 0  ## Settlements seen that had a previous one to compare with.
 
 
 ## Emits an event by name. Unknown names are rejected (push_warning) and return false.
@@ -70,6 +73,9 @@ func bind_simulation(sim: Simulation) -> void:
 	_sim = sim
 	_wait_baseline_s = 0.0
 	_wait_tries = 0
+	_prev_ratings.clear()
+	_tracked_uid = -1
+	_settlements = 0
 	sim.reachability_changed.connect(_on_reachability_changed)
 	sim.minute_ticked.connect(_on_minute)
 	sim.quarter_settled.connect(_on_quarter)
@@ -239,8 +245,66 @@ func _on_minute(minute: int) -> void:
 	poll_reachability()
 
 
+## Emits `quarter_settled` with the derived T12 fields (spec 4 T12). The sim's payload is only
+## {quarter, ledger}, so they are computed here from public sim state at each settlement:
+##   tracked facility = the lowest-scoring rated (non-grey) facility at the PREVIOUS settlement
+##                      (the "lowest settled score" the player was told to fix);
+##   score_gain       = its FacilityState.last_score now minus then (0.0 with no baseline or if it was removed,
+##                      in which case the best gain among surviving rated facilities is used);
+##   grade_improved   = its grade rank rose (red < amber < green), same fallback;
+##   attempts         = settlements compared so far (the first settlement after the baseline is attempt 1).
+## The retry/replay mechanism (spec 8.3 snapshot) is not built, so the first settlement after the baseline is
+## accepted by `retry_max` and T12 never blocks (spec: "never block").
 func _on_quarter(quarter: int, ledger: Ledger) -> void:
-	emit_event("quarter_settled", {"quarter": quarter, "ledger": ledger})
+	var now: Dictionary = _rate_snapshot()
+	var gain: float = 0.0
+	var improved: bool = false
+	if not _prev_ratings.is_empty():
+		_settlements += 1
+		var pick: Array = [_tracked_uid] if now.has(_tracked_uid) and _prev_ratings.has(_tracked_uid) else now.keys()
+		var first: bool = true
+		for uid: Variant in pick:
+			if not _prev_ratings.has(uid):
+				continue
+			var before: Dictionary = _prev_ratings[uid]
+			var after: Dictionary = now[uid]
+			var g: float = float(after["score"]) - float(before["score"])
+			gain = g if first else maxf(gain, g)
+			first = false
+			improved = improved or _grade_rank(int(after["grade"])) > _grade_rank(int(before["grade"]))
+	emit_event("quarter_settled", {"quarter": quarter, "ledger": ledger, "score_gain": gain,
+			"grade_improved": improved, "attempts": maxi(_settlements, quarter if not _prev_ratings.is_empty() else 0),
+			"facility_uid": _tracked_uid})
+	_prev_ratings = now
+	_tracked_uid = -1
+	var low: float = INF
+	for uid: Variant in now:
+		if float(now[uid]["score"]) < low:
+			low = float(now[uid]["score"])
+			_tracked_uid = int(uid)
+
+
+## uid -> {score, grade} for every rated (non-grey) facility, read from Simulation.facility_state.
+func _rate_snapshot() -> Dictionary:
+	var out: Dictionary = {}
+	if _sim == null or _model == null:
+		return out
+	for p: TowerModel.Placement in _model.placements():
+		var fs: FacilityState = _sim.facility_state(p.uid)
+		if fs != null and fs.grade != FacilityState.Grade.GREY:
+			out[p.uid] = {"score": fs.last_score, "grade": int(fs.grade)}
+	return out
+
+
+static func _grade_rank(grade: int) -> int:
+	match grade:
+		FacilityState.Grade.GREEN:
+			return 3
+		FacilityState.Grade.AMBER:
+			return 2
+		FacilityState.Grade.RED:
+			return 1
+	return 0
 
 
 func _on_tier(new_tier: int, grant: int) -> void:

@@ -25,6 +25,9 @@ var _probe: TutorialProbe
 var _caps: TutorialCapabilities
 var _trigger: TutorialTrigger
 var _step_elapsed_s: float = 0.0
+## Events of this guide run that a later step may replay on entry (`replay_history` in the data), e.g. a
+## report opened before T11 (spec 10). event name -> Array of payloads, in arrival order.
+var _history: Dictionary = {}
 var _known: Array[String] = []  ## Steps passed through without running on a fast replay.
 ## Optional Callable(step_id: String) -> String. Returns "" when the step's `needs` hold (the stager may
 ## build a missing one first) or a skip reason such as "needs:lift_shaft". Unset means no check.
@@ -65,6 +68,7 @@ func start() -> void:
 	state.status = TutorialState.ACTIVE
 	state.data_version = _cfg.data_version
 	state.step_id = ""
+	_history.clear()
 	_enter_next(-1)
 
 
@@ -100,6 +104,7 @@ func replay() -> void:
 	_known.clear()
 	if bool(_cfg.globals.get("replay_fast", false)):
 		_known = state.completed.duplicate()
+	_history.clear()
 	var fresh := TutorialState.new()
 	fresh.seen_tips = state.seen_tips
 	state = fresh
@@ -107,17 +112,49 @@ func replay() -> void:
 
 
 func _on_event(event: String, payload: Dictionary) -> void:
-	if state.status != TutorialState.ACTIVE or _trigger == null:
+	if state.status != TutorialState.ACTIVE:
+		return
+	_record(event, payload)
+	if _trigger == null:  # also true while a step is being left: re-entrant events (TP-9) are ignored
 		return
 	if _trigger.feed(event, payload):
-		var done: String = state.step_id
-		state.completed.append(done)
-		step_completed.emit(done)
+		_complete_current()
+
+
+## Completes the current step exactly once. The trigger is dropped first so that anything the
+## step_completed handlers do (a funds re-grant fires funds_changed) cannot complete the step again.
+func _complete_current() -> void:
+	var done: String = state.step_id
+	_trigger = null
+	state.completed.append(done)
+	step_completed.emit(done)
+	if state.status == TutorialState.ACTIVE and state.step_id == done:
 		_enter_next(_cfg.order.find(done))
+
+
+## Keeps the events some step asked to replay (`replay_history`), for this guide run only.
+func _record(event: String, payload: Dictionary) -> void:
+	for id: String in _cfg.order:
+		if (_cfg.step(id).get("replay_history", []) as Array).has(event):
+			if not _history.has(event):
+				_history[event] = []
+			(_history[event] as Array).append(payload)
+			return
+
+
+## Feeds the step's `replay_history` events to its fresh trigger. Returns true when that completed it.
+func _replay_history(id: String) -> bool:
+	for event: Variant in _cfg.step(id).get("replay_history", []):
+		for payload: Variant in _history.get(str(event), []):
+			if _trigger.feed(str(event), payload as Dictionary):
+				_complete_current()
+				return true
+	return false
 
 
 func _skip_current(reason: String) -> void:
 	var id: String = state.step_id
+	_trigger = null
 	state.skipped.append(id)
 	step_skipped.emit(id, reason)
 	_enter_next(_cfg.order.find(id))
@@ -164,6 +201,8 @@ func _enter(id: String) -> void:
 	var resolver: Callable = func(name: String) -> Variant: return _cfg.param(id, name)
 	_trigger = TutorialTrigger.build(_with_extra_triggers(id), resolver)
 	step_started.emit(id)
+	if _trigger != null and state.step_id == id:
+		_replay_history(id)
 
 
 ## The step's trigger tree with every `extra_triggers` entry whose capability is available added as one
