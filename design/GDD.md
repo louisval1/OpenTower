@@ -61,11 +61,12 @@ share that room's footprint. Widths and heights below come from `assets/data/fac
 | II | Security Post | 14 | 1 | Required for tier III; handles fires and security scares |
 | III | Bistro, Boutique | 20 / 12 | 1 | Visitors and residents; income per visit |
 | III | Condo (living tab) | 8 | 1 | Dense residence, role resident, 8 occupants (1.0 per cell vs the Apartment's 0.14). Build $32,000, sold once on move-in for $45,000, upkeep $450 per quarter. Added 2026-12-17 (Tsuda, option C of [population-capacity-options](quick-specs/population-capacity-options.md)) so tiers IV, V and the Landmark are reachable under the Mix gate |
+| III | Critic Suite (`penthouse_critic`, hotel tab) | 12 | 1 | Distinct room, plays like the Hotel Penthouse (guest, 2 occupants) at $60,000, $4,500 per night, upkeep $900. Tier III so it can be built before tier IV is awarded; this is the "Penthouse" of the tier IV gate ([tier-iv-v-rooms](quick-specs/tier-iv-v-rooms.md)) |
 | III | Event Hall, Cinema | 24 / 30 | 1 / 2 | Evening and weekend crowds |
 | III | Sky Lobby | any (drag-sized run) | 1 | Lobby on floors 15, 30, 45 … for lift transfers |
 | III | Express Lift | 6 | full height (shaft) | Full height; stops only at lobbies and sky lobbies |
 | III | Clinic, Recycling Plant, Car Park | 24 / 24 / 14 | 1 | Required services for tier IV |
-| IV | Transit Hub (underground) | 30 | 3 | Required for tier V; brings commuters |
+| IV | Transit Hub (underground) | 30 | 3 | Required for tier V; brings commuters | Data: id `transit_hub`, visitors tab, $250,000, 120 spaces, fee 8, upkeep $6,000; floors `any` until an underground rule exists
 | V | **Landmark: Sky Garden** (floor 50 or higher) | 28 | 4 | Completing it with an Express Lift stop, under the §5 conditions, earns **Landmark** status |
 
 Lift and service-lift shafts are built per floor served (a run of 4 m cells), not resized rooms.
