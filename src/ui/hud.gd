@@ -90,6 +90,7 @@ const GLOSSY_NAMES := {
 	"condo": "condo",  ## art may be missing: _item_icon falls back to the old icon
 }
 const ITEM_ICON_PX := 64
+const TRAY_MIN_W := 360.0  ## Narrowest tray shelf (few cards).
 const CARD_SIZE := Vector2(BuildCard.CARD_W, BuildCard.CARD_H)
 const HINT_TEXT := "Click place   Right-click cancel   Shift+1-9 tabs   Alt+1-9 cards"
 const HINT_TEXT_TOUCH := "Tap place | Drag paint | Two fingers pan and zoom | Hold inspect"
@@ -568,8 +569,26 @@ func _layout_tray() -> void:
 	if strip.size.y <= 0.0:
 		return
 	var vp := get_viewport().get_visible_rect().size
+	var w := _tray_panel_width(strip.size.x)  # first: it sets the scroll's minimum height
 	var h := LayoutMetrics.tray_height(vp.y, strip.size.y, _tray.natural_height(), _tray.natural_height())
-	_tray.place(Rect2(strip.position.x, strip.position.y - h, strip.size.x, h))
+	_tray.place(Rect2(strip.position.x, strip.position.y - h, strip.size.x, h), w)
+
+
+## Pure: width of the tray panel. It hugs `content_w` (cards plus padding) but never under `min_w`, and is the
+## full strip width once the cards overflow (they then scroll).
+static func tray_panel_width(content_w: float, strip_w: float, min_w: float = TRAY_MIN_W) -> float:
+	if content_w >= strip_w:
+		return strip_w
+	return minf(maxf(content_w, min_w), strip_w)
+
+
+func _tray_panel_width(strip_w: float) -> float:
+	var pad := _tray.panel.get_theme_stylebox("panel").get_minimum_size().x
+	var content := _item_row.get_combined_minimum_size().x + pad
+	var overflow := content > strip_w
+	# The 8 px under the cards is scrollbar room, needed only while the row scrolls.
+	_item_scroll.custom_minimum_size.y = CARD_SIZE.y + (8.0 if overflow else 0.0)
+	return tray_panel_width(content, strip_w)
 
 
 ## Y of the tray's visible top edge (the strip's top when closed); card popups sit above it.
@@ -856,7 +875,7 @@ func _build_bottom_bar() -> void:
 			undo_pressed.emit())
 	tools.add_child(_undo_button)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, CARD_SIZE.y + 8.0)
+	scroll.custom_minimum_size = Vector2(0, CARD_SIZE.y)
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_item_scroll = scroll
@@ -953,6 +972,7 @@ func _rebuild_cards() -> void:
 	if _item_scroll != null:
 		_item_scroll.scroll_horizontal = 0
 	for c in _item_row.get_children():
+		_item_row.remove_child(c)  # out of the layout now, so the tray measures only the new cards
 		c.queue_free()
 	_item_buttons.clear()
 	var index := 0
