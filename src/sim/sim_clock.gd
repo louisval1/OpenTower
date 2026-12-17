@@ -30,7 +30,7 @@ func minutes_per_real_second() -> float:
 	return speed * float(config.minutes_per_day) / config.real_seconds_per_day
 
 
-## Converts real seconds to whole ticks (at most max_steps_per_frame minutes of ticks; surplus is
+## Converts real seconds to whole ticks (at most max_steps_per_frame game minutes of ticks; surplus is
 ## dropped). The caller then runs that many ticks. With one tick per minute this is whole minutes.
 func advance(real_delta: float) -> int:
 	if speed == 0 or real_delta <= 0.0:

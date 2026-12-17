@@ -9,7 +9,7 @@ const POPULATION: int = 1500
 const DAYS: int = 3
 ## Hashes of the saved sim state and the lift state at the end of DAYS days, recorded on the
 ## pre-optimisation code. Update only for an intended, reviewed change of sim behaviour.
-const GOLDEN_SIM_HASH: int = 2229272598
+const GOLDEN_SIM_HASH: int = 202392655
 const GOLDEN_LIFT_HASH: int = 3610061834
 
 

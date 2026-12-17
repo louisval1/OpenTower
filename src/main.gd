@@ -670,7 +670,7 @@ func _evidence_arg_int(args: PackedStringArray, prefix: String, fallback: int) -
 
 
 ## Returns the user args that start with `--evidence-`, for captures and tests.
-## Query string of the page URL in web builds ("?perf=bigtower&speed=3"); empty elsewhere.
+## Query string of the page URL in web builds ("?perf=bigtower&speed=20"); empty elsewhere.
 static func _web_query() -> String:
 	if not OS.has_feature("web"):
 		return ""

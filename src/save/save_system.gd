@@ -30,6 +30,7 @@ enum Result {
 	WRITE_FAILED,
 	STATE_REJECTED,  ## a section refused its data
 	NO_SECTIONS,
+	TOO_OLD,  ## written by an older, incompatible save format (pre real-time clock); refused, not migrated
 }
 
 const DEFAULT_DIR := "user://saves"
@@ -43,7 +44,10 @@ const MAX_NAME_LEN := 40
 const THUMB_MAX_WIDTH := 160
 
 ## Newest save_version this build writes and understands.
-var current_version: int = 1
+var current_version: int = 2
+## Oldest save_version this build can load. Version 1 predates the real-time clock ladder, the 1 s lift
+## ticks and 2-day quarters, so its clock speed, lift state and trips cannot be mapped; it is refused.
+var min_version: int = 2
 ## Shown in saves and list rows; defaults to the project's application/config/version.
 var game_version: String = str(ProjectSettings.get_setting("application/config/version", "0.0.0"))
 ## Folder holding the slot files. Tests override this.
@@ -66,7 +70,7 @@ var thumbnail_provider: Callable = Callable()
 ## Returns unix seconds; tests replace it for determinism.
 var time_provider: Callable = func() -> int: return int(Time.get_unix_time_from_system())
 ## Map from_version (int) -> Callable(data: Dictionary) -> Dictionary, upgrading by one version.
-## Empty today: version 1 is the first format.
+## Empty today: version 1 saves are refused (see min_version).
 var migration_steps: Dictionary = {}
 
 var _sections: Dictionary = {}  ## String -> Object
@@ -223,6 +227,7 @@ static func result_text(e: Result) -> String:
 		Result.NOT_FOUND: return "Save not found."
 		Result.UNREADABLE: return "This save cannot be read."
 		Result.TOO_NEW: return "This save was made by a newer version of the game."
+		Result.TOO_OLD: return "This save was made before the real-time update and cannot be loaded. Please start a new tower."
 		Result.INVALID_SLOT: return "Invalid save slot."
 		Result.WRITE_FAILED: return "The save could not be written."
 		Result.STATE_REJECTED: return "The save data does not match this game."
@@ -396,6 +401,8 @@ func _read_file(id: String) -> Dictionary:
 		return {"error": Result.UNREADABLE, "data": {}}
 	if int(d["save_version"]) > current_version:
 		return {"error": Result.TOO_NEW, "data": d}
+	if int(d["save_version"]) < min_version:
+		return {"error": Result.TOO_OLD, "data": d}
 	if not (d.get("state") is Dictionary) or not (d.get("summary", {}) is Dictionary):
 		return {"error": Result.UNREADABLE, "data": {}}
 	return {"error": Result.OK, "data": d}

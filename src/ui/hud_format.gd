@@ -35,14 +35,29 @@ static func quarter_label(quarter: int) -> String:
 	return "Q%d" % (quarter + 1)
 
 
-## Speed button caption: "||" for pause, "1x", "3x", "10x".
+## Speed button caption: "||" for pause, "1x", "5x", "240x".
 static func speed_label(speed: int) -> String:
 	return "||" if speed == 0 else "%dx" % speed
 
 
-## Icon-only speed glyph for the compact top bar: "||" for pause, then one more ">" per speed rank (max 3).
+## Speed button tooltip: the speed and how long one game day lasts in real time at it ("1x: 1 game day = 24 h").
+static func speed_tooltip(speed: int, real_seconds_per_day: float) -> String:
+	if speed <= 0:
+		return "Pause (Space)"
+	var secs: int = roundi(real_seconds_per_day / float(speed))
+	var span: String
+	if secs >= 3600:
+		span = "%d h %02d min" % [secs / 3600, (secs % 3600) / 60] if secs % 3600 != 0 else "%d h" % (secs / 3600)
+	elif secs >= 60:
+		span = "%d min %02d s" % [secs / 60, secs % 60] if secs % 60 != 0 else "%d min" % (secs / 60)
+	else:
+		span = "%d s" % secs
+	return "%dx: 1 game day = %s" % [speed, span]
+
+
+## Icon-only speed glyph for the compact top bar: "||" for pause, then one more ">" per speed rank (max 5).
 static func speed_glyph(speed: int, rank: int) -> String:
-	return "||" if speed == 0 else ">".repeat(clampi(rank, 1, 3))
+	return "||" if speed == 0 else ">".repeat(clampi(rank, 1, 5))
 
 
 ## Signed money for ledger lines: "+$1,200" / "-$300" / "$0".
