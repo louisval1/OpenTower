@@ -31,3 +31,6 @@ The cloud browser has no WebGL, so the Web build cannot be screenshotted there.
 - `evidence/glossy-m4-rooms.png`: Tier II rooms tower at 0.5x (zoom index 1), floors 1-4: cleaning crew, security post, singles, doubles, penthouses, service lift (`-- --evidence-m4-rooms`, 2026-12-17). `glossy-m4-rooms-wide.png` is the same tower at 0.25x (`-- --evidence-m4-rooms-wide`).
 - `evidence/glossy-tab-hotel.png`, `evidence/glossy-tab-services.png`: Hotel and Services build-bar tabs with glossy icons, greyed because the tower is still Tier I (`-- --evidence-tab=hotel`, `-- --evidence-tab=services`, 2026-12-17).
 - `evidence/ui-main-menu.png`: Godot main menu in the neutral charcoal and brass look (Fraunces and Inter, real room art), launched from `res://src/ui/menu/main_menu.tscn` (2026-12-17).
+- `evidence/ui-hud-neutral-tower.png`: themed HUD (top bar, funds/population plates, brass-rimmed tabs and cards), `-- --evidence-tower`, 2026-12-17.
+- `evidence/ui-hud-neutral-tower-report.png`: themed Tower report popup and quarter toast, `-- --evidence-tower-report`, 2026-12-17.
+- `evidence/ui-hud-neutral-finance-report.png`: themed Finance report popup with bar chart, `-- --evidence-finance-report`, 2026-12-17.
