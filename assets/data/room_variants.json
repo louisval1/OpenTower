@@ -1,5 +1,17 @@
 {
-	"_comment": "size_suffix: facilities whose single image covers the whole footprint (file <basename>_<WxH>.png, drawn once). animation: looping frame sets (<basename>_<WxH>.png at fps). sky_lobby: per-run tile/endcap variants. dirty_infix: facilities with a dirty twin, file <basename>_<infix>_<widthpx>.png (env_hotel_single_l1p1_dirty_256.png). Sprite basenames per facility id, in variant order (the variant stored on a placement is an index into the list). File = res://assets/sprites/glossy/rooms/<basename>_<widthpx>.png. Names from design/asset-requests/AR-005-glossy-m1-rooms.md.",
+	"_comment": "seat_anchors: per facility id, per variant (same order as variants), sorted chair centre x in px from the room left edge; seated people are drawn on one of them. size_suffix: facilities whose single image covers the whole footprint (file <basename>_<WxH>.png, drawn once). animation: looping frame sets (<basename>_<WxH>.png at fps). sky_lobby: per-run tile/endcap variants. dirty_infix: facilities with a dirty twin, file <basename>_<infix>_<widthpx>.png (env_hotel_single_l1p1_dirty_256.png). Sprite basenames per facility id, in variant order (the variant stored on a placement is an index into the list). File = res://assets/sprites/glossy/rooms/<basename>_<widthpx>.png. Names from design/asset-requests/AR-005-glossy-m1-rooms.md.",
+	"seat_anchors": {
+		"office": [
+			[158, 247, 336, 425, 514],
+			[154, 242, 331, 423, 512],
+			[95, 205, 309, 415],
+			[88, 185, 277, 365, 455],
+			[487],
+			[118],
+			[245, 374, 504],
+			[64, 152, 245, 334, 430, 515]
+		]
+	},
 	"variants": {
 		"office": [
 			"env_office_l1p1",

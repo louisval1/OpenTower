@@ -389,7 +389,7 @@ func _draw() -> void:
 		var o := _order[k] * Simulation.VIEW_ROW_STRIDE
 		var lane := int(_rows[o + 2])
 		var li := lane % lc
-		var foot := foot_position(_rows[o], _rows[o + 1], lane, cfg.band_height_frac, lc)
+		var foot := foot_position(_seat_draw_x(_rows[o], _rows[o + 1], int(_rows[o + 4]), int(_rows[o + 5])), _rows[o + 1], lane, cfg.band_height_frac, lc)
 		if not vis.has_point(foot):
 			continue
 		var tint := int(_rows[o + 3]) as StressModel.Tint
@@ -420,6 +420,17 @@ func _draw() -> void:
 	# Second pass: every stress overlay after all sprites, so a nearer figure never hides another's overlay.
 	for j in _pend_foot.size():
 		_draw_overlay(_pend_foot[j], _pend_info[j * 2], _pend_info[j * 2 + 1])
+
+
+## Drawn x of a row: a seated (USING) person in a room with chair anchors sits on one; others keep `x`.
+## Resolves the room from (x, floor) with the model's cell lookup (two dictionary reads, no allocation).
+func _seat_draw_x(x: float, fl: float, state: int, uid: int) -> float:
+	if state != Person.State.USING or sim.model == null:
+		return x
+	var pl := sim.model.placement_at(Vector2i(floori(x), roundi(fl)))
+	if pl == null:
+		return x
+	return RoomVariants.seat_x(x, pl.cell.x, pl.width, sim.model.variants.seat_anchors(pl.def_id, pl.variant), uid)
 
 
 func _draw_sprite(tex: Texture2D, foot: Vector2, frame: int, flip: bool, lane: int) -> void:

@@ -91,3 +91,30 @@ func test_default_model_without_variants_gets_zero() -> void:
 	var m: TowerModel = TowerFixtures.make_tower(2)
 	m.place("office", Vector2i(TowerFixtures.LOBBY_X, 1))
 	assert_int(m.placement_at(Vector2i(TowerFixtures.LOBBY_X, 1)).variant).is_equal(0)
+
+
+func test_seat_anchors_listed_sorted_and_in_room() -> void:
+	var rv: RoomVariants = _variants()
+	for v: int in rv.count("office"):
+		var a: PackedFloat32Array = rv.seat_anchors("office", v)
+		assert_int(a.size()).is_between(1, 6)
+		for i: int in a.size():
+			assert_float(a[i]).is_between(0.0, 576.0)
+			if i > 0:
+				assert_float(a[i]).is_greater_equal(a[i - 1])
+	assert_int(rv.seat_anchors("office", 99).size()).is_equal(0)
+	assert_int(rv.seat_anchors("snack_bar", 0).size()).is_equal(0)
+
+
+func test_seat_x_snaps_deterministically_within_room() -> void:
+	var anchors := PackedFloat32Array([64.0, 320.0, 576.0])
+	for uid: int in 40:
+		var a: float = RoomVariants.seat_x(12.3, 10, 9, anchors, uid)
+		assert_float(a).is_equal(RoomVariants.seat_x(12.3, 10, 9, anchors, uid))
+		assert_float(a).is_between(10.0, 19.0)
+		assert_bool([11.0, 15.0, 19.0].has(a)).is_true()
+
+
+func test_seat_x_without_anchors_is_unchanged() -> void:
+	assert_float(RoomVariants.seat_x(12.3, 10, 9, PackedFloat32Array(), 7)).is_equal(12.3)
+	assert_int(_variants().seat_anchors("office", 0).size()).is_greater(0)
