@@ -1,0 +1,53 @@
+# OpenTower — Game Brief (draft v0.1, for director review)
+
+> **Source of truth is [GDD.md](GDD.md).** This brief is the one-page summary; when they disagree, the GDD wins.
+
+## One line
+
+Build a living tower floor by floor, and keep the people inside it moving, housed, fed and happy as it climbs into the sky.
+
+## Genre and platform
+
+- Tower-building management sim, single player, real-time with pause.
+- Godot 4.8, GDScript. Windows first, plus a Web playtest build.
+- Perspective: **[pending: 2D side view or 2.5D]**.
+
+## The fantasy
+
+You are the tower's builder and manager. You start with an empty lot and a lobby. Every floor you
+add is a promise: homes for residents, shops and offices that pay rent, and services that keep it
+all running. The real puzzle is vertical: everyone has to get where they are going, and lifts,
+stairs and floor layout decide whether the tower hums or jams.
+
+## Core loop (one minute to one hour)
+
+1. **Plan**: add a floor, divide it into units (homes, shops, offices, services).
+2. **Connect**: place stairs and lift shafts; set lift zones and stops.
+3. **Watch**: residents and visitors arrive, commute, shop, complain.
+4. **Earn**: rent and sales pay for the next floor.
+5. **Fix**: read the problems (queues, noise, dirt, empty units) and rearrange.
+
+## What makes it ours (pillars, proposed)
+
+1. **Movement is the game.** Every person is simulated with a schedule and a destination;
+   lift and stair logistics are the main skill, readable at a glance.
+2. **A tower with neighbours.** Units affect the ones next to, above and below them
+   (noise, smell, footfall, view), so the stack order matters.
+3. **Calm, readable, fair.** Pause any time, clear overlays for every problem, no
+   twitch pressure; failure is a slow drift you can always see coming.
+
+## Not this game (scope fences)
+
+- No combat, no disasters as a main mechanic (maybe later as optional events).
+- No multiplayer.
+- Not a recreation of any existing tower game: original names, rules, art and UI.
+
+## Audience
+
+Players who enjoy cozy-to-mid-depth management sims and logistics puzzles, in sessions of 20 to 60 minutes.
+
+## Open questions for the director
+
+- 2D side view or 2.5D? (card pending)
+- Setting and tone: modern city, retro-future, fantasy spire, or something else?
+- Is there a win state (reach a height or rating) or is it sandbox with goals?
