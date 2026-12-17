@@ -266,16 +266,16 @@ asking person ever be the calmest rather than the unhappiest tenant, for variety
 - **Main menu:** New tower (normal or sandbox), Load, Options, Quit.
 - HUD panels live in dock containers; layout tested at 1280x720 and 1024x600.
 
-## 12. Art direction — draft (setting: modern city, to be confirmed)
+## 12. Art direction — Glossy 3D-Rendered Cutaway (chosen 2026-12-17)
 
-- **Style:** clean flat 2D sprites with simple shading, strong silhouettes, readable at the smallest zoom. Side view, straight on.
-- **Scale:** 1 m = 32 px at authoring size (shown 50 to 200 %). A floor is 128 px tall including a 16 px slab; a person is about 56 px tall.
-- **Facilities:** an interior back wall plus furniture layer, day and night lighting variants.
-- **Palette (draft):** slab grey `#3B4250`, wall cream `#E9E1D3`, sky blue `#9CC9E8`, night navy
-  `#1E2A3F`, brick `#B5654A`, leaf green `#5FA36A`, signal amber `#F2B33D` (selection, interactive),
-  alert red `#D9534F` (problems only).
-- **Formats:** PNG, sRGB, transparent background; sprite sheets on a fixed grid; icons 64 px (SVG where possible).
-- Problem states use icons and overlays, never colour alone. No art, characters or UI copied from other games.
+> Full spec: [art-bible.md](art-bible.md). It wins over this summary.
+
+- **Style:** glossy 3D-rendered look flattened to 2D sprites: soft bevels, one specular per glossy object, ambient occlusion, key light from the upper left, no outlines. Side view, straight on, interior only (we look into rooms, never at facades).
+- **Scale:** 1 m = 64 px. A floor is 256 px tall including a 32 px slab; a person is about 112 px tall. Shown at 4 zoom steps.
+- **Facilities:** layered sprites (back wall, back props, front props, floor, slab cut) at exact slot width, with variants per room type (M1: office 6, apartment 6, snack bar 4; one variant picked at placement and saved). Baked day lighting; night is an engine tint plus window glow layers.
+- **Palette:** calm low-saturation wall ramps per room family (office cool grey-blue, apartment warm cream, snack bar soft terracotta, lobby stone and brass), rich accents on props, one shared wood floor tone; slab grey `#3B4250`, signal amber `#F2B33D` (selection, interactive only), alert red `#D9534F` (problems only).
+- **Formats:** PNG, sRGB; icons 64 px glossy renders; no transparent margins on room sprites.
+- Walking band stays clear (bottom 110 px). Problem states use icons and overlays, never colour alone. All art is original; nothing copied from other games.
 
 ## 13. Audio — later
 
