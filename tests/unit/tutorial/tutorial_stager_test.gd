@@ -523,6 +523,30 @@ func test_rerun_sample_is_taken_once_at_each_window_end() -> void:
 	assert_int(p.reruns).is_equal(2)
 
 
+## T08 uses run_until (spec 6.2): it does not force the sim paused, the window runs, the sample fires at the
+## window end and the sim auto-pauses there.
+func test_t08_runs_and_pauses_at_window_end_after_sampling() -> void:
+	var p: CountingProbe = _counting()
+	_advance_to("t07")
+	_complete_current()
+	assert_str(_controller.current_step()).is_equal("t08")
+	assert_str(str(_cfg.step("t08").get("pause"))).is_equal("run_until")
+	_sim.set_speed(10)
+	_probe.emit_event("camera_moved")  # unrelated event must not re-pause
+	assert_int(_sim.speed()).is_equal(10)
+	var pauses: Array[String] = []
+	_stager.auto_paused.connect(func(id: String) -> void: pauses.append(id))
+	var a: int = int(_cfg.param("t08", "rerun_start_minute"))
+	var b: int = int(_cfg.param("t08", "rerun_end_minute"))
+	_tick_day(a, b - 1)
+	assert_int(_sim.speed()).is_equal(10)
+	assert_int(p.reruns).is_equal(0)
+	_tick_day(b, b)
+	assert_int(p.reruns).is_equal(1)
+	assert_int(_sim.speed()).is_equal(0)
+	assert_array(pauses).contains_exactly(["t08"])
+
+
 func test_window_end_without_a_start_takes_no_sample() -> void:
 	var p: CountingProbe = _counting()
 	_advance_to("t08")

@@ -186,6 +186,10 @@ func _tick_rerun_window(minute: int) -> void:
 	elif tod == int(s["rerun_end_minute"]) and _window_armed:
 		_window_armed = false
 		probe.sample_wait_rerun()
+		# run_until step: the re-run window is the stop. Pause once at its end (the player may resume).
+		if str(s.get("pause", "")) == "run_until":
+			_sim.set_speed(0)
+			auto_paused.emit(id)
 
 
 ## True when the current step has a stop (minute or quarter) that was reached.

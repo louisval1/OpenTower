@@ -388,7 +388,7 @@
 			"needs": [
 				"lift_shaft"
 			],
-			"pause": "paused",
+			"pause": "run_until",
 			"trigger": {
 				"all": [
 					{
