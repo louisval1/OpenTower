@@ -76,6 +76,11 @@ jobs:
           fi
           # small link from the game page to the devlog
           sed -i 's#</body>#<a href="devlog/" style="position:fixed;right:8px;bottom:8px;z-index:9;font:13px sans-serif;color:\#e0a944;background:\#14110fcc;padding:4px 8px;border-radius:4px;text-decoration:none">Devlog</a></body>#' build/web/index.html
+      - name: Devlog freshness (observation only, never fails)
+        continue-on-error: true
+        run: |
+          git fetch --quiet --unshallow 2>/dev/null || true
+          python3 tools/devlog/stale_check.py --github || true
       - uses: actions/upload-artifact@v4
         with:
           name: opentower-web

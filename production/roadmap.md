@@ -6,6 +6,8 @@ Rule: build only what the current milestone needs. Each milestone ends at a **pl
 a short report in `production/milestones/m<N>-report.md` (what was built, how to launch,
 controls, tests, known issues), screenshots in `production/qa/evidence/`, a devlog post, and
 **the director's playtest sign-off before the next milestone starts**.
+Exit criterion: the milestone's devlog post is merged in `devlog/posts/` (checklist in
+`devlog/README.md`); a milestone without one is not closed.
 
 | # | Goal | Done when | Automated tests | Playtest gate |
 |---|---|---|---|---|

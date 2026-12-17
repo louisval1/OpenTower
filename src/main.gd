@@ -65,13 +65,16 @@ func _wire_touch_ui() -> void:
 	_apply_touch_settings()
 	settings.changed.connect(func(key: String, _v: Variant) -> void:
 		if key == "quick_build" or key == "left_handed":
-			_apply_touch_settings())
+			_apply_touch_settings()
+		elif key == "reduce_motion":
+			_hud.reduce_motion = bool(settings.get_value("reduce_motion")))
 
 
 ## Pushes the quick_build and left_handed settings to BuildController, Hud and the cluster toggles.
 func _apply_touch_settings() -> void:
 	_controller.quick_build = bool(settings.get_value("quick_build"))
 	_hud.left_handed = bool(settings.get_value("left_handed"))
+	_hud.reduce_motion = bool(settings.get_value("reduce_motion"))
 	_hud.set_touch_toggles(_controller.hand_mode, _controller.quick_build)
 
 
@@ -148,6 +151,7 @@ func _ready() -> void:
 	_hud.help_requested.connect(_tutorial.on_help_requested)
 
 	_setup_pause_menu()
+	_hud.menu_requested.connect(_pause.open_menu)  # top bar menu button, same as Esc with nothing to cancel
 	_frame_start()
 	_tutorial.start_if_auto()
 	if SaveSession.pending_load_slot != "":
@@ -163,7 +167,25 @@ func _ready() -> void:
 		overlay.setup(sim)
 		add_child(overlay)
 		print("[evidence] bigtower, %s, population %d, speed %d" % [sim.clock.time_text(), sim.population(), sim.speed()])
-	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden"):
+	elif args.has("--evidence-lobby") or args.has("--evidence-lobby-zoom1") or args.has("--evidence-lobby-wide"):
+		# Default starting tower: full 60-cell ground lobby run plus ten floors; ground floor in view.
+		_camera.edge_scroll_enabled = false
+		_build_evidence_tower()
+		sim.set_speed(0)
+		if _evidence_daynight_minute(args) >= 0:
+			_fast_forward_to_rush(_evidence_daynight_minute(args))
+		var lcx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
+		if args.has("--evidence-lobby-wide"):  # 0.25x: about two thirds of the run
+			_camera.set_zoom_index(0)
+			_camera.center_on(Vector2(lcx - 8.0 * TowerGrid.CELL_W, 0.83 * TowerGrid.FLOOR_H))
+		elif args.has("--evidence-lobby-zoom1"):
+			_camera.set_zoom_index(2)
+			_camera.center_on(Vector2(lcx, -0.13 * TowerGrid.FLOOR_H))
+		else:
+			_camera.set_zoom_index(1)
+			_camera.center_on(Vector2(lcx, 0.16 * TowerGrid.FLOOR_H))
+		print("[evidence] lobby run, %d lobby cells" % _count_structure("lobby"))
+	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_fast_forward_to_rush(_evidence_daynight_minute(args))
@@ -296,6 +318,9 @@ func _ready() -> void:
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_hud.show_tab(_evidence_tab(args))
+		if args.has("--evidence-tray"):  # open the build tray on that tab at start (no slide: Reduce motion)
+			_hud.reduce_motion = true
+			_hud.open_tray(_evidence_tab(args))
 		print("[evidence] tab ", _evidence_tab(args))
 
 	elif args.has("--evidence-tower-report"):
@@ -350,6 +375,15 @@ func _ready() -> void:
 		for pl in model.placements():
 			m5ids[pl.def_id] = int(m5ids.get(pl.def_id, 0)) + 1
 		print("[evidence] m5 rooms, placements %s, sky lobby cells %d" % [m5ids, _count_structure("sky_lobby")])
+	elif args.has("--evidence-offices"):
+		# Corporate offices: 4 floors of offices side by side, all variants.
+		_camera.edge_scroll_enabled = false
+		_build_evidence_offices_tower()
+		sim.set_speed(0)
+		if _evidence_daynight_minute(args) >= 0:
+			_fast_forward_to_rush(_evidence_daynight_minute(args))
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + 14) * TowerGrid.CELL_W), -2.5 * TowerGrid.FLOOR_H))
 	elif args.has("--evidence-skygarden"):
 		# Two Sky Gardens (landmark, floor 50+) on a bare floor-50 slab.
 		_camera.edge_scroll_enabled = false
@@ -539,6 +573,7 @@ func _setup_pause_menu() -> void:
 
 func _on_pause_toggled(open: bool) -> void:
 	if open:
+		_hud.close_tray()  # no tray under a modal (build bar spec 3.6)
 		_prior_speed = sim.speed()
 		sim.set_speed(0)
 	elif _prior_speed >= 0:
@@ -825,6 +860,10 @@ func _evidence_events(args: PackedStringArray) -> void:
 		print("[evidence] events log, entries %d" % sim.event_log.size())
 		if _events_ui != null:
 			_events_ui.set_log_open(true)
+	if args.has("--evidence-touch"):
+		_hud.set_touch_mode(true)  # touch layout on a desktop capture (48 px targets, floating cluster)
+	if args.has("--evidence-attention-open") and _events_ui != null:
+		_events_ui.set_user_collapsed(false)  # default is folded; this shows the unfolded dock
 	sim.set_speed(0)
 	if _day_night != null:
 		_on_minute_ticked(sim.clock.minute)
@@ -953,6 +992,22 @@ func _build_evidence_m5_rooms_tower() -> void:
 	for e: Array in plan:
 		results[e[0]] = TowerModel.result_text(model.place(e[0] as String, e[1] as Vector2i))
 	print("[evidence] m5 place results %s" % results)
+	model.funds = saved_funds
+	model.funds_changed.emit(model.funds)
+
+
+## Evidence tower for the corporate offices: floors 1-4, six offices per floor.
+func _build_evidence_offices_tower() -> void:
+	var saved_funds := model.funds
+	model.funds = saved_funds * 100
+	var x_lo := catalog.start_lobby_x
+	for f in range(1, 5):
+		var cells: Array[Vector2i] = []
+		for x in range(x_lo, x_lo + 54):
+			cells.append(Vector2i(x, f))
+		model.place_many("floor", cells)
+		for i in range(6):
+			model.place("office", Vector2i(x_lo + i * 9, f))
 	model.funds = saved_funds
 	model.funds_changed.emit(model.funds)
 

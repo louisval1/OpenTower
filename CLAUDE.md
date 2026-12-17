@@ -55,6 +55,13 @@ and so on), not to the main session. Do not do a specialist's work yourself beca
 stalled or refused: fix the block (clearer brief, agent-readable write approval from the user) or
 ask the user. The main session orchestrates, integrates and reports.
 
+## Devlog
+
+Every milestone, and every notable merge (feature, art wave, notable fix or reversal, perf or
+balance result), adds or extends a post in `devlog/posts/` in the same PR or the immediate
+follow-up. The `producer` owns it; the writer and community-manager agents draft it. Follow the
+checklist in `devlog/README.md`; the PR template's Devlog box records the call.
+
 ## Collaboration Protocol
 
 **User-driven collaboration, not autonomous execution.**

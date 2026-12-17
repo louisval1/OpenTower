@@ -40,7 +40,7 @@ func test_pick_falls_back_when_all_avoided() -> void:
 
 func test_json_lists_sprite_paths_with_width() -> void:
 	var rv: RoomVariants = _variants()
-	assert_int(rv.count("office")).is_equal(6)
+	assert_int(rv.count("office")).is_equal(8)
 	assert_str(rv.sprite_path("office", 0, 9 * TowerGrid.CELL_W)).is_equal(
 			"res://assets/sprites/glossy/rooms/env_office_l1p1_576.png")
 	assert_str(rv.sprite_path("office", 99, 576)).is_equal("")

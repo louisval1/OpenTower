@@ -15,6 +15,7 @@ var _tiles: Dictionary = {}  ## structure id -> {"sprite": String, "width_px": i
 var _size_suffix: Dictionary = {}  ## def id -> "WxH": one image over the whole footprint (cinema, escalator)
 var _anim: Dictionary = {}  ## def id -> {"fps": float, "frames": Array[String]}
 var _sky: Dictionary = {}  ## sky lobby art: tiles, tile_px, endcaps, endcap_px
+var _lobby_run: Dictionary = {}  ## ground lobby run art: tiles, tile_px, endcaps [left, right], endcap_px, entrance_tile
 
 
 ## Loads from a JSON file; returns an empty set (no variants, every pick 0) and logs on failure.
@@ -61,6 +62,16 @@ static func from_dict(d: Dictionary) -> RoomVariants:
 		for n: Variant in sk.get("endcaps", []) as Array:
 			ec.append(str(n))
 		rv._sky = {"tiles": tl, "tile_px": int(sk.get("tile_px", 0)), "endcaps": ec, "endcap_px": int(sk.get("endcap_px", 0))}
+	var lr: Dictionary = d.get("lobby_run", {}) as Dictionary
+	if not lr.is_empty():
+		var lt: Array[String] = []
+		for n: Variant in lr.get("tiles", []) as Array:
+			lt.append(str(n))
+		var le: Array[String] = []
+		for n: Variant in lr.get("endcaps", []) as Array:
+			le.append(str(n))
+		rv._lobby_run = {"tiles": lt, "tile_px": int(lr.get("tile_px", 0)), "endcaps": le,
+				"endcap_px": int(lr.get("endcap_px", 0)), "entrance_tile": int(lr.get("entrance_tile", 0))}
 	var ts: Dictionary = d.get("tiles", {}) as Dictionary
 	for id: Variant in ts:
 		var t: Dictionary = ts[id] as Dictionary
@@ -181,6 +192,101 @@ static func sky_segments(xa: int, xb: int, tile_cells: int, cap_cells: int) -> A
 	if cap > 0:
 		out.append({"kind": "endcap_r", "x": xb - cap, "n": cap})
 	return out
+
+
+## True when the ground lobby run art is listed (tiles, tile width and both endcaps).
+func lobby_run_listed() -> bool:
+	return (_lobby_run.get("tiles", []) as Array).size() > 0 and int(_lobby_run.get("tile_px", 0)) > 0 \
+			and (_lobby_run.get("endcaps", []) as Array).size() >= 2 and int(_lobby_run.get("endcap_px", 0)) > 0
+
+
+## Number of distinct lobby run tiles (0 = none listed).
+func lobby_run_tile_count() -> int:
+	return (_lobby_run.get("tiles", []) as Array).size()
+
+
+## Index of the grand entrance tile in the lobby run tile list.
+func lobby_run_entrance_tile() -> int:
+	return int(_lobby_run.get("entrance_tile", 0))
+
+
+## Lobby run tile path ("" when out of range / not listed).
+func lobby_run_tile_path(index: int) -> String:
+	var l: Array = _lobby_run.get("tiles", []) as Array
+	if index < 0 or index >= l.size():
+		return ""
+	return "%s%s_%d.png" % [SPRITE_DIR, l[index], int(_lobby_run["tile_px"])]
+
+
+## Lobby run endcap path: `right` false = left cap, true = right cap (a different image, not a mirror).
+func lobby_run_endcap_path(right: bool) -> String:
+	var l: Array = _lobby_run.get("endcaps", []) as Array
+	var i: int = 1 if right else 0
+	if i >= l.size():
+		return ""
+	return "%s%s_%d.png" % [SPRITE_DIR, l[i], int(_lobby_run["endcap_px"])]
+
+
+## Width of one lobby run tile in cells (0 when not listed).
+func lobby_run_tile_cells() -> int:
+	return int(_lobby_run.get("tile_px", 0)) / TowerGrid.CELL_W
+
+
+## Width of one lobby run endcap in cells (0 when not listed).
+func lobby_run_endcap_cells() -> int:
+	return int(_lobby_run.get("endcap_px", 0)) / TowerGrid.CELL_W
+
+
+## Tile index per slot for a lobby run of `slots` tiles: deterministic in `seed_value`, never the same tile
+## twice in a row, and (when `slots` >= 5 and `entrance` is a valid index) the entrance tile exactly once, at
+## slot slots/2 so it sits near the middle. With fewer slots the entrance is left out.
+static func lobby_tile_order(slots: int, seed_value: int, tile_count: int = 8, entrance: int = 0) -> Array[int]:
+	var out: Array[int] = []
+	if slots <= 0 or tile_count <= 0:
+		return out
+	var has_entrance: bool = entrance >= 0 and entrance < tile_count and tile_count > 1
+	var centre: int = slots / 2 if (slots >= 5 and has_entrance) else -1
+	var h: int = SimHash.mix32(seed_value)
+	for i: int in slots:
+		h = SimHash.combine(h, i)
+		var prev: int = out[i - 1] if i > 0 else -1
+		if i == centre:
+			out.append(entrance)
+			continue
+		var pool: Array[int] = []
+		for t: int in tile_count:
+			if t != prev and not (has_entrance and t == entrance):
+				pool.append(t)
+		if pool.is_empty():  # tiny tile sets: only avoid the repeat
+			for t: int in tile_count:
+				if t != prev:
+					pool.append(t)
+		out.append(pool[h % pool.size()] if not pool.is_empty() else 0)
+	return out
+
+
+## Seed for the lobby run starting at cell `run_start_x` on floor `f`.
+static func lobby_run_seed(f: int, run_start_x: int) -> int:
+	return placement_hash("lobby_run", Vector2i(run_start_x, f))
+
+
+## Draw segments for a lobby run of cells xa..xb-1: sky_segments layout, each tile segment also carrying
+## "tile" (index into the lobby run tile list; -1 for endcaps). Anchored to the run start and floor.
+static func lobby_run_segments(xa: int, xb: int, f: int, tile_cells: int, cap_cells: int, tile_count: int, entrance: int) -> Array[Dictionary]:
+	var segs: Array[Dictionary] = sky_segments(xa, xb, tile_cells, cap_cells)
+	var slots: int = 0
+	for seg: Dictionary in segs:
+		if seg["kind"] == "tile":
+			slots += 1
+	var order: Array[int] = lobby_tile_order(slots, lobby_run_seed(f, xa), tile_count, entrance)
+	var k: int = 0
+	for seg: Dictionary in segs:
+		if seg["kind"] == "tile":
+			seg["tile"] = order[k]
+			k += 1
+		else:
+			seg["tile"] = -1
+	return segs
 
 
 ## True when the facility has a dirty twin sprite set (hotel rooms).

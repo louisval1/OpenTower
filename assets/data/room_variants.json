@@ -7,7 +7,9 @@
 			"env_office_l2p1",
 			"env_office_l2p2",
 			"env_office_l3p1",
-			"env_office_l3p2"
+			"env_office_l3p2",
+			"env_office_l1p3",
+			"env_office_l2p3"
 		],
 		"apartment": [
 			"env_apartment_l1p1",
@@ -133,6 +135,25 @@
 			"env_skylobby_endcap_t2"
 		],
 		"endcap_px": 128
+	},
+	"lobby_run": {
+		"tiles": [
+			"env_lobby_run_t1",
+			"env_lobby_run_t2",
+			"env_lobby_run_t3",
+			"env_lobby_run_t4",
+			"env_lobby_run_t5",
+			"env_lobby_run_t6",
+			"env_lobby_run_t7",
+			"env_lobby_run_t8"
+		],
+		"tile_px": 512,
+		"endcaps": [
+			"env_lobby_run_cap_l",
+			"env_lobby_run_cap_r"
+		],
+		"endcap_px": 128,
+		"entrance_tile": 0
 	},
 	"dirty_infix": {
 		"hotel_single": "dirty",
