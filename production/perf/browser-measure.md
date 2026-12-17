@@ -260,3 +260,58 @@ Caveats:
 - Clock rates come from two screenshots and the time between them. Under throttle the screenshots are slow to return, so those rates are rough.
 - One run per cell. 6x throttle and the small towers were not re-run. GPU memory, wasm memory and load time to the menu were not re-measured.
 - CPU throttle does not slow the GPU, and tablet emulation is not real hardware.
+
+## After PR 94
+
+Build `afdc873` ("glow pass per minute, capped people redraws, cheaper sim minute"), deployed to Pages at 16:43:08 UTC. Every run below loaded an `index.pck` with Last-Modified 16:43:17 or 16:43:42 UTC in a new browser profile; the next deploy was at 16:52. 9,650 people. Same machine, browser and method as "After route-search fix"; "before" is that section (`4442586`).
+
+Window: at least 30 s, starting 3 s after the first tower frame. Times in ms.
+
+| Run | Frames | Frame mean / p95 / max | Before: mean / p95 / max | CPU mean / p95 / max | Over 100 ms | Draw calls mean / max |
+|---|---|---|---|---|---|---|
+| Desktop 1x | 3027 | 10 / 22 / 47 | 20 / 45 / 70 | 8 / 23 / 45 | 0 | 358 / 458 |
+| Desktop 3x | 2095 | 14 / 31 / 320 | 23 / 52 / 319 | 12 / 28 / 317 | 30 | 333 / 521 |
+| Desktop 10x | 1485 | 20 / 23 / 891 | 27 / 38 / 870 | 19 / 21 / 873 | 21 | 327 / 2047 |
+| iPad emulation 3x | 2322 | 13 / 30 / 327 | 25 / 62 / 359 | 12 / 28 / 315 | 30 | 314 / 511 |
+| Android emulation 3x | 2682 | 11 / 24 / 333 | 25 / 61 / 330 | 10 / 23 / 326 | 30 | 323 / 517 |
+| 4x throttle 1x | 120 | 250 / 315 / 358 | 380 / 461 / 485 | 205 / 271 / 313 | 120 | 380 / 458 |
+| 4x throttle 3x | 66 | 455 / 600 / 630 | 699 / 862 / 923 | 374 / 528 / 549 | 66 | 361 / 450 |
+
+| Run | Clock at start and end screenshot | Game minutes per real second (before) | Target | New tower to first tower frame (s) |
+|---|---|---|---|---|
+| Desktop 1x | day 2 09:09 to 15:12 | 12.0 (12.0) | 12 | 2.6 |
+| Desktop 3x | day 2 10:28 to day 3 02:37 | 32.0 (31.8) | 36 | 2.6 |
+| Desktop 10x | day 2 14:06 to day 4 13:42 | 94 (94) | 120 | 2.6 |
+| iPad emulation 3x | day 2 10:27 to day 3 02:21 | 31.4 (31.7) | 36 | 3.4 |
+| Android emulation 3x | day 2 10:33 to day 3 02:54 | 32.1 (31.7) | 36 | 2.5 |
+| 4x throttle 1x | day 2 08:57 to 12:15 | about 6 (about 4) | 12 | 12.5 |
+| 4x throttle 3x | day 2 09:17 to 14:53 | about 11 (about 7) | 36 | 12.5 |
+
+### Profile at 4x throttle, 1x
+
+A separate run (mean frame 254 ms with the profiler on), 30.4 s sampled at 1 ms. Function names are stripped; indices are valid for this build only and cannot be compared with section E.
+
+| Function | Self |
+|---|---|
+| wasm-function[2172] | 22.5% |
+| (program) | 14.9% |
+| wasm-function[481] | 8.0% |
+| wasm-function[425] | 7.0% |
+| P.&lt;computed&gt; (the measurement shim around WebGL calls) | 2.8% |
+| now (timer calls, mostly the shim's) | 2.7% |
+| wasm-function[957] | 2.3% |
+| wasm-function[4015] | 2.2% |
+| wasm-function[552] | 1.9% |
+| wasm-function[782] | 1.7% |
+
+wasm is 72.0% of samples in total. `wasm-function[2172]` is also the outermost recursive frame of most game work (72.4% inclusive), consistent with the GDScript interpreter (an inference).
+
+Caveats:
+
+- 4x throttle is still above 100 ms per frame at 1x and 3x.
+- Hitches of about 0.3 s at 3x and 0.9 s at 10x are unchanged. They were not profiled.
+- The measurement shim times every WebGL call and adds overhead, about 5% of samples in the profile. The "before" runs had the same shim.
+- Windows cover different times of day; the 3x and 10x windows include night, which probably lowers their averages.
+- Clock rates come from two screenshots and the time between them; under throttle they are rough.
+- One run per cell. 4x throttle at 10x, 6x throttle, small towers, memory and tablet gestures were not re-measured.
+- CPU throttle does not slow the GPU, and tablet emulation is not real hardware.
