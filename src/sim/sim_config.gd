@@ -53,6 +53,8 @@ var tenant_check_minute: int = 0
 var lunch_minutes: float = 0.0
 var seat_wait_max: float = 0.0
 
+## Lift numbers ("lifts" section). Optional: a config without the section keeps `lifts.loaded == false`.
+var lifts: LiftConfig = LiftConfig.new()
 var _schedules: Dictionary = {}  ## role -> {"weekday": Array[ScheduleEntry], "weekend": Array[ScheduleEntry]}
 var _problems: Array[String] = []
 
@@ -97,6 +99,8 @@ static func from_dict(d: Dictionary) -> SimConfig:
 		for key: String in _REQUIRED[section]:
 			if not (sec_value as Dictionary).has(key):
 				c._problems.append("missing key '%s.%s'" % [section, key])
+	if d.has("lifts"):
+		c.lifts = LiftConfig.from_dict(_sec(d, "lifts"))
 	var t: Dictionary = _sec(d, "time")
 	c.real_seconds_per_day = float(t.get("real_seconds_per_day", 0.0))
 	c.minutes_per_day = int(t.get("minutes_per_day", 0))
@@ -179,6 +183,8 @@ func validate() -> Array[String]:
 		out.append("green_min must exceed amber_min")
 	if lane_count <= 0 or crowd_bucket_cells <= 0 or stairs_capacity <= 0 or walk_speed <= 0.0:
 		out.append("lane_count, crowd_bucket_cells, stairs_capacity and walk_speed must be positive")
+	if lifts.loaded:
+		out.append_array(lifts.validate(minutes_per_day))
 	for role: String in _schedules:
 		for day_type: String in ["weekday", "weekend"]:
 			for entry: ScheduleEntry in (_schedules[role] as Dictionary)[day_type]:

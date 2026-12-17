@@ -32,6 +32,9 @@ static func catalog_dict(funds: int = START_FUNDS) -> Dictionary:
 					"floors": "any", "sim": {"seats": 12, "price_per_visit": 30, "upkeep_per_quarter": 400}},
 			{"id": "stairs", "kind": "facility", "tab": "structure", "width": STAIRS_W, "floors_tall": 2,
 					"cost": 5000, "floors": "any", "sim": {"upkeep_per_quarter": 100}},
+			{"id": "lift", "kind": "shaft", "tab": "structure", "width": 4, "floors_min": 2,
+					"floors_max": 30, "cost": 2500, "floors": "any", "sim": {"cars_min": 1, "cars_max": 8,
+					"car_cost": 8000, "upkeep_per_floor_per_quarter": 15, "upkeep_per_car_per_quarter": 150}},
 			{"id": "kiosk", "kind": "facility", "tab": "structure", "width": 2, "cost": 100, "floors": "any"},
 		],
 	}
@@ -51,6 +54,20 @@ static func config_dict() -> Dictionary:
 				"lunch_relief": 12, "no_lunch_stress": 5, "tint_uneasy": 30, "tint_angry": 60},
 		"evaluation": {"w_stress": 0.6, "w_service": 0.4, "green_min": 65, "amber_min": 40,
 				"min_samples": 3, "red_quarters_to_leave": 2, "relet_days": 4},
+		"lifts": {
+			"step_seconds": 5, "floor_steps": 1, "door_steps": 1, "board_per_step": 2, "alight_per_step": 3,
+			"car_capacity": 10, "default_depart_wait_s": 10, "peak_depart_wait_s": 20, "stop_prob": 0.5,
+			"max_lift_legs": 2, "route_alternatives": 2, "lift_giveup_minutes": 30,
+			"stress": {"lift_wait_rate": 2.0, "ride_rate": 0.3, "car_comfort": 0.75, "ride_crowd_mult": 1.0},
+			"overlay": {"bin_minutes": 5, "bins": 12, "wait_s": [30, 60, 120], "queue_draw_max": 12},
+			"blocks": [
+				{"id": "weekday_morning", "day": "weekday", "from": 360, "to": 600, "mode": "up_peak", "peak": true},
+				{"id": "weekday_midday", "day": "weekday", "from": 600, "to": 960, "mode": "normal"},
+				{"id": "weekday_evening", "day": "weekday", "from": 960, "to": 1140, "mode": "down_peak", "peak": true},
+				{"id": "weekday_night", "day": "weekday", "from": 1140, "to": 360, "mode": "normal"},
+				{"id": "weekend", "day": "weekend", "from": 0, "to": 1440, "mode": "normal"}
+			]
+		},
 		"schedules": {
 			"rng_seed": 20261217, "tenant_check_minute": 360, "lunch_minutes": 30, "seat_wait_max": 15,
 			"office_worker": {

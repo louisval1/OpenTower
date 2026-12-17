@@ -15,6 +15,7 @@ signal day_changed(day: int)  ## At each midnight rollover, with the new day ind
 signal quarter_settled(quarter: int, ledger: Ledger)  ## After evaluation and settlement, with the ended quarter.
 signal person_spawned(uid: int)
 signal person_removed(uid: int)
+signal lift_event(event: LiftEvent)  ## Every lift event, after the Simulation handled it (stats, tests, view effects).
 
 enum EvKind { SCHEDULE, LEG_START, LEG_END, PHASE_END, SERVED }
 
@@ -34,6 +35,8 @@ class Ev extends RefCounted:
 	var complete: bool = false
 	var end_home: bool = false
 	var fac_uid: int = 0
+	var lift_wait: float = 0.0
+	var ride_stress: float = 0.0
 
 ## Result of laying one route out in time (internal).
 class Phase extends RefCounted:
@@ -41,11 +44,41 @@ class Phase extends RefCounted:
 	var wait: float = 0.0
 	var failed: bool = false
 	var walks: Array[Person.Seg] = []
+	var lift_wait: float = 0.0  ## Minutes waited in lift queues (included in `wait`).
+	var ride_stress: float = 0.0  ## Sum of FL2 ride terms.
+
+## A route in progress that contains lift legs: the person walks to the shaft, waits, rides and
+## walks on; the lift events (BOARDED, ALIGHTED, GAVE_UP, ABORTED) advance it.
+class Run extends RefCounted:
+	var legs: Array[RoutePlanner.Leg] = []
+	var idx: int = 0
+	var ph: Phase = null
+	var t0: float = 0.0
+	var complete: bool = true
+	var end_home: bool = false
+	var dest_floor: int = 0
+	var dest_x: float = 0.0
+	var est_total: float = 1.0
+	var waiting: bool = false
+	var riding: bool = false
+	var wait_seg: Person.Seg = null
+	var ride_seg: Person.Seg = null
+	var shaft_uid: int = 0
+	var load: float = 0.0
+	var replans: int = 0
+	var lunch_bar: int = 0  ## Snack bar uid when this run is the way out to lunch.
+	var lunch_seat: int = 0
+	var lunch_x: float = 0.0
+	var back: RoutePlanner.Route = null
+
+const _OPEN_END: float = 1.0e9  ## t1 of a lift segment whose end is not known yet.
+const _MAX_REPLANS: int = 3
 
 var model: TowerModel
 var config: SimConfig
 var clock: SimClock
 var planner: RoutePlanner
+var lifts: LiftSystem  ## Lift shafts and cars; sub-stepped inside step_minute (see LiftSystem).
 var stress: StressModel
 var crowd: CrowdMap
 var settlement: Settlement = Settlement.new()
@@ -60,13 +93,15 @@ var _queue: Dictionary = {}  ## absolute minute -> Array[Ev]
 var _next_person_uid: int = 1
 var _seen_version: int = -1
 var _now: int = 0
+var _enq_floor: int = 0  ## Earliest minute _enqueue may use (now + 1 while lift events are handled).
 
 
 func _init(p_model: TowerModel, p_config: SimConfig) -> void:
 	model = p_model
 	config = p_config
 	clock = SimClock.new(config)
-	planner = RoutePlanner.new(model, config)
+	lifts = LiftSystem.new(model, config)
+	planner = RoutePlanner.new(model, config, lifts)
 	stress = StressModel.new(config)
 	crowd = CrowdMap.new(config.crowd_bucket_cells)
 	_now = clock.minute
@@ -99,6 +134,8 @@ func step_minute() -> void:
 	if mod == config.tenant_check_minute:
 		_run_tenancy(day)
 	_process_events(_now)
+	lifts.run_minute(_now)
+	_handle_lift_events()
 	minute_ticked.emit(_now)
 
 
@@ -106,6 +143,7 @@ func step_minute() -> void:
 ## trips whose route is no longer valid. Called every step; the view may also call it right after
 ## an edit while paused so people vanish immediately.
 func sync_with_model() -> void:
+	lifts.sync()
 	if _seen_version == model.version:
 		return
 	_seen_version = model.version
@@ -301,20 +339,21 @@ func _settle_quarter(day: int) -> void:
 		fs.grade = grade
 		fs.reset_quarter()
 	for pl2: TowerModel.Placement in model.placements():
-		upkeep_total += _fsim(pl2.def_id).upkeep_per_quarter
+		upkeep_total += _fsim(pl2.def_id).upkeep_per_quarter + model.shaft_upkeep(pl2)
 	var ledger: Ledger = settlement.close_quarter(quarter, rent_total, upkeep_total)
 	var owed: int = Settlement.amount_to_post(ledger)
 	if owed != 0:
 		model.credit(owed)
 	for fs3: FacilityState in leavers:
 		_vacate(fs3, day)
+	lifts.reset_quarter_stats()
 	quarter_settled.emit(quarter, ledger)
 
 
 # --- events ----------------------------------------------------------------------------
 
 func _enqueue(minute: int, ev: Ev) -> void:
-	var m: int = maxi(minute, _now)
+	var m: int = maxi(minute, maxi(_now, _enq_floor))
 	var list: Array = _queue.get(m, [])
 	list.append(ev)
 	_queue[m] = list
@@ -394,6 +433,9 @@ func _street_trip(p: Person, t: float, to_home: bool) -> void:
 	var trip := Person.Trip.new()
 	p.trip = trip
 	p.trip_id += 1
+	if route.lift_legs > 0:
+		_start_run(p, route, t, true, to_home)
+		return
 	var ph: Phase = _walk_route(trip, route, t)
 	if trip.segs.is_empty():
 		trip.add(Person.State.WALKING, t, t, route.start_floor, route.start_x, route.end_x)
@@ -437,17 +479,33 @@ func _lunch(p: Person, t: float) -> void:
 	var trip := Person.Trip.new()
 	p.trip = trip
 	p.trip_id += 1
+	if out_route.lift_legs > 0:
+		var run: Run = _start_run(p, out_route, t, false, false, false)
+		run.lunch_bar = best.uid
+		run.lunch_seat = seat
+		run.lunch_x = slot_x
+		run.back = back_route
+		_run_legs(p, run, t)
+		return
 	var ph1: Phase = _walk_route(trip, out_route, t)
 	if ph1.failed:
 		_emit_phase(p, ph1, t, ph1.t_end, false, false)
 		return
-	var arrive: float = ph1.t_end
+	_lunch_seated(p, ph1, t, ph1.t_end, best, seat, slot_x, back_route, true)
+
+
+## The person reached the snack bar at `arrive`: queue for the seat, eat, then walk back.
+func _lunch_seated(p: Person, ph: Phase, t0: float, arrive: float, best: TowerModel.Placement,
+		seat: int, slot_x: float, back_route: RoutePlanner.Route, emit_legs: bool) -> void:
+	var trip: Person.Trip = p.trip
+	var fsim: FacilitySim = _fsim(best.def_id)
+	var pool: ServerPool = _seat_pool(best, fsim)
 	var seat_wait: float = pool.reserve_slot(seat, arrive, config.lunch_minutes)
 	if seat_wait > 0.0:
 		trip.add(Person.State.QUEUING, arrive, arrive + seat_wait, best.cell.y, slot_x, slot_x, best.uid)
-		ph1.wait += seat_wait
+		ph.wait += seat_wait
 	var start: float = arrive + seat_wait
-	_emit_phase(p, ph1, t, start, false, false)
+	_emit_phase(p, ph, t0, start, false, false, emit_legs)
 	var finish: float = start + config.lunch_minutes
 	trip.add(Person.State.USING, start, finish, best.cell.y, slot_x, slot_x, best.uid)
 	var served := Ev.new()
@@ -456,8 +514,17 @@ func _lunch(p: Person, t: float) -> void:
 	served.trip_id = p.trip_id
 	served.fac_uid = best.uid
 	_enqueue(_ceil_minute(finish), served)
-	var ph2: Phase = _walk_route(trip, back_route, finish)
-	_emit_phase(p, ph2, finish, ph2.t_end, true, true)
+	_begin_route(p, back_route, finish, true, true)
+
+
+## Lays a plain route out as one phase, or starts a lift run when it has lift legs.
+func _begin_route(p: Person, route: RoutePlanner.Route, t0: float, complete: bool, end_home: bool) -> void:
+	if route.lift_legs > 0:
+		var run: Run = _start_run(p, route, t0, complete, end_home, false)
+		_run_legs(p, run, t0)
+		return
+	var ph: Phase = _walk_route(p.trip, route, t0)
+	_emit_phase(p, ph, t0, ph.t_end, complete, end_home)
 
 
 func _desk_lunch(p: Person, fs: FacilityState, turned_from: TowerModel.Placement) -> void:
@@ -502,29 +569,19 @@ func _walk_route(trip: Person.Trip, route: RoutePlanner.Route, t0: float) -> Pha
 
 
 ## Queues the crowd events of a phase's walking legs and its PHASE_END.
-func _emit_phase(p: Person, ph: Phase, t0: float, t_end: float, complete: bool, end_home: bool) -> void:
+func _emit_phase(p: Person, ph: Phase, t0: float, t_end: float, complete: bool, end_home: bool,
+		emit_legs: bool = true) -> void:
 	var total: float = t_end - t0
-	for w: Person.Seg in ph.walks:
-		if w.t1 <= w.t0:
-			continue
-		var start := Ev.new()
-		start.kind = EvKind.LEG_START
-		start.person_uid = p.uid
-		start.trip_id = p.trip_id
-		start.floor_index = w.floor_index
-		start.x = w.x0
-		start.weight = (w.t1 - w.t0) / total if total > 0.0 else 0.0
-		_enqueue(floori(w.t0), start)
-		var finish := Ev.new()
-		finish.kind = EvKind.LEG_END
-		finish.person_uid = p.uid
-		finish.trip_id = p.trip_id
-		_enqueue(_ceil_minute(w.t1), finish)
+	if emit_legs:
+		for w: Person.Seg in ph.walks:
+			_enqueue_leg(p, w, total)
 	var ev := Ev.new()
 	ev.kind = EvKind.PHASE_END
 	ev.person_uid = p.uid
 	ev.trip_id = p.trip_id
 	ev.wait = ph.wait
+	ev.lift_wait = ph.lift_wait
+	ev.ride_stress = ph.ride_stress
 	ev.minutes = total
 	ev.at = t_end
 	ev.failed = ph.failed
@@ -533,10 +590,29 @@ func _emit_phase(p: Person, ph: Phase, t0: float, t_end: float, complete: bool, 
 	_enqueue(_ceil_minute(t_end), ev)
 
 
+## Queues the crowd events of one walking segment; `total` is the phase length used for the weight.
+func _enqueue_leg(p: Person, w: Person.Seg, total: float) -> void:
+	if w.t1 <= w.t0:
+		return
+	var start := Ev.new()
+	start.kind = EvKind.LEG_START
+	start.person_uid = p.uid
+	start.trip_id = p.trip_id
+	start.floor_index = w.floor_index
+	start.x = w.x0
+	start.weight = (w.t1 - w.t0) / total if total > 0.0 else 0.0
+	_enqueue(floori(w.t0), start)
+	var finish := Ev.new()
+	finish.kind = EvKind.LEG_END
+	finish.person_uid = p.uid
+	finish.trip_id = p.trip_id
+	_enqueue(_ceil_minute(w.t1), finish)
+
+
 func _on_phase_end(p: Person, ev: Ev) -> void:
 	var fs: FacilityState = facility_state(p.home_uid)
 	var crowd_c: float = p.trip.phase_crowd if p.trip != null else 0.0
-	_apply_trip_stress(p, fs, ev.wait, ev.minutes, crowd_c, ev.failed)
+	_apply_trip_stress(p, fs, ev.wait, ev.minutes, crowd_c, ev.failed, ev.lift_wait, ev.ride_stress)
 	if p.trip != null:
 		p.trip.phase_crowd = 0.0
 	if ev.failed:
@@ -566,8 +642,9 @@ func _on_served(p: Person, ev: Ev) -> void:
 
 
 func _apply_trip_stress(p: Person, fs: FacilityState, wait: float, trip_min: float,
-		crowd_c: float, failed: bool) -> void:
-	p.stress = stress.clamp_stress(p.stress + stress.trip_stress(wait, trip_min, crowd_c, failed))
+		crowd_c: float, failed: bool, lift_wait: float = 0.0, ride_stress: float = 0.0) -> void:
+	p.stress = stress.clamp_stress(p.stress + stress.trip_stress(wait - lift_wait, trip_min, crowd_c,
+			failed, lift_wait, ride_stress))
 	p.day_peak = maxf(p.day_peak, p.stress)
 	if fs == null:
 		return
@@ -592,6 +669,7 @@ func _leave_bucket(p: Person) -> void:
 
 func _abort_trip(p: Person, t: float) -> void:
 	_leave_bucket(p)
+	_drop_run(p)
 	_apply_trip_stress(p, facility_state(p.home_uid), 0.0, 0.0, 0.0, true)
 	p.trip = null
 	p.trip_id += 1
@@ -605,6 +683,7 @@ func _remove_person(uid: int) -> void:
 	if p == null:
 		return
 	_leave_bucket(p)
+	_drop_run(p)
 	var fs: FacilityState = facility_state(p.home_uid)
 	if fs != null:
 		fs.tenants.erase(uid)
@@ -703,4 +782,196 @@ func _view_of(p: Person, t: float) -> PersonView:
 	v.floor_pos = s.floor_index + f * (s.floor_to - s.floor_index)
 	v.facing = signi(roundi(signf(s.x1 - s.x0)))
 	v.facility_uid = s.fac_uid
+	if s.kind == Person.State.LIFT_WAIT or s.kind == Person.State.LIFT_RIDE:
+		v.shaft_uid = s.fac_uid
+		if s.kind == Person.State.LIFT_RIDE:
+			var car: LiftCar = lifts.rider_car(p.uid)
+			if car != null:
+				v.car_index = car.idx
+				v.floor_pos = lifts.car_floor_pos(car)
+				v.floor_index = floori(v.floor_pos)
 	return v
+
+
+# --- lift runs --------------------------------------------------------------------------
+
+## Lift queue colour level of a floor over the last hour (LiftSystem.Level, GREY when nobody boarded).
+func lift_overlay_level(floor_index: int) -> LiftSystem.Level:
+	return lifts.overlay_level(floor_index, _now)
+
+
+## Mean lift wait in seconds at a floor over the last hour, -1.0 when nobody boarded there.
+func lift_avg_wait_s(floor_index: int) -> float:
+	return lifts.floor_avg_wait_s(floor_index, _now)
+
+
+func _drop_run(p: Person) -> void:
+	if p.run != null:
+		lifts.cancel_ride(p.uid)
+		p.run = null
+
+
+func _start_run(p: Person, route: RoutePlanner.Route, t0: float, complete: bool, end_home: bool,
+		go: bool = true) -> Run:
+	var run := Run.new()
+	run.legs = route.legs.duplicate()
+	run.ph = Phase.new()
+	run.t0 = t0
+	run.complete = complete
+	run.end_home = end_home
+	run.dest_floor = route.end_floor
+	run.dest_x = route.end_x
+	run.est_total = maxf(route.minutes, 0.001)
+	p.run = run
+	if go:
+		_run_legs(p, run, t0)
+	return run
+
+
+## Lays legs out from run.idx until a lift leg suspends the run (or the route ends).
+func _run_legs(p: Person, run: Run, t0: float) -> void:
+	var trip: Person.Trip = p.trip
+	var ph: Phase = run.ph
+	var t: float = t0
+	while run.idx < run.legs.size():
+		var leg: RoutePlanner.Leg = run.legs[run.idx]
+		if leg.kind == RoutePlanner.Leg.Kind.WALK:
+			trip.add(Person.State.WALKING, t, t + leg.minutes, leg.floor_index, leg.x0, leg.x1)
+			var seg: Person.Seg = trip.segs[trip.segs.size() - 1]
+			ph.walks.append(seg)
+			_enqueue_leg(p, seg, run.est_total)
+			t += leg.minutes
+			run.idx += 1
+		elif leg.kind == RoutePlanner.Leg.Kind.CLIMB:
+			if not _live.has(leg.stairs_uid):
+				_run_replan(p, run, t, leg.floor_index, leg.x0)
+				return
+			var pool: ServerPool = _stairs_pool(leg.stairs_uid)
+			var wait: float = pool.peek_wait(t, leg.minutes)
+			if wait > config.queue_giveup_minutes:
+				trip.add(Person.State.QUEUING, t, t + config.queue_giveup_minutes, leg.floor_index,
+						leg.x0, leg.x0, leg.stairs_uid)
+				ph.wait += config.queue_giveup_minutes
+				_run_finish(p, run, t + config.queue_giveup_minutes, true)
+				return
+			pool.reserve(t, leg.minutes)
+			if wait > 0.0:
+				trip.add(Person.State.QUEUING, t, t + wait, leg.floor_index, leg.x0, leg.x0, leg.stairs_uid)
+				ph.wait += wait
+				t += wait
+			trip.add(Person.State.CLIMBING, t, t + leg.minutes, leg.floor_index, leg.x0, leg.x0,
+					leg.stairs_uid, leg.floor_to)
+			t += leg.minutes
+			run.idx += 1
+		else:
+			var join_step: int = ceili(t * config.lifts.steps_per_minute() - 0.000001)
+			if not lifts.request_ride(p.uid, leg.shaft_uid, leg.floor_index, leg.floor_to, join_step):
+				_run_replan(p, run, t, leg.floor_index, leg.x0)
+				return
+			trip.add(Person.State.LIFT_WAIT, t, _OPEN_END, leg.floor_index, leg.x0, leg.x0, leg.shaft_uid)
+			run.wait_seg = trip.segs[trip.segs.size() - 1]
+			run.waiting = true
+			run.shaft_uid = leg.shaft_uid
+			return
+	_run_finish(p, run, t, false)
+
+
+## Ends a run: emits the phase end, or (lunch way out) seats the person at the snack bar.
+func _run_finish(p: Person, run: Run, t: float, failed: bool) -> void:
+	p.run = null
+	var ph: Phase = run.ph
+	ph.failed = ph.failed or failed
+	ph.t_end = t
+	if run.lunch_bar != 0 and not ph.failed:
+		var bar: TowerModel.Placement = _live.get(run.lunch_bar, null) as TowerModel.Placement
+		if bar != null:
+			_lunch_seated(p, ph, run.t0, t, bar, run.lunch_seat, run.lunch_x, run.back, false)
+			return
+		ph.failed = true
+	_emit_phase(p, ph, run.t0, t, run.complete if not run.lunch_bar else false,
+			run.end_home if not run.lunch_bar else false, false)
+
+
+## Re-plans from where the person stands to the run's destination (fails after too many tries).
+func _run_replan(p: Person, run: Run, t: float, floor_index: int, x: float) -> void:
+	run.replans += 1
+	if run.replans > _MAX_REPLANS:
+		_run_finish(p, run, t, true)
+		return
+	var r: RoutePlanner.Route = planner.plan(floor_index, x, run.dest_floor, run.dest_x)
+	if not r.ok:
+		_run_finish(p, run, t, true)
+		return
+	run.legs = r.legs.duplicate()
+	run.idx = 0
+	_run_legs(p, run, t)
+
+
+func _handle_lift_events() -> void:
+	var events: Array[LiftEvent] = lifts.drain_events()
+	if events.is_empty():
+		return
+	_enq_floor = _now + 1  # the current minute's queue was already processed
+	var spm: float = float(config.lifts.steps_per_minute())
+	var step_min: float = float(config.lifts.step_seconds) / 60.0
+	for e: LiftEvent in events:
+		lift_event.emit(e)
+		var p: Person = person(e.uid)
+		if p == null or p.run == null:
+			continue
+		var run: Run = p.run as Run
+		var te: float = float(e.step) / spm
+		match e.kind:
+			LiftEvent.Kind.BOARDED:
+				if not run.waiting or e.shaft_uid != run.shaft_uid:
+					continue
+				var leg: RoutePlanner.Leg = run.legs[run.idx]
+				run.wait_seg.t1 = maxf(te, run.wait_seg.t0)
+				run.waiting = false
+				run.riding = true
+				var w: float = e.wait_steps * step_min
+				run.ph.lift_wait += w
+				run.ph.wait += w
+				run.load = float(e.load) / float(config.lifts.car_capacity)
+				p.trip.add(Person.State.LIFT_RIDE, run.wait_seg.t1, _OPEN_END, e.floor, leg.x0, leg.x0,
+						run.shaft_uid, leg.floor_to)
+				run.ride_seg = p.trip.segs[p.trip.segs.size() - 1]
+			LiftEvent.Kind.ALIGHTED:
+				if not run.riding or e.shaft_uid != run.shaft_uid:
+					continue
+				var leg2: RoutePlanner.Leg = run.legs[run.idx]
+				var ta: float = maxf(te, run.ride_seg.t0)
+				run.ride_seg.t1 = ta
+				run.riding = false
+				run.ph.ride_stress += stress.ride_part(e.ride_steps * step_min, run.load)
+				if e.floor == leg2.floor_to:
+					run.idx += 1
+					_run_legs(p, run, ta)
+				else:
+					_run_replan(p, run, ta, e.floor, leg2.x0)
+			LiftEvent.Kind.GAVE_UP:
+				if not run.waiting:
+					continue
+				var tg: float = maxf(te, run.wait_seg.t0)
+				run.wait_seg.t1 = tg
+				run.waiting = false
+				run.ph.lift_wait += tg - run.wait_seg.t0
+				run.ph.wait += tg - run.wait_seg.t0
+				_run_finish(p, run, tg, true)
+			LiftEvent.Kind.ABORTED:
+				var open_seg: Person.Seg = run.wait_seg if run.waiting else run.ride_seg
+				if not (run.waiting or run.riding):
+					continue
+				var tf: float = maxf(te, open_seg.t0)
+				open_seg.t1 = tf
+				if run.waiting:
+					run.ph.lift_wait += tf - open_seg.t0
+					run.ph.wait += tf - open_seg.t0
+				run.waiting = false
+				run.riding = false
+				if e.reason == "shaft_removed":
+					_run_finish(p, run, tf, true)
+				else:
+					var leg3: RoutePlanner.Leg = run.legs[run.idx]
+					_run_replan(p, run, tf, e.floor, leg3.x0)
+	_enq_floor = 0

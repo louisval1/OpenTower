@@ -9,7 +9,11 @@ signal funds_changed(funds: int)
 enum Result {
 	OK, UNKNOWN_ITEM, LOCKED, NO_FUNDS, OUT_OF_LOT, WRONG_FLOOR, NO_SUPPORT,
 	NO_FLOOR, OCCUPIED, ALREADY_BUILT, NOTHING_THERE, SUPPORTS_BUILDING,
+	TOO_SHORT, TOO_TALL, INVALID_VALUE,
 }
+
+const SHAFT_DEPART_MAX_S: int = 60
+const SHAFT_DEPART_STEP_S: int = 5
 
 ## One placed facility. `cell` is the left cell on the bottom floor.
 class Placement extends RefCounted:
@@ -18,6 +22,9 @@ class Placement extends RefCounted:
 	var cell: Vector2i = Vector2i.ZERO
 	var width: int = 1
 	var floors_tall: int = 1
+	## Shafts only: {"cars": int, "stops": Array[int] (absolute floors), "depart_wait_s": int (optional),
+	## "modes": {block id: mode} (optional overrides)}. Empty for other facilities.
+	var config: Dictionary = {}
 
 	## True when the footprint covers the given cell.
 	func covers(c: Vector2i) -> bool:
@@ -30,6 +37,8 @@ var version: int = 0
 var funds: int = 0
 var tier: int = 1
 var min_build_floor: int = 0  ## underground unlocks in M7
+## Valid time-block ids for set_shaft_mode (the Simulation fills it from SimConfig); empty = not checked.
+var lift_block_ids: Array[String] = []
 
 var _structures: Dictionary = {}  ## Vector2i -> String (def id)
 var _placements: Dictionary = {}  ## uid -> Placement
@@ -61,10 +70,14 @@ static func result_text(r: Result) -> String:
 		Result.ALREADY_BUILT: return "Already built."
 		Result.NOTHING_THERE: return "Nothing to remove here."
 		Result.SUPPORTS_BUILDING: return "Remove what it supports first."
+		Result.TOO_SHORT: return "Shaft is too short."
+		Result.TOO_TALL: return "Shaft is too tall."
+		Result.INVALID_VALUE: return "Invalid setting."
 	return ""
 
 
-## Checks whether `def_id` can be placed at `cell` without changing anything.
+## Checks whether `def_id` can be placed at `cell` without changing anything. A lift is one fixed
+## 4x1 segment: touching a lift segment of the same column above or below it merges into one shaft.
 func check_place(def_id: String, cell: Vector2i) -> Result:
 	var def: FacilityDef = catalog.get_def(def_id)
 	if def == null:
@@ -73,6 +86,15 @@ func check_place(def_id: String, cell: Vector2i) -> Result:
 		return Result.LOCKED
 	var w: int = 1 if def.is_structure() else def.width
 	var h: int = 1 if def.is_structure() else def.floors_tall
+	var cost: int = def.cost
+	var nb: Dictionary = {}
+	if def.is_shaft():
+		nb = _shaft_neighbors(def_id, cell)
+		var total: int = 1 + _shaft_floors(nb["below"]) + _shaft_floors(nb["above"])
+		if total > def.floors_max:
+			return Result.TOO_TALL
+		if nb["below"] == null and nb["above"] == null:
+			cost += FacilitySim.from_def(def).car_cost
 	if cell.x < 0 or cell.x + w > TowerGrid.LOT_CELLS or cell.y < min_build_floor \
 			or cell.y + h - 1 > TowerGrid.MAX_FLOOR:
 		return Result.OUT_OF_LOT
@@ -102,12 +124,32 @@ func check_place(def_id: String, cell: Vector2i) -> Result:
 			for f: int in range(cell.y, cell.y + h):
 				if _owner.has(Vector2i(x, f)):
 					return Result.OCCUPIED
-	if funds < def.cost:
+	if funds < cost:
 		return Result.NO_FUNDS
 	return Result.OK
 
 
-## Places one item; records one undo entry on success.
+## Places `floors` lift segments bottom-up from `cell` (one undo entry, all or nothing). Convenience for
+## tests and tools; the editor places one segment per click with place().
+func place_shaft(def_id: String, cell: Vector2i, floors: int) -> Result:
+	var entry: Dictionary = _new_entry()
+	for i: int in range(floors):
+		var c: Vector2i = Vector2i(cell.x, cell.y + i)
+		var r: Result = check_place(def_id, c)
+		if r != Result.OK:
+			_revert_entry(entry)
+			return r
+		_apply_place(def_id, c, entry)
+	if floors <= 0:
+		return Result.TOO_SHORT
+	_undo_stack.append(entry)
+	version += 1
+	changed.emit()
+	funds_changed.emit(funds)
+	return Result.OK
+
+
+## Places one item (a lift: one segment, merging with neighbours); records one undo entry on success.
 func place(def_id: String, cell: Vector2i) -> Result:
 	var r: Result = check_place(def_id, cell)
 	if r != Result.OK:
@@ -166,14 +208,7 @@ func bulldoze_many(cells: Array[Vector2i]) -> int:
 func undo() -> bool:
 	if _undo_stack.is_empty():
 		return false
-	var entry: Dictionary = _undo_stack.pop_back()
-	for uid: int in entry["uids"]:
-		var p: Placement = _placements.get(uid, null) as Placement
-		if p != null:
-			_remove_placement(p)
-	for cell: Vector2i in entry["structs"]:
-		_structures.erase(cell)
-	funds += int(entry["spent"])
+	_revert_entry(_undo_stack.pop_back() as Dictionary)
 	version += 1
 	changed.emit()
 	funds_changed.emit(funds)
@@ -238,11 +273,14 @@ func credit(amount: int) -> void:
 func _new_entry() -> Dictionary:
 	var structs: Array[Vector2i] = []
 	var uids: Array[int] = []
-	return {"structs": structs, "uids": uids, "spent": 0}
+	return {"structs": structs, "uids": uids, "spent": 0, "before": []}
 
 
 func _apply_place(def_id: String, cell: Vector2i, entry: Dictionary) -> void:
 	var def: FacilityDef = catalog.get_def(def_id)
+	if def.is_shaft():
+		_apply_shaft_segment(def, cell, entry)
+		return
 	funds -= def.cost
 	entry["spent"] = int(entry["spent"]) + def.cost
 	if def.is_structure():
@@ -256,11 +294,117 @@ func _apply_place(def_id: String, cell: Vector2i, entry: Dictionary) -> void:
 	p.cell = cell
 	p.width = def.width
 	p.floors_tall = def.floors_tall
-	_placements[p.uid] = p
-	for x: int in range(cell.x, cell.x + p.width):
-		for f: int in range(cell.y, cell.y + p.floors_tall):
-			_owner[Vector2i(x, f)] = p.uid
+	_insert_placement(p)
 	(entry["uids"] as Array[int]).append(p.uid)
+
+
+func _insert_placement(p: Placement) -> void:
+	_placements[p.uid] = p
+	for x: int in range(p.cell.x, p.cell.x + p.width):
+		for f: int in range(p.cell.y, p.cell.y + p.floors_tall):
+			_owner[Vector2i(x, f)] = p.uid
+
+
+## Same-column lift placements directly below and above `cell` ({"below": Placement|null, "above": ...}).
+func _shaft_neighbors(def_id: String, cell: Vector2i) -> Dictionary:
+	var out: Dictionary = {"below": null, "above": null}
+	var lo: Placement = placement_at(Vector2i(cell.x, cell.y - 1))
+	if lo != null and lo.def_id == def_id and lo.cell.x == cell.x:
+		out["below"] = lo
+	var hi: Placement = placement_at(Vector2i(cell.x, cell.y + 1))
+	if hi != null and hi.def_id == def_id and hi.cell.x == cell.x:
+		out["above"] = hi
+	return out
+
+
+func _shaft_floors(p: Variant) -> int:
+	return 0 if p == null else (p as Placement).floors_tall
+
+
+func _snapshot(entry: Dictionary, p: Placement) -> void:
+	if (entry["uids"] as Array[int]).has(p.uid):
+		return  # created inside this entry: reverting removes it
+	for s: Dictionary in entry["before"] as Array:
+		if int(s["uid"]) == p.uid:
+			return
+	(entry["before"] as Array).append({"uid": p.uid, "def_id": p.def_id, "cell": p.cell, "width": p.width,
+			"floors_tall": p.floors_tall, "config": p.config.duplicate(true)})
+
+
+func _apply_shaft_segment(def: FacilityDef, cell: Vector2i, entry: Dictionary) -> void:
+	var fs: FacilitySim = FacilitySim.from_def(def)
+	var below: Placement = _shaft_neighbors(def.id, cell)["below"] as Placement
+	var above: Placement = _shaft_neighbors(def.id, cell)["above"] as Placement
+	var spent: int = def.cost
+	funds -= def.cost
+	if below == null and above == null:
+		funds -= fs.car_cost
+		spent += fs.car_cost
+		var p := Placement.new()
+		p.uid = _next_uid
+		_next_uid += 1
+		p.def_id = def.id
+		p.cell = cell
+		p.width = def.width
+		p.floors_tall = 1
+		var st: Array[int] = [cell.y]
+		p.config = {"cars": 1, "stops": st}
+		_insert_placement(p)
+		(entry["uids"] as Array[int]).append(p.uid)
+		entry["spent"] = int(entry["spent"]) + spent
+		return
+	var target: Placement = below if below != null else above
+	_snapshot(entry, target)
+	var stops: Array[int] = []
+	if below != null:
+		stops.assign(below.config["stops"] as Array)
+	stops.append(cell.y)
+	var cars: int = int(target.config["cars"])
+	var floors: int = target.floors_tall + 1
+	if above != null:
+		if below != null:
+			_snapshot(entry, above)
+			cars += int(above.config["cars"])
+			floors += above.floors_tall
+			if cars > fs.cars_max:
+				funds += (cars - fs.cars_max) * fs.car_cost
+				spent -= (cars - fs.cars_max) * fs.car_cost
+				cars = fs.cars_max
+			_remove_placement(above)
+		for f: int in above.config["stops"] as Array:
+			stops.append(f)
+	if below == null:
+		target.cell = cell
+	target.floors_tall = floors
+	stops.sort()
+	target.config["stops"] = stops
+	target.config["cars"] = cars
+	_insert_placement(target)
+	entry["spent"] = int(entry["spent"]) + spent
+
+
+## Undoes one entry: drops what it created, restores what it changed, refunds what it spent.
+func _revert_entry(entry: Dictionary) -> void:
+	for uid: int in entry["uids"]:
+		var p: Placement = _placements.get(uid, null) as Placement
+		if p != null:
+			_remove_placement(p)
+	for s: Dictionary in entry["before"] as Array:
+		var cur: Placement = _placements.get(int(s["uid"]), null) as Placement
+		if cur != null:
+			_remove_placement(cur)
+	for s: Dictionary in entry["before"] as Array:
+		var q := Placement.new()
+		q.uid = int(s["uid"])
+		q.def_id = s["def_id"] as String
+		q.cell = s["cell"] as Vector2i
+		q.width = int(s["width"])
+		q.floors_tall = int(s["floors_tall"])
+		q.config = (s["config"] as Dictionary).duplicate(true)
+		_insert_placement(q)
+	for cell: Vector2i in entry["structs"]:
+		_structures.erase(cell)
+	funds += int(entry["spent"])
 
 
 func _remove_placement(p: Placement) -> void:
@@ -273,8 +417,11 @@ func _remove_placement(p: Placement) -> void:
 func _bulldoze_raw(cell: Vector2i) -> Result:
 	var p: Placement = placement_at(cell)
 	if p != null:
-		funds += catalog.refund_for(catalog.get_def(p.def_id))
-		_remove_placement(p)
+		if p.config.is_empty():
+			funds += refund_for_placement(p)
+			_remove_placement(p)
+		else:
+			_bulldoze_segment(p, cell.y)
 		return Result.OK
 	var sid: String = structure_at(cell)
 	if sid == "":
@@ -285,3 +432,177 @@ func _bulldoze_raw(cell: Vector2i) -> Result:
 	funds += catalog.refund_for(catalog.get_def(sid))
 	_structures.erase(cell)
 	return Result.OK
+
+
+# --- lift shafts -----------------------------------------------------------------------
+
+## Price of a shaft: floors * cost per floor + cars * car cost.
+func shaft_cost(def: FacilityDef, floors: int, cars: int) -> int:
+	return floors * def.cost + cars * FacilitySim.from_def(def).car_cost
+
+
+## Money returned when a placement is bulldozed (shafts include their cars).
+func refund_for_placement(p: Placement) -> int:
+	var def: FacilityDef = catalog.get_def(p.def_id)
+	if def != null and def.is_shaft():
+		return floori(shaft_cost(def, p.floors_tall, int(p.config.get("cars", 1))) * catalog.refund_ratio)
+	return catalog.refund_for(def)
+
+
+## Quarterly upkeep of a shaft placement (0 for other facilities).
+func shaft_upkeep(p: Placement) -> int:
+	var def: FacilityDef = catalog.get_def(p.def_id)
+	if def == null or not def.is_shaft():
+		return 0
+	var fs: FacilitySim = FacilitySim.from_def(def)
+	return p.floors_tall * fs.upkeep_per_floor_per_quarter \
+			+ int(p.config.get("cars", 1)) * fs.upkeep_per_car_per_quarter
+
+
+## Shaft placement by uid, or null when it is not a shaft.
+func shaft(uid: int) -> Placement:
+	var p: Placement = _placements.get(uid, null) as Placement
+	if p == null or p.config.is_empty():
+		return null
+	return p
+
+
+## Copy of a shaft's config ({} when not a shaft).
+func shaft_config(uid: int) -> Dictionary:
+	var p: Placement = shaft(uid)
+	return {} if p == null else p.config.duplicate(true)
+
+
+## Sets the car count (cars_min..cars_max). Adding charges `car_cost` per car (NO_FUNDS if short);
+## removing refunds `refund_ratio` of it at once (the simulation retires the car after its riders alight).
+func set_shaft_cars(uid: int, cars: int) -> Result:
+	var p: Placement = shaft(uid)
+	if p == null:
+		return Result.NOTHING_THERE
+	var fs: FacilitySim = FacilitySim.from_def(catalog.get_def(p.def_id))
+	if cars < fs.cars_min or cars > fs.cars_max:
+		return Result.INVALID_VALUE
+	var old: int = int(p.config["cars"])
+	if cars == old:
+		return Result.OK
+	if cars > old:
+		if funds < (cars - old) * fs.car_cost:
+			return Result.NO_FUNDS
+		funds -= (cars - old) * fs.car_cost
+	else:
+		funds += floori((old - cars) * fs.car_cost * catalog.refund_ratio)
+	p.config["cars"] = cars
+	_config_changed()
+	funds_changed.emit(funds)
+	return Result.OK
+
+
+## Sets the stop floors (absolute floor numbers inside the shaft; lowest and highest are always added).
+func set_shaft_stops(uid: int, stops: Array[int]) -> Result:
+	var p: Placement = shaft(uid)
+	if p == null:
+		return Result.NOTHING_THERE
+	if stops.is_empty():
+		return Result.INVALID_VALUE
+	var lo: int = p.cell.y
+	var hi: int = p.cell.y + p.floors_tall - 1
+	var seen: Dictionary = {lo: true, hi: true}
+	for f: int in stops:
+		if f < lo or f > hi:
+			return Result.INVALID_VALUE
+		seen[f] = true
+	var out: Array[int] = []
+	for f2: Variant in seen.keys():
+		out.append(int(f2))
+	out.sort()
+	p.config["stops"] = out
+	_config_changed()
+	return Result.OK
+
+
+## Sets how long doors stay open after the last boarder (0-60 s, multiples of 5).
+func set_shaft_depart_wait(uid: int, seconds: int) -> Result:
+	var p: Placement = shaft(uid)
+	if p == null:
+		return Result.NOTHING_THERE
+	if seconds < 0 or seconds > SHAFT_DEPART_MAX_S or seconds % SHAFT_DEPART_STEP_S != 0:
+		return Result.INVALID_VALUE
+	p.config["depart_wait_s"] = seconds
+	_config_changed()
+	return Result.OK
+
+
+## Overrides the mode of one time block ("normal", "up_peak", "down_peak").
+func set_shaft_mode(uid: int, block_id: String, mode: String) -> Result:
+	var p: Placement = shaft(uid)
+	if p == null:
+		return Result.NOTHING_THERE
+	if not LiftConfig.MODES.has(mode) or block_id == "" \
+			or (not lift_block_ids.is_empty() and not lift_block_ids.has(block_id)):
+		return Result.INVALID_VALUE
+	var modes: Dictionary = p.config.get("modes", {}) as Dictionary
+	modes[block_id] = mode
+	p.config["modes"] = modes
+	_config_changed()
+	return Result.OK
+
+
+func _config_changed() -> void:
+	_undo_stack.clear()
+	version += 1
+	changed.emit()
+
+
+## Removes the lift segment on floor `f` of shaft `p`; a middle segment splits the shaft in two (the upper
+## part gets a new uid; cars are shared out, an odd or lone car stays low, and a split of a one-car shaft
+## gives the upper part a free car). Removing the last segment refunds the cars as well.
+func _bulldoze_segment(p: Placement, f: int) -> void:
+	var def: FacilityDef = catalog.get_def(p.def_id)
+	var lo: int = p.cell.y
+	var hi: int = lo + p.floors_tall - 1
+	if lo == hi:
+		funds += refund_for_placement(p)
+		_remove_placement(p)
+		return
+	funds += floori(def.cost * catalog.refund_ratio)
+	var cars: int = int(p.config["cars"])
+	var base: Dictionary = p.config.duplicate(true)
+	var ranges: Array[Vector2i] = []
+	if f > lo:
+		ranges.append(Vector2i(lo, f - 1))
+	if f < hi:
+		ranges.append(Vector2i(f + 1, hi))
+	_remove_placement(p)
+	for i: int in range(ranges.size()):
+		var q: Placement = p
+		if i == 1:
+			q = Placement.new()
+			q.uid = _next_uid
+			_next_uid += 1
+			q.def_id = p.def_id
+			q.width = p.width
+		q.cell = Vector2i(p.cell.x, ranges[i].x)
+		q.floors_tall = ranges[i].y - ranges[i].x + 1
+		var cfg: Dictionary = base.duplicate(true)
+		var n: int = cars
+		if ranges.size() == 2:
+			n = (cars + 1) / 2 if i == 0 else maxi(1, cars / 2)
+		cfg["cars"] = n
+		var stops: Array[int] = []
+		for s: int in base["stops"] as Array:
+			if s >= ranges[i].x and s <= ranges[i].y:
+				stops.append(s)
+		if not stops.has(ranges[i].x):
+			stops.append(ranges[i].x)
+		if not stops.has(ranges[i].y):
+			stops.append(ranges[i].y)
+		stops.sort()
+		cfg["stops"] = stops
+		q.config = cfg
+		_insert_placement(q)
+
+
+## Shaft placement covering a cell, or null.
+func shaft_at(cell: Vector2i) -> Placement:
+	var p: Placement = placement_at(cell)
+	return null if p == null or p.config.is_empty() else p

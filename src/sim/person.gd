@@ -3,7 +3,7 @@ extends RefCounted
 ## One simulated person: a cheap record. There is no per-frame logic; trips are computed once
 ## as a list of timed segments and the view interpolates from the clock.
 
-enum State { WALKING, CLIMBING, QUEUING, USING, OFFSITE }
+enum State { WALKING, CLIMBING, QUEUING, USING, OFFSITE, LIFT_WAIT, LIFT_RIDE }
 enum Loc { OFFSITE, HOME }  ## Where the person is when no trip is active.
 
 ## One timed piece of a trip. `fac_uid` is the placement the piece depends on (0 = none).
@@ -56,6 +56,7 @@ var stress: float = 0.0
 var rest_since: float = 0.0  ## Minute from which recovery has not been applied yet.
 var rest_rate_per_hour: float = 0.0
 var trip: Trip = null
+var run: RefCounted = null  ## Simulation.Run while a trip with lift legs is in progress.
 var trip_id: int = 0  ## Bumped when a trip ends or is aborted; stale events carry the old id.
 var day_peak: float = 0.0
 var day_trips: int = 0
