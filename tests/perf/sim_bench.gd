@@ -67,69 +67,19 @@ func _init() -> void:
 
 
 static func catalog_dict(occ_office: int, occ_apt: int) -> Dictionary:
-	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(CATALOG_PATH))
-	d["rules"]["start_funds"] = 2000000000
-	for fdef in d["facilities"]:
-		if fdef["id"] == "office":
-			fdef["sim"]["occupants"] = occ_office
-		elif fdef["id"] == "apartment":
-			fdef["sim"]["occupants"] = occ_apt
-	return d
+	return BigTower.catalog_dict(occ_office, occ_apt)
 
 
-## Builds the tower; returns {model, offices, apts, shafts}.
+## Builds the tower (shared with the `--evidence-bigtower` launch flag); returns {model, offices, apts, shafts}.
 func build(floors: int, occ_office: int, occ_apt: int) -> Dictionary:
-	var cat := FacilityCatalog.from_dict(catalog_dict(occ_office, occ_apt))
-	var m := TowerModel.new(cat)
-	m.variants = RoomVariants.load_from_file("res://assets/data/room_variants.json")
-	for f in range(1, floors + 1):
-		var cells: Array[Vector2i] = []
-		for x in TowerGrid.LOT_CELLS:
-			cells.append(Vector2i(x, f))
-		m.place_many("floor", cells)
-	# Stacked shafts: level k covers floors k*29 .. k*29+29 (30 stops); two columns per level, 8 cars each.
-	var shafts := 0
-	var k := 0
-	while k * LIFT_FLOORS < floors:
-		var y0 := k * LIFT_FLOORS
-		var n := mini(LIFT_FLOORS + 1, floors - y0 + 1)
-		for col in 2:
-			var x := 40 + k * 8 + col * 4
-			if m.place_shaft("lift", Vector2i(x, y0), n) == TowerModel.Result.OK:
-				var p := m.placement_at(Vector2i(x, y0))
-				m.set_shaft_cars(p.uid, CARS)
-				shafts += 1
-		k += 1
-	# One stairs flight per floor pair near the lobby for short hops.
-	for y in range(0, mini(floors, 3)):
-		m.place("stairs", Vector2i(30 if y % 2 == 0 else 34, y))
-	var offices := 0
-	var apts := 0
-	for f in range(1, floors + 1):
-		var id := "apartment" if f % 4 == 0 else "office"
-		var x := 0
-		while x < TowerGrid.LOT_CELLS:
-			if m.placement_at(Vector2i(x, f)) != null:
-				x = m.placement_at(Vector2i(x, f)).cell.x + m.placement_at(Vector2i(x, f)).width
-				continue
-			var w := cat.get_def(id).width
-			if m.place(id, Vector2i(x, f)) == TowerModel.Result.OK:
-				x += w
-				if id == "office":
-					offices += 1
-				else:
-					apts += 1
-			else:
-				x += 1
-	return {"model": m, "offices": offices, "apts": apts, "shafts": shafts}
+	return BigTower.build(floors, BigTower.catalog_dict(occ_office, occ_apt))
 
 
 func run_scenario(floors: int, target: int, legs_override: int) -> Dictionary:
 	var probe := build(floors, 6, 2)
-	var base: int = 6 * int(probe["offices"]) + 2 * int(probe["apts"])
-	var factor := maxf(float(target) / float(base), 0.05)
-	var occ_o := maxi(1, roundi(6.0 * factor))
-	var occ_a := maxi(1, roundi(2.0 * factor))
+	var occ := BigTower.scaled_occupants(int(probe["offices"]), int(probe["apts"]), target)
+	var occ_o := occ.x
+	var occ_a := occ.y
 	var b := build(floors, occ_o, occ_a)
 	var model: TowerModel = b["model"]
 	var cfg := SimConfig.load_from_file(SIM_PATH)
