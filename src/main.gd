@@ -147,7 +147,7 @@ func _ready() -> void:
 		overlay.setup(sim)
 		add_child(overlay)
 		print("[evidence] bigtower, %s, population %d, speed %d" % [sim.clock.time_text(), sim.population(), sim.speed()])
-	elif _evidence_daynight_minute(args) >= 0:
+	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-m5-rooms-wide"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_fast_forward_to_rush(_evidence_daynight_minute(args))
@@ -317,6 +317,8 @@ func _ready() -> void:
 		_camera.edge_scroll_enabled = false
 		_build_evidence_m5_rooms_tower()
 		sim.set_speed(0)
+		if _evidence_daynight_minute(args) >= 0:  # night view: fast-forward the clock, then hold paused
+			_fast_forward_to_rush(_evidence_daynight_minute(args))
 		if args.has("--evidence-m5-rooms-wide"):  # 0.25x: whole tower
 			_camera.set_zoom_index(0)
 			_camera.center_on(Vector2(float(60 * TowerGrid.CELL_W), -3.0 * TowerGrid.FLOOR_H))

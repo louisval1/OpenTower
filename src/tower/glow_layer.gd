@@ -27,6 +27,10 @@ var _last_time: float = -1.0
 var _textures: Dictionary = {}  ## path or "ph:WxH" -> Texture2D (or null)
 var _time_source: Callable
 var _last_present: Dictionary = {}  ## uid -> game minute someone was last inside (closing-up lamp window).
+var _runs: Array[Dictionary] = []  ## structure runs {kind, xa, xb, f, key} with a glow rule (lobby, sky lobby)
+var _runs_dirty: bool = true
+var _run_levels: Dictionary = {}  ## run key Vector3i(xa, f, kind index) -> float current level
+var _run_drawn: Dictionary = {}  ## run key -> int quantised step last drawn
 var _last_inside: bool = false  ## Set by _target: someone is inside the placement just evaluated.
 
 
@@ -43,8 +47,30 @@ func setup(model: TowerModel, day_night: DayNight, camera: CameraRig, time_sourc
 	material = mat
 	if camera != null:
 		camera.moved.connect(queue_redraw)
-	model.changed.connect(queue_redraw)
+	model.changed.connect(_on_model_changed)
 	snap()
+
+
+func _on_model_changed() -> void:
+	_runs_dirty = true
+	queue_redraw()
+
+
+## Rebuilds the structure run list when the model changed (structure runs are cheap to scan, rare to change).
+func _refresh_runs() -> void:
+	if not _runs_dirty:
+		return
+	_runs_dirty = false
+	_runs = structure_runs(_model.structure_cells())
+	for k: Variant in _run_levels.keys():
+		if not _runs.any(func(r: Dictionary) -> bool: return r["key"] == k):
+			_run_levels.erase(k)
+
+
+## Target level of a structure run: always-lit rule, deterministic per run via its first cell.
+func _run_target(r: Dictionary, t: float) -> float:
+	var d: float = _day_night.sample(t).darkness
+	return GlowModel.glow_level(0, Vector2i(int(r["xa"]), int(r["f"])), str(r["kind"]), 1, int(floor(t)) % 1440, d)
 
 
 ## Evaluates every level at the current time with no fade (load, jump, tests).
@@ -57,6 +83,12 @@ func snap() -> void:
 	_last_time = float(_time_source.call())
 	for p: TowerModel.Placement in _model.placements():
 		_levels[p.uid] = _target(p, _last_time)
+	_run_levels.clear()
+	_run_drawn.clear()
+	_runs_dirty = true
+	_refresh_runs()
+	for r: Dictionary in _runs:
+		_run_levels[r["key"]] = _run_target(r, _last_time)
 	queue_redraw()
 
 
@@ -88,6 +120,13 @@ func _process(_delta: float) -> void:
 		cur = move_toward(cur, target, step)
 		_levels[p.uid] = cur
 		if _quant(cur) != int(_drawn.get(p.uid, -1)):
+			changed = true
+	_refresh_runs()
+	for r: Dictionary in _runs:
+		var cur_r: float = float(_run_levels.get(r["key"], 0.0))
+		cur_r = move_toward(cur_r, _run_target(r, t), dt / FADE_MINUTES)
+		_run_levels[r["key"]] = cur_r
+		if _quant(cur_r) != int(_run_drawn.get(r["key"], -1)):
 			changed = true
 	if changed:
 		queue_redraw()
@@ -137,6 +176,105 @@ func _draw() -> void:
 		var c := GlowModel.tint(p.uid, p.cell, p.def_id)
 		c.a = level * ALPHA_SCALE
 		_draw_mask(p, rect, c)
+	_refresh_runs()
+	_run_drawn.clear()
+	for r: Dictionary in _runs:
+		var rq: int = _quant(float(_run_levels.get(r["key"], 0.0)))
+		_run_drawn[r["key"]] = rq
+		var rl: float = float(rq) / LEVEL_STEPS
+		if rl <= MIN_LEVEL:
+			continue
+		var xa: int = int(r["xa"])
+		var xb: int = int(r["xb"])
+		var f: int = int(r["f"])
+		var run_rect := Rect2(TowerGrid.cell_to_world(Vector2i(xa, f)), Vector2((xb - xa) * TowerGrid.CELL_W, TowerGrid.FLOOR_H))
+		if not run_rect.intersects(vis):
+			continue
+		var rc := GlowModel.tint(0, Vector2i(xa, f), str(r["kind"]))
+		rc.a = rl * ALPHA_SCALE
+		for seg: Dictionary in structure_mask_segments(_variants, str(r["kind"]), xa, xb, f):
+			var n: int = int(seg["n"])
+			var dst := Rect2(TowerGrid.cell_to_world(Vector2i(int(seg["x"]), f)).round(), Vector2(n * TowerGrid.CELL_W, TowerGrid.FLOOR_H))
+			if not dst.intersects(vis):
+				continue
+			var tex := _load_mask(str(seg["path"]))
+			if tex == null:
+				continue
+			if bool(seg["mirror"]):
+				draw_texture_rect(tex, Rect2(dst.position, Vector2(-dst.size.x, dst.size.y)), false, rc)
+			else:
+				draw_texture_rect_region(tex, dst, Rect2(int(seg["src_x"]), 0, n * TowerGrid.CELL_W, TowerGrid.FLOOR_H), rc)
+
+
+func _load_mask(path: String) -> Texture2D:
+	if not _textures.has(path):
+		_textures[path] = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	return _textures[path]
+
+
+## Maximal horizontal runs of glowing structure kinds (lobby, sky lobby) in a structure map
+## (Vector2i -> kind), the same grouping TowerView draws. Each: {kind, xa, xb (exclusive), f, key}.
+static func structure_runs(cells: Dictionary) -> Array[Dictionary]:
+	var by_floor: Dictionary = {}
+	for c: Vector2i in cells:
+		if GlowModel.has_glow(str(cells[c])):
+			if not by_floor.has(c.y):
+				by_floor[c.y] = []
+			(by_floor[c.y] as Array).append(c.x)
+	var floors: Array = by_floor.keys()
+	floors.sort()
+	var out: Array[Dictionary] = []
+	for f: int in floors:
+		var xs: Array = by_floor[f]
+		xs.sort()
+		var start: int = int(xs[0])
+		var prev: int = start
+		var kind: String = str(cells[Vector2i(start, f)])
+		for i in range(1, xs.size() + 1):
+			var x: int = int(xs[i]) if i < xs.size() else 0
+			var k: String = str(cells[Vector2i(x, f)]) if i < xs.size() else ""
+			if i < xs.size() and x == prev + 1 and k == kind:
+				prev = x
+				continue
+			out.append({"kind": kind, "xa": start, "xb": prev + 1, "f": f, "key": Vector3i(start, f, 0 if kind == "lobby" else 1)})
+			if i < xs.size():
+				start = x
+				prev = x
+				kind = k
+	return out
+
+
+## Glow mask draw segments for a structure run, with the same tile / end-cap / variant selection as TowerView.
+## Each: {path, x (first cell), n (cells), mirror (right end cap), src_x (px into the mask)}. Empty when the
+## run's art is missing (TowerView then draws its fallback, which has no mask). Lobby: tiles anchored to
+## absolute columns (TowerView._draw_tiled_strip). Sky lobby: RoomVariants.sky_segments.
+static func structure_mask_segments(variants: RoomVariants, kind: String, xa: int, xb: int, f: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if kind == "lobby":
+		var info: Dictionary = variants.tile_info("lobby")
+		var tile_cells: int = int(info.get("width_px", 0)) / TowerGrid.CELL_W
+		if info.is_empty() or tile_cells <= 0:
+			return out
+		var path: String = str(info["path"]).get_basename() + "_glow.png"
+		var x: int = xa
+		while x < xb:
+			var offset: int = posmod(x, tile_cells)
+			var n: int = mini(tile_cells - offset, xb - x)
+			out.append({"path": path, "x": x, "n": n, "mirror": false, "src_x": offset * TowerGrid.CELL_W})
+			x += n
+	elif kind == TowerModel.SKY_LOBBY_ID:
+		var v: int = RoomVariants.sky_variant(f, xa, variants.sky_variant_count())
+		var tile_path: String = variants.sky_tile_path(v)
+		var tile_cells: int = variants.sky_tile_cells()
+		if tile_path == "" or tile_cells <= 0:
+			return out
+		var cap_path: String = variants.sky_endcap_path(v)
+		var cap_cells: int = variants.sky_endcap_cells() if cap_path != "" else 0
+		for seg: Dictionary in RoomVariants.sky_segments(xa, xb, tile_cells, cap_cells):
+			var is_cap: bool = str(seg["kind"]) != "tile"
+			out.append({"path": (cap_path if is_cap else tile_path).get_basename() + "_glow.png", "x": int(seg["x"]), "n": int(seg["n"]),
+					"mirror": seg["kind"] == "endcap_r", "src_x": 0})
+	return out
 
 
 func _draw_mask(p: TowerModel.Placement, rect: Rect2, c: Color) -> void:
