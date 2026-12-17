@@ -14,6 +14,7 @@ signal minute_ticked(minute: int)  ## After each whole minute step.
 signal day_changed(day: int)  ## At each midnight rollover, with the new day index.
 signal quarter_settled(quarter: int, ledger: Ledger)  ## After evaluation and settlement, with the ended quarter.
 signal tier_changed(new_tier: int, grant: int)  ## A tier was awarded at quarter end (unlock panel; the UI pauses). Fires once per tier.
+signal landmark_ceremony(quarter: int)  ## The Landmark ceremony plays (next 06:00 after it was achieved). Fires once ever.
 signal tier_checked(quarter: int, qualified: bool, hold_count: int)  ## After every tier check.
 signal census_taken(day: int, census: Dictionary)  ## Daily 22:00 census: {day, total, worker, resident, guest, visitor}.
 signal room_dirty_changed(room_uid: int, dirty: bool)  ## A hotel room became dirty (check-out, true) or clean (cleaned, false).
@@ -147,6 +148,7 @@ var _present_minute: int = -1
 var _present_version: int = -1
 var _census_days: Array[Dictionary] = []  ## This quarter's 22:00 censuses.
 var _last_census: Dictionary = {}
+var _ceremony_start: int = -1  ## Minute the Landmark ceremony began waiting for an active major event (not saved).
 var _pending_grant: int = 0  ## Credited at the next tenant_check_minute (06:00).
 var _last_content: Vector2i = Vector2i.ZERO  ## (green, rated) of the last settled quarter.
 var _visitor_count: int = 0  ## Visitor persons alive (concurrency cap).
@@ -326,6 +328,8 @@ func step_minute() -> void:
 			model.credit(_pending_grant)
 			settlement.record_grant(_pending_grant)
 			_pending_grant = 0
+	if tier_state.landmark_ceremony_pending:
+		_run_landmark_ceremony(mod)
 	if mod == config.booking_minute:
 		_run_bookings(day)
 	if mod == config.shift_from:
@@ -832,11 +836,10 @@ func _build_met_map(row: PrestigeConfig.Row) -> Dictionary:
 	if present.has("security_post") and not security_active():
 		present.erase("security_post")
 	for pl3: TowerModel.Placement in model.placements():
-		if _REACH_BUILD_IDS.has(pl3.def_id) and not planner.is_reachable_from_street(pl3) \
-				and present.has(pl3.def_id):
+		if _REACH_BUILD_IDS.has(pl3.def_id) and not _build_reached(pl3) and present.has(pl3.def_id):
 			present.erase(pl3.def_id)  # tier IV: placed and reachable (a second, reachable one restores it below)
 	for pl4: TowerModel.Placement in model.placements():
-		if _REACH_BUILD_IDS.has(pl4.def_id) and planner.is_reachable_from_street(pl4):
+		if _REACH_BUILD_IDS.has(pl4.def_id) and _build_reached(pl4):
 			present[pl4.def_id] = true
 	var out: Dictionary = {}
 	for b: String in row.build:
@@ -845,6 +848,14 @@ func _build_met_map(row: PrestigeConfig.Row) -> Dictionary:
 		else:
 			out[b] = present.has(b)
 	return out
+
+
+## Reach rule of a tier build id: a Transit Hub counts by its top floor (-1), every other room by its base.
+func _build_reached(pl: TowerModel.Placement) -> bool:
+	var d: FacilityDef = model.catalog.get_def(pl.def_id)
+	if d != null and bool(d.sim.get("hub", false)):
+		return _hub_reached(pl)
+	return planner.is_reachable_from_street(pl)
 
 
 func _all_build_met(row: PrestigeConfig.Row) -> bool:
@@ -857,7 +868,62 @@ func _all_build_met(row: PrestigeConfig.Row) -> bool:
 ## Runs once per quarter after evaluation and settlement (spec 3.2).
 func _tier_check(quarter: int) -> void:
 	var ts: TierState = tier_state
-	var row: PrestigeConfig.Row = prestige.row_for(ts.current + 1) if prestige.loaded else null
+	if not prestige.loaded:
+		return
+	var row: PrestigeConfig.Row = prestige.row_for(ts.current + 1)
+	_tier_award(quarter, row)
+	_landmark_check(quarter)
+
+
+## FL1 Landmark check at settlement step 8 (after the tier check), spec m7 3.5. Runs from tier IV on.
+func _landmark_check(quarter: int) -> void:
+	var ts: TierState = tier_state
+	if ts.current < 4 or ts.landmark_achieved:
+		return
+	var size_q: float = float(_census_stats(false)["size"])
+	var content: float = _content_value(_last_content.x, _last_content.y)
+	var qualify: bool = size_q >= prestige.landmark_size and content != PrestigeConfig.NA \
+			and content >= prestige.landmark_content
+	ts.landmark_count = ts.landmark_count + 1 if qualify else 0
+	if ts.current >= 5 and ts.landmark_count >= prestige.landmark_hold_quarters \
+			and sky_lobby_count() >= prestige.landmark_sky_lobbies and garden_ok():
+		ts.landmark_achieved = true
+		ts.landmark_quarter = quarter
+		ts.landmark_ceremony_pending = true  # no grant (GDD 5)
+
+
+## Sky Lobbies in the tower: each placed run counts once (spec m7 OQ-6 recommended).
+func sky_lobby_count() -> int:
+	var n: int = 0
+	for pl: TowerModel.Placement in model.placements_cached():
+		if pl.def_id == TowerModel.SKY_LOBBY_ID:
+			n += 1
+	return n
+
+
+## True when a reached Sky Garden with an express stop stands with its base floor at `garden_min_floor` or above.
+func garden_ok() -> bool:
+	for pl: TowerModel.Placement in reached_gardens():
+		if pl.cell.y >= prestige.landmark_garden_min_floor:
+			return true
+	return false
+
+
+## Plays the Landmark ceremony at the ceremony hour; waits for an active major event, at most 60 minutes (OQ-12).
+func _run_landmark_ceremony(mod: int) -> void:
+	if _ceremony_start < 0:
+		if mod != prestige.landmark_ceremony_hour * 60:
+			return
+		_ceremony_start = _now
+	if events.active_major() != null and _now - _ceremony_start < 60:
+		return
+	_ceremony_start = -1
+	tier_state.landmark_ceremony_pending = false
+	landmark_ceremony.emit(tier_state.landmark_quarter)
+
+
+func _tier_award(quarter: int, row: PrestigeConfig.Row) -> void:
+	var ts: TierState = tier_state
 	if row == null:
 		return
 	var stats: Dictionary = _census_stats(false)
