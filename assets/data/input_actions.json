@@ -1,0 +1,20 @@
+{
+	"actions_version": 1,
+	"actions": [
+		{"id": "cam_up", "label": "Pan up", "category": "Camera", "primary": "W", "secondary": "Up", "rebindable": true, "physical": true},
+		{"id": "cam_down", "label": "Pan down", "category": "Camera", "primary": "S", "secondary": "Down", "rebindable": true, "physical": true},
+		{"id": "cam_left", "label": "Pan left", "category": "Camera", "primary": "A", "secondary": "Left", "rebindable": true, "physical": true},
+		{"id": "cam_right", "label": "Pan right", "category": "Camera", "primary": "D", "secondary": "Right", "rebindable": true, "physical": true},
+		{"id": "speed_pause", "label": "Pause or resume", "category": "Time", "primary": "Space", "secondary": "", "rebindable": true, "physical": false},
+		{"id": "speed_1", "label": "Speed 1", "category": "Time", "primary": "1", "secondary": "", "rebindable": true, "physical": false},
+		{"id": "speed_2", "label": "Speed 2", "category": "Time", "primary": "2", "secondary": "", "rebindable": true, "physical": false},
+		{"id": "speed_3", "label": "Speed 3", "category": "Time", "primary": "3", "secondary": "", "rebindable": true, "physical": false},
+		{"id": "undo", "label": "Undo build", "category": "Building", "primary": "Ctrl+Z", "secondary": "Meta+Z", "rebindable": true, "physical": false},
+		{"id": "toggle_report", "label": "Tower report", "category": "Windows", "primary": "T", "secondary": "", "rebindable": true, "physical": false},
+		{"id": "toggle_finance", "label": "Finance report", "category": "Windows", "primary": "F", "secondary": "", "rebindable": true, "physical": false},
+		{"id": "toggle_lift_overlay", "label": "Lift wait overlay", "category": "Windows", "primary": "L", "secondary": "", "rebindable": true, "physical": false},
+		{"id": "show_help", "label": "Help", "category": "Windows", "primary": "F1", "secondary": "", "rebindable": true, "physical": false},
+		{"id": "quick_save", "label": "Quick save", "category": "Game", "primary": "F5", "secondary": "", "rebindable": true, "physical": false},
+		{"id": "quick_load", "label": "Quick load", "category": "Game", "primary": "F9", "secondary": "", "rebindable": true, "physical": false}
+	]
+}

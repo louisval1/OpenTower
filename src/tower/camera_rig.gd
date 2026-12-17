@@ -13,12 +13,6 @@ signal moved
 ## Allowed zoom factors. At 64 px/m, 0.5 shows what 1.0 showed at 32 px/m, so the old indices keep their framing.
 const ZOOM_STEPS: Array[float] = [0.25, 0.5, 1.0, 2.0]
 const DEFAULT_ZOOM_INDEX: int = 1
-const ACTIONS := {
-	&"cam_left": [KEY_A, KEY_LEFT],
-	&"cam_right": [KEY_D, KEY_RIGHT],
-	&"cam_up": [KEY_W, KEY_UP],
-	&"cam_down": [KEY_S, KEY_DOWN],
-}
 
 ## Keyboard / edge pan speed in screen pixels per second.
 @export var pan_speed: float = 900.0
@@ -139,10 +133,4 @@ func _set_center(p: Vector2) -> void:
 
 
 func _register_actions() -> void:
-	for action: StringName in ACTIONS:
-		if not InputMap.has_action(action):
-			InputMap.add_action(action)
-			for key: int in ACTIONS[action]:
-				var ev := InputEventKey.new()
-				ev.physical_keycode = key as Key
-				InputMap.action_add_event(action, ev)
+	InputActions.ensure_registered()  # cam_* actions and their keys: assets/data/input_actions.json

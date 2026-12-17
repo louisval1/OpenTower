@@ -1,6 +1,6 @@
 extends Node
 ## Standalone capture scene for menu screenshots (does not touch src/main.gd).
-## Usage: godot --path . res://tools/ui_evidence/ui_evidence.tscn -- --options-audio | --load-list
+## Usage: godot --path . res://tools/ui_evidence/ui_evidence.tscn -- --options-audio | --options-controls | --options-conflict | --load-list
 
 func _ready() -> void:
 	var layer := CanvasLayer.new()
@@ -21,6 +21,20 @@ func _ready() -> void:
 		layer.add_child(m)
 		m.show_tab("audio")
 		print("[evidence] options audio")
+	elif args.has("--options-controls") or args.has("--options-conflict"):
+		var store := SettingsStore.new("user://evidence_settings.cfg")
+		InputActions.set_binding(store, &"cam_left", 1, KEY_Q)
+		InputActions.set_binding(store, &"speed_pause", 1, KEY_P)
+		var m := OptionsMenu.new()
+		m.setup(store)
+		m.apply_live = false
+		m.free_on_close = false
+		layer.add_child(m)
+		m.show_tab("controls")
+		if args.has("--options-conflict"):
+			m.begin_capture(&"cam_down", 0)
+			m.submit_binding(KEY_W)
+		print("[evidence] options controls")
 	else:
 		var dir := "user://evidence_saves"
 		DirAccess.make_dir_recursive_absolute(dir)

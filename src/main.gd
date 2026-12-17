@@ -47,6 +47,7 @@ func _ready() -> void:
 	var args := evidence_args(OS.get_cmdline_user_args())
 	settings = SettingsStore.shared()
 	settings.load_file()
+	InputActions.register_all(settings)
 	settings.apply_all(get_window())
 
 	_view.camera = _camera
@@ -256,10 +257,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_pause.open_menu()
 		get_viewport().set_input_as_handled()
 		return
-	if key.keycode == KEY_F5:
+	if InputActions.pressed(event, &"quick_save"):
 		save_session.quick_save()
 		get_viewport().set_input_as_handled()
-	elif key.keycode == KEY_F9:
+	elif InputActions.pressed(event, &"quick_load"):
 		save_session.quick_load()
 		get_viewport().set_input_as_handled()
 
