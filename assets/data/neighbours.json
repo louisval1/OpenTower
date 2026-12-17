@@ -24,6 +24,7 @@
     "boutique": {"office": 1, "apartment": 1, "hotel": 1, "bistro": 1, "event_hall": 1, "cinema": 1, "recycling_plant": -2, "car_park": 1},
     "event_hall": {"apartment": -1, "bistro": 1, "boutique": 1, "cinema": 1, "recycling_plant": -1, "car_park": 2},
     "cinema": {"bistro": 1, "boutique": 1, "event_hall": 1, "recycling_plant": -1, "car_park": 1},
-    "clinic": {"office": 1, "apartment": 1, "hotel": 1, "event_hall": -1, "cinema": -1, "recycling_plant": -1}
+    "clinic": {"office": 1, "apartment": 1, "hotel": 1, "event_hall": -1, "cinema": -1, "recycling_plant": -1},
+    "sky_garden": {"bistro": 1, "boutique": 1, "cinema": 1, "recycling_plant": -2, "car_park": -1, "clinic": -1}
   }
 }
