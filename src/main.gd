@@ -173,6 +173,21 @@ func _ready() -> void:
 		_camera.set_zoom_index(0)
 		_camera.center_on(Vector2(hx, -2.2 * TowerGrid.FLOOR_H))
 		print("[evidence] hotel, %s, population %d, dirty %d, cleaners %d" % [sim.clock.time_text(), sim.population(), sim.dirty_count(), sim.cleaner_ids().size()])
+	elif args.has("--evidence-m4-rooms") or args.has("--evidence-m4-rooms-wide"):
+		_camera.edge_scroll_enabled = false
+		_build_evidence_m4_rooms_tower()
+		sim.set_speed(0)
+		var rx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
+		if args.has("--evidence-m4-rooms-wide"):  # 0.25x: whole tower
+			_camera.set_zoom_index(0)
+			_camera.center_on(Vector2(rx, -2.0 * TowerGrid.FLOOR_H))
+		else:  # 0.5x: left half, floors 2-4 (penthouses, security post)
+			_camera.set_zoom_index(1)
+			_camera.center_on(Vector2(rx - 10.0 * TowerGrid.CELL_W, -3.0 * TowerGrid.FLOOR_H))
+		var ids := {}
+		for pl in model.placements():
+			ids[pl.def_id] = int(ids.get(pl.def_id, 0)) + 1
+		print("[evidence] m4 rooms, placements %s" % ids)
 	elif args.has("--evidence-tier-banner"):
 		_evidence_m4_tower(1)
 		# Force the award the quarter check would make once the tower qualifies.
@@ -317,6 +332,38 @@ func _build_evidence_hotel_tower() -> void:
 				i += 1
 			else:
 				x += 1
+	model.funds = saved_funds
+	model.funds_changed.emit(model.funds)
+
+
+## Evidence tower for the milestone 4 rooms: floors 1-4 with stairs and a service lift; floor 1
+## cleaning crew + security post, floor 2 singles/double, floor 3 penthouse + double + single, floor 4 penthouse + single + security post.
+func _build_evidence_m4_rooms_tower() -> void:
+	sim.tier_state.current = 2
+	model.tier = 2
+	var saved_funds := model.funds
+	model.funds = saved_funds * 10
+	var x_lo := catalog.start_lobby_x
+	var x_hi := x_lo + catalog.start_lobby_width - 1
+	for f in range(1, 5):
+		var cells: Array[Vector2i] = []
+		for x in range(x_lo, x_hi + 1):
+			cells.append(Vector2i(x, f))
+		model.place_many("floor", cells)
+	for f in range(0, 4):
+		model.place("stairs", Vector2i(56 if f % 2 == 0 else 62, f))
+	model.place_shaft("service_lift", Vector2i(70, 0), 5)
+	model.place("cleaning_crew", Vector2i(x_lo, 1))
+	model.place("security_post", Vector2i(x_lo + 14, 4))  # clear of the stairs on floors 2-3
+	var row2: Array[String] = ["hotel_single", "hotel_double", "hotel_single", "hotel_double"]
+	var row3: Array[String] = ["hotel_penthouse", "hotel_double", "hotel_single"]
+	var row4: Array[String] = ["hotel_penthouse", "hotel_single"]
+	var rows := {2: row2, 3: row3, 4: row4}
+	for f in rows:
+		var x := x_lo
+		for id in rows[f]:
+			if model.place(id, Vector2i(x, f)) == TowerModel.Result.OK:
+				x += catalog.get_def(id).width
 	model.funds = saved_funds
 	model.funds_changed.emit(model.funds)
 
