@@ -184,3 +184,33 @@ The sim was paused with a touch tap first, because while running each input wait
 - Game time differs between runs and speeds; sim cost depends on time of day.
 - One run per cell. The slowdown between `1c60608` and `fe97a7c` coincides with the milestone 5 sim merge (#62) and a larger population (9,650 against 6,870); it was not profiled and no cause is confirmed.
 - Builds after `e4765f5` (and any sim fix in them) were not necessarily measured.
+
+## E. CPU profile, build `670efe9`, desktop unthrottled, 3x, 9,650 people
+
+Live build mapped by Last-Modified (15:01:33 UTC) to the Pages deployment of `670efe98b1dc07a029e1317d7ebe79886105dbec`.
+
+| Window | Frames / seconds | Frame mean / max (ms) | Main-thread callback mean / max (ms) | Time inside WebGL calls, mean (ms) | Draw calls | Renderer / GPU process CPU (cores) |
+|---|---|---|---|---|---|---|
+| Running | 13 / 25.8 | 2034 / 2484 | 1989 / 2449 | 3.4 | 406 | 1.05 / 0.02 |
+| Running, profiler on | 9 / 19.1 | 2132 / 2448 | 2078 / 2407 | 2.6 | 351 | 1.05 / 0.02 |
+| Paused | 1737 / 10.6 | 6.1 / 12.2 | 5.1 / 8.0 | 3.6 | 349 | 0.64 / 0.61 |
+
+**Split.** Paused, a whole frame costs about 5 ms on the main thread, most of it inside WebGL calls. Running, it costs about 2,000 ms with WebGL time unchanged and the GPU process nearly idle. So over 99% of a running frame is work that happens only while the sim runs: the sim steps plus whatever they trigger (signals, redraw preparation, UI updates). The profile cannot separate those, because the names are stripped.
+
+**Top self time** (CDP Profiler, 1 ms sampling, 25.4 s sampled). The wasm has no function names; the indices are valid for this build only. 97.1% of samples are in wasm.
+
+| Function | Self |
+|---|---|
+| wasm-function[2172] | 52.7% |
+| wasm-function[30890] | 8.7% |
+| wasm-function[30916] | 7.9% |
+| wasm-function[425] | 4.4% |
+| wasm-function[413] | 4.0% |
+| wasm-function[30933] | 3.4% |
+| wasm-function[31879] | 3.0% |
+| (program) | 2.0% |
+| wasm-function[957] | 1.6% |
+| wasm-function[32866] | 1.3% |
+| wasm-function[552] | 1.2% |
+
+`wasm-function[2172]` calls itself several levels deep and accounts for 97.3% of inclusive time. That pattern fits the GDScript interpreter running nested script calls, but this is an inference. To name the script functions, use Godot's profiler or timers in the sim code.
