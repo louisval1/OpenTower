@@ -25,6 +25,8 @@ class Placement extends RefCounted:
 				and c.y >= cell.y and c.y < cell.y + floors_tall
 
 var catalog: FacilityCatalog
+## Incremented every time `changed` is emitted; caches (RoutePlanner) key on it.
+var version: int = 0
 var funds: int = 0
 var tier: int = 1
 var min_build_floor: int = 0  ## underground unlocks in M7
@@ -33,6 +35,7 @@ var _structures: Dictionary = {}  ## Vector2i -> String (def id)
 var _placements: Dictionary = {}  ## uid -> Placement
 var _owner: Dictionary = {}  ## Vector2i -> uid (facility footprint cells)
 var _next_uid: int = 1
+var _population: int = 0
 var _undo_stack: Array[Dictionary] = []  ## {structs: Array[Vector2i], uids: Array[int], spent: int}
 
 
@@ -112,6 +115,7 @@ func place(def_id: String, cell: Vector2i) -> Result:
 	var entry: Dictionary = _new_entry()
 	_apply_place(def_id, cell, entry)
 	_undo_stack.append(entry)
+	version += 1
 	changed.emit()
 	funds_changed.emit(funds)
 	return Result.OK
@@ -127,6 +131,7 @@ func place_many(def_id: String, cells: Array[Vector2i]) -> int:
 			count += 1
 	if count > 0:
 		_undo_stack.append(entry)
+		version += 1
 		changed.emit()
 		funds_changed.emit(funds)
 	return count
@@ -137,6 +142,7 @@ func bulldoze(cell: Vector2i) -> Result:
 	var r: Result = _bulldoze_raw(cell)
 	if r == Result.OK:
 		_undo_stack.clear()
+		version += 1
 		changed.emit()
 		funds_changed.emit(funds)
 	return r
@@ -150,6 +156,7 @@ func bulldoze_many(cells: Array[Vector2i]) -> int:
 			count += 1
 	if count > 0:
 		_undo_stack.clear()
+		version += 1
 		changed.emit()
 		funds_changed.emit(funds)
 	return count
@@ -167,6 +174,7 @@ func undo() -> bool:
 	for cell: Vector2i in entry["structs"]:
 		_structures.erase(cell)
 	funds += int(entry["spent"])
+	version += 1
 	changed.emit()
 	funds_changed.emit(funds)
 	return true
@@ -211,9 +219,20 @@ func top_floor() -> int:
 	return top
 
 
-## Current population (always 0 in M1).
+## Current live person count (kept up to date by the Simulation; 0 without one).
 func population() -> int:
-	return 0
+	return _population
+
+
+## Called by the Simulation whenever people are added or removed.
+func set_population(count: int) -> void:
+	_population = maxi(count, 0)
+
+
+## Adds (or, when negative, removes) money without touching the structure; emits funds_changed only.
+func credit(amount: int) -> void:
+	funds += amount
+	funds_changed.emit(funds)
 
 
 func _new_entry() -> Dictionary:

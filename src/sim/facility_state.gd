@@ -1,0 +1,68 @@
+class_name FacilityState
+extends RefCounted
+## Per-placement simulation state: tenancy, quarter counters, last grade and cause counters.
+
+enum Grade { GREY, GREEN, AMBER, RED }
+enum Vacancy { NONE, NOT_CHECKED, UNREACHABLE, RELET_WAIT }
+
+var uid: int = 0
+var def_id: String = ""
+var tenants: Array[int] = []  ## Person uids.
+var occupied: bool = false
+var sold: bool = false  ## Apartments are sold once per placement.
+var vacancy: Vacancy = Vacancy.NOT_CHECKED
+var relet_day: int = 0  ## Earliest day a move-in may happen.
+var red_streak: int = 0
+var grade: Grade = Grade.GREY
+var last_score: float = 0.0
+var last_stress_avg: float = 0.0
+var last_service: float = 0.0
+var last_causes: Dictionary = {}  ## Cause counters of the last settled quarter.
+# Quarter counters (reset at each settlement)
+var samples: int = 0  ## Person-days with a scheduled trip.
+var peak_sum: float = 0.0
+var scheduled: int = 0
+var completed: int = 0
+var served: int = 0  ## Snack bar.
+var turned_away: int = 0
+var visit_stress_sum: float = 0.0
+var occupied_days: int = 0
+# Cause counters (quarter)
+var wait_minutes: float = 0.0
+var long_stress: float = 0.0
+var crowd_stress: float = 0.0
+var failed_trips: int = 0
+
+
+## Clears the quarter counters (keeps tenancy, streak and grade).
+func reset_quarter() -> void:
+	last_causes = causes()
+	samples = 0
+	peak_sum = 0.0
+	scheduled = 0
+	completed = 0
+	served = 0
+	turned_away = 0
+	visit_stress_sum = 0.0
+	occupied_days = 0
+	wait_minutes = 0.0
+	long_stress = 0.0
+	crowd_stress = 0.0
+	failed_trips = 0
+
+
+## Current cause counters for the inspector.
+func causes() -> Dictionary:
+	return {"wait_minutes": wait_minutes, "long_stress": long_stress,
+			"crowd_stress": crowd_stress, "failed_trips": failed_trips}
+
+
+## Inspector line explaining why a tenant facility has nobody in it ("" when occupied).
+func status_text() -> String:
+	if occupied:
+		return ""
+	match vacancy:
+		Vacancy.UNREACHABLE: return "No tenants: unreachable"
+		Vacancy.RELET_WAIT: return "No tenants: being re-let"
+		Vacancy.NOT_CHECKED: return "No tenants yet: arrive at the next 06:00"
+	return ""
