@@ -32,6 +32,7 @@ var peak_boardings: int = 0
 
 var _cfg: LiftConfig
 var _events: Array[LiftEvent]
+var giveup_minutes: Callable  ## optional (person uid, base minutes) -> float: this person's give-up limit
 var _release: Callable  ## called with a person uid when they leave the shaft's care
 var _stop_set: Dictionary = {}
 var _waiting: Dictionary = {}  ## uid -> Vector2i(floor, dir)
@@ -181,7 +182,8 @@ func join(person_uid: int, from_floor: int, to_floor: int, step: int) -> bool:
 	var qd: Dictionary = _queues(dir)
 	if not qd.has(from_floor):
 		qd[from_floor] = LiftQueue.new()
-	(qd[from_floor] as LiftQueue).push(person_uid, to_floor, step)
+	(qd[from_floor] as LiftQueue).push(person_uid, to_floor, step,
+			_limit_steps(person_uid, _cfg.lift_giveup_minutes * _cfg.steps_per_minute()))
 	_waiting[person_uid] = Vector2i(from_floor, dir)
 	wake = true
 	return true
@@ -390,21 +392,37 @@ func tick(step: int) -> void:
 
 
 func _expire(step: int) -> void:
-	var limit: int = _cfg.lift_giveup_minutes * _cfg.steps_per_minute()
+	var base: int = _cfg.lift_giveup_minutes * _cfg.steps_per_minute()
 	for dir: int in [UP, DOWN]:
 		var qd: Dictionary = _queues(dir)
 		for f: int in _sorted(qd.keys()):
 			var q: LiftQueue = qd[f] as LiftQueue
-			var e: LiftQueue.Entry = q.front()
-			while e != null and step - e.join_step > limit:
-				q.pop()
-				gave_up += 1
-				_waiting.erase(e.uid)
-				_events.append(LiftEvent.make(LiftEvent.Kind.GAVE_UP, e.uid, uid, f, e.dest, step))
-				_release.call(e.uid)
-				e = q.front()
+			# Each entry's give-up step is fixed when it joins, so a queue is only walked when one is due.
+			if q.min_expire >= 0 and step <= q.min_expire:
+				continue
+			var next_due: int = -1
+			for x: LiftQueue.Entry in q.live_entries():
+				if x.expire_step < 0:
+					x.expire_step = x.join_step + _limit_steps(x.uid, base)
+				if step > x.expire_step:
+					q.remove(x.uid)
+					gave_up += 1
+					_waiting.erase(x.uid)
+					_events.append(LiftEvent.make(LiftEvent.Kind.GAVE_UP, x.uid, uid, f, x.dest, step))
+					_release.call(x.uid)
+				elif next_due < 0 or x.expire_step < next_due:
+					next_due = x.expire_step
+			q.min_expire = next_due
 			if q.is_empty():
 				qd.erase(f)
+
+
+## Give-up limit in steps for one person (the shared base unless a patience rule stretches it).
+func _limit_steps(person_uid: int, base: int) -> int:
+	if not giveup_minutes.is_valid():
+		return base
+	var minutes: float = float(giveup_minutes.call(person_uid, float(_cfg.lift_giveup_minutes)))
+	return maxi(base, int(roundf(minutes * float(_cfg.steps_per_minute()))))
 
 
 # Dispatch -----------------------------------------------------------------------------

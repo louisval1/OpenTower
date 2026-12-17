@@ -8,19 +8,27 @@ class Entry extends RefCounted:
 	var dest: int = 0
 	var join_step: int = 0
 	var removed: bool = false
+	var expire_step: int = -1  ## Last step the person waits; they give up after it. -1 = not worked out yet.
 
 var _items: Array[Entry] = []
 var _head: int = 0
 var _count: int = 0
 var _index: Dictionary = {}  ## uid -> Entry
+var min_expire: int = -1  ## No live entry gives up at or before this step. -1 = unknown (scan to find out).
 
 
 ## Appends a person at the tail.
-func push(uid: int, dest: int, join_step: int) -> void:
+func push(uid: int, dest: int, join_step: int, limit_steps: int = -1) -> void:
 	var e := Entry.new()
 	e.uid = uid
 	e.dest = dest
 	e.join_step = join_step
+	if limit_steps >= 0:
+		e.expire_step = join_step + limit_steps
+		if _count == 0:
+			min_expire = e.expire_step
+		elif min_expire >= 0:
+			min_expire = mini(min_expire, e.expire_step)
 	_items.append(e)
 	_index[uid] = e
 	_count += 1
@@ -106,6 +114,7 @@ func load_dict(d: Dictionary) -> bool:
 		index[e.uid] = e
 	_items = items
 	_index = index
+	min_expire = -1
 	_head = 0
 	_count = items.size()
 	return true
