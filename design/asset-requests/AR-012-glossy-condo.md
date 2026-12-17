@@ -1,7 +1,8 @@
 # AR-012: Glossy 3D Condo (tier III apartment, 8 cells)
 
-- **Status:** in progress
-- **Room batch 2026-12-17:** Delivered l3p2–l3p4 as opaque 512×256 RGB PNGs. Accepted l3p1 unchanged. Wall tints approximate. Glow masks and icons remain pending.
+- **Status:** delivered
+- **Lighting and icons 2026-12-17:** Verified four opaque 512×256 masks with black cut walls and slab, peak 191/255, and reviewed night composites at 0.6 gain. Three 64×64 tower icons have 4 px transparent margins. Hover adds 8 HSL lightness points and disabled removes saturation.
+- **Room batch 2026-12-17:** Delivered l3p2–l3p4 as opaque 512×256 RGB PNGs. Accepted l3p1 unchanged. Wall tints approximate.
 - **Intended use:** `condo` facility (8 cells wide x 1 floor, 8 occupants, sold like an apartment, tier III). In the Glossy 3D style (design/art-bible.md), same rules as AR-005: interior cutaway, straight-on orthographic, 64 px/m, key light upper left, one flattened fully opaque PNG per variant at exact slot size, 110 px walking band clear, 10-15 props, one story prop, no text, no people, no crimson or royal blue walls. A condo is more luxurious than the tier I apartment: designer furniture, floor-to-ceiling window with skyline, marble kitchen island, art, plants. It is narrow (512 px), so make it dense with life rather than empty.
 - **Dimensions:** 512 x 256 px.
 - **Naming and folders:** `assets/sprites/glossy/rooms/env_condo_<id>_512.png`; glow masks `env_condo_<id>_512_glow.png` beside it (same size, additive on opaque black, lit areas only: window light, lamps, TV, kitchen pendants; tuned to the night tint about 0.40/0.44/0.60, peak ~75%); icons `assets/sprites/glossy/ui/ui_btn_build_condo_<normal|hover|disabled>_64.png` (rounded tile, 4 px margin, literal: a modern tower block with balcony lights, same tile style as the other living icons).
