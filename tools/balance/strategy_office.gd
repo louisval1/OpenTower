@@ -37,6 +37,8 @@ func _step(s: BalanceSession) -> bool:
 		return s.advance_floor()
 	if _build_step(s):
 		return true
+	if _want_early_security(s) and s.place_anywhere(SECURITY):
+		return true
 	if _want_bar(s):
 		var bx: int = s.find_slot(BAR, s.working_floor)
 		if bx >= 0 and s.place(BAR, Vector2i(bx, s.working_floor)):
@@ -44,6 +46,11 @@ func _step(s: BalanceSession) -> bool:
 	var ox: int = s.find_slot(OFFICE, s.working_floor)
 	if ox >= 0:
 		return s.place(OFFICE, Vector2i(ox, s.working_floor))
+	# Working floor full: refill holes left below by M6 fires (destroyed rooms) before opening a new floor.
+	if _want_bar(s) and s.place_anywhere(BAR):
+		return true
+	if s.place_anywhere(OFFICE):
+		return true
 	if s.working_floor >= s.h_max():
 		s.note_idle_if_rich()
 		return false
@@ -67,6 +74,13 @@ func _want_security(s: BalanceSession) -> bool:
 	if s.model.check_place(SECURITY, Vector2i(0, 1)) == TowerModel.Result.LOCKED:
 		return false
 	return float(s.sim.population()) >= float(s.cfg["security_pop_frac"]) * row.size
+
+
+## M6: fires start at tier II, and a Security Post puts them out. Build one as soon as tier II is held,
+## not only when the tier III build list names it near the size gate.
+func _want_early_security(s: BalanceSession) -> bool:
+	return s.sim.tier() >= 2 and s.count(SECURITY) == 0 \
+			and s.model.check_place(SECURITY, Vector2i(0, 1)) != TowerModel.Result.LOCKED
 
 
 ## Next tier's build list (assets/data/prestige_tiers.json): places the first listed id that exists in the catalog,
