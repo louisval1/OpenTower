@@ -164,3 +164,40 @@ func test_role_sheet_paths_and_files_exist() -> void:
 	assert_str(PeopleView.sheet_path_for_index(28)).ends_with("char_guest_luggage1_sheet_96x128.png")
 	for i in range(PeopleView.ROLE_SHEET_FIRST, PeopleView.ROLE_SHEET_TOTAL):
 		assert_bool(ResourceLoader.exists(PeopleView.sheet_path_for_index(i))).is_true()
+
+
+func test_group_order_far_lane_first_then_sheet_grouped() -> void:
+	var lanes := PackedInt32Array([0, 2, 1, 2, 0, 1, 2, 0])
+	var sheets := PackedInt32Array([5, 3, 5, 1, 3, 1, 3, 5])
+	var order := PackedInt32Array()
+	var starts := PackedInt32Array()
+	PeopleView.group_order(lanes, sheets, 8, 3, PeopleView.ROLE_SHEET_TOTAL, order, starts)
+	assert_int(order.size()).is_equal(8)
+	var prev_lane := 99
+	var prev_sheet := -1
+	var seen := {}
+	for k in order:
+		seen[k] = true
+		if lanes[k] != prev_lane:
+			assert_bool(prev_lane == 99 or lanes[k] < prev_lane).is_true()  # far lane (high index) first
+			prev_lane = lanes[k]
+			prev_sheet = -1
+		assert_bool(sheets[k] >= prev_sheet).is_true()
+		prev_sheet = sheets[k]
+	assert_int(seen.size()).is_equal(8)  # a permutation
+
+
+func test_group_order_stable_and_reusable_buffers() -> void:
+	var order := PackedInt32Array()
+	var starts := PackedInt32Array()
+	PeopleView.group_order(PackedInt32Array([0, 0, 0]), PackedInt32Array([2, 2, 2]), 3, 3, 30, order, starts)
+	assert_array(Array(order)).is_equal([0, 1, 2])
+	PeopleView.group_order(PackedInt32Array([1]), PackedInt32Array([0]), 1, 3, 30, order, starts)
+	assert_array(Array(order)).is_equal([0])
+	PeopleView.group_order(PackedInt32Array(), PackedInt32Array(), 0, 3, 30, order, starts)
+	assert_int(order.size()).is_equal(0)
+
+
+func test_use_dots_only_for_tiny_people() -> void:
+	assert_bool(PeopleView.use_dots(0.25)).is_false()
+	assert_bool(PeopleView.use_dots(0.05)).is_true()

@@ -85,6 +85,14 @@ func _ready() -> void:
 	_frame_start()
 	if SaveSession.pending_load_slot != "":
 		save_session.load_pending()  # the menu asked for a saved tower
+	elif _evidence_daynight_minute(args) >= 0:
+		_camera.edge_scroll_enabled = false
+		_build_evidence_tower()
+		_fast_forward_to_rush(_evidence_daynight_minute(args))
+		var dcx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
+		_camera.set_zoom_index(0)  # wide: tower plus sky, sun/moon and skyline
+		_camera.center_on(Vector2(dcx, (-1.5 if args.has("--evidence-ground") else -5.0) * TowerGrid.FLOOR_H))  # --evidence-ground frames street level and skyline
+		print("[evidence] daynight, %s" % sim.clock.time_text())
 	elif args.has("--evidence-tower"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
@@ -97,14 +105,6 @@ func _ready() -> void:
 		_controller.select_tool(BuildController.Tool.PLACE, "floor")
 		_controller.set_hover_cell(EVIDENCE_HOVER)
 		print("[evidence] tower")
-	elif _evidence_daynight_minute(args) >= 0:
-		_camera.edge_scroll_enabled = false
-		_build_evidence_tower()
-		_fast_forward_to_rush(_evidence_daynight_minute(args))
-		var dcx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
-		_camera.set_zoom_index(0)  # wide: tower plus sky, sun/moon and skyline
-		_camera.center_on(Vector2(dcx, -5.0 * TowerGrid.FLOOR_H))
-		print("[evidence] daynight, %s" % sim.clock.time_text())
 	elif args.has("--evidence-people"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
@@ -249,10 +249,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo or save_session == null:
 		return
-	# Esc first cancels the active build tool (BuildController); only from the plain inspect
-	# tool does it open the pause menu. While the menu is open it closes itself.
+	# Esc first cancels the build tool / selection (BuildController.handle_escape, which marks the
+	# event handled); only with nothing left to clear does it open the pause menu. While the menu is open it closes itself.
 	if key.keycode == KEY_ESCAPE and _pause != null and not _pause.is_open() \
-			and _controller.tool == BuildController.Tool.INSPECT:
+			and not _controller.esc_would_consume():
 		_pause.open_menu()
 		get_viewport().set_input_as_handled()
 		return
@@ -385,17 +385,17 @@ func _setup_day_night() -> void:
 	_on_minute_ticked(sim.clock.minute)
 
 
-## Sim occupancy for the glow gate: tenancy for offices and apartments (workers and residents live
-## there; the office shift and bedtime come from the schedule in GlowModel), checked-in guest for
-## hotel rooms, otherwise present. Per-person presence is not read (cheap schedule-only approximation).
-func _glow_occupied(p: TowerModel.Placement) -> bool:
+## Live occupancy for the glow gate: Vector2i(people inside now, 1 if leased). People come from the sim's
+## per-minute cached present counts; hotel rooms count the checked-in guest (guests are not drawn in the room).
+func _glow_occupied(p: TowerModel.Placement) -> Vector2i:
+	if OS.get_cmdline_user_args().has("--evidence-lit"):  # evidence only: every room present and leased
+		return Vector2i(1, 1)
 	var fs: FacilityState = sim.facility_state(p.uid)
+	var leased: int = 1 if (fs != null and fs.occupied) else 0
 	match p.def_id:
-		"office", "apartment":
-			return fs != null and fs.occupied
 		"hotel_single", "hotel_double", "hotel_penthouse":
-			return fs != null and fs.room == FacilityState.Room.OCCUPIED
-	return true
+			return Vector2i(1 if (fs != null and fs.room == FacilityState.Room.OCCUPIED) else 0, leased)
+	return Vector2i(sim.present_count(p.uid), leased)
 
 
 ## Sky and clear colour update on quantised steps (5 game minutes or a new 1/32 darkness step).

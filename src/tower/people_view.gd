@@ -47,6 +47,7 @@ const HEAD_TOP: PackedInt32Array = [12, 33, 14, 17, 13, 11, 18, 39]
 const WALK_CYCLE_PX := 96.0
 ## Stress tint that maps to AR-006 "stress 3" (slump + overlay 3) and "stress 4" (overlay 4).
 const STRESS3_TINT := StressModel.Tint.UNEASY
+const DOT_MAX_PX := 6.0  ## below this on-screen height a person is drawn as a dot (never reached at the 0.25x minimum zoom: 28 px)
 const STRESS4_TINT := StressModel.Tint.ANGRY
 
 ## Placeholder figure, scaled from the old 32 px prototype (about 44 px tall) until the people art lands (AR-006, 112 px).
@@ -67,7 +68,10 @@ var _overlay_pad: Dictionary = {}  ## stress level -> transparent rows under the
 var _pend_foot := PackedVector2Array()  ## second pass (stress overlays): foot position per overlay
 var _pend_info := PackedInt32Array()  ## second pass: head_top, level per overlay (2 ints each)
 var _order := PackedInt32Array()  ## row indices bucketed by lane, far lane first (reused)
-var _lane_start := PackedInt32Array()  ## scratch: write cursor per lane bucket (reused)
+var _lane_start := PackedInt32Array()  ## scratch: write cursor per lane/sheet bucket (reused)
+var _lane_of := PackedInt32Array()  ## scratch: lane per row (reused)
+var _sheet_of := PackedInt32Array()  ## scratch: sheet index per row (reused)
+var _draw_calls: int = 0  ## sprite/dot draws issued by the last _draw (debug counter)
 var _last_t: float = -1.0  ## clock time at the last queued redraw; redraw only when it moves
 var _role_of: Dictionary = {}  ## uid -> role string (cached)
 var _facing_left: Dictionary = {}  ## uid -> bool, last horizontal direction of travel
@@ -85,7 +89,7 @@ func setup(p_sim: Simulation, p_camera: CameraRig) -> void:
 	sim = p_sim
 	camera = p_camera
 	sim.person_spawned.connect(_on_people_changed)
-	sim.person_removed.connect(_on_people_changed)
+	sim.person_removed.connect(_on_person_removed)
 	_last_t = sim.clock.time_minutes()
 	queue_redraw()
 
@@ -102,6 +106,14 @@ func _process(_delta: float) -> void:
 
 
 func _on_people_changed(_uid: int) -> void:
+	queue_redraw()
+
+
+## Drops the uid-keyed caches of a removed person so they do not grow for the whole session.
+func _on_person_removed(uid: int) -> void:
+	_role_of.erase(uid)
+	_last_x.erase(uid)
+	_facing_left.erase(uid)
 	queue_redraw()
 
 
@@ -263,19 +275,18 @@ func _draw() -> void:
 	var n := sim.people_view_rows(cells, _rows)
 	_pend_foot.clear()
 	_pend_info.clear()
-	# Bucket row indices by lane (counting sort, one cheap pass each), far lanes first so nearer lanes overlap them.
+	# Order rows far lane first (nearer lanes overlap them), and within a lane group by sheet so same-texture
+	# sprites are drawn consecutively and the canvas batches them. Sheet order inside one lane is only visible
+	# where two figures of the same lane overlap; that order was arbitrary (sim dictionary order) before.
 	var lc := cfg.lane_count
-	_lane_start.resize(lc + 1)
-	_lane_start.fill(0)
+	_lane_of.resize(n)
+	_sheet_of.resize(n)
 	for i in n:
-		_lane_start[(lc - 1 - int(_rows[i * Simulation.VIEW_ROW_STRIDE + 2]) % lc) + 1] += 1
-	for b in lc:
-		_lane_start[b + 1] += _lane_start[b]
-	_order.resize(n)
-	for i in n:
-		var bucket := lc - 1 - int(_rows[i * Simulation.VIEW_ROW_STRIDE + 2]) % lc
-		_order[_lane_start[bucket]] = i
-		_lane_start[bucket] += 1
+		_lane_of[i] = int(_rows[i * Simulation.VIEW_ROW_STRIDE + 2]) % lc
+		_sheet_of[i] = _index_for_uid(int(_rows[i * Simulation.VIEW_ROW_STRIDE + 5]))
+	group_order(_lane_of, _sheet_of, n, lc, ROLE_SHEET_TOTAL, _order, _lane_start)
+	var dots := use_dots(_screen_scale())
+	_draw_calls = 0
 	for k in n:
 		var o := _order[k] * Simulation.VIEW_ROW_STRIDE
 		var lane := int(_rows[o + 2])
@@ -291,7 +302,10 @@ func _draw() -> void:
 			if absf(dx) > 0.0001:
 				_facing_left[uid] = dx < 0.0
 		_last_x[uid] = x
-		var sidx := _index_for_uid(uid)
+		if dots:
+			_draw_dot(foot, tint_color(tint), li)
+			continue
+		var sidx := _sheet_of[_order[k]]
 		var tex := _sheet(sidx)
 		if tex == null:
 			_draw_figure(foot, tint_color(tint), li)
@@ -311,10 +325,51 @@ func _draw() -> void:
 
 func _draw_sprite(tex: Texture2D, foot: Vector2, frame: int, flip: bool, lane: int) -> void:
 	var shade := 1.0 - 0.06 * float(lane)
-	draw_set_transform(foot, 0.0, Vector2(-1.0 if flip else 1.0, 1.0))
+	# No draw_set_transform: a flip is a negative-width destination rect, so the transform state never changes
+	# between sprites and consecutive same-texture draws batch.
 	var src := Rect2(CELL_SIZE.x * float(frame), 0.0, CELL_SIZE.x, CELL_SIZE.y)
-	draw_texture_rect_region(tex, Rect2(-CELL_SIZE.x * 0.5, -FEET_Y, CELL_SIZE.x, CELL_SIZE.y), src, Color(shade, shade, shade))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var dst := Rect2(foot.x + CELL_SIZE.x * 0.5, foot.y - FEET_Y, -CELL_SIZE.x, CELL_SIZE.y) if flip \
+			else Rect2(foot.x - CELL_SIZE.x * 0.5, foot.y - FEET_Y, CELL_SIZE.x, CELL_SIZE.y)
+	draw_texture_rect_region(tex, dst, src, Color(shade, shade, shade))
+	_draw_calls += 1
+
+
+## Tiny-figure LOD: a stress-coloured bar the size of the figure's body, used when a person is a few px tall.
+func _draw_dot(foot: Vector2, col: Color, lane: int) -> void:
+	var shade := 1.0 - 0.06 * float(lane)
+	var h := float(TowerGrid.PERSON_H)
+	draw_rect(Rect2(foot.x - h * 0.12, foot.y - h * 0.8, h * 0.24, h * 0.8), Color(col.r * shade, col.g * shade, col.b * shade))
+	_draw_calls += 1
+
+
+func _screen_scale() -> float:
+	if camera != null:
+		return camera.zoom.x
+	return get_viewport().get_canvas_transform().get_scale().x
+
+
+## True when a person is drawn under DOT_MAX_PX tall on screen (zoom is the screen px per world px).
+static func use_dots(zoom: float) -> bool:
+	return float(TowerGrid.PERSON_H) * zoom < DOT_MAX_PX
+
+
+## Fills `order` with row indices sorted by lane bucket (far lane, i.e. highest lane index, first) and then by sheet
+## index (counting sort, stable, no allocation once the buffers are sized). `lanes` are 0..lane_count-1, `sheets`
+## 0..sheet_total-1, `starts` is scratch. Same-lane same-sheet rows keep their input order.
+static func group_order(lanes: PackedInt32Array, sheets: PackedInt32Array, n: int, lane_count: int, sheet_total: int,
+		order: PackedInt32Array, starts: PackedInt32Array) -> void:
+	var keys := lane_count * sheet_total
+	starts.resize(keys + 1)
+	starts.fill(0)
+	order.resize(n)
+	for i in n:
+		starts[(lane_count - 1 - lanes[i]) * sheet_total + sheets[i] + 1] += 1
+	for b in keys:
+		starts[b + 1] += starts[b]
+	for i in n:
+		var key := (lane_count - 1 - lanes[i]) * sheet_total + sheets[i]
+		order[starts[key]] = i
+		starts[key] += 1
 
 
 ## Overlay above the head; its lowest ink sits OVERLAY_GAP px over the head top (transparent art padding is skipped).
