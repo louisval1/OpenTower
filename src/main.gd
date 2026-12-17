@@ -10,6 +10,7 @@ const CATALOG_PATH := "res://assets/data/facilities.json"
 const SIM_CONFIG_PATH := "res://assets/data/simulation.json"
 const SKY := Color("#9CC9E8")
 const EVIDENCE_HOVER := Vector2i(36, 11)
+const EVIDENCE_QUEUE_MIN_WAITING := 8  ## people queuing at once before the queue capture holds
 
 var model: TowerModel
 var catalog: FacilityCatalog
@@ -78,6 +79,30 @@ func _ready() -> void:
 		_camera.set_zoom_index(1)
 		_camera.center_on(Vector2(qx, -2.5 * TowerGrid.FLOOR_H))
 		print("[evidence] quarter, %s, quarters settled %d" % [sim.clock.time_text(), sim.ledgers().size()])
+	elif args.has("--evidence-queue"):
+		_camera.edge_scroll_enabled = false
+		_build_evidence_tower(true)
+		_fast_forward_to_queue()
+		var sx := 56.0 * TowerGrid.CELL_W
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(sx, -1.0 * TowerGrid.FLOOR_H))
+		var q := 0
+		for v in sim.people_views():
+			if v.state == Person.State.QUEUING:
+				q += 1
+		print("[evidence] queue, %s, visible %d, queuing %d" % [sim.clock.time_text(), sim.people_views().size(), q])
+	elif args.has("--evidence-red"):
+		_camera.edge_scroll_enabled = false
+		_build_evidence_tower(true)
+		_cut_stairs_after_move_in()
+		_advance_through_quarter()
+		var worst := _worst_facility()
+		var wx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(wx, -2.5 * TowerGrid.FLOOR_H))
+		if worst != null:
+			_hud.inspect_placement(worst)
+			print("[evidence] red: ", _hud.facility_text(worst))
 	elif args.has("--evidence-title"):
 		print("[evidence] title screen")
 
@@ -108,6 +133,37 @@ func _fast_forward_to_rush(target_minute_of_day: int = 510) -> void:
 	sim.set_speed(0)  # hold the frame still for the capture
 
 
+## Steps the sim (no rendering) on a weekday morning until at least EVIDENCE_QUEUE_MIN_WAITING
+## people are QUEUING at once (or 10:00 passes), then holds it paused.
+func _fast_forward_to_queue() -> void:
+	sim.sync_with_model()
+	var guard := sim.config.minutes_per_day * sim.config.days_per_quarter * 2
+	while guard > 0:
+		sim.step_minute()
+		guard -= 1
+		if sim.clock.is_weekend() or sim.clock.day() < 1 or sim.clock.minute_of_day() > 600:
+			continue
+		var waiting := 0
+		for v in sim.people_views():
+			if v.state == Person.State.QUEUING:
+				waiting += 1
+		if waiting >= EVIDENCE_QUEUE_MIN_WAITING:
+			break
+	sim.set_speed(0)
+
+
+## Lets tenants move in (day 2, 07:00), then bulldozes the ground-floor stairs so every office becomes
+## unreachable: failed trips make those offices red (spec m2 section 7, edge case 2).
+func _cut_stairs_after_move_in() -> void:
+	sim.sync_with_model()
+	var guard := sim.config.minutes_per_day * 2
+	while guard > 0 and not (sim.clock.day() >= 1 and sim.clock.minute_of_day() >= 420):
+		sim.step_minute()
+		guard -= 1
+	model.bulldoze(Vector2i(56, 0))
+	sim.sync_with_model()
+
+
 ## Steps the sim (no rendering) until the first quarter settles, then holds it paused.
 func _advance_through_quarter() -> void:
 	sim.sync_with_model()
@@ -118,6 +174,18 @@ func _advance_through_quarter() -> void:
 		sim.step_minute()
 		guard -= 1
 	sim.set_speed(0)
+
+
+## The placement with the lowest settled score among graded (non-grey) facilities, or null.
+func _worst_facility() -> TowerModel.Placement:
+	var worst: TowerModel.Placement = null
+	var low := INF
+	for p in model.placements():
+		var fs := sim.facility_state(p.uid)
+		if fs != null and fs.grade != FacilityState.Grade.GREY and fs.last_score < low:
+			low = fs.last_score
+			worst = p
+	return worst
 
 
 ## Shows the facility inspector line after the controller's own status text (which it emits
@@ -137,21 +205,25 @@ func _frame_start() -> void:
 
 
 ## Deterministic 10-floor tower: lobby, floors 1..10, a stairs chain, greedy-filled rooms.
-func _build_evidence_tower() -> void:
+## With `crowded`: floors 1-4 only, all offices, one stairs chain, so every worker queues for the single ground-floor stairs.
+func _build_evidence_tower(crowded: bool = false) -> void:
 	var saved_funds := model.funds
 	model.funds = saved_funds * 10  # enough to fill; restored below
 	var x_lo := catalog.start_lobby_x
 	var x_hi := x_lo + catalog.start_lobby_width - 1
-	for f in range(1, 11):
+	var top := 4 if crowded else 10
+	for f in range(1, top + 1):
 		var cells: Array[Vector2i] = []
 		for x in range(x_lo, x_hi + 1):
 			cells.append(Vector2i(x, f))
 		model.place_many("floor", cells)
-	for f in range(0, 10):
+	for f in range(0, top if not crowded else 4):
 		model.place("stairs", Vector2i(56 if f % 2 == 0 else 62, f))
-	for f in range(1, 11):
+	for f in range(1, top + 1):
 		var mix: Array[String] = ["office", "office", "snack_bar"]
-		if f > 4:
+		if crowded:
+			mix = ["office"]
+		elif f > 4:
 			mix = ["apartment", "apartment", "snack_bar"]
 		var i := 0
 		var x := x_lo

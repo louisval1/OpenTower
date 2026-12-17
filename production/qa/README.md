@@ -19,3 +19,5 @@ The cloud browser has no WebGL, so the Web build cannot be screenshotted there.
 - `evidence/m1-tower-view-cloud-capture.png`: milestone 1 tower view, HUD and floor ghost (`-- --evidence-tower`, 2026-12-17).
 - `evidence/m2-people-cloud-capture.png`: milestone 2 people in the 08:30 rush with clock/speed/population top bar (`-- --evidence-people`, 2026-12-17).
 - `evidence/m2-quarter-toast-cloud-capture.png`: quarter settlement toast (`-- --evidence-quarter`, 2026-12-17).
+- `evidence/m2-stairs-queue-cloud-capture.png`: 4-floor all-office tower, 8 people queuing at the single ground-floor stairs at Day 2 08:59 (`-- --evidence-queue`, 2026-12-17).
+- `evidence/m2-red-facility-cloud-capture.png`: Office Suite red after the ground-floor stairs are bulldozed, inspector line shows "top cause: failed trips" (`-- --evidence-red`, 2026-12-17).
