@@ -88,3 +88,53 @@ func test_walk_frames_cycle_with_distance() -> void:
 		assert_int(f).is_equal(PeopleView.F_WALK_FIRST + k)
 	assert_int(PeopleView.walk_phase(PeopleView.WALK_CYCLE_PX + 1.0)).is_equal(0)
 	assert_int(PeopleView.walk_phase(-1.0)).is_equal(3)
+
+
+func _sheet_image(tops: Array) -> Image:
+	var img := Image.create(int(PeopleView.CELL_SIZE.x) * 8, int(PeopleView.CELL_SIZE.y), false, Image.FORMAT_RGBA8)
+	for cell in 8:
+		var t: int = tops[cell]
+		if t < 0:
+			continue
+		img.set_pixel(cell * 96 + 40, t, Color(1, 1, 1, 1.0))
+		img.set_pixel(cell * 96 + 41, t - 1 if t > 0 else t, Color(1, 1, 1, 0.1))  # faint pixel must be ignored
+	return img
+
+
+func test_head_top_rows_finds_first_opaque_row_per_cell() -> void:
+	var rows := PeopleView.head_top_rows(_sheet_image([12, 33, 14, 17, 13, 11, 18, 39]))
+	assert_int(rows.size()).is_equal(8)
+	assert_int(rows[1]).is_equal(33)
+	assert_int(rows[7]).is_equal(39)
+
+
+func test_head_top_rows_measures_each_sheet_differently() -> void:
+	var rows := PeopleView.head_top_rows(_sheet_image([5, 26, 7, 10, 6, 4, 11, 44]))
+	assert_int(rows[1]).is_equal(26)
+	assert_int(rows[7]).is_equal(44)
+
+
+func test_head_top_rows_empty_cell_falls_back_to_constant() -> void:
+	var rows := PeopleView.head_top_rows(_sheet_image([-1, 33, 14, 17, 13, 11, 18, 39]))
+	assert_int(rows[0]).is_equal(PeopleView.HEAD_TOP[0])
+
+
+func test_head_top_rows_match_real_sheets_within_cell() -> void:
+	for i in PeopleView.SHEET_COUNT:
+		var tex := load(PeopleView.sheet_path_for_index(i)) as Texture2D
+		var img := tex.get_image()
+		if img.is_compressed():
+			img.decompress()
+		var rows := PeopleView.head_top_rows(img)
+		for f in 8:
+			assert_int(rows[f]).is_between(0, 60)
+		# Seated heads sit lower than standing ones.
+		assert_int(rows[PeopleView.F_SIT]).is_greater(rows[PeopleView.F_STAND])
+		assert_int(rows[PeopleView.F_SIT_SLUMP]).is_greater(rows[PeopleView.F_STAND_SLUMP])
+
+
+func test_bottom_padding_counts_transparent_rows_under_ink() -> void:
+	var img := Image.create(8, 10, false, Image.FORMAT_RGBA8)
+	img.set_pixel(3, 6, Color(1, 1, 1, 1))
+	assert_int(PeopleView.bottom_padding(img)).is_equal(3)
+	assert_int(PeopleView.bottom_padding(Image.create(4, 4, false, Image.FORMAT_RGBA8))).is_equal(0)

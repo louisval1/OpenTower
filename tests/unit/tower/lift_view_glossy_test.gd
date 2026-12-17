@@ -41,3 +41,22 @@ func test_cab_origin_docks_at_anchor() -> void:
 	var o := LiftView.cab_origin(10, 0.0)
 	assert_float(o.x).is_equal(10.0 * TowerGrid.CELL_W + 16.0)
 	assert_float(o.y).is_equal(-float(TowerGrid.FLOOR_H) + 64.0)
+
+
+func test_door_alpha_translucent_only_when_passing() -> void:
+	assert_float(LiftView.door_alpha(false)).is_equal(1.0)
+	assert_float(LiftView.door_alpha(true)).is_equal(LiftView.PASSING_DOOR_ALPHA)
+	assert_float(LiftView.door_alpha(true)).is_between(0.05, 0.95)
+
+
+func test_queue_font_size_small_at_1x_and_clamped() -> void:
+	assert_int(LiftView.queue_font_size(1.0)).is_equal(10)
+	assert_int(LiftView.queue_font_size(0.01)).is_equal(LiftView.QUEUE_FONT_MAX)
+	assert_int(LiftView.queue_font_size(8.0)).is_equal(LiftView.QUEUE_FONT_MIN)
+	assert_int(LiftView.queue_font_size(0.0)).is_equal(LiftView.QUEUE_FONT_MAX)
+
+
+func test_queue_text_plain_or_plus_when_capped() -> void:
+	assert_str(LiftView.queue_text(5, 12)).is_equal("5")
+	assert_str(LiftView.queue_text(205, 12)).is_equal("205+")
+	assert_str(LiftView.queue_text(205, 0)).is_equal("205")
