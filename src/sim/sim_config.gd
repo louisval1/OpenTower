@@ -55,6 +55,22 @@ var seat_wait_max: float = 0.0
 
 ## Lift numbers ("lifts" section). Optional: a config without the section keeps `lifts.loaded == false`.
 var lifts: LiftConfig = LiftConfig.new()
+# Hotel and cleaning (spec m4 section 8; defaults mirror assets/data/simulation.json)
+var hotel_base_occupancy: float = 0.60
+var hotel_p_max: float = 0.95
+var booking_minute: int = 960
+var hotel_min_samples: int = 2
+var guest_start_stress: float = 0.0
+var grade_mult: Array[float] = [0.9, 1.0, 0.75, 0.4]  ## indexed by FacilityState.Grade (grey, green, amber, red)
+var day_mult_weekday: float = 1.0
+var day_mult_weekend: float = 1.25
+var checkin_base: int = 1020
+var checkin_span: int = 300
+var checkout_base: int = 540
+var checkout_span: int = 120
+var booking_slot: int = 7
+var shift_from: int = 480
+var shift_to: int = 1020
 var _schedules: Dictionary = {}  ## role -> {"weekday": Array[ScheduleEntry], "weekend": Array[ScheduleEntry]}
 var _problems: Array[String] = []
 
@@ -140,6 +156,29 @@ static func from_dict(d: Dictionary) -> SimConfig:
 	c.min_samples = int(e.get("min_samples", 0))
 	c.red_quarters_to_leave = int(e.get("red_quarters_to_leave", 0))
 	c.relet_days = int(e.get("relet_days", 0))
+	var h: Dictionary = _sec(d, "hotel")
+	c.hotel_base_occupancy = float(h.get("base_occupancy", c.hotel_base_occupancy))
+	c.hotel_p_max = float(h.get("p_max", c.hotel_p_max))
+	c.booking_minute = int(h.get("booking_minute", c.booking_minute))
+	c.hotel_min_samples = int(h.get("min_samples_hotel", c.hotel_min_samples))
+	c.guest_start_stress = float(h.get("guest_start_stress", c.guest_start_stress))
+	var gm: Dictionary = _sec(h, "grade_mult")
+	var gnames: Array[String] = ["grey", "green", "amber", "red"]
+	for gi: int in range(gnames.size()):
+		c.grade_mult[gi] = float(gm.get(gnames[gi], c.grade_mult[gi]))
+	var dm: Dictionary = _sec(h, "day_mult")
+	c.day_mult_weekday = float(dm.get("weekday", c.day_mult_weekday))
+	c.day_mult_weekend = float(dm.get("weekend", c.day_mult_weekend))
+	var ci: Dictionary = _sec(h, "checkin")
+	c.checkin_base = int(ci.get("base", c.checkin_base))
+	c.checkin_span = int(ci.get("span", c.checkin_span))
+	var co: Dictionary = _sec(h, "checkout")
+	c.checkout_base = int(co.get("base", c.checkout_base))
+	c.checkout_span = int(co.get("span", c.checkout_span))
+	c.booking_slot = int(h.get("booking_slot", c.booking_slot))
+	var cl: Dictionary = _sec(d, "cleaning")
+	c.shift_from = int(cl.get("shift_from", c.shift_from))
+	c.shift_to = int(cl.get("shift_to", c.shift_to))
 	var sch: Dictionary = _sec(d, "schedules")
 	c.rng_seed = int(sch.get("rng_seed", 0))
 	c.tenant_check_minute = int(sch.get("tenant_check_minute", 0))
@@ -198,6 +237,13 @@ func events_for(role: String, weekend: bool) -> Array[ScheduleEntry]:
 	var by_day: Dictionary = _schedules.get(role, {})
 	var entries: Array[ScheduleEntry] = by_day.get("weekend" if weekend else "weekday", [] as Array[ScheduleEntry])
 	return entries
+
+
+## FH1: booking percentage (0-100) of a clean room whose previous-quarter grade is `grade`.
+func booking_percent(grade: int, weekend: bool) -> int:
+	var day_mult: float = day_mult_weekend if weekend else day_mult_weekday
+	var p: float = clampf(hotel_base_occupancy * grade_mult[grade] * day_mult, 0.0, hotel_p_max)
+	return roundi(100.0 * p)
 
 
 ## True when `day` is the weekend day of its quarter.

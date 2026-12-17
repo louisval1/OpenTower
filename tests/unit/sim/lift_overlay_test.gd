@@ -48,6 +48,7 @@ func test_peak_average_counts_only_peak_blocks() -> void:
 	var w: Dictionary = LiftFixtures.world(6)
 	var sys: LiftSystem = w["sys"] as LiftSystem
 	assert_float(sys.lift_wait_peak_avg_s()).is_equal(-1.0)
+	sys.peak_windows = [Vector2i(360, 600)]
 	sys.seek_minute(365)
 	sys.request_ride(1, w["uid"] as int, 0, 5)
 	LiftFixtures.run(sys, 20)

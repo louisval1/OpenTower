@@ -1,14 +1,36 @@
 class_name Ledger
 extends RefCounted
-## One quarter's money lines, kept for the later finance report.
+## One quarter's money lines, kept for the later finance report (spec m4 FF1).
 
 var quarter: int = 0
 var rent: int = 0
 var snack_sales: int = 0
 var apartment_sales: int = 0
+var hotel_stays: int = 0  ## Room income posted at check-out.
 var upkeep: int = 0
+var construction_spent: int = 0  ## Money spent building during the quarter.
+var construction_refunded: int = 0  ## Refunds (bulldoze, undo, removed cars) during the quarter.
+var grants: int = 0  ## Tier grants credited in the quarter.
+var closing_funds: int = 0  ## Funds right after the quarter was posted.
 
 
-## net = rent + sales - upkeep (may be negative).
+## Operating net = rent + sales - upkeep (may be negative; construction is not included).
 func net() -> int:
-	return rent + snack_sales + apartment_sales - upkeep
+	return rent + snack_sales + apartment_sales + hotel_stays - upkeep
+
+
+func income_total() -> int:
+	return rent + snack_sales + apartment_sales + hotel_stays
+
+
+func construction_net() -> int:
+	return construction_spent - construction_refunded
+
+
+func costs_total() -> int:
+	return construction_net() + upkeep
+
+
+## FF1 net = income_total - costs_total (grants are separate).
+func total_net() -> int:
+	return income_total() - costs_total()

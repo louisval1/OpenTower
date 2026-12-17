@@ -13,6 +13,7 @@ var anchor_x: float = 0.0
 var stops: Array[int] = []
 var depart_wait_s: int = 0
 var mode: String = LiftConfig.MODE_NORMAL
+var staff_only: bool = false  ## Service lift: staff only, never feeds the Wait figure.
 var peak_block: bool = false  ## Current time block counts as a peak block for statistics.
 var cars: Array[LiftCar] = []
 var up_q: Dictionary = {}  ## floor -> LiftQueue (only non-empty queues exist = hall calls)
