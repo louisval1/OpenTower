@@ -30,14 +30,14 @@ static func quarter_label(quarter: int) -> String:
 	return "Q%d" % (quarter + 1)
 
 
-## Speed button caption: "||" for pause, "1x", "3x", "10x".
+## Speed button caption: "||" for pause, "1x", "3x", "10x", "30x".
 static func speed_label(speed: int) -> String:
 	return "||" if speed == 0 else "%dx" % speed
 
 
-## Icon-only speed glyph for the compact top bar: "||" for pause, then one more ">" per speed rank (max 3).
+## Icon-only speed glyph for the compact top bar: "||" for pause, then one more ">" per speed rank (max 4).
 static func speed_glyph(speed: int, rank: int) -> String:
-	return "||" if speed == 0 else ">".repeat(clampi(rank, 1, 3))
+	return "||" if speed == 0 else ">".repeat(clampi(rank, 1, 4))
 
 
 ## Signed money for ledger lines: "+$1,200" / "-$300" / "$0".

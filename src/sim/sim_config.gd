@@ -21,6 +21,8 @@ var max_steps_per_frame: int = 0
 var frame_budget_ms: float = 0.0
 # movement
 var walk_speed: float = 0.0
+## Cells outside the lot edge where street arrivals appear and departures vanish (0 = at the lobby entry).
+var street_approach_cells: int = 0
 var climb_minutes_per_floor: float = 0.0
 var stairs_max_floors: int = 0
 var stairs_capacity: int = 0
@@ -157,6 +159,7 @@ static func from_dict(d: Dictionary) -> SimConfig:
 		c.speeds.append(int(s))
 	var m: Dictionary = _sec(d, "movement")
 	c.walk_speed = float(m.get("walk_speed", 0.0))
+	c.street_approach_cells = maxi(int(m.get("street_approach_cells", 0)), 0)
 	c.climb_minutes_per_floor = float(m.get("climb_minutes_per_floor", 0.0))
 	c.stairs_max_floors = int(m.get("stairs_max_floors", 0))
 	c.stairs_capacity = int(m.get("stairs_capacity", 0))

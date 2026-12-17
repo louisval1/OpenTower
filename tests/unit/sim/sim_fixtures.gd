@@ -51,8 +51,8 @@ static func catalog_dict(funds: int = START_FUNDS) -> Dictionary:
 
 static func config_dict() -> Dictionary:
 	return {
-		"time": {"real_seconds_per_day": 120, "minutes_per_day": 1440, "days_per_quarter": 4,
-				"weekend_day_index": 3, "start_minute_of_day": 360, "speeds": [0, 1, 3, 10],
+		"time": {"real_seconds_per_day": 1440, "minutes_per_day": 1440, "days_per_quarter": 4,
+				"weekend_day_index": 3, "start_minute_of_day": 360, "speeds": [0, 1, 3, 10, 30],
 				"max_steps_per_frame": 240},
 		"movement": {"walk_speed": 1.0, "climb_minutes_per_floor": 3.0, "stairs_max_floors": 4,
 				"stairs_capacity": 6, "queue_giveup_minutes": 30,

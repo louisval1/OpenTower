@@ -1118,12 +1118,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if s != 0:
 			nonzero.append(s)
 	var idx: int = -1
-	for i: int in 3:
+	for i: int in 4:
 		if InputActions.pressed(event, StringName("speed_%d" % (i + 1))):
 			idx = i
 	if InputActions.pressed(event, &"speed_pause"):
 		_choose_speed(_speed_before_pause if _sim.speed() == 0 else 0)
-	elif idx >= 0 and idx < mini(3, nonzero.size()):
+	elif idx >= 0 and idx < mini(4, nonzero.size()):
 		_choose_speed(nonzero[idx])
 	else:
 		return

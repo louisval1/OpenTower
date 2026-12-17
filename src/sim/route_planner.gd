@@ -269,7 +269,10 @@ func sky_lobby_active() -> bool:
 
 ## True when every cell between xa and xb on a floor has structure (no gap in the floor).
 func walk_ok(floor_index: int, xa: float, xb: float) -> bool:
-	for c: int in range(floori(minf(xa, xb)), floori(maxf(xa, xb)) + 1):
+	# Street approach cells lie outside the lot and need no structure.
+	var lo: int = maxi(floori(minf(xa, xb)), 0)
+	var hi: int = mini(floori(maxf(xa, xb)), TowerGrid.LOT_CELLS - 1)
+	for c: int in range(lo, hi + 1):
 		if _model.structure_at(Vector2i(c, floor_index)) == "":
 			return false
 	return true
@@ -303,6 +306,16 @@ func _refresh() -> void:
 
 
 ## x where a person steps in from the street to reach waypoint x on the ground floor, or NAN.
+## Where a street walker enters or leaves the picture: `street_approach_cells` outside the nearer lot
+## edge, on the side of the lobby entry `entry_x`. With approach 0 (or no entry) it is `entry_x` itself.
+func _street_edge_x(entry_x: float) -> float:
+	var n: float = float(_cfg.street_approach_cells)
+	if n <= 0.0 or is_nan(entry_x):
+		return entry_x
+	var lot: float = float(TowerGrid.LOT_CELLS)
+	return -n if entry_x < lot * 0.5 else lot + n
+
+
 func _lobby_entry(wx: float) -> float:
 	if _lobby_xs.is_empty():
 		return NAN
@@ -776,14 +789,14 @@ func _build_route(chain_ids: Array[int], from_floor: int, from_x: float, to_floo
 			leg.kind = Leg.Kind.WALK
 			if nf[a] == STREET:
 				leg.floor_index = 0
-				leg.x0 = _lobby_entry(nx[b])
+				leg.x0 = _street_edge_x(_lobby_entry(nx[b]))
 				leg.x1 = nx[b]
 				route.start_floor = 0
 				route.start_x = leg.x0
 			elif nf[b] == STREET:
 				leg.floor_index = 0
 				leg.x0 = nx[a]
-				leg.x1 = _lobby_entry(nx[a])
+				leg.x1 = _street_edge_x(_lobby_entry(nx[a]))
 				route.end_floor = 0
 				route.end_x = leg.x1
 			else:
@@ -793,6 +806,8 @@ func _build_route(chain_ids: Array[int], from_floor: int, from_x: float, to_floo
 			leg.floor_to = leg.floor_index
 			var d: float = absf(leg.x1 - leg.x0)
 			leg.minutes = d / walk_speed_between(leg.floor_index, leg.x0, leg.x1)
+			if nf[a] == STREET or nf[b] == STREET:
+				leg.minutes = d / _cfg.walk_speed
 			route.distance_cells += d
 			if d <= 0.0:
 				continue

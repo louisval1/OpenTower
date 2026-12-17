@@ -55,8 +55,8 @@ func _sim_run(sliced: bool) -> Array:
 	var target: int = sim.clock.minute + 120
 	if sliced:
 		sim.set_speed(10)
-		sim.advance(0.5)
-		sim.advance(0.5)
+		sim.advance(6.0)
+		sim.advance(6.0)
 	else:
 		for i2: int in range(120):
 			sim.step_minute()

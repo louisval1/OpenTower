@@ -5,7 +5,7 @@ extends GdUnitTestSuite
 func test_defaults_load_from_dictionary() -> void:
 	var cfg: SimConfig = SimFixtures.make_config()
 	assert_array(cfg.validate()).is_empty()
-	assert_float(cfg.real_seconds_per_day).is_equal(120.0)
+	assert_float(cfg.real_seconds_per_day).is_equal(1440.0)
 	assert_int(cfg.days_per_quarter).is_equal(4)
 	assert_int(cfg.stairs_max_floors).is_equal(4)
 	assert_float(cfg.trip_comfort).is_equal(25.0)

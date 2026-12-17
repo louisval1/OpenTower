@@ -8,7 +8,7 @@ func _clock() -> SimClock:
 
 func test_speeds_give_expected_minutes_per_real_second() -> void:
 	var clock: SimClock = _clock()
-	var expected: Dictionary = {0: 0.0, 1: 12.0, 3: 36.0, 10: 120.0}
+	var expected: Dictionary = {0: 0.0, 1: 1.0, 3: 3.0, 10: 10.0, 30: 30.0}
 	for speed: int in expected:
 		assert_bool(clock.set_speed(speed)).is_true()
 		assert_float(clock.minutes_per_real_second()).is_equal(expected[speed])
@@ -20,10 +20,10 @@ func test_unknown_speed_is_rejected() -> void:
 	assert_int(clock.speed).is_equal(1)
 
 
-func test_120_real_seconds_at_1x_is_one_day() -> void:
+func test_1440_real_seconds_at_1x_is_one_day() -> void:
 	var clock: SimClock = _clock()
 	var steps: int = 0
-	for i: int in range(120):
+	for i: int in range(1440):
 		steps += clock.advance(1.0)
 	assert_int(steps).is_equal(1440)
 
@@ -104,3 +104,22 @@ func _signature(sim: Simulation) -> String:
 	for uid: int in sim.person_ids():
 		stress_sum += sim.person(uid).stress
 	return "%d|%d|%d|%.4f" % [sim.clock.minute, sim.model.funds, sim.population(), stress_sum]
+
+
+func test_speed_table_is_data_driven_with_30x() -> void:
+	var cfg: SimConfig = SimFixtures.make_config()
+	assert_array(cfg.speeds).is_equal([0, 1, 3, 10, 30])
+	assert_float(cfg.real_seconds_per_day).is_equal(1440.0)
+
+
+func test_1x_is_one_game_minute_per_real_second() -> void:
+	var clock: SimClock = _clock()
+	assert_float(clock.minutes_per_real_second()).is_equal(1.0)
+	assert_int(clock.advance(1.0)).is_equal(1)
+
+
+func test_30x_frame_step_cap_is_not_hit_at_60fps() -> void:
+	var clock: SimClock = _clock()
+	clock.set_speed(30)
+	assert_float(clock.minutes_per_real_second()).is_equal(30.0)
+	assert_int(clock.advance(1.0 / 60.0)).is_less_equal(1)

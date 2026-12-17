@@ -9,6 +9,7 @@
 		{"id": "speed_1", "label": "Speed 1", "category": "Time", "primary": "1", "secondary": "", "rebindable": true, "physical": false},
 		{"id": "speed_2", "label": "Speed 2", "category": "Time", "primary": "2", "secondary": "", "rebindable": true, "physical": false},
 		{"id": "speed_3", "label": "Speed 3", "category": "Time", "primary": "3", "secondary": "", "rebindable": true, "physical": false},
+		{"id": "speed_4", "label": "Speed 4", "category": "Time", "primary": "4", "secondary": "", "rebindable": true, "physical": false},
 		{"id": "undo", "label": "Undo build", "category": "Building", "primary": "Ctrl+Z", "secondary": "Meta+Z", "rebindable": true, "physical": false},
 		{"id": "toggle_report", "label": "Tower report", "category": "Windows", "primary": "T", "secondary": "", "rebindable": true, "physical": false},
 		{"id": "toggle_finance", "label": "Finance report", "category": "Windows", "primary": "F", "secondary": "", "rebindable": true, "physical": false},
