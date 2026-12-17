@@ -74,6 +74,7 @@ var camera: CameraRig:
 		if camera != null and not camera.moved.is_connected(queue_redraw):
 			camera.moved.connect(queue_redraw)
 var overlay_on: bool = false
+var _last_t: float = -1.0
 var _textures: Dictionary = {}  ## file name -> Texture2D or null (missing)
 
 
@@ -93,6 +94,16 @@ func setup(p_model: TowerModel, p_sim: Simulation, p_camera: CameraRig) -> void:
 func set_overlay(on: bool) -> void:
 	overlay_on = on
 	queue_redraw()
+
+
+## Cars glide with the smooth clock time, so redraw whenever it changes (not while paused).
+func _process(_delta: float) -> void:
+	if sim == null:
+		return
+	var t := sim.clock.time_minutes()
+	if t != _last_t:
+		_last_t = t
+		queue_redraw()
 
 
 func _on_sim_changed(_minute: int) -> void:
@@ -336,7 +347,7 @@ func _draw_shaft_glossy(p: TowerModel.Placement, sh: LiftShaft, vis: Rect2, font
 	var docked: Dictionary = {}  ## floor -> car with doors in a door phase there
 	var passing: Dictionary = {}  ## floor -> true while a moving car overlaps it
 	for car: LiftCar in sh.cars:
-		var fp := sim.lifts.car_floor_pos(car)
+		var fp := sim.lifts.car_visual_floor_pos(car, _vis_frac())
 		var origin := cab_origin(p.cell.x, fp)
 		var cab_tex := _tex(cabs[cab_variant(car.riders.size(), cap)])
 		draw_texture(cab_tex, origin.round())
@@ -394,10 +405,16 @@ func _draw_car_marks(car: LiftCar, origin: Vector2, font: Font, fsize: int, righ
 		draw_colored_polygon(PackedVector2Array([m + Vector2(0, 10.0 * d), m + Vector2(-10.0, -6.0 * d), m + Vector2(10.0, -6.0 * d)]), Color.WHITE)
 
 
+## Fractional minute of the clock (as people_view uses), for the one-minute-behind car interpolation.
+func _vis_frac() -> float:
+	var t: float = sim.clock.time_minutes()
+	return t - floorf(t)
+
+
 func _draw_car(p: TowerModel.Placement, car: LiftCar, font: Font, fsize: int) -> void:
 	var lc: LiftConfig = sim.config.lifts
 	var k := TowerGrid.LEGACY_SCALE
-	var r := car_rect(p.cell.x, p.width, sim.lifts.car_floor_pos(car))
+	var r := car_rect(p.cell.x, p.width, sim.lifts.car_visual_floor_pos(car, _vis_frac()))
 	draw_rect(r.grow(1.0), OUTLINE)
 	draw_rect(r, CAR_BODY)
 	var open := door_open_frac(car.state, car.timer, lc.door_steps)

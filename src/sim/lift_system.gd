@@ -24,6 +24,9 @@ var _next_step: int = 0
 var _seen_version: int = -1
 var _mode_minute: int = -1
 var offline: bool = false  ## Power cut: cars frozen, riders stay inside, the planner sees no lift edges.
+## Presentation only (not in state_hash / to_dict): car instance id -> {"start": float, "samples": Array[float]} for the
+## last minute run. samples[i] = floor position after sub-step i. See car_visual_floor_pos.
+var _visual: Dictionary = {}
 var closed_floors: Dictionary = {}  ## floor -> true; cars skip these stops (spec m6 edge 6). The ground floor never closes.
 
 
@@ -263,6 +266,8 @@ func step_once() -> void:
 	if minute != _mode_minute:
 		_mode_minute = minute
 		_refresh_modes(minute)
+	if _next_step % spm == 0:
+		_rotate_visual()
 	var due: Array = _pending.get(_next_step, []) as Array
 	if not due.is_empty():
 		_pending.erase(_next_step)
@@ -279,7 +284,33 @@ func step_once() -> void:
 		var s: LiftShaft = _shafts[uid] as LiftShaft
 		if s.is_active():
 			s.tick(_next_step)
+	_record_visual()
 	_next_step += 1
+
+
+## Start of a minute: each car's final position becomes the new start; the sample list is cleared.
+func _rotate_visual() -> void:
+	var fresh: Dictionary = {}
+	for uid: int in _shafts:
+		for car: LiftCar in (_shafts[uid] as LiftShaft).cars:
+			var old: Dictionary = _visual.get(car.get_instance_id(), {}) as Dictionary
+			var samples: Array[float] = []
+			var start: float = car_floor_pos(car)
+			if old.has("samples") and not (old["samples"] as Array).is_empty():
+				start = (old["samples"] as Array)[-1]
+			fresh[car.get_instance_id()] = {"start": start, "samples": samples}
+	_visual = fresh
+
+
+func _record_visual() -> void:
+	for uid: int in _shafts:
+		var sh: LiftShaft = _shafts[uid] as LiftShaft
+		for car: LiftCar in sh.cars:
+			var rec: Dictionary = _visual.get(car.get_instance_id(), {}) as Dictionary
+			if rec.is_empty():
+				rec = {"start": car_floor_pos(car), "samples": [] as Array[float]}
+				_visual[car.get_instance_id()] = rec
+			(rec["samples"] as Array[float]).append(_pos_in(sh, car))
 
 
 func _refresh_modes(minute: int) -> void:
@@ -320,6 +351,32 @@ func rider_car(person_uid: int) -> LiftCar:
 			if r.uid == person_uid:
 				return car
 	return null
+
+
+## Smooth floor position for drawing. `frac` is the fractional minute (clock.time_minutes() minus its floor).
+## Renders ONE MINUTE BEHIND the sim so it never runs ahead: at frac 0 the car is where it stood at the start of the
+## last simulated minute, at frac 1 where it stands now (the next minute then continues from there). Falls back to
+## car_floor_pos when no samples exist (fresh load, seek). Never touches sim state.
+func car_visual_floor_pos(car: LiftCar, frac: float) -> float:
+	var rec: Dictionary = _visual.get(car.get_instance_id(), {}) as Dictionary
+	if rec.is_empty() or (rec["samples"] as Array).is_empty():
+		return car_floor_pos(car)
+	return LiftTrack.interpolate(float(rec["start"]), rec["samples"] as Array[float], frac)
+
+
+## Sub-step samples recorded for the last minute (tests): empty when none.
+func visual_samples(car: LiftCar) -> Array[float]:
+	var rec: Dictionary = _visual.get(car.get_instance_id(), {}) as Dictionary
+	var out: Array[float] = []
+	if not rec.is_empty():
+		out.append_array(rec["samples"] as Array[float])
+	return out
+
+
+func _pos_in(sh: LiftShaft, car: LiftCar) -> float:
+	if car.state == LiftCar.State.MOVING and car.dir != 0:
+		return float(car.floor) + car.dir * float(car.timer) / float(sh.floor_ticks())
+	return float(car.floor)
 
 
 ## Floor of a car as a float (fractional while moving between floors).
