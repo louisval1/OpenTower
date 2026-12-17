@@ -409,7 +409,15 @@ func _ready() -> void:
 	elif args.has("--evidence-m7-100floors"):
 		# 100-floor scale fixture (slab, condos, lifts, sky lobbies) at far zoom with the minimap expanded.
 		_camera.edge_scroll_enabled = false
-		var bad := ScaleFixture.build(model, sim)
+		# Dev-only: the fixture lives under tests/, which the export excludes, so load it dynamically
+		# (a compile-time reference would break parsing of this whole script in exported builds).
+		var fixture_path := "res://tests/unit/sim/scale_fixture.gd"
+		var bad: int = -1
+		if ResourceLoader.exists(fixture_path):
+			var fixture = load(fixture_path)
+			bad = fixture.build(model, sim)
+		else:
+			push_error("--evidence-m7-100floors needs %s, which is not in this build" % fixture_path)
 		sim.sync_with_model()
 		for i in range(_evidence_arg_int(args, "--evidence-minutes=", 0)):
 			sim.step_minute()
