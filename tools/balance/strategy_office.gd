@@ -1,0 +1,69 @@
+class_name StrategyOffice
+extends BalanceStrategy
+## S1 office-heavy (spec 2.1): offices fill each floor, snack bars keep seats >= food_seat_frac x workers,
+## lifts (shared rules) and a security post for the tier III build gate. No apartments, no hotels.
+
+const OFFICE: String = "office"
+const BAR: String = "snack_bar"
+const SECURITY: String = "security_post"
+
+
+func id() -> String:
+	return "S1"
+
+
+func is_implemented() -> bool:
+	return true
+
+
+func rebuildable_ids() -> Array[String]:
+	return [OFFICE, BAR]
+
+
+func act(s: BalanceSession) -> void:
+	s.begin_day()
+	s.run_rebuilds(rebuildable_ids())
+	s.lift_step()
+	var guard: int = 0
+	while s.actions_today < s.action_cap() and guard < 300:
+		guard += 1
+		if not _step(s):
+			break
+
+
+## One rule evaluation in spec order; true when an action fired.
+func _step(s: BalanceSession) -> bool:
+	if s.working_floor == 0:
+		return s.advance_floor()
+	if _want_security(s) and s.place_anywhere(SECURITY):
+		return true
+	if _want_bar(s):
+		var bx: int = s.find_slot(BAR, s.working_floor)
+		if bx >= 0 and s.place(BAR, Vector2i(bx, s.working_floor)):
+			return true
+	var ox: int = s.find_slot(OFFICE, s.working_floor)
+	if ox >= 0:
+		return s.place(OFFICE, Vector2i(ox, s.working_floor))
+	if s.working_floor >= s.h_max():
+		s.note_idle_if_rich()
+		return false
+	return s.advance_floor()
+
+
+func _want_bar(s: BalanceSession) -> bool:
+	if s.count_on_floor(BAR, s.working_floor) >= int(s.cfg["max_bars_per_floor"]):
+		return false
+	var workers: int = s.count(OFFICE) * s.occupants_of(OFFICE)
+	return float(s.count(BAR) * s.seats_of(BAR)) < float(s.cfg["food_seat_frac"]) * float(workers + s.occupants_of(OFFICE))
+
+
+## Security post before the tier whose build list names it, once population nears the size gate.
+func _want_security(s: BalanceSession) -> bool:
+	if s.count(SECURITY) > 0:
+		return false
+	var row: PrestigeConfig.Row = s.sim.prestige.row_for(s.sim.tier() + 1)
+	if row == null or not row.build.has(SECURITY):
+		return false
+	if s.model.check_place(SECURITY, Vector2i(0, 1)) == TowerModel.Result.LOCKED:
+		return false
+	return float(s.sim.population()) >= float(s.cfg["security_pop_frac"]) * row.size
