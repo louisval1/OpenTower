@@ -26,6 +26,13 @@ var hub_hash_slot: int = 16
 ## Floor a hub's top must sit on.
 var hub_top_floor: int = -1
 
+## Hash slot of the Sky Garden visit jitter (SimHash.hash_range).
+var garden_hash_slot: int = 17
+## Sky Gardens counted for the Landmark.
+var garden_max_counted: int = 1
+## Optional extra stop kind id of an express shaft that serves a Sky Garden base floor.
+const GARDEN_STOP_KIND: String = "sky_garden"
+
 
 ## Shared default config (parsed once).
 static func load_default() -> EndgameConfig:
@@ -48,6 +55,9 @@ static func from_dict(d: Dictionary) -> EndgameConfig:
 	c.hub_throughput = int(t.get("throughput", c.hub_throughput))
 	c.hub_hash_slot = int(t.get("hash_slot", c.hub_hash_slot))
 	c.hub_top_floor = int(t.get("top_floor", c.hub_top_floor))
+	var g: Dictionary = d.get("garden", {})
+	c.garden_hash_slot = int(g.get("hash_slot", c.garden_hash_slot))
+	c.garden_max_counted = int(g.get("max_counted", c.garden_max_counted))
 	return c
 
 

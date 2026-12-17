@@ -147,6 +147,8 @@ func check_place(def_id: String, cell: Vector2i) -> Result:
 			# "any": every floor, but ground holds the lobby only (a slab or shaft cell is not a lobby).
 			if def.is_structure() and cell.y == 0:
 				return Result.WRONG_FLOOR
+	if def.min_floor != FacilityDef.NO_MIN_FLOOR and cell.y < def.min_floor:
+		return Result.WRONG_FLOOR  # e.g. the Sky Garden needs floor 50 or higher
 	if bool(def.sim.get("hub", false)):
 		if cell.y != endgame.hub_top_floor:
 			return Result.WRONG_FLOOR  # the hub's top floor sits directly under the lobby
@@ -175,6 +177,32 @@ func check_place(def_id: String, cell: Vector2i) -> Result:
 	if funds < cost:
 		return Result.NO_FUNDS
 	return Result.OK
+
+
+## The Sky Garden placement anchored (base floor) on `f`, or null.
+func garden_base_at(f: int) -> Placement:
+	for pl: Placement in placements_cached():
+		if pl.cell.y == f:
+			var d: FacilityDef = catalog.get_def(pl.def_id)
+			if d != null and bool(d.sim.get("landmark", false)) and d.id == "sky_garden":
+				return pl
+	return null
+
+
+## True when an express shaft has an enabled stop on the base floor of Sky Garden `pl` (the Landmark's
+## "Express Lift stop on its floor"). The stop is on by default when the garden is placed.
+func garden_has_express_stop(pl: Placement) -> bool:
+	for s: Placement in placements_cached():
+		if s.config.is_empty():
+			continue
+		var fs: FacilitySim = FacilitySim.from_def(catalog.get_def(s.def_id))
+		if not fs.stop_floor_kind.has(EndgameConfig.GARDEN_STOP_KIND):
+			continue
+		if pl.cell.y < s.cell.y or pl.cell.y > s.cell.y + s.floors_tall - 1:
+			continue
+		if (s.config.get("stops", []) as Array).has(pl.cell.y) and stop_floor_valid(s, pl.cell.y):
+			return true
+	return false
 
 
 ## Number of Transit Hubs (facilities with `sim.hub`) in the tower.
@@ -613,6 +641,23 @@ func _apply_place(def_id: String, cell: Vector2i, entry: Dictionary) -> void:
 	p.variant = _choose_variant(p)
 	_insert_placement(p)
 	(entry["uids"] as Array[int]).append(p.uid)
+	if def.id == "sky_garden":
+		_enable_garden_stops(p)
+
+
+## Switches the garden's extra express stop on (the default) in every express shaft that passes its base floor.
+func _enable_garden_stops(garden: Placement) -> void:
+	for s: Placement in placements():
+		if s.config.is_empty() or garden.cell.y < s.cell.y or garden.cell.y > s.cell.y + s.floors_tall - 1:
+			continue
+		var fs: FacilitySim = FacilitySim.from_def(catalog.get_def(s.def_id))
+		if not fs.stop_floor_kind.has(EndgameConfig.GARDEN_STOP_KIND):
+			continue
+		var stops: Array = s.config.get("stops", [])
+		if not stops.has(garden.cell.y):
+			stops.append(garden.cell.y)
+			stops.sort()
+			s.config["stops"] = stops
 
 
 ## Variant for a new placement: deterministic in (def id, cell), avoiding the variants of the same
@@ -841,6 +886,8 @@ func stop_floor_valid(p: Placement, f: int) -> bool:
 	var fs: FacilitySim = FacilitySim.from_def(catalog.get_def(p.def_id))
 	if fs.stop_floor_kind.is_empty():
 		return true
+	if fs.stop_floor_kind.has(EndgameConfig.GARDEN_STOP_KIND) and garden_base_at(f) != null:
+		return true  # extra optional stop at a Sky Garden base floor (spec m7 3.3)
 	for x: int in range(p.cell.x, p.cell.x + p.width):
 		if not fs.stop_floor_kind.has(structure_at(Vector2i(x, f))):
 			return false

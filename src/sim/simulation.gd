@@ -149,6 +149,8 @@ var _visitor_count: int = 0  ## Visitor persons alive (concurrency cap).
 var _visitors_served_day: int = 0  ## Distinct visitors served today (census weight).
 var _hubs_version: int = -1  ## model.version the reached-hub cache was built for
 var _hubs_reached: Array[TowerModel.Placement] = []
+var _gardens_version: int = -1  ## model.version the reached-garden cache was built for
+var _gardens_reached: Array[TowerModel.Placement] = []
 var _hub_minute: int = -1  ## minute the per-hub arrival counters belong to
 var _hub_arrivals: Dictionary = {}  ## hub uid -> arrivals this minute
 var _park_mult: float = 1.0  ## Car park effect, refreshed at each daily roll.
@@ -230,6 +232,18 @@ func _pick_hub(p: Person, day: int, minute: int) -> TowerModel.Placement:
 			_hub_arrivals[h.uid] = n + 1
 			return h
 	return null
+
+
+## Sky Gardens that count for the Landmark: base floor reachable from the street (M5 reach test, at most
+## `max_lift_legs` legs) AND an enabled express stop on that floor (spec m7 3.3). Ascending uid, cached per version.
+func reached_gardens() -> Array[TowerModel.Placement]:
+	if _gardens_version != model.version:
+		_gardens_version = model.version
+		_gardens_reached = []
+		for pl: TowerModel.Placement in model.placements_cached():
+			if pl.def_id == "sky_garden" and model.garden_has_express_stop(pl) and planner.is_reachable_from_street(pl):
+				_gardens_reached.append(pl)
+	return _gardens_reached
 
 
 ## Top floor of a hub (placements anchor at the bottom; the top floor sits under the lobby).
@@ -2236,6 +2250,7 @@ func _roll_visits(day: int) -> void:
 	_park_mult = VisitModel.park_mult(spaces_total, config)
 	_park_fee = fee_weighted / spaces_total if spaces_total > 0 else 0
 	var mpd: int = config.minutes_per_day
+	var garden_slot: int = model.endgame.garden_hash_slot
 	for pl2: TowerModel.Placement in model.placements():
 		var fsim: FacilitySim = _fsim(pl2.def_id)
 		if not fsim.is_visit_facility():
@@ -2252,7 +2267,7 @@ func _roll_visits(day: int) -> void:
 				ev.kind = EvKind.VISIT_ARRIVE
 				ev.fac_uid = pl2.uid
 				_enqueue(day * mpd + from + SimHash.hash_range(config.rng_seed, pl2.uid, day * 1024 + i,
-						config.visit_jitter_slot, span), ev)
+						garden_slot if fsim.group == "sky_garden" else config.visit_jitter_slot, span), ev)
 			fs.wanted += n
 
 

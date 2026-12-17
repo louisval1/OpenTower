@@ -4,7 +4,7 @@ extends GdUnitTestSuite
 ## Facility ids whose Glossy art is pending; the build bar falls back to the old icon for them.
 ## Added on branch claude/tier45-rooms (penthouse_critic, transit_hub) alongside the condo.
 ## Remove each id when its art lands.
-const PENDING_ART_IDS: Array[String] = ["condo", "penthouse_critic", "transit_hub", "plant_room"]
+const PENDING_ART_IDS: Array[String] = ["condo", "penthouse_critic", "transit_hub", "plant_room", "sky_garden"]
 
 func test_floor_maps_to_emptyfloor() -> void:
 	assert_str(Hud.glossy_icon_path("floor", "normal")).is_equal(

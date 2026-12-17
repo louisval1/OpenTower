@@ -12,6 +12,9 @@ var floors_tall: int = 1
 var floors_min: int = 0  ## kind "shaft": shortest allowed height in floors
 var floors_max: int = 0  ## kind "shaft": tallest allowed height in floors
 var cost: int = 0  ## per cell for structures, per shaft floor for shafts
+const NO_MIN_FLOOR: int = -2147483648  ## `min_floor` value meaning "no lower limit"
+
+var min_floor: int = NO_MIN_FLOOR  ## lowest floor a facility may be anchored on (Sky Garden 50)
 var floors: String = "any"  ## "ground", "above" or "any"
 var color: Color = Color.GRAY
 var staff_only: bool = false  ## kind "shaft": only role "staff" may ride (service lift)
@@ -32,6 +35,7 @@ static func from_dict(d: Dictionary) -> FacilityDef:
 	def.floors_max = int(d.get("floors_max", 0))
 	def.cost = int(d.get("cost", 0))
 	def.floors = str(d.get("floors", "any"))
+	def.min_floor = int(d.get("min_floor", NO_MIN_FLOOR))
 	def.staff_only = bool(d.get("staff_only", false))
 	def.color = Color.from_string(str(d.get("color", "#808080")), Color.GRAY)
 	var sim_value: Variant = d.get("sim", {})
