@@ -54,8 +54,9 @@ func _wire_touch_ui() -> void:
 	_controller.inspect_card_requested.connect(_hud.show_cell_card)
 	_controller.inspect_card_dismissed.connect(_hud.close_card)
 	_controller.tool_changed.connect(func(_t: int, _id: String) -> void:
-		_hud.set_touch_toggles(_controller.hand_mode, _controller.quick_build)
-		_hud.close_card())
+		_hud.set_touch_toggles(_controller.hand_mode, _controller.quick_build))
+	_hud.floor_jump_requested.connect(func(f: int) -> void: _camera.jump_to_floor(f))
+	_hud.minimap_pan_requested.connect(func(w: Vector2) -> void: _camera.pan_to_world(w))
 	_camera.input_mode.input_mode_changed.connect(func(m: int) -> void:
 		_hud.set_touch_mode(m == InputModeService.Mode.TOUCH))
 	_hud.set_touch_mode(_camera.input_mode.is_touch())

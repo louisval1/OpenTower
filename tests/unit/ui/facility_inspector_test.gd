@@ -67,7 +67,7 @@ func test_touch_wide_rect_fills_height() -> void:
 	assert_float(r.end.y).is_equal(vp.y - 24.0 - 100.0)
 
 
-func test_inspector_wins_over_inspect_card() -> void:
+func test_long_press_opens_inspector_and_tap_world_closes_it() -> void:
 	var catalog := FacilityCatalog.load_from_file("res://assets/data/facilities.json")
 	var model := TowerModel.new(catalog)
 	var hud: Hud = auto_free(Hud.new())
@@ -86,4 +86,5 @@ func test_inspector_wins_over_inspect_card() -> void:
 		return
 	hud.show_cell_card(Vector2i(catalog.start_lobby_x, 0))
 	assert_bool(hud.get_inspector().visible).is_true()
-	assert_bool(hud._card.visible).is_false()
+	hud.close_card()
+	assert_bool(hud.get_inspector().visible).is_false()
