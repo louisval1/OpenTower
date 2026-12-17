@@ -1,6 +1,6 @@
 # AR-009: Glossy 3D M4 art (hotel rooms, cleaning crew, security post, service lift, staff people)
 
-- **Status:** in progress
+- **Status:** delivered
 - **Intended use:** Milestone 4 facilities from GDD section 3 tier II, in the Glossy 3D style (design/art-bible.md). Same rules as AR-005: interior cutaway only, straight-on orthographic, 64 px/m, key light upper left, calm wall ramps, wood floor #B88A5A, slab #3B4250, one flattened fully opaque PNG per variant at exact slot size, 110 px walking band kept clear, 10-15 props per room with one story prop, no text, no people, no crimson or royal blue walls.
 - **Dimensions** (slot width x 256 px, 1 cell = 64 px): hotel single 4 cells = 256; hotel double 6 = 384; penthouse 10 = 640; cleaning crew 14 = 896; security post 14 = 896. Service lift reuses the 256 px shaft slot.
 - **File format:** .png (sRGB)
