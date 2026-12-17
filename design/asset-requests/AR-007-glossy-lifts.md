@@ -1,6 +1,6 @@
 # AR-007: Glossy 3D lift set (shaft, caps, doors, cab, lamps, icon)
 
-- **Status:** requested
+- **Status:** delivered
 - **Intended use:** A lift shaft through the tower: shaft stacked per floor, cab moving inside it, a door on each served floor. Draw order shaft, cab, door. Brushed steel frame, brass door, dots-only lamps, visible shaft interior with a cable, cream and brass cab.
 - **Dimensions:** shaft slot 4 m wide = 256 px; floor module 256 px.
 - **Grid footprint:** 4 cells wide, 1 floor high per segment
@@ -18,3 +18,4 @@
   - Not in this request: sky-lobby variant (later AR).
 - **References (original only):** brushed steel, brass fittings, miniature toy elevator. No other game's lifts.
 - **Notes:** 28 files. Acceptance: exact sizes; tile check shows no seam; the 5 door frames share one opening rectangle; the 224 px cab fits the 256 px shaft with 16 px frames; cable and rails run behind the cab; no text or numerals.
+- **Delivery (2026-12-17):** All 24 named PNGs delivered (Notes count 28). Verified dimensions, stacked joins, door alignment and cab fit in layered previews. Place cab and passenger overlays at (16, 64) when docked.
