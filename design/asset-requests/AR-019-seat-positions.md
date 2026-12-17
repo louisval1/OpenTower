@@ -47,3 +47,48 @@ The [seating check](../../production/qa/evidence/seating_check_snackbar_l1p1.png
 | 477 | Right |
 
 [Seating check](../../production/qa/evidence/seating_check_snackbar_l2p2.png)
+
+## env_bistro_l3p1_1280.png
+
+| Seat centre x (px) | Facing |
+| ---: | --- |
+| 96 | Right |
+| 175 | Left |
+| 417 | Right |
+| 509 | Left |
+| 764 | Right |
+| 849 | Left |
+| 1061 | Right |
+| 1178 | Left |
+
+[Seating check](../../production/qa/evidence/seating_check_bistro_l3p1.png)
+
+## env_bistro_l3p2_1280.png
+
+| Seat centre x (px) | Facing |
+| ---: | --- |
+| 92 | Right |
+| 215 | Left |
+| 408 | Right |
+| 483 | Left |
+| 732 | Right |
+| 808 | Left |
+| 1055 | Right |
+| 1137 | Left |
+
+[Seating check](../../production/qa/evidence/seating_check_bistro_l3p2.png)
+
+## env_bistro_l3p3_1280.png
+
+| Seat centre x (px) | Facing |
+| ---: | --- |
+| 125 | Right |
+| 211 | Left |
+| 445 | Right |
+| 524 | Left |
+| 766 | Right |
+| 848 | Left |
+| 1104 | Right |
+| 1207 | Left |
+
+[Seating check](../../production/qa/evidence/seating_check_bistro_l3p3.png)
