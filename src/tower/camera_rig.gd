@@ -124,11 +124,11 @@ func set_touch_ui_blocker(blocker: Callable) -> void:
 ## Raw events are read in _input so touch releases are never lost behind the HUD.
 func _input(event: InputEvent) -> void:
 	input_mode.notify_event(event)
-	touch_router.handle_event(event, Time.get_ticks_msec())
+	touch_router.handle_event(event, touch_router.clock(Time.get_ticks_msec()))
 
 
 func _process(delta: float) -> void:
-	touch_router.update(Time.get_ticks_msec())
+	touch_router.update(touch_router.clock(Time.get_ticks_msec()))
 	if _panning:
 		_set_center(ease_step(position, _pan_target, delta))
 		if position.distance_to(_pan_target) <= SMOOTH_PAN_SNAP or position == _clamped(_pan_target):

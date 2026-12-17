@@ -77,3 +77,20 @@ func test_target_px_for_scales_by_dpr_and_floors_at_one() -> void:
 	assert_float(LayoutMetrics.target_px_for(48.0, 1.0)).is_equal(48.0)
 	assert_float(LayoutMetrics.target_px_for(48.0, 0.5)).is_equal(48.0)
 	assert_float(LayoutMetrics.target_px_for(48.0, 0.0)).is_equal(48.0)
+
+
+func test_cluster_and_card_clear_ruler_and_minimap() -> void:
+	for vp in [Vector2(1180, 820), Vector2(1194, 834), Vector2(820, 1180), Vector2(412, 839)]:
+		var top_bottom := 16.0 + 56.0
+		var rt := LayoutMetrics.ruler_top(top_bottom)
+		var ruler := FloorRuler.layout_rect(vp, rt, 160.0, 8.0)
+		var mini := Rect2(Vector2(vp.x - 8.0 - 150.0, vp.y - 24.0 - 120.0 - 8.0 - 110.0), Vector2(150, 110))
+		var p := _params(vp, false)
+		p["cluster"] = Vector2(minf(380.0, vp.x - 120.0), 200.0)
+		p["reserved"] = [ruler, mini]
+		var m := LayoutMetrics.compute(vp, LayoutMetrics.insets_from(Rect2i(), Vector2i.ZERO, false), p)
+		var tb: Rect2 = m["top_bar"]
+		assert_float(ruler.position.y).is_greater_equal(tb.end.y)
+		for r in [m["cluster"], m["card"]]:
+			assert_bool((r as Rect2).intersects(ruler)).is_false()
+			assert_bool((r as Rect2).intersects(mini)).is_false()

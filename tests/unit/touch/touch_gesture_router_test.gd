@@ -152,3 +152,21 @@ func test_handle_event_routes_screen_touch() -> void:
 	_r.handle_event(u, 100)
 	assert_array(_log).is_equal(["tap"])
 	assert_bool(_r.handle_event(InputEventKey.new(), 0)).is_false()
+
+
+func test_slow_frame_between_down_and_up_still_taps() -> void:
+	# Web export at dpr 2 renders a ~400 ms frame between touch-down and touch-up.
+	var t0 := _r.clock(1000)
+	_r.touch_down(0, Vector2(100, 100), t0)
+	var t1 := _r.clock(1400)
+	_r.touch_up(0, Vector2(100, 100), t1)
+	assert_array(_log).is_equal(["tap"])
+
+
+func test_clock_clamps_each_gap_but_still_reaches_long_press() -> void:
+	var t := _r.clock(0)
+	_r.touch_down(0, Vector2(5, 5), t)
+	for i in 6:
+		t = _r.clock(400 * (i + 1))
+		_r.update(t)
+	assert_array(_log).is_equal(["long"])
