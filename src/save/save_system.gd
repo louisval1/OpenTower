@@ -1,0 +1,336 @@
+class_name SaveSystem
+extends RefCounted
+## Versioned JSON tower saves in manual slots plus rotating autosaves.
+##
+## State is gathered from registered "sections": any object with `to_dict() -> Dictionary` and
+## `load_dict(data: Dictionary) -> bool` (TowerModel today; people, lifts, ledger, tier state and
+## sim clock register the same way when they exist). Files live in `base_dir` (default `user://saves`,
+## IndexedDB-backed on the web build, which syncs by itself). Writes go to a temp file, then rename.
+## Design: design/GDD.md section 14.
+##
+## Usage:
+## [codeblock]
+## var saves := SaveSystem.new()
+## saves.register_section("tower", model)
+## saves.tower_name = "Sunrise Tower"
+## saves.save_to_slot("slot_1")
+## for row: Dictionary in saves.list_saves():
+##     print(row["slot_id"], row["name"], row["status"])
+## saves.load_slot("slot_1")
+## [/codeblock]
+
+## Result codes. Use `result_text()` for player-facing wording.
+enum Result {
+	OK,
+	SKIPPED,  ## autosave not due (interval Off or not a due quarter)
+	NOT_FOUND,
+	UNREADABLE,  ## cannot be read: corrupt, truncated or not a save file
+	TOO_NEW,  ## written by a newer game version than this build understands
+	INVALID_SLOT,
+	WRITE_FAILED,
+	STATE_REJECTED,  ## a section refused its data
+	NO_SECTIONS,
+}
+
+const DEFAULT_DIR := "user://saves"
+const EXT := ".json"
+const AUTO_PREFIX := "auto_"
+const MAX_AUTOSLOTS := 5
+const MIN_AUTOSLOTS := 1
+const MAX_NAME_LEN := 40
+const THUMB_MAX_WIDTH := 160
+
+## Newest save_version this build writes and understands.
+var current_version: int = 1
+## Shown in saves and list rows; defaults to the project's application/config/version.
+var game_version: String = str(ProjectSettings.get_setting("application/config/version", "0.0.0"))
+## Folder holding the slot files. Tests override this.
+var base_dir: String = DEFAULT_DIR
+## Name stored in saves and shown in lists.
+var tower_name: String = "My Tower"
+## Rotating autosave slot count, 1..5 (clamped). Wire to the `autosave_slots` setting.
+var autosave_slots: int = 3:
+	set(v):
+		autosave_slots = clampi(v, MIN_AUTOSLOTS, MAX_AUTOSLOTS)
+## 0 = Off, 1 = every quarter, 2 = every 2 quarters. Wire to the `autosave_interval` setting.
+var autosave_interval: int = 1:
+	set(v):
+		autosave_interval = maxi(0, v)
+## Returns {tier, population, funds, date} for list rows. Empty Callable = built from the "tower"
+## section; set this once the sim clock exists to fill `date`.
+var summary_provider: Callable = Callable()
+## Optional hook returning a base64 PNG String (see `encode_thumbnail`); empty Callable = no thumbnail.
+var thumbnail_provider: Callable = Callable()
+## Returns unix seconds; tests replace it for determinism.
+var time_provider: Callable = func() -> int: return int(Time.get_unix_time_from_system())
+## Map from_version (int) -> Callable(data: Dictionary) -> Dictionary, upgrading by one version.
+## Empty today: version 1 is the first format.
+var migration_steps: Dictionary = {}
+
+var _sections: Dictionary = {}  ## String -> Object
+var _section_order: Array[String] = []
+
+
+## Registers (or replaces) a state section by key, e.g. "tower", "people", "lifts", "ledger", "clock".
+func register_section(key: String, section: Object) -> void:
+	if not _sections.has(key):
+		_section_order.append(key)
+	_sections[key] = section
+
+
+## Saves to a manual slot id (letters, digits, underscore; 1..32 chars; "auto_" is reserved).
+## `slot_name` empty keeps the tower name. Returns an Result.
+func save_to_slot(slot_id: String, slot_name: String = "") -> Result:
+	if not is_manual_slot_id(slot_id):
+		return Result.INVALID_SLOT
+	return _write_slot(slot_id, slot_name if slot_name != "" else tower_name)
+
+
+## Writes the oldest autosave slot (a missing one first). Returns an Result.
+func autosave() -> Result:
+	_prune_autosaves()
+	var pick: String = AUTO_PREFIX + "1"
+	var oldest: int = 1 << 62
+	for i: int in range(1, autosave_slots + 1):
+		var id: String = AUTO_PREFIX + str(i)
+		var meta: Dictionary = _read_meta(id)
+		if meta.is_empty():
+			pick = id
+			break
+		var t: int = int(meta.get("saved_at", 0))
+		if t < oldest:
+			oldest = t
+			pick = id
+	return _write_slot(pick, tower_name)
+
+
+## Call when a quarterly settlement completes with its running quarter number (1-based);
+## saves when the interval says it is due. Returns OK, SKIPPED or a write error.
+func on_quarter_settled(quarter_index: int) -> Result:
+	if autosave_interval <= 0 or quarter_index % autosave_interval != 0:
+		return Result.SKIPPED
+	return autosave()
+
+
+## Metadata for every readable-or-not file, newest first, without applying any state.
+## Row keys: slot_id, kind ("manual"/"auto"), status (Result), name, tower_name, saved_at,
+## save_version, game_version, summary (Dictionary), thumbnail (base64 String or "").
+## Rows with status UNREADABLE or TOO_NEW carry only slot_id and kind.
+func list_saves() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	var dir := DirAccess.open(base_dir)
+	if dir == null:
+		return rows
+	for f: String in dir.get_files():
+		if f.ends_with(EXT):
+			var id: String = f.trim_suffix(EXT)
+			if _valid_id(id):
+				rows.append(_read_meta_row(id))
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ta: int = int(a.get("saved_at", 0))
+		var tb: int = int(b.get("saved_at", 0))
+		return ta > tb or (ta == tb and str(a["slot_id"]) < str(b["slot_id"])))
+	return rows
+
+
+## Loads a slot into the registered sections. Returns a Result; on UNREADABLE/TOO_NEW nothing
+## is applied. STATE_REJECTED may follow partial application, so reload a known-good save.
+func load_slot(slot_id: String) -> Result:
+	if not _valid_id(slot_id):
+		return Result.INVALID_SLOT
+	var read: Dictionary = _read_file(slot_id)
+	if read["error"] != Result.OK:
+		return read["error"]
+	var data: Dictionary = read["data"]
+	data = _migrate(data, int(data["save_version"]))
+	var state: Dictionary = data["state"]
+	for key: String in _section_order:
+		if not state.has(key) or not (state[key] is Dictionary):
+			return Result.STATE_REJECTED
+	for key: String in _section_order:
+		if not bool(_sections[key].load_dict(state[key])):
+			return Result.STATE_REJECTED
+	tower_name = str(data.get("tower_name", tower_name))
+	return Result.OK
+
+
+## Deletes a slot file. Returns OK or NOT_FOUND.
+func delete_slot(slot_id: String) -> Result:
+	if not _valid_id(slot_id):
+		return Result.INVALID_SLOT
+	if not FileAccess.file_exists(_path(slot_id)):
+		return Result.NOT_FOUND
+	return Result.OK if DirAccess.remove_absolute(_path(slot_id)) == OK else Result.WRITE_FAILED
+
+
+## Renames a slot's display name (the state is untouched).
+func rename_slot(slot_id: String, new_name: String) -> Result:
+	if not _valid_id(slot_id):
+		return Result.INVALID_SLOT
+	var read: Dictionary = _read_file(slot_id)
+	if read["error"] != Result.OK:
+		return read["error"]
+	var data: Dictionary = read["data"]
+	data["name"] = _clean_name(new_name)
+	return _write_file(slot_id, data)
+
+
+## True for a manual slot id such as "slot_1".
+static func is_manual_slot_id(id: String) -> bool:
+	return _valid_id(id) and not id.begins_with(AUTO_PREFIX)
+
+
+## Player-facing text for an Result.
+static func result_text(e: Result) -> String:
+	match e:
+		Result.OK: return "OK."
+		Result.SKIPPED: return "Autosave not due."
+		Result.NOT_FOUND: return "Save not found."
+		Result.UNREADABLE: return "This save cannot be read."
+		Result.TOO_NEW: return "This save was made by a newer version of the game."
+		Result.INVALID_SLOT: return "Invalid save slot."
+		Result.WRITE_FAILED: return "The save could not be written."
+		Result.STATE_REJECTED: return "The save data does not match this game."
+		Result.NO_SECTIONS: return "Nothing to save."
+	return ""
+
+
+## Scales an Image to a small PNG and returns it base64-encoded, for `thumbnail_provider`.
+static func encode_thumbnail(img: Image) -> String:
+	var copy: Image = img.duplicate()
+	if copy.get_width() > THUMB_MAX_WIDTH:
+		var h: int = maxi(1, copy.get_height() * THUMB_MAX_WIDTH / copy.get_width())
+		copy.resize(THUMB_MAX_WIDTH, h, Image.INTERPOLATE_BILINEAR)
+	return Marshalls.raw_to_base64(copy.save_png_to_buffer())
+
+
+## Runs the migration chain from `from_version` to `current_version`; unknown steps leave data as is.
+func _migrate(data: Dictionary, from_version: int) -> Dictionary:
+	var v: int = from_version
+	while v < current_version:
+		if migration_steps.has(v):
+			data = (migration_steps[v] as Callable).call(data)
+		v += 1
+		data["save_version"] = v
+	return data
+
+
+static func _valid_id(id: String) -> bool:
+	if id.is_empty() or id.length() > 32:
+		return false
+	for i: int in id.length():
+		var c: String = id[i]
+		if not (c == "_" or (c >= "a" and c <= "z") or (c >= "0" and c <= "9")):
+			return false
+	return true
+
+
+func _path(id: String) -> String:
+	return base_dir.path_join(id + EXT)
+
+
+func _clean_name(n: String) -> String:
+	return n.strip_edges().left(MAX_NAME_LEN)
+
+
+func _write_slot(id: String, display_name: String) -> Result:
+	if _sections.is_empty():
+		return Result.NO_SECTIONS
+	var state: Dictionary = {}
+	for key: String in _section_order:
+		state[key] = _sections[key].to_dict()
+	var summary: Dictionary = _summary()
+	var data: Dictionary = {
+		"save_version": current_version,
+		"game_version": game_version,
+		"saved_at": int(time_provider.call()),
+		"name": _clean_name(display_name),
+		"tower_name": tower_name,
+		"summary": summary,
+		"thumbnail": str(thumbnail_provider.call()) if thumbnail_provider.is_valid() else "",
+		"state": state,
+	}
+	return _write_file(id, data)
+
+
+func _summary() -> Dictionary:
+	if summary_provider.is_valid():
+		return summary_provider.call()
+	var out: Dictionary = {"tier": 1, "population": 0, "funds": 0, "date": ""}
+	var t: Object = _sections.get("tower", null)
+	if t is TowerModel:
+		out["tier"] = (t as TowerModel).tier
+		out["population"] = (t as TowerModel).population()
+		out["funds"] = (t as TowerModel).funds
+	return out
+
+
+func _write_file(id: String, data: Dictionary) -> Result:
+	if DirAccess.make_dir_recursive_absolute(base_dir) != OK:
+		return Result.WRITE_FAILED
+	var tmp: String = _path(id) + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return Result.WRITE_FAILED
+	f.store_string(JSON.stringify(data, "", true))
+	var ok: bool = f.get_error() == OK
+	f.close()
+	if not ok:
+		DirAccess.remove_absolute(tmp)
+		return Result.WRITE_FAILED
+	if DirAccess.rename_absolute(tmp, _path(id)) != OK:
+		DirAccess.remove_absolute(_path(id))
+		if DirAccess.rename_absolute(tmp, _path(id)) != OK:
+			DirAccess.remove_absolute(tmp)
+			return Result.WRITE_FAILED
+	return Result.OK
+
+
+## Returns {error, data}. data has save_version/state validated on OK.
+func _read_file(id: String) -> Dictionary:
+	if not FileAccess.file_exists(_path(id)):
+		return {"error": Result.NOT_FOUND, "data": {}}
+	var json := JSON.new()  # instance parse: no engine error spam for corrupt files
+	var parsed: Variant = json.data if json.parse(FileAccess.get_file_as_string(_path(id))) == OK else null
+	if not (parsed is Dictionary):
+		return {"error": Result.UNREADABLE, "data": {}}
+	var d: Dictionary = parsed
+	if not (d.get("save_version") is float or d.get("save_version") is int):
+		return {"error": Result.UNREADABLE, "data": {}}
+	d["save_version"] = int(d["save_version"])
+	if int(d["save_version"]) < 1:
+		return {"error": Result.UNREADABLE, "data": {}}
+	if int(d["save_version"]) > current_version:
+		return {"error": Result.TOO_NEW, "data": d}
+	if not (d.get("state") is Dictionary) or not (d.get("summary", {}) is Dictionary):
+		return {"error": Result.UNREADABLE, "data": {}}
+	return {"error": Result.OK, "data": d}
+
+
+func _read_meta(id: String) -> Dictionary:
+	var row: Dictionary = _read_meta_row(id)
+	return row if int(row["status"]) == Result.OK else {}
+
+
+func _read_meta_row(id: String) -> Dictionary:
+	var kind: String = "auto" if id.begins_with(AUTO_PREFIX) else "manual"
+	var read: Dictionary = _read_file(id)
+	var row: Dictionary = {"slot_id": id, "kind": kind, "status": read["error"]}
+	if read["error"] != Result.OK:
+		return row
+	var d: Dictionary = read["data"]
+	row["name"] = str(d.get("name", id))
+	row["tower_name"] = str(d.get("tower_name", ""))
+	row["saved_at"] = int(d.get("saved_at", 0))
+	row["save_version"] = int(d["save_version"])
+	row["game_version"] = str(d.get("game_version", ""))
+	row["summary"] = d.get("summary", {})
+	row["thumbnail"] = str(d.get("thumbnail", ""))
+	return row
+
+
+func _prune_autosaves() -> void:
+	for i: int in range(autosave_slots + 1, MAX_AUTOSLOTS + 1):
+		var p: String = _path(AUTO_PREFIX + str(i))
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(p)
