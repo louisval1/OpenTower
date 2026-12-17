@@ -460,6 +460,7 @@ func bind_simulation(sim: Simulation) -> void:
 	_build_toast()
 	_build_tier_ui()
 	sim.tier_changed.connect(_on_tier_changed)
+	sim.speed_changed.connect(func(_s: int) -> void: _sim_dirty = true)
 	sim.minute_ticked.connect(func(_m: int) -> void: _sim_dirty = true)
 	sim.quarter_settled.connect(_on_quarter_settled)
 	sim.person_spawned.connect(func(_u: int) -> void: _sim_dirty = true)
