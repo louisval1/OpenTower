@@ -25,6 +25,29 @@ static func stretch_scale(window_size: Vector2, virtual_size: Vector2) -> float:
 	return minf(window_size.x / virtual_size.x, window_size.y / virtual_size.y)
 
 
+## Narrowest and widest virtual width the Auto UI scale aims for on the web (CSS px of the device).
+const AUTO_MIN_W: float = 960.0
+const AUTO_MAX_W: float = 1280.0
+
+
+## Auto content_scale_factor for a web canvas. The canvas backing store is in physical px
+## (CSS px * devicePixelRatio) and the canvas_items stretch already scales the 1280 px base layout to it,
+## so multiplying by the device pixel ratio again (the desktop Auto rule) renders the HUD dpr times too
+## large. Aim instead for about one virtual px per CSS px: virtual width = CSS width clamped to
+## [AUTO_MIN_W, AUTO_MAX_W]. `window_px` is the canvas size in physical px; the stretch is width-limited
+## for portrait and normal landscape windows. Unknown input gives 1.0.
+static func web_auto_factor(window_px: Vector2, dpr: float, base_w: float = 1280.0) -> float:
+	if window_px.x <= 0.0 or dpr <= 0.0:
+		return 1.0
+	var css_w := window_px.x / dpr
+	return base_w / clampf(css_w, AUTO_MIN_W, AUTO_MAX_W)
+
+
+## Physical px a touch target must cover so it is `css_px` CSS px on screen (dpr 1 on desktop).
+static func target_px_for(css_px: float, dpr: float) -> float:
+	return css_px * maxf(dpr, 1.0)
+
+
 ## Virtual-px minimum size that renders as at least `target_px` on screen under `scale`.
 static func min_touch_size(scale: float, target_px: float = TOUCH_TARGET_PX) -> float:
 	return target_px / maxf(scale, 0.01)

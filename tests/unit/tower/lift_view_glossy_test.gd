@@ -73,3 +73,34 @@ func test_service_lift_art_files_exist() -> void:
 		assert_bool(ResourceLoader.exists(LiftView.SPRITE_DIR + f)).is_true()
 	for i in range(1, LiftView.DOOR_FRAMES + 1):
 		assert_bool(ResourceLoader.exists(LiftView.SPRITE_DIR + LiftView.TEX_SERVICE_DOOR_OPEN % i)).is_true()
+
+
+func test_express_cab_variant_thirds_of_16() -> void:
+	assert_int(LiftView.express_cab_variant(0, 16)).is_equal(0)
+	assert_int(LiftView.express_cab_variant(1, 16)).is_equal(1)
+	assert_int(LiftView.express_cab_variant(5, 16)).is_equal(1)
+	assert_int(LiftView.express_cab_variant(6, 16)).is_equal(2)
+	assert_int(LiftView.express_cab_variant(10, 16)).is_equal(2)
+	assert_int(LiftView.express_cab_variant(11, 16)).is_equal(3)
+	assert_int(LiftView.express_cab_variant(16, 16)).is_equal(3)
+
+
+func test_is_express_def_only_for_express_lift() -> void:
+	assert_bool(LiftView.is_express_def("express_lift")).is_true()
+	assert_bool(LiftView.is_express_def("lift")).is_false()
+	assert_bool(LiftView.is_express_def("service_lift")).is_false()
+
+
+func test_express_cab_docks_centred_in_384_module() -> void:
+	assert_float(LiftView.CAB_OFFSET.x).is_equal(float(384 - 352) / 2.0)
+	assert_float(LiftView.EXPRESS_RIGHT_SHIFT).is_equal(128.0)
+
+
+func test_express_lift_art_files_exist() -> void:
+	var files: Array[String] = [LiftView.TEX_EXPRESS_SHAFT, LiftView.TEX_EXPRESS_CAP_TOP, LiftView.TEX_EXPRESS_CAP_PIT,
+			LiftView.TEX_EXPRESS_DOOR_CLOSED]
+	files.append_array(LiftView.TEX_EXPRESS_CABS)
+	for f in files:
+		assert_bool(ResourceLoader.exists(LiftView.SPRITE_DIR + f)).is_true()
+	for i in range(1, LiftView.DOOR_FRAMES + 1):
+		assert_bool(ResourceLoader.exists(LiftView.SPRITE_DIR + LiftView.TEX_EXPRESS_DOOR_OPEN % i)).is_true()

@@ -708,6 +708,10 @@ func _wait_value() -> float:
 	return PrestigeConfig.NA if w < 0.0 else w
 
 
+## Tier IV build ids that count only when a placement is reachable from the street.
+const _REACH_BUILD_IDS: Array[String] = ["clinic", "recycling_plant", "transit_hub", "penthouse_critic"]
+
+
 func _build_met_map(row: PrestigeConfig.Row) -> Dictionary:
 	var present: Dictionary = {}
 	for pl: TowerModel.Placement in model.placements():
@@ -715,16 +719,16 @@ func _build_met_map(row: PrestigeConfig.Row) -> Dictionary:
 	if present.has("security_post") and not security_active():
 		present.erase("security_post")
 	for pl3: TowerModel.Placement in model.placements():
-		if (pl3.def_id == "clinic" or pl3.def_id == "recycling_plant") and not planner.is_reachable_from_street(pl3) \
+		if _REACH_BUILD_IDS.has(pl3.def_id) and not planner.is_reachable_from_street(pl3) \
 				and present.has(pl3.def_id):
 			present.erase(pl3.def_id)  # tier IV: placed and reachable (a second, reachable one restores it below)
 	for pl4: TowerModel.Placement in model.placements():
-		if (pl4.def_id == "clinic" or pl4.def_id == "recycling_plant") and planner.is_reachable_from_street(pl4):
+		if _REACH_BUILD_IDS.has(pl4.def_id) and planner.is_reachable_from_street(pl4):
 			present[pl4.def_id] = true
 	var out: Dictionary = {}
 	for b: String in row.build:
-		if b == CriticEvent.PSEUDO_ID:  # pseudo id: a Penthouse stands and a good review was received (spec m6 3.6)
-			out[b] = present.has(CriticEvent.PENTHOUSE_ID) and events.critic_good
+		if b == CriticEvent.PSEUDO_ID:  # a reachable Critic Suite stands and a good review is on record (spec m6 3.6)
+			out[b] = present.has(b) and events.critic_good
 		else:
 			out[b] = present.has(b)
 	return out
@@ -1797,10 +1801,12 @@ func _critic_done(p: Person, failed: bool, minutes: float) -> void:
 			rec.arrived_at(self, events, failed, minutes, _now)
 
 
-## Penthouse hook for the Critic (M6): the room is clean and vacant.
+## Critic Suite hook (M6): the room is clean and vacant (a placement with no state yet is a fresh, clean one).
 func critic_ready(placement_uid: int) -> bool:
 	var fs: FacilityState = facility_state(placement_uid)
-	return fs != null and fs.room == FacilityState.Room.CLEAN and fs.tenants.is_empty()
+	if fs == null:
+		return _live.has(placement_uid)
+	return fs.room == FacilityState.Room.CLEAN and fs.tenants.is_empty()
 
 
 ## True when a completed Security Post has a public route from the lobby (spec 3.6).

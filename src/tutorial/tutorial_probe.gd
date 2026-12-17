@@ -3,8 +3,18 @@ extends RefCounted
 ## Read-only bridge from sim and UI signals to the tutorial's event names.
 ##
 ## Implements: design/quick-specs/tutorial-onboarding-design.md section 6.1. The probe never changes
-## sim or tower state. Events with no signal yet (source "new") or whose payload is computed by a step
-## script (source "derived") are fed in through emit_event() by the code that owns them.
+## sim or tower state (it only asks the sim to refresh its reachability flags). Events with no signal yet
+## (source "new") are fed in through emit_event() by the code that owns them.
+##
+## Sim hooks in use (PR 72): Simulation.reachability_changed / is_facility_reachable /
+## refresh_reachability drive `facility_reachable`; Simulation.lift_avg_wait_tower_s drives the derived
+## `wait_improved` through sample_wait_baseline() / sample_wait_rerun().
+##
+## Still missing signals (source "new", no emitter exists yet; the owning UI must call emit_event):
+## undone, person_selected, facility_panel_opened, tower_report_tab, requirement_row_inspected,
+## feed_row_jumped, wish_opened/granted/dismissed/expired (wish UI), lunch_served (no sim signal),
+## camera_moved, hud_numbers_inspected, continue_pressed, stress_overlay_toggled (overlay not built).
+## No longer missing: reachability (was a per-poll planner call) and the tower-wide lift wait sample.
 ##
 ## Signal `event_emitted(event, payload)` is the only output. Tests inject a probe and call emit_event().
 
@@ -29,6 +39,8 @@ var _sim: Simulation
 var _structs: Dictionary = {}  ## Vector2i -> def id, last seen
 var _known: Dictionary = {}  ## placement uid -> {def_id, cars, stops, modes, usable}
 var _reachable: Dictionary = {}  ## placement uid -> true once facility_reachable fired
+var _wait_baseline_s: float = 0.0  ## Tower wait sampled at the T07 peak window; 0.0 = none yet.
+var _wait_tries: int = 0  ## Re-run verdicts emitted since the baseline was taken.
 
 
 ## Emits an event by name. Unknown names are rejected (push_warning) and return false.
@@ -56,6 +68,9 @@ func bind_tower(model: TowerModel) -> void:
 ## Starts watching a simulation (clock, quarters, tiers, lift events, reachability).
 func bind_simulation(sim: Simulation) -> void:
 	_sim = sim
+	_wait_baseline_s = 0.0
+	_wait_tries = 0
+	sim.reachability_changed.connect(_on_reachability_changed)
 	sim.minute_ticked.connect(_on_minute)
 	sim.quarter_settled.connect(_on_quarter)
 	sim.tier_changed.connect(_on_tier)
@@ -82,21 +97,67 @@ func unbind() -> void:
 		_sim.quarter_settled.disconnect(_on_quarter)
 		_sim.tier_changed.disconnect(_on_tier)
 		_sim.lift_event.disconnect(_on_lift_event)
+	if _sim != null and _sim.reachability_changed.is_connected(_on_reachability_changed):
+		_sim.reachability_changed.disconnect(_on_reachability_changed)
 	_model = null
 	_sim = null
 
 
-## Emits `facility_reachable` for facilities that gained a route since the last call. Runs on every
-## model change and minute; the UI may call it directly while the sim is paused.
+## Asks the sim to refresh its reachable flags (emitting reachability_changed for each flip, which
+## becomes `facility_reachable`), then sweeps is_facility_reachable for facilities already reachable
+## that have not fired. Runs on every model change; the UI may call it while the sim is paused.
 func poll_reachability() -> void:
 	if _sim == null or _model == null:
 		return
+	_sim.refresh_reachability()
 	for p: TowerModel.Placement in _model.placements():
-		if _reachable.has(p.uid) or _model.catalog.get_def(p.def_id) == null or _model.catalog.get_def(p.def_id).is_shaft():
-			continue
-		if _sim.planner.is_reachable_from_street(p):
-			_reachable[p.uid] = true
-			emit_event("facility_reachable", {"uid": p.uid, "def_id": p.def_id, "floor": p.cell.y})
+		if not _reachable.has(p.uid) and _sim.is_facility_reachable(p.uid):
+			_fire_reachable(p.uid)
+
+
+## Records the tower-wide lift wait (Simulation.lift_avg_wait_tower_s) as the T07 baseline and resets the
+## try counter. Returns the sample; 0.0 means nobody has boarded yet, which is stored as "no baseline".
+func sample_wait_baseline() -> float:
+	_wait_tries = 0
+	_wait_baseline_s = _sim.lift_avg_wait_tower_s() if _sim != null else 0.0
+	return _wait_baseline_s
+
+
+## Samples the wait again after a re-run of the peak window and emits `wait_improved` with
+## {gain_pct, tries, baseline_s, wait_s, reason}; gain_pct is percent lower than the baseline (negative =
+## worse), reason is "verdict". A 0.0 sample on either side (no boardings, or no baseline) is a try with
+## reason "no_data" and gain_pct 0.0, so `retry_max` is still reached and the step never gets stuck
+## (spec 10). Returns false only without a sim (nothing is emitted).
+func sample_wait_rerun() -> bool:
+	if _sim == null:
+		return false
+	var now_s: float = _sim.lift_avg_wait_tower_s()
+	_wait_tries += 1
+	if now_s <= 0.0 or _wait_baseline_s <= 0.0:
+		return emit_event("wait_improved", {"gain_pct": 0.0, "tries": _wait_tries,
+				"baseline_s": _wait_baseline_s, "wait_s": maxf(now_s, 0.0), "reason": "no_data"})
+	return emit_event("wait_improved", {"gain_pct": (_wait_baseline_s - now_s) / _wait_baseline_s * 100.0,
+			"tries": _wait_tries, "baseline_s": _wait_baseline_s, "wait_s": now_s, "reason": "verdict"})
+
+
+func _on_reachability_changed(uid: int, reachable: bool) -> void:
+	if reachable:
+		_fire_reachable(uid)
+	else:
+		_reachable.erase(uid)  # a regained route fires again
+
+
+func _fire_reachable(uid: int) -> void:
+	if _model == null or _reachable.has(uid):
+		return
+	var p: TowerModel.Placement = _model.placement(uid)
+	if p == null:
+		return
+	var def: FacilityDef = _model.catalog.get_def(p.def_id)
+	if def == null or def.is_shaft():
+		return
+	_reachable[uid] = true
+	emit_event("facility_reachable", {"uid": uid, "def_id": p.def_id, "floor": p.cell.y})
 
 
 func _snap(p: TowerModel.Placement) -> Dictionary:

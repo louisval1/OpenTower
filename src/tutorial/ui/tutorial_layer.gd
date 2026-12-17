@@ -15,6 +15,13 @@ extends CanvasLayer
 ## Real seconds the "Done" state is held before the next step shows (data key coach_done_hold_s).
 const DEFAULT_DONE_HOLD_S: float = 1.2
 
+## Registered HUD regions the coach panel keeps clear of (the build bar itself is found separately).
+const BLOCKING_IDS: Array[StringName] = [
+	&"hud.minimap", &"hud.floor_nav", &"hud.dock.left", &"hud.dock.right", &"hud.status", &"hud.toast",
+	&"hud.tools.inspect", &"hud.tools.bulldoze", &"hud.tools.pan", &"hud.tools.undo", &"hud.tools.redo",
+	&"hud.tools.overlays", &"hud.window.tower_report", &"hud.window.finance", &"hud.window.lift_editor",
+]
+
 ## When true the layer calls controller.tick(delta) each frame. Off by default: the owner of the
 ## controller (main) normally ticks it, and a double tick would count real seconds twice.
 @export var tick_controller: bool = false
@@ -47,6 +54,7 @@ var _a11y_prev_desc: String = ""
 var _vars: Dictionary = {}
 var _last_vp: Vector2 = Vector2.ZERO
 var _last_rect: Rect2 = Rect2()
+var _last_blocked: Array[Rect2] = []
 
 
 func _init() -> void:
@@ -294,12 +302,14 @@ func _refresh() -> void:
 func _place() -> void:
 	var vp: Vector2 = _view_size()
 	var rect: Rect2 = _target_rect()
-	if vp == _last_vp and rect == _last_rect and _panel.size == _panel.current_size() and _highlight.has_target() == rect.has_area():
+	var blocked: Array[Rect2] = _blocked_rects()
+	if vp == _last_vp and rect == _last_rect and blocked == _last_blocked and _panel.size == _panel.current_size() and _highlight.has_target() == rect.has_area():
 		return
 	_last_vp = vp
 	_last_rect = rect
+	_last_blocked = blocked
 	var psize: Vector2 = _panel.current_size()
-	var spot: Rect2 = TutorialCoachPanel.choose_rect(vp, psize, rect, bottom_inset)
+	var spot: Rect2 = TutorialCoachPanel.choose_rect_avoiding(vp, psize, rect, blocked, _top_inset())
 	_panel.position = spot.position
 	if vp.x < TutorialCoachPanel.COMPACT_BELOW_W:
 		_panel.size = Vector2(vp.x, psize.y)
@@ -308,6 +318,49 @@ func _place() -> void:
 	if rect.has_area():
 		_highlight.set_target(rect)
 	_highlight.set_panel_rect(Rect2(_panel.position, _panel.size))
+
+
+## HUD regions the panel must not cover, resolved through the target registry (Hud.get_ui_target):
+## the build bar, tools, minimap, docks, floor navigator and open windows. Unbuilt ids are skipped.
+func _blocked_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if _registry == null:
+		return out
+	if bottom_inset > 0.0:
+		var vp: Vector2 = _view_size()
+		out.append(Rect2(0.0, vp.y - bottom_inset, vp.x, bottom_inset))
+	for id: StringName in BLOCKING_IDS:
+		if _registry.is_target_visible(id):
+			out.append(_registry.get_target_rect(id))
+		# The build bar and the tool rail have no id of their own: block the panel container around
+		# the registered control, so padding and gaps between buttons are kept clear too.
+		var box: Control = _enclosing_panel(id)
+		if box != null:
+			out.append(box.get_global_rect())
+	return out
+
+
+## The nearest visible PanelContainer above the control registered under `id`, or null.
+func _enclosing_panel(id: StringName) -> Control:
+	var c: Control = _registry.get_target(id)
+	if c == null or not c.is_visible_in_tree():
+		return null
+	var n: Node = c.get_parent() if c != null else null
+	while n != null:
+		if n is PanelContainer and (n as Control).is_visible_in_tree():
+			return n as Control
+		n = n.get_parent()
+	return null
+
+
+## Height of the top bar: the lowest bottom edge among the top-bar ids, else the spec default.
+func _top_inset() -> float:
+	var h: float = 0.0
+	if _registry != null:
+		for id: StringName in [&"hud.top.menu", &"hud.top.funds", &"hud.top.speed"]:
+			if _registry.is_target_visible(id):
+				h = maxf(h, _registry.get_target_rect(id).end.y)
+	return h + 8.0 if h > 0.0 else TutorialCoachPanel.TOP_INSET
 
 
 func _target_rect() -> Rect2:

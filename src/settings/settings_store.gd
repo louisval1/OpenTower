@@ -252,6 +252,9 @@ func default_speed_multiplier() -> int:
 ## content_scale_factor for the root window: explicit percent, or Auto from the screen scale.
 func ui_scale_factor() -> float:
 	var pct: int = int(_values["ui_scale"])
+	if pct == 0 and OS.has_feature("web"):
+		# The stretch already covers devicePixelRatio there; see LayoutMetrics.web_auto_factor.
+		return LayoutMetrics.web_auto_factor(Vector2(DisplayServer.window_get_size()), DisplayServer.screen_get_scale())
 	if pct == 0:
 		var lo: int = int(_auto_scale_range.get("min", 75))
 		var hi: int = int(_auto_scale_range.get("max", 200))
@@ -290,6 +293,13 @@ func apply_audio() -> void:
 ## Sets the window content scale from ui_scale.
 func apply_ui_scale(window: Window = null) -> void:
 	if window != null:
+		window.content_scale_factor = ui_scale_factor()
+		if OS.has_feature("web") and not window.size_changed.is_connected(_on_web_resized.bind(window)):
+			window.size_changed.connect(_on_web_resized.bind(window))  # rotation changes the Auto factor
+
+
+func _on_web_resized(window: Window) -> void:
+	if int(_values["ui_scale"]) == 0:
 		window.content_scale_factor = ui_scale_factor()
 
 

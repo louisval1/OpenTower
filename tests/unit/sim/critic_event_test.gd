@@ -9,7 +9,7 @@ const TOP: int = 12
 func _world(connected: bool = true) -> Dictionary:
 	var cat: Dictionary = SimFixtures.catalog_dict()
 	for def: Dictionary in [
-			{"id": "hotel_penthouse", "kind": "facility", "tab": "structure", "width": 6, "cost": 28000, "floors": "above",
+			{"id": "penthouse_critic", "kind": "facility", "tab": "structure", "width": 6, "cost": 28000, "floors": "above",
 					"sim": {"role": "guest", "occupants": 2, "price_per_night": 3000, "clean_minutes": 45, "upkeep_per_quarter": 600}},
 			{"id": "clinic", "kind": "facility", "tab": "structure", "width": 4, "cost": 50000, "floors": "any", "sim": {"upkeep_per_quarter": 100}},
 			{"id": "recycling_plant", "kind": "facility", "tab": "structure", "width": 4, "cost": 70000, "floors": "any", "sim": {"upkeep_per_quarter": 100}}]:
@@ -21,7 +21,7 @@ func _world(connected: bool = true) -> Dictionary:
 		SimFixtures.add_stairs_chain(m, TOP)
 		m.place_shaft("lift", Vector2i(34, 0), TOP + 1)
 	m.credit(1000000)
-	m.place("hotel_penthouse", Vector2i(20, 8))
+	m.place("penthouse_critic", Vector2i(20, 8))
 	m.place("clinic", Vector2i(20, 3))
 	m.place("recycling_plant", Vector2i(26, 3))
 	var sim: Simulation = PrestigeFixtures.make_sim(m)
@@ -127,6 +127,19 @@ func test_penthouse_requirement_reads_the_critic_good_flag() -> void:
 	assert_bool(bool(sim._build_met_map(row)["penthouse_critic"])).is_true()
 	sim.model.bulldoze(Vector2i(20, 8))
 	assert_bool(bool(sim._build_met_map(row)["penthouse_critic"])).is_false()  # a Penthouse must stand
+
+
+func test_critic_suite_and_transit_hub_must_be_reachable() -> void:
+	var w: Dictionary = _world(false)  # no lift or stairs: nothing is reachable from the street
+	var sim: Simulation = w["sim"]
+	sim.events.critic_good = true
+	var row := PrestigeConfig.Row.new()
+	row.tier = 4
+	row.build.append("penthouse_critic")
+	row.build.append("clinic")
+	assert_bool(bool(sim._build_met_map(row)["penthouse_critic"])).is_false()
+	assert_bool(bool(sim._build_met_map(row)["clinic"])).is_false()
+	assert_array(Simulation._REACH_BUILD_IDS).contains(["transit_hub"])
 
 
 func test_rush_clean_charges_and_puts_the_penthouse_first() -> void:

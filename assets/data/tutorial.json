@@ -101,6 +101,14 @@
 		"lift_shaft": "A usable lift shaft exists in the tower.",
 		"rated_facility": "At least one facility has a settled grade."
 	},
+	"staging": {
+		"lift_shaft": {
+			"def_id": "lift",
+			"slab_def_id": "floor",
+			"floors": 2,
+			"cars": 1
+		}
+	},
 	"order": [
 		"t01",
 		"t02",
@@ -368,6 +376,7 @@
 			],
 			"stop_day": 1,
 			"stop_minute": 570,
+			"on_end_sample": "wait_baseline",
 			"min_queued": 4,
 			"extra_offices_key": "tutorial_extra_floor_offices",
 			"target_id": "hud.lift.button"
@@ -379,7 +388,7 @@
 			"needs": [
 				"lift_shaft"
 			],
-			"pause": "paused",
+			"pause": "run_until",
 			"trigger": {
 				"all": [
 					{
@@ -418,6 +427,8 @@
 			],
 			"gain_pct": 15,
 			"retry_max": 2,
+			"rerun_start_minute": 480,
+			"rerun_end_minute": 570,
 			"target_id": "hud.window.lift_editor"
 		},
 		"t09": {

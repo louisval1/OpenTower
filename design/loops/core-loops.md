@@ -412,6 +412,7 @@ Note: income per office at high rent is 1.3 x 4,800 = 6,240, but demand falls to
 | Office Suite (9 m) | $18,000 | 8 workers | Rent $4,800 at Normal | $300 | $4,500 | 4.0 quarters |
 | Apartment (14 m) | $30,000 | 3 residents | Sale $45,000 once | $200 | Sale gives +$15,000 | immediate on move-in, upkeep after |
 | Condo (8 m, Tier III unlock, living tab) | $32,000 | 8 residents | Sale $45,000 once | $450 | Sale gives +$13,000 | immediate on move-in, upkeep after; $4,000 per person, inside the $3,000-4,500 anchor of 4.4 (the Apartment is $10,000 per person at $30,000 for 3) |
+| Critic Suite (`penthouse_critic`, 12 m, Tier III unlock, hotel tab) | $60,000 | 2 guests | $4,500 per night | $900 | n/a | Tier III so it exists before the tier IV critic gate; "Penthouse" in 4.3 means this room. Transit Hub (`transit_hub`, 30 m x 3, Tier IV): $250,000, 120 spaces, fee 8, upkeep $6,000 |
 | Snack Bar (12 m) | $12,000 | 30 customers per game hour | $18 per visit, about 210 visits per quarter | $500 | about $3,300 | 3.7 quarters |
 | Stairs (6 m, 2 floors tall) | $5,000 | n/a | none | $100 | -$100 | n/a |
 | Lobby / Floor | $300 / $150 per cell [GDD] | n/a | none | $0 | $0 | n/a |

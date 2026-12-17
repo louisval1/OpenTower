@@ -90,6 +90,46 @@ static func choose_rect(viewport: Vector2, size: Vector2, avoid: Rect2, bottom_i
 	return cands[0]
 
 
+## Region-aware placement (pure rect math). Picks the first candidate (bottom left, bottom right, top left,
+## top right) that overlaps neither `avoid` (the panel's own highlight target) nor any rect in `blocked`
+## (build bar, minimap, docks, tools, open windows). The bottom candidates sit directly above the highest
+## blocked rect that lies in the lower half of the screen, so the panel rests on the build bar instead of
+## covering it. When nothing is fully free, the candidate with the least overlap area wins.
+## `top_inset` is the height of the top bar. Compact viewports keep the full-width top strip.
+static func choose_rect_avoiding(viewport: Vector2, size: Vector2, avoid: Rect2, blocked: Array[Rect2],
+		top_inset: float = TOP_INSET) -> Rect2:
+	if viewport.x < COMPACT_BELOW_W:
+		return Rect2(0.0, top_inset, viewport.x, size.y)
+	var floor_y: float = viewport.y - MARGIN
+	for b: Rect2 in blocked:
+		if b.has_area() and b.position.y + b.size.y * 0.5 > viewport.y * 0.5:
+			floor_y = minf(floor_y, b.position.y - MARGIN)
+	var bottom_y: float = maxf(floor_y - size.y, top_inset)
+	var right_x: float = viewport.x - size.x - MARGIN
+	var cands: Array[Rect2] = [
+		Rect2(MARGIN, bottom_y, size.x, size.y),
+		Rect2(right_x, bottom_y, size.x, size.y),
+		Rect2(MARGIN, top_inset + MARGIN * 0.5, size.x, size.y),
+		Rect2(right_x, top_inset + MARGIN * 0.5, size.x, size.y),
+	]
+	var keep_clear: Rect2 = avoid.grow(8.0)
+	var best: Rect2 = cands[0]
+	var best_area: float = INF
+	for c: Rect2 in cands:
+		var area: float = 0.0
+		if avoid.has_area() and c.intersects(keep_clear):
+			area += c.intersection(keep_clear).get_area() + 1.0
+		for b: Rect2 in blocked:
+			if b.has_area() and c.intersects(b):
+				area += c.intersection(b).get_area() + 1.0
+		if area == 0.0:
+			return c
+		if area < best_area:
+			best_area = area
+			best = c
+	return best
+
+
 ## Sets the localised strings; keys are the tutorial.ui.* suffixes ("next", "back", ...).
 ## "counter" and "region" must already have {n} and {total} filled by show_content().
 func set_labels(labels: Dictionary) -> void:

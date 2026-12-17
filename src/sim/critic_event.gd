@@ -8,8 +8,8 @@ extends EventRecord
 
 const TYPE: String = "critic"
 const ORDER_RUSH: String = "rush_clean"
-const PSEUDO_ID: String = "penthouse_critic"  ## Pseudo build id of prestige_tiers.json (in no facilities.json).
-const PENTHOUSE_ID: String = "hotel_penthouse"
+const PSEUDO_ID: String = "penthouse_critic"  ## Tier IV build id: the Critic Suite placed and reachable, plus a good review.
+const PENTHOUSE_ID: String = "penthouse_critic"  ## The room a visit judges (the Critic Suite, a real facility).
 
 var visit_day: int = 0
 var critic_uid: int = 0  ## Person uid once the critic is on the way (0 not yet).
