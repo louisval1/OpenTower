@@ -48,6 +48,8 @@ const HUD_BUTTON := &"HudButton"
 const HUD_TAB := &"HudTab"
 const HUD_CARD := &"HudCard"
 const HUD_GOLD_BUTTON := &"HudGoldButton"
+## Compact round brass-ring button for icon-only glyphs (Help "?", compact report buttons).
+const HUD_ICON_BUTTON := &"HudIconButton"
 const HUD_VALUE := &"HudValueLabel"
 const HUD_CLOCK := &"HudClockLabel"
 const HUD_BRAND := &"HudBrandLabel"
@@ -153,6 +155,14 @@ static func build_hud() -> Theme:
 	_apply_button(t, HUD_BUTTON, hud_btn, TEXT, 14)
 	t.set_type_variation(HUD_GOLD_BUTTON, &"Button")
 	_apply_button(t, HUD_GOLD_BUTTON, _hud_button_styles(BRASS, BRASS_HI), INK, 14)
+	t.set_type_variation(HUD_ICON_BUTTON, &"Button")
+	var ring := {
+		"normal": _hud_box(CHARCOAL_LO, BRASS, 12, 2, 2, 0, 0),
+		"hover": _hud_box(CHARCOAL, BRASS_HI, 12, 2, 2, 0, 0),
+		"pressed": _hud_box(BRASS, CREAM, 12, 2, 2, 0, 0),
+		"disabled": _hud_box(CHARCOAL_LO, Color("#4A4F66"), 12, 2, 2, 0, 0),
+	}
+	_apply_button(t, HUD_ICON_BUTTON, ring, BRASS_HI, 14)
 	t.set_type_variation(HUD_TAB, &"Button")
 	var tab := {
 		"normal": _hud_box(CHARCOAL_LO, BRASS_LO, 8, 1, 12, 6, 0),

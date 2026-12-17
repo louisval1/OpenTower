@@ -17,6 +17,26 @@ signal lift_overlay_toggled(on: bool)
 signal tower_report_toggled(on: bool)
 ## Emitted when the Finance report window opens or closes (button or F key).
 signal finance_report_toggled(on: bool)
+## Emitted when a build-bar tab is chosen by the player (button press), with the catalog tab id.
+signal tab_chosen(tab_id: String)
+## Emitted when the sim speed changes (button, hotkey or auto-pause); 0 is paused.
+signal speed_changed(speed: int)
+## Emitted when the sim enters (true) or leaves (false) pause.
+signal pause_toggled(on: bool)
+## Emitted via notify_placement_committed() when a placement was built.
+signal placement_committed(def_id: String, cell: Vector2i, floor: int)
+## Emitted via notify_placement_rejected() when a placement attempt failed; reason is player text.
+signal placement_rejected(def_id: String, reason: String)
+## Emitted by inspect_placement() when a facility is selected (uid) or the selection is cleared (-1).
+signal facility_selected(placement_uid: int)
+## Emitted when a window closes; window_id is the target id, e.g. `hud.window.tower_report`.
+signal window_closed(window_id: StringName)
+## Emitted via notify_dock_toggled() when a dock collapses or expands; side is &"left" or &"right".
+signal dock_toggled(side: StringName, collapsed: bool)
+## Emitted when the visible world rect (camera view) changes; rect is in world pixels.
+signal camera_moved(rect: Rect2)
+## Emitted when the Help button or F1 is used and the input filter allows it.
+signal help_requested
 
 const COST_OK := Color("#E9E1D3")
 const COST_SHORT := Color("#D9534F")
@@ -89,6 +109,14 @@ var _fin_graph: FinanceGraph
 var _fin_prev: Button
 var _fin_next: Button
 var _fin_index: int = -1  ## Selected closed-quarter index; -1 follows the latest.
+var _title_label: Label
+var _help_button: Button
+var _speed_box: HBoxContainer
+var _input_filter: Callable = Callable()
+var _extra_targets: Dictionary = {}  ## id (StringName) -> Control, set by register_target()
+var _last_speed: int = -1
+var _last_camera_rect: Rect2 = Rect2()
+var _shaft_editor_hooked: bool = false
 const STATUS_COLORS := {"green": "#7DB35A", "amber": "#E3C13B", "red": "#D9534F"}
 
 const WAIT_COLORS: Array[Color] = [Color("#9C9A94"), Color("#7DB35A"), Color("#E3C13B"), Color("#E8862E"),
@@ -154,13 +182,23 @@ func _pointer_exited() -> void:
 func _build_top_bar() -> void:
 	var bar := _panel(false)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)  # 24 pushed the Finance button off a 1280 wide screen
+	row.add_theme_constant_override("separation", 6)  # 24 pushed the Finance button off a 1280 wide screen
 	bar.add_child(row)
 	_top_row = row
 	var title := Label.new()
 	title.text = tr("OpenTower")
 	title.theme_type_variation = ThemeBuilder.HUD_BRAND
 	row.add_child(title)
+	_title_label = title
+	_help_button = Button.new()
+	_help_button.theme_type_variation = ThemeBuilder.HUD_ICON_BUTTON
+	_help_button.text = "?"
+	_help_button.custom_minimum_size = Vector2(24, 24)
+	_help_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_help_button.focus_mode = Control.FOCUS_NONE
+	_help_button.tooltip_text = tr("Help (F1)")
+	_help_button.pressed.connect(_request_help)
+	row.add_child(_help_button)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -217,7 +255,7 @@ func _build_bottom_bar() -> void:
 		b.theme_type_variation = ThemeBuilder.HUD_TAB
 		b.toggle_mode = true
 		var id := String(t["id"])
-		b.pressed.connect(_show_tab.bind(id))
+		b.pressed.connect(_on_tab_pressed.bind(id))
 		_tab_row.add_child(b)
 		_tab_buttons[id] = b
 	var tools := HBoxContainer.new()
@@ -232,7 +270,9 @@ func _build_bottom_bar() -> void:
 	_undo_button.icon = _icon("undo")
 	_undo_button.add_theme_constant_override("icon_max_width", TOOL_ICON_PX)
 	_undo_button.tooltip_text = tr("Undo the last placement (Ctrl+Z)")
-	_undo_button.pressed.connect(func() -> void: undo_pressed.emit())
+	_undo_button.pressed.connect(func() -> void:
+		if _allow(&"undo", &"hud.tools.undo"):
+			undo_pressed.emit())
 	tools.add_child(_undo_button)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(0, CARD_SIZE.y + 8.0)
@@ -251,7 +291,11 @@ func _add_tool(parent: Control, label: String, tool: int) -> void:
 	b.icon = _icon(label.to_lower())
 	b.add_theme_constant_override("icon_max_width", TOOL_ICON_PX)
 	b.toggle_mode = true
-	b.pressed.connect(func() -> void: tool_chosen.emit(tool))
+	b.pressed.connect(func() -> void:
+		if _allow(&"choose_tool", _tool_target_id(tool)):
+			tool_chosen.emit(tool)
+		else:
+			_refresh_highlights())
 	parent.add_child(b)
 	_tool_buttons[tool] = b
 
@@ -337,7 +381,11 @@ func _show_tab(tab_id: String) -> void:
 		if locked:
 			tip += "\n" + tr("Needs tier %d") % def.tier
 		b.tooltip_text = tip
-		b.pressed.connect(func() -> void: item_chosen.emit(def.id))
+		b.pressed.connect(func() -> void:
+			if _allow(&"choose_item", StringName(HudTargets.ITEM_PREFIX + String(def.id))):
+				item_chosen.emit(def.id)
+			else:
+				_refresh_highlights())
 		_item_row.add_child(b)
 		_item_buttons[def.id] = b
 	_refresh_highlights()
@@ -384,6 +432,7 @@ func bind_simulation(sim: Simulation) -> void:
 		push_warning("Hud.bind_simulation called before setup(); ignoring")
 		return
 	_sim = sim
+	_last_speed = sim.speed()
 	_refresh_legend()
 	_clock_label = Label.new()
 	_clock_label.theme_type_variation = ThemeBuilder.HUD_CLOCK
@@ -391,8 +440,8 @@ func bind_simulation(sim: Simulation) -> void:
 	_quarter_label.theme_type_variation = ThemeBuilder.HUD_CAPTION
 	_top_row.add_child(_clock_label)
 	_top_row.add_child(_quarter_label)
-	_top_row.move_child(_clock_label, 2)  # after title and spacer, before funds
-	_top_row.move_child(_quarter_label, 3)
+	_top_row.move_child(_clock_label, 3)  # after title, help and spacer, before funds
+	_top_row.move_child(_quarter_label, 4)
 	var speeds := HBoxContainer.new()
 	speeds.add_theme_constant_override("separation", 4)
 	for s: int in sim.config.speeds:
@@ -406,7 +455,8 @@ func bind_simulation(sim: Simulation) -> void:
 		speeds.add_child(b)
 		_speed_buttons[s] = b
 	_top_row.add_child(speeds)
-	_top_row.move_child(speeds, 4)
+	_speed_box = speeds
+	_top_row.move_child(speeds, 5)
 	_build_toast()
 	_build_tier_ui()
 	sim.tier_changed.connect(_on_tier_changed)
@@ -421,6 +471,7 @@ func bind_simulation(sim: Simulation) -> void:
 ## Shows the inspector line for a placement in the status label (no-op until bound).
 ## Connect BuildController.selection_changed to this; pass null to clear.
 func inspect_placement(p: TowerModel.Placement) -> void:
+	facility_selected.emit(-1 if p == null else p.uid)
 	if p == null:
 		set_status("")
 		return
@@ -448,6 +499,7 @@ func facility_text(p: TowerModel.Placement) -> String:
 
 
 func _process(_delta: float) -> void:
+	poll_camera()
 	if _sim_dirty:
 		_sim_dirty = false
 		_refresh_sim()
@@ -471,10 +523,15 @@ func _refresh_sim() -> void:
 		_refresh_finance()
 	for s: int in _speed_buttons:
 		(_speed_buttons[s] as Button).set_pressed_no_signal(s == _sim.speed())
+	_note_speed(_sim.speed())
 
 
 func _choose_speed(s: int) -> void:
 	if _sim == null:
+		return
+	var act := &"toggle_pause" if s == 0 else &"set_speed"
+	if not _allow(act, HudTargets.speed_id(s)):
+		_refresh_sim()  # put the toggle highlight back
 		return
 	if s != 0:
 		_speed_before_pause = s
@@ -484,6 +541,10 @@ func _choose_speed(s: int) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
+	if k != null and k.pressed and not k.echo and k.keycode == KEY_F1:
+		_request_help()
+		get_viewport().set_input_as_handled()
+		return
 	if k != null and k.pressed and not k.echo and k.keycode == KEY_T and not k.ctrl_pressed \
 			and not k.meta_pressed and not k.alt_pressed and _report_button != null:
 		_report_button.button_pressed = not _report_button.button_pressed
@@ -492,7 +553,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if k != null and k.pressed and not k.echo and k.keycode == KEY_F and not k.ctrl_pressed \
 			and not k.meta_pressed and not k.alt_pressed and _fin_button != null:
-		set_finance_report(not _fin.visible)
+		if _allow(&"toggle_finance_report", &"hud.top.finance"):
+			set_finance_report(not _fin.visible)
 		get_viewport().set_input_as_handled()
 		return
 	if k != null and k.pressed and not k.echo and k.keycode == KEY_L and not k.ctrl_pressed \
@@ -584,6 +646,11 @@ func show_shaft(shaft_uid: int) -> void:
 				_pointer_exited())
 		add_child(_lift_editor)
 		_lift_editor.setup(_model, _sim)
+	if not _shaft_editor_hooked:
+		_shaft_editor_hooked = true
+		_lift_editor.visibility_changed.connect(func() -> void:
+			if not _lift_editor.visible:
+				window_closed.emit(&"hud.window.lift_editor"))
 	_lift_editor.show_shaft(shaft_uid)
 
 
@@ -604,7 +671,7 @@ func _build_lift_overlay_ui() -> void:
 	_lift_button.tooltip_text = tr("Show lift waits per floor (L)")
 	_lift_button.pressed.connect(_on_lift_overlay_pressed)
 	_top_row.add_child(_lift_button)
-	_top_row.move_child(_lift_button, 2)
+	_top_row.move_child(_lift_button, 3)
 	_legend = PanelContainer.new()
 	_legend.theme = _theme
 	_legend.theme_type_variation = ThemeBuilder.HUD_BAR
@@ -621,6 +688,9 @@ func _build_lift_overlay_ui() -> void:
 
 
 func _on_lift_overlay_pressed() -> void:
+	if not _allow(&"toggle_lift_overlay", &"hud.lift.button"):
+		_lift_button.set_pressed_no_signal(_legend.visible)  # also reverts the L hotkey's flip
+		return
 	_legend.visible = _lift_button.button_pressed
 	lift_overlay_toggled.emit(_lift_button.button_pressed)
 
@@ -672,7 +742,7 @@ func _build_tier_ui() -> void:
 	_tier_bar = ProgressBar.new()
 	_tier_bar.max_value = 1.0
 	_tier_bar.show_percentage = false
-	_tier_bar.custom_minimum_size = Vector2(60, 10)
+	_tier_bar.custom_minimum_size = Vector2(36, 10)
 	_tier_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_tier_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top_row.add_child(_tier_bar)
@@ -687,6 +757,8 @@ func _build_tier_ui() -> void:
 	_top_row.add_child(_report_button)
 	_top_row.move_child(_report_button, _tier_bar.get_index() + 1)
 	_build_finance_ui()
+	get_viewport().size_changed.connect(_fit_top_bar)
+	_fit_top_bar.call_deferred()
 	_report = PanelContainer.new()
 	_report.visible = false
 	_report.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -742,11 +814,17 @@ func _build_tier_ui() -> void:
 
 
 func _on_report_pressed() -> void:
+	if not _allow(&"toggle_tower_report", &"hud.top.report"):
+		_report_button.set_pressed_no_signal(_report.visible)  # also reverts the T hotkey's flip
+		return
+	var was_open := _report.visible
 	_report.visible = _report_button.button_pressed
 	if _report.visible:
 		set_finance_report(false)  # the two windows share one spot
 		_refresh_report(_sim.tier_progress())
 	tower_report_toggled.emit(_report.visible)
+	if was_open and not _report.visible:
+		window_closed.emit(&"hud.window.tower_report")
 
 
 func _refresh_report(prog: Dictionary) -> void:
@@ -795,11 +873,33 @@ func set_finance_report(on: bool) -> void:
 		return
 	_fin.visible = on
 	_fin_button.set_pressed_no_signal(on)
+	if not on:
+		window_closed.emit(&"hud.window.finance")
 	if on:
 		set_tower_report(false)
 		_fin_index = -1
 		_refresh_finance()
 	finance_report_toggled.emit(on)
+
+
+## When the top row's minimum width exceeds the viewport, the two report buttons collapse to
+## "T" / "F" ring glyphs (tooltips keep the full names) so every top bar control stays on screen.
+func _fit_top_bar() -> void:
+	if _report_button == null or _fin_button == null or not is_inside_tree():
+		return
+	_set_report_buttons_compact(false)
+	var avail := get_viewport().get_visible_rect().size.x - 40.0  # bar margins
+	_set_report_buttons_compact(_top_row.get_combined_minimum_size().x > avail)
+
+
+func _set_report_buttons_compact(compact: bool) -> void:
+	var pairs: Array = [[_report_button, "Tower report", "T"], [_fin_button, "Finance report", "F"]]
+	for p: Array in pairs:
+		var b := p[0] as Button
+		b.text = tr(p[2]) if compact else tr(p[1])
+		b.theme_type_variation = ThemeBuilder.HUD_ICON_BUTTON if compact else ThemeBuilder.HUD_BUTTON
+		b.custom_minimum_size = Vector2(24, 24) if compact else Vector2.ZERO
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER if compact else Control.SIZE_FILL
 
 
 func _build_finance_ui() -> void:
@@ -809,7 +909,11 @@ func _build_finance_ui() -> void:
 	_fin_button.toggle_mode = true
 	_fin_button.focus_mode = Control.FOCUS_NONE
 	_fin_button.tooltip_text = tr("Income and costs per quarter (F)")
-	_fin_button.pressed.connect(func() -> void: set_finance_report(_fin_button.button_pressed))
+	_fin_button.pressed.connect(func() -> void:
+		if _allow(&"toggle_finance_report", &"hud.top.finance"):
+			set_finance_report(_fin_button.button_pressed)
+		else:
+			_fin_button.set_pressed_no_signal(_fin.visible))
 	_top_row.add_child(_fin_button)
 	_top_row.move_child(_fin_button, _report_button.get_index() + 1)
 	_fin = PanelContainer.new()
@@ -913,3 +1017,227 @@ func _refresh_finance() -> void:
 	var cur_l: Ledger = _sim.current_ledger()
 	_fin_graph.set_data(nets, labels, cur_l.total_net(), true)
 	_fin_todate.text = HudFormat.to_date_line(_sim.clock.quarter(), cur_l)
+
+
+# --- Tutorial / guide hooks (design/ui/tutorial-ux-spec.md section 13) ------------------------
+# Additive only. The guide layer reads ids, rects and signals; it never touches HUD internals.
+
+## Installs the input gate. The callable receives (action_id: StringName, target_id: StringName) and
+## returns allow/deny: a bool, {"allow": bool, "reason": String}, [allow, reason], or a String
+## (empty = allow, otherwise the deny reason); see HudTargets.normalize_reply(). It is consulted before
+## the HUD applies a player input (buttons and hotkeys alike). A deny shows the reason in the status line.
+## Action ids: choose_item, choose_tool, choose_tab, undo, set_speed, toggle_pause, toggle_lift_overlay,
+## toggle_tower_report, toggle_finance_report, help. Pass an empty Callable to remove the gate.
+func set_input_filter(filter: Callable) -> void:
+	_input_filter = filter
+
+
+## True when the input may proceed. On deny, shows the reason (if any) in the status line.
+func _allow(action: StringName, target: StringName) -> bool:
+	if not _input_filter.is_valid():
+		return true
+	var reply := HudTargets.normalize_reply(_input_filter.call(action, target))
+	if not reply["allow"]:
+		if String(reply["reason"]) != "":
+			set_status(String(reply["reason"]))
+		return false
+	return true
+
+
+func _tool_target_id(tool: int) -> StringName:
+	match tool:
+		BuildController.Tool.INSPECT: return &"hud.tools.inspect"
+		BuildController.Tool.BULLDOZE: return &"hud.tools.bulldoze"
+		BuildController.Tool.PAN: return &"hud.tools.pan"
+	return &""
+
+
+func _on_tab_pressed(tab_id: String) -> void:
+	if not _allow(&"choose_tab", StringName(HudTargets.TAB_PREFIX + tab_id)):
+		_refresh_highlights()
+		return
+	_show_tab(tab_id)
+	tab_chosen.emit(tab_id)
+
+
+func _request_help() -> void:
+	if _allow(&"help", &"hud.top.help"):
+		help_requested.emit()
+
+
+func _note_speed(speed: int) -> void:
+	if speed == _last_speed:
+		return
+	var was_paused := _last_speed == 0
+	_last_speed = speed
+	speed_changed.emit(speed)
+	if (speed == 0) != was_paused:
+		pause_toggled.emit(speed == 0)
+
+
+## Registers a Control under an id so a not-yet-built part of the HUD (docks, minimap, floor navigator)
+## becomes resolvable by get_ui_target() without changing this file. Pass null to unregister.
+func register_target(id: StringName, control: Control) -> void:
+	if control == null:
+		_extra_targets.erase(id)
+	else:
+		_extra_targets[id] = control
+
+
+## Resolves a stable `hud.*` id to its Control, or null when it is unknown or not built (yet).
+## Build items resolve only while their tab is open; use get_reveal_path() to open it first.
+func get_ui_target(id: StringName) -> Control:
+	var all := _target_controls(id)
+	return null if all.is_empty() else all[0]
+
+
+## All controls behind an id (e.g. date = clock plus quarter label); empty when not built.
+func _target_controls(id: StringName) -> Array[Control]:
+	var out: Array[Control] = []
+	var c: Control = null
+	if _extra_targets.has(id):
+		c = _extra_targets[id] as Control
+		if is_instance_valid(c):
+			out.append(c)
+		return out
+	var tab := HudTargets.tab_id_of(id)
+	var item := HudTargets.item_id_of(id)
+	var speed := HudTargets.speed_of(id)
+	if tab != "":
+		c = _tab_buttons.get(tab) as Control
+	elif item != "":
+		c = _item_buttons.get(item) as Control
+	elif speed >= 0:
+		c = _speed_buttons.get(speed) as Control
+	else:
+		match String(id):
+			"hud.top.menu": c = _title_label
+			"hud.top.help": c = _help_button
+			"hud.top.date":
+				for d: Control in [_clock_label, _quarter_label]:
+					if d != null:
+						out.append(d)
+				return out
+			"hud.top.speed": c = _speed_box
+			"hud.top.funds": c = _funds_label
+			"hud.top.population": c = _pop_label
+			"hud.top.prestige":
+				for d: Control in [_tier_plate, _tier_bar]:
+					if d != null:
+						out.append(d)
+				return out
+			"hud.top.report": c = _report_button
+			"hud.top.finance": c = _fin_button
+			"hud.tools.inspect": c = _tool_buttons.get(BuildController.Tool.INSPECT) as Control
+			"hud.tools.bulldoze": c = _tool_buttons.get(BuildController.Tool.BULLDOZE) as Control
+			"hud.tools.pan": c = _tool_buttons.get(BuildController.Tool.PAN) as Control
+			"hud.tools.overlays", "hud.lift.button": c = _lift_button
+			"hud.tools.undo": c = _undo_button
+			"hud.window.tower_report": c = _report
+			"hud.window.finance": c = _fin
+			"hud.window.lift_editor": c = _lift_editor
+			"hud.status": c = _status
+			"hud.toast": c = _toast_stack
+			_: c = null  # docks, minimap, floor_nav, redo: not built yet
+	if c != null and is_instance_valid(c):
+		out.append(c)
+	return out
+
+
+## Global (screen) rect of a target, the union for multi-node ids; Rect2() when not built.
+## Computed on demand, so it is always current after a resize.
+func get_target_rect(id: StringName) -> Rect2:
+	var rect := Rect2()
+	var first := true
+	for c in _target_controls(id):
+		rect = c.get_global_rect() if first else rect.merge(c.get_global_rect())
+		first = false
+	return rect
+
+
+## True when the target exists, is visible in the tree and has a non-empty rect.
+func is_target_visible(id: StringName) -> bool:
+	var all := _target_controls(id)
+	if all.is_empty():
+		return false
+	for c in all:
+		if not c.is_visible_in_tree() or c.size.x <= 0.0 or c.size.y <= 0.0:
+			return false
+	return true
+
+
+## Ids to open first so the target becomes visible, outermost first: the build tab for an item or
+## a tab other than the open one, the report button for its window, the dock handle for dock content.
+## Empty when the target needs no reveal (or is unknown).
+func get_reveal_path(id: StringName) -> Array[StringName]:
+	var path: Array[StringName] = []
+	var item := HudTargets.item_id_of(id)
+	if item != "" and _catalog != null:
+		var def := _catalog.get_def(item)
+		if def != null and def.tab != _tab:
+			path.append(StringName(HudTargets.TAB_PREFIX + def.tab))
+		return path
+	match String(id):
+		"hud.window.tower_report":
+			if not is_tower_report_open():
+				path.append(&"hud.top.report")
+		"hud.window.finance":
+			if not is_finance_report_open():
+				path.append(&"hud.top.finance")
+		"hud.minimap", "hud.floor_nav":
+			if _extra_targets.has(&"hud.dock.right.handle") and not is_target_visible(id):
+				path.append(&"hud.dock.right.handle")
+	return path
+
+
+## Screen position of the centre of a tower cell, via the same canvas transform the camera drives.
+func world_to_screen(cell: Vector2i) -> Vector2:
+	var centre := TowerGrid.cell_to_world(cell) + Vector2(TowerGrid.CELL_W, TowerGrid.FLOOR_H) * 0.5
+	return get_viewport().get_canvas_transform() * centre
+
+
+## Screen rect of the placement ghost: the active build item's footprint under the mouse, or Rect2()
+## (zero size) when no item is armed, the pointer is over the HUD or the catalog is not set up.
+## Recomputed from the hover cell with the controller's own rule (facilities centre on the cursor);
+## it does not read TowerView's preview, so it also works before the first preview is drawn.
+func placement_ghost_rect() -> Rect2:
+	if _catalog == null or _active_item == "" or _active_tool != BuildController.Tool.PLACE or _over_count > 0:
+		return Rect2()
+	var def := _catalog.get_def(_active_item)
+	if def == null:
+		return Rect2()
+	var ct := get_viewport().get_canvas_transform()
+	var hover := TowerGrid.world_to_cell(ct.affine_inverse() * get_viewport().get_mouse_position())
+	var cell := hover if def.is_structure() else Vector2i(hover.x - def.width / 2, hover.y)
+	var w := 1 if def.is_structure() else def.width
+	var h := 1 if def.is_structure() else def.floors_tall
+	var top_left := ct * TowerGrid.cell_to_world(Vector2i(cell.x, cell.y + h - 1))
+	return Rect2(top_left, ct.basis_xform(Vector2(w * TowerGrid.CELL_W, h * TowerGrid.FLOOR_H)))
+
+
+## Emits camera_moved when the visible world rect changed since the last call. Runs every frame from
+## _process; callable directly (tests, or after a programmatic camera jump).
+func poll_camera() -> void:
+	var vp := get_viewport()
+	if vp == null:
+		return
+	var rect := vp.get_canvas_transform().affine_inverse() * Rect2(Vector2.ZERO, vp.get_visible_rect().size)
+	if not rect.is_equal_approx(_last_camera_rect):
+		_last_camera_rect = rect
+		camera_moved.emit(rect)
+
+
+## Call after the build controller placed a facility (main.gd owns that event; it is not visible to the HUD).
+## Emits placement_committed. Not wired yet: main.gd (or the tower code) should call it.
+func notify_placement_committed(def_id: String, cell: Vector2i, floor: int) -> void:
+	placement_committed.emit(def_id, cell, floor)
+
+
+## Call when a placement attempt failed; reason is the player-facing text (TowerModel.result_text).
+func notify_placement_rejected(def_id: String, reason: String) -> void:
+	placement_rejected.emit(def_id, reason)
+
+
+## Call when a dock collapses or expands (docks are not built yet). side is &"left" or &"right".
+func notify_dock_toggled(side: StringName, collapsed: bool) -> void:
+	dock_toggled.emit(side, collapsed)
