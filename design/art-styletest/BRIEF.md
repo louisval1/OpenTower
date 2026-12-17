@@ -7,6 +7,7 @@ Drafted by the art director agent. Style blocks were rebuilt from the style name
 - Rooms and stairs have a transparent background. Show a cut-away back wall, floor slab and ceiling slab, with the cut edges flush to the image border.
 - Lobby and empty floor are opaque, full-bleed strips.
 - No text, letters, numbers or readable signs. Use blank frames and abstract marks.
+- Interior view: every room is seen from inside, as if the viewer stood in the room and its front wall were removed. The back wall is an interior wall: wallpaper or paint, skirting board, wainscot or dado, shelving, framed art. The room shows no building exterior, facade, street-level storefront, outward-facing awning, sign or door seen from outside. A window is set into the back wall and seen from inside, with frame depth, a sill and optional interior curtains or blinds. It shows only a small, simple outdoor view, never the building's outside. Doors are interior doors, seen from the room side.
 
 ## Files: assets/art_styletest/<slug>/<room>_<variant>.png
 Slugs: gouache, vector, diorama, inkwash, print.
@@ -25,7 +26,7 @@ Slugs: gouache, vector, diorama, inkwash, print.
 Original 2D game asset for a tower-sim cutaway. {style_block}
 Room: {room}. Output exactly {size} px, PNG. Straight-on orthographic side view, 64 px per metre, floor height 256 px.
 Scene: {scene}
-HARD RULES: exact pixel size; original design, do not copy or imitate any existing game or franchise; no text, letters, numbers or readable signage; no people or animals; no perspective; no border or frame outside the room; transparent background for rooms and stairs, opaque full-bleed for lobby and floor strips.
+HARD RULES: INTERIOR VIEW ONLY: we look into the room from inside, never at its outside; the back wall is an interior wall (paint or wallpaper, skirting, wainscot, shelving, art); no building exterior, facade, street-level storefront, exterior awning, exterior sign or door seen from outside; windows are small, set in the back wall and seen from inside (frame depth, sill) showing only a small outdoor view; exact pixel size; original design, do not copy or imitate any existing game or franchise; no text, letters, numbers or readable signage; no people or animals; no perspective; no border or frame outside the room; transparent background for rooms and stairs, opaque full-bleed for lobby and floor strips.
 ```
 
 ## Style blocks (paste verbatim as {style_block})
@@ -43,23 +44,23 @@ HARD RULES: exact pixel size; original design, do not copy or imitate any existi
 ## Scenes (same scene text for every style; accent slots refer to each style's swatch in the order listed, A = 2nd swatch, B = 3rd, C = 4th)
 
 **Office Suite (576x256)**
-- openplan: Two rows of four low desks with monitors and chairs, a tall filing cabinet at the right and a potted plant. The back wall has accent A. A wide window shows a city skyline.
-- executive: One large corner office with an L-shaped desk, a high-back chair, a low sofa, a floor lamp and a framed abstract picture. The back wall has accent B. A tall window shows a distant harbour.
-- studio: A creative studio with a big central worktable, easels, hanging pendant lamps, a shelf of boxes and a pinboard of colour swatches. The back wall has accent C. A round window shows treetops.
+- openplan: Two rows of four low desks with monitors and chairs, a tall filing cabinet at the right and a potted plant. The back wall has accent A. A wide interior-view window in the back wall, with frame depth and sill, shows a small city skyline.
+- executive: One large corner office with an L-shaped desk, a high-back chair, a low sofa, a floor lamp and a framed abstract picture. The back wall has accent B. A tall interior-view window in the back wall, with frame depth and sill, shows a small distant harbour.
+- studio: A creative studio with a big central worktable, easels, hanging pendant lamps, a shelf of boxes and a pinboard of colour swatches. The back wall has accent C. A round interior-view window in the back wall, with a deep frame and sill, shows small treetops.
 
 **Apartment (896x256)**
-- studio: One open room with a bed in the left alcove, a small kitchen strip in the middle, a two-seat sofa and a TV on a low cabinet. The back wall has accent A. A window shows rooftops.
-- family: A wide home with a dining table of four chairs, a kids' corner with toy blocks, a big sofa, a fridge and a wall clock without numerals. The back wall has accent B. A window shows a park.
-- loft: A tall bookcase across the left third, a reading chair, a hanging-plant row, a mezzanine bed and a spiral lamp. The back wall has accent C. A big arched window shows sunset hills.
+- studio: One open room with a bed in the left alcove, a small kitchen strip in the middle, a two-seat sofa and a TV on a low cabinet. The back wall has accent A. A small interior-view window in the back wall, with frame depth and sill and simple interior curtains, shows rooftops.
+- family: A wide home with a dining table of four chairs, a kids' corner with toy blocks, a big sofa, a fridge and a wall clock without numerals. The back wall has accent B. A small interior-view window in the back wall, with frame depth and sill, shows a park.
+- loft: A tall bookcase across the left third, a reading chair, a hanging-plant row, a mezzanine bed and a spiral lamp. The back wall has accent C. A big arched interior-view window in the back wall, with a deep frame and sill, shows small sunset hills.
 
 **Snack Bar (768x256)**
-- coffee: A long counter with stools, an espresso machine, hanging mugs, a pastry case and a pendant-lamp row. The back wall has accent A. A window shows a rainy street.
-- noodle: A U-shaped bar with a steaming pot, hanging lanterns, a bowl stack, small stools and a noren curtain with no writing. The back wall has accent B. A window shows a night alley.
-- bakery: Wooden shelves of bread loaves, a glass cake case, a flour-dusted worktable, a rolling pin and a striped awning. The back wall has accent C. A window shows a sunny square.
+- coffee: A long counter with stools, an espresso machine, hanging mugs, a pastry case and a pendant-lamp row. The back wall has accent A. A small interior-view window in the back wall, with frame depth and sill and rain on the glass, shows a rainy street. It is not a shopfront window.
+- noodle: A U-shaped bar with a steaming pot, hanging lanterns, a bowl stack, small stools and a noren curtain with no writing hung in an interior kitchen doorway in the back wall. The back wall has accent B. A small interior-view window in the back wall, with frame depth and sill, shows a night alley.
+- bakery: Wooden shelves of bread loaves, a glass cake case, a flour-dusted worktable, a rolling pin and a striped fabric shade hung inside over the display shelves and cake case, as interior decor and not an exterior awning. The back wall has accent C. A small interior-view window in the back wall, with frame depth and sill, shows a sunny square.
 
-**Lobby (768x256, opaque)**: A grand lobby with a reception desk in the centre, a lift door set into the left wall, two benches, a rug, tall plants and a chandelier. The back wall has accent B. Wide glass doors on the right show a bright street.
+**Lobby (768x256, opaque)**: A grand lobby with a reception desk in the centre, a lift door set into the left wall, two benches, a rug, tall plants and a chandelier. The back wall has accent B. On the right wall, a pair of interior entrance doors with glass panes, seen from inside with door frames and a threshold, show a small bright street beyond. There is no exterior facade, canopy or sign.
 
-**Empty floor (512x256, opaque)**: A calm, bare floor with an even wall, a plain floor, a baseboard and one small window. There is one low bench and one plant, and nothing else. Keep contrast and detail low. The wall is the style's quietest neutral.
+**Empty floor (512x256, opaque)**: A calm, bare floor with an even wall, a plain floor, a baseboard and one small interior-view window with frame depth and sill. There is one low bench and one plant, and nothing else. Keep contrast and detail low. The wall is the style's quietest neutral.
 
 **Stairs (384x256)**: A dog-leg staircase rising left to right, with a railing, a landing in the middle, a small wall lamp and open sides so it connects to floors above and below. The back wall has accent A.
 
