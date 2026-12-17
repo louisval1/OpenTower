@@ -51,6 +51,11 @@ func defer_steps(steps: int) -> void:
 
 
 ## True when the next tick opens a new game minute (no minute in progress).
+## Fraction of the next tick already elapsed (0..1), for drawing between ticks.
+func sub_fraction() -> float:
+	return clampf(_acc, 0.0, 1.0)
+
+
 func at_minute_start() -> bool:
 	return ticks_done == 0 or ticks_done >= ticks_per_minute
 

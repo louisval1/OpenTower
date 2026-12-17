@@ -48,7 +48,7 @@
 	"cleaning": {"shift_from": 480, "shift_to": 1020, "problem_feed_unservable": true},
 	"staff": {"stairs_only_plus_staff_shafts": true},
 	"lifts": {
-		"step_seconds": 5, "floor_steps": 1, "door_steps": 1, "board_per_step": 2, "alight_per_step": 3,
+		"step_seconds": 1, "floor_s": 2.5, "express_floor_s": 0.8, "door_s": 4, "board_s": 1,
 		"car_capacity": 10, "default_depart_wait_s": 10, "peak_depart_wait_s": 20, "stop_prob": 0.5,
 		"max_lift_legs": 3, "transfer_bias_min": 0.5, "route_alternatives": 2, "lift_giveup_minutes": 30,
 		"stress": {"lift_wait_rate": 2.0, "ride_rate": 0.3, "car_comfort": 0.75, "ride_crowd_mult": 1.0},

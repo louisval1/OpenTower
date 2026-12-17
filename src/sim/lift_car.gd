@@ -15,6 +15,7 @@ var floor: int = 0
 var dir: int = 0  ## 1 up, -1 down, 0 none.
 var state: State = State.IDLE
 var timer: int = 0  ## Steps spent in the current movement or door phase.
+var progress: int = 0  ## Milli-floors covered towards the next floor while MOVING (0..999).
 var dwell: int = 0  ## Quiet steps since the last boarding while loading.
 var target: int = -1  ## Floor a dispatch or park order sends the car to, -1 none.
 var target_dir: int = 0  ## Direction the car serves after reaching `target`.
@@ -31,7 +32,7 @@ func to_dict() -> Dictionary:
 	var rs: Array = []
 	for r: Rider in riders:
 		rs.append([r.uid, r.dest, r.requested, r.board_step])
-	return {"idx": idx, "floor": floor, "dir": dir, "state": int(state), "timer": timer, "dwell": dwell,
+	return {"idx": idx, "floor": floor, "dir": dir, "state": int(state), "timer": timer, "progress": progress, "dwell": dwell,
 			"target": target, "target_dir": target_dir, "nonstop": nonstop, "retiring": retiring, "riders": rs}
 
 
@@ -58,6 +59,7 @@ func load_dict(d: Dictionary) -> bool:
 	dir = int(d["dir"])
 	state = st as State
 	timer = int(d["timer"])
+	progress = int(d.get("progress", 0))
 	dwell = int(d["dwell"])
 	target = int(d["target"])
 	target_dir = int(d["target_dir"])

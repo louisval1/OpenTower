@@ -25,10 +25,16 @@ class Block extends RefCounted:
 
 var loaded: bool = false
 var step_seconds: int = 0
-var floor_steps: int = 0
+var floor_steps: int = 0  ## Derived: steps per floor (rounded up); motion itself uses fixed-point progress.
 var door_steps: int = 0
 var board_per_step: int = 0
 var alight_per_step: int = 0
+## Seconds per floor (local), per floor (express shafts; 0 = floor_seconds / speed_mult), to open or close
+## the doors, and per boarding or alighting passenger. Data keys floor_s, express_floor_s, door_s, board_s.
+var floor_seconds: float = 0.0
+var express_floor_seconds: float = 0.0
+var door_seconds: float = 0.0
+var board_seconds: float = 0.0
 var car_capacity: int = 0
 var default_depart_wait_s: int = 0
 var peak_depart_wait_s: int = 0
@@ -48,9 +54,35 @@ var queue_draw_max: int = 0
 var blocks: Array[Block] = []
 var _missing: Array[String] = []
 
-const _KEYS: Array[String] = ["step_seconds", "floor_steps", "door_steps", "board_per_step",
-		"alight_per_step", "car_capacity", "default_depart_wait_s", "peak_depart_wait_s", "stop_prob",
+const _KEYS: Array[String] = ["step_seconds", "car_capacity", "default_depart_wait_s", "peak_depart_wait_s", "stop_prob",
 		"max_lift_legs", "route_alternatives", "lift_giveup_minutes", "stress", "overlay", "blocks"]
+
+
+const _LEGACY: Dictionary = {"floor_s": "floor_steps", "door_s": "door_steps", "board_s": "board_per_step"}
+
+
+## Reads the motion numbers: seconds keys (floor_s, express_floor_s, door_s, board_s) or, for the old
+## calibration, step counts (floor_steps, door_steps, board_per_step, alight_per_step).
+func _read_motion(d: Dictionary) -> void:
+	var st: float = float(step_seconds)
+	if d.has("floor_s"):
+		floor_seconds = float(d["floor_s"])
+		express_floor_seconds = float(d.get("express_floor_s", 0.0))
+		door_seconds = float(d.get("door_s", 0.0))
+		board_seconds = float(d.get("board_s", 0.0))
+		floor_steps = maxi(1, ceili(floor_seconds / st - 0.000001)) if st > 0.0 else 0
+		door_steps = maxi(1, ceili(door_seconds / st - 0.000001)) if st > 0.0 else 0
+		board_per_step = maxi(1, floori(st / board_seconds + 0.000001)) if board_seconds > 0.0 else 0
+		alight_per_step = board_per_step
+	else:
+		floor_steps = int(d.get("floor_steps", 0))
+		door_steps = int(d.get("door_steps", 0))
+		board_per_step = int(d.get("board_per_step", 0))
+		alight_per_step = int(d.get("alight_per_step", 0))
+		floor_seconds = float(floor_steps) * st
+		door_seconds = float(door_steps) * st
+		board_seconds = st / float(board_per_step) if board_per_step > 0 else 0.0
+		express_floor_seconds = 0.0
 
 
 ## Builds from the parsed "lifts" dictionary.
@@ -61,10 +93,10 @@ static func from_dict(d: Dictionary) -> LiftConfig:
 		if not d.has(key):
 			c._missing.append("missing key 'lifts.%s'" % key)
 	c.step_seconds = int(d.get("step_seconds", 0))
-	c.floor_steps = int(d.get("floor_steps", 0))
-	c.door_steps = int(d.get("door_steps", 0))
-	c.board_per_step = int(d.get("board_per_step", 0))
-	c.alight_per_step = int(d.get("alight_per_step", 0))
+	c._read_motion(d)
+	for key2: String in ["floor_s", "door_s", "board_s"]:
+		if not d.has(key2) and not d.has(_LEGACY[key2]):
+			c._missing.append("missing key 'lifts.%s'" % key2)
 	c.car_capacity = int(d.get("car_capacity", 0))
 	c.default_depart_wait_s = int(d.get("default_depart_wait_s", 0))
 	c.peak_depart_wait_s = int(d.get("peak_depart_wait_s", 0))
@@ -152,15 +184,16 @@ func mode_for(minute_of_day: int, weekend: bool) -> String:
 
 ## Seconds per floor of travel.
 func floor_s() -> float:
-	return float(floor_steps * step_seconds)
+	return floor_seconds
 
 
 ## Seconds to open or close the doors.
 func door_s() -> float:
-	return float(door_steps * step_seconds)
+	return door_seconds
 
 
-const _COPY_KEYS: Array[String] = ["loaded", "step_seconds", "floor_steps", "door_steps", "board_per_step",
+const _COPY_KEYS: Array[String] = ["loaded", "step_seconds", "floor_seconds", "express_floor_seconds",
+		"door_seconds", "board_seconds", "floor_steps", "door_steps", "board_per_step",
 		"alight_per_step", "car_capacity", "default_depart_wait_s", "peak_depart_wait_s", "stop_prob",
 		"max_lift_legs", "route_alternatives", "lift_giveup_minutes", "lift_wait_rate", "ride_rate",
 		"car_comfort", "ride_crowd_mult", "bin_minutes", "bins", "queue_draw_max"]
@@ -175,8 +208,8 @@ func to_dict() -> Dictionary:
 	var ws: Array = []
 	for w: float in wait_s:
 		ws.append(w)
-	return {"step_seconds": step_seconds, "floor_steps": floor_steps, "door_steps": door_steps,
-			"board_per_step": board_per_step, "alight_per_step": alight_per_step, "car_capacity": car_capacity,
+	return {"step_seconds": step_seconds, "floor_s": floor_seconds, "express_floor_s": express_floor_seconds,
+			"door_s": door_seconds, "board_s": board_seconds, "car_capacity": car_capacity,
 			"default_depart_wait_s": default_depart_wait_s, "peak_depart_wait_s": peak_depart_wait_s,
 			"stop_prob": stop_prob, "max_lift_legs": max_lift_legs, "route_alternatives": route_alternatives,
 			"lift_giveup_minutes": lift_giveup_minutes,
@@ -191,7 +224,9 @@ func load_dict(d: Dictionary) -> bool:
 	for k: String in _KEYS:
 		if not d.has(k):
 			return false
-	if not StateIO.nums(d, ["step_seconds", "floor_steps", "door_steps", "board_per_step", "alight_per_step",
+	var motion_keys: Array = ["floor_s", "door_s", "board_s"] if d.has("floor_s") \
+			else ["floor_steps", "door_steps", "board_per_step", "alight_per_step"]
+	if not StateIO.nums(d, motion_keys) or not StateIO.nums(d, ["step_seconds",
 			"car_capacity", "default_depart_wait_s", "peak_depart_wait_s", "stop_prob", "max_lift_legs",
 			"route_alternatives", "lift_giveup_minutes"]) or not StateIO.has_dict(d, "stress") \
 			or not StateIO.has_dict(d, "overlay") or not StateIO.has_arr(d, "blocks"):
