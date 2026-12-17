@@ -28,6 +28,10 @@ func test_other_rooms_keep_off_the_reserved_slot() -> void:
 	var s: BalanceSession = _session("")
 	var r: Dictionary = s.reserved_slot("penthouse_critic")
 	var f: int = int(r["floor"])
+	# A fresh model has no slabs: build lobby..reserved floor so the slot is a buildable cell run.
+	s.model.funds = 20000000
+	for sf: int in range(0, f + 1):
+		assert_bool(s.ensure_slab(sf, 0, BalanceSession.LOT)).is_true()
 	var x: int = int(r["x"])
 	assert_bool(s._slot_free(x, f, 9, "office")).is_false()
 	assert_bool(s._slot_free(x, f, 12, "penthouse_critic")).is_true()  # its own slot is open to it
