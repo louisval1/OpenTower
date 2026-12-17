@@ -35,6 +35,7 @@ var touch_router: TouchGestureRouter = TouchGestureRouter.load_from_file(TOUCH_C
 
 func _ready() -> void:
 	_register_actions()
+	input_mode.set_initial_touch(InputModeService.platform_prefers_touch())
 	touch_router.pan.connect(func(d: Vector2) -> void: pan_by_screen(-d))
 	touch_router.pinch_step.connect(zoom_step_at)
 	_apply_zoom()

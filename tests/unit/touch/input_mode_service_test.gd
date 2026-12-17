@@ -38,3 +38,20 @@ func test_override_beats_detection() -> void:
 	assert_bool(_s.is_touch()).is_true()
 	_s.set_override(InputModeService.Override.AUTO)
 	assert_bool(_s.is_touch()).is_false()
+
+
+func test_initial_touch_starts_in_touch_without_signal() -> void:
+	var seen: Array[int] = []
+	_s.input_mode_changed.connect(func(m: int) -> void: seen.append(m))
+	_s.set_initial_touch(true)
+	assert_bool(_s.is_touch()).is_true()
+	assert_array(seen).is_empty()
+	# The first real touch event must not flip the mode (the HUD would re-lay out mid-tap).
+	_s.notify_event(InputEventScreenTouch.new())
+	assert_array(seen).is_empty()
+
+
+func test_initial_touch_false_is_mouse() -> void:
+	_s.set_initial_touch(true)
+	_s.set_initial_touch(false)
+	assert_bool(_s.is_touch()).is_false()

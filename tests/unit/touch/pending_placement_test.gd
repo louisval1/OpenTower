@@ -119,3 +119,13 @@ func test_hud_blocker_sees_build_bar_and_not_world() -> void:
 	var vp := _m.get_viewport().get_visible_rect().size
 	assert_bool(hud.blocks_point(Vector2(vp.x * 0.5, vp.y - 4.0))).is_true()
 	assert_bool(hud.blocks_point(Vector2(vp.x * 0.5, vp.y * 0.4))).is_false()
+
+
+func test_tap_places_ghost_even_when_hud_left_pointer_over_ui_stuck() -> void:
+	# Regression: on touch there is no mouse_exited, so a card tap left _over_ui true and the
+	# next world tap produced no ghost / Confirm bar (iPad dpr 2).
+	_touch()
+	_ctl.select_tool(BuildController.Tool.PLACE, "floor")
+	_ctl.set_pointer_over_ui(true)
+	_ctl._on_touch_tap(_screen(_cell()))
+	assert_bool(_ctl.has_pending()).is_true()

@@ -343,6 +343,7 @@ func _touch_world_pos(screen_pos: Vector2) -> void:
 
 
 func _on_touch_tap(pos: Vector2) -> void:
+	_over_ui = false  # the router already rejected taps that began on the HUD; touch has no mouse_exited
 	if tool == Tool.PAN:
 		return
 	if _handle_at(pos) != RunHandles.Handle.NONE:
@@ -379,6 +380,7 @@ func _touch_ghost_pos(screen_pos: Vector2) -> Vector2:
 
 
 func _on_touch_long_press(pos: Vector2) -> void:
+	_over_ui = false
 	# Long-press never builds; it inspects the cell (card UI is batch 2).
 	_touch_world_pos(pos)
 	_inspect(_hover)
@@ -386,6 +388,7 @@ func _on_touch_long_press(pos: Vector2) -> void:
 
 
 func _on_touch_drag_started(start: Vector2) -> void:
+	_over_ui = false
 	_drag_pointer = start
 	# Handles take priority over painting a new run.
 	var h := _handle_at(start)
