@@ -1,0 +1,184 @@
+class_name TowerView
+extends Node2D
+## Draws the tower cross-section with placeholder art (palette from design/GDD.md section 12).
+##
+## Pure presentation: reads TowerModel and TowerGrid, owns no game state. Only the visible
+## world rectangle is drawn. Redraws on model.changed, preview changes and camera movement.
+
+const SLAB := Color("#3B4250")
+const WALL := Color("#8C8F96")
+const LOBBY_WALL := Color("#B9B3A5")
+const GROUND := Color("#4A3F36")
+const LOT_LINE := Color("#F2B33D", 0.5)
+const GRID_LINE := Color(1, 1, 1, 0.07)
+const AMBER := Color("#F2B33D")
+const GHOST_OK := Color("#5FA36A", 0.55)
+const GHOST_BAD := Color("#D9534F", 0.55)
+const TEXT := Color("#1E2A3F")
+const LABEL_TEXT := Color("#E9E1D3")
+
+var model: TowerModel
+## Camera used for culling; if null the viewport canvas transform is used.
+var camera: CameraRig:
+	set(value):
+		camera = value
+		if camera != null and not camera.moved.is_connected(queue_redraw):
+			camera.moved.connect(queue_redraw)
+var show_grid: bool = false:
+	set(value):
+		show_grid = value
+		queue_redraw()
+
+var _preview: Array[Dictionary] = []
+var _selected: TowerModel.Placement
+
+
+## Binds the model and redraws when it changes.
+func setup(m: TowerModel) -> void:
+	model = m
+	model.changed.connect(queue_redraw)
+	queue_redraw()
+
+
+## Shows ghost rectangles: {cell:Vector2i, size:Vector2i, valid:bool, label:String}.
+func set_preview(rects: Array[Dictionary]) -> void:
+	_preview = rects
+	queue_redraw()
+
+
+func clear_preview() -> void:
+	if not _preview.is_empty():
+		_preview = []
+		queue_redraw()
+
+
+## Highlights a placement (or clears with null).
+func set_selected(p: TowerModel.Placement) -> void:
+	_selected = p
+	queue_redraw()
+
+
+func _visible_rect() -> Rect2:
+	if camera != null:
+		return camera.get_visible_world_rect()
+	return get_viewport().get_canvas_transform().affine_inverse() * get_viewport_rect()
+
+
+func _draw() -> void:
+	if model == null:
+		return
+	var vis := _visible_rect().grow(float(TowerGrid.CELL_W))
+	var zoom_f := camera.zoom.x if camera != null else 1.0
+	var font := ThemeDB.fallback_font
+	var fsize := clampi(roundi(14.0 / zoom_f), 14, 28)
+	var lot_w := float(TowerGrid.LOT_CELLS * TowerGrid.CELL_W)
+
+	# Ground and underground fill across the whole visible width.
+	if vis.end.y > 0.0:
+		draw_rect(Rect2(vis.position.x, 0.0, vis.size.x, vis.end.y), GROUND)
+
+	var x0 := clampi(floori(vis.position.x / TowerGrid.CELL_W), 0, TowerGrid.LOT_CELLS)
+	var x1 := clampi(ceili(vis.end.x / TowerGrid.CELL_W), 0, TowerGrid.LOT_CELLS)
+	var f_lo := maxi(TowerGrid.MIN_FLOOR, ceili(-vis.end.y / TowerGrid.FLOOR_H) - 1)
+	var f_hi := mini(TowerGrid.MAX_FLOOR, ceili(-vis.position.y / TowerGrid.FLOOR_H) - 1)
+
+	_draw_structure(x0, x1, f_lo, f_hi)
+	if show_grid:
+		_draw_grid(x0, x1, f_lo, f_hi)
+
+	# Lot outline.
+	var top := float(-(TowerGrid.MAX_FLOOR + 1) * TowerGrid.FLOOR_H)
+	var bottom := float(-TowerGrid.MIN_FLOOR * TowerGrid.FLOOR_H)
+	draw_rect(Rect2(0.0, top, lot_w, bottom - top), LOT_LINE, false, 2.0 / zoom_f)
+	draw_line(Vector2(vis.position.x, 0.0), Vector2(vis.end.x, 0.0), SLAB, 3.0 / zoom_f)
+
+	# Floor labels at the left of the lot.
+	for f in range(f_lo, f_hi + 1):
+		var y := float(-f * TowerGrid.FLOOR_H) - 8.0
+		draw_string(font, Vector2(-64.0, y), TowerGrid.floor_label(f), HORIZONTAL_ALIGNMENT_RIGHT, 52.0, fsize, LABEL_TEXT)
+
+	_draw_facilities(vis, font, fsize, zoom_f)
+
+	if _selected != null:
+		draw_rect(_placement_rect(_selected).grow(2.0), AMBER, false, 3.0 / zoom_f)
+
+	for r in _preview:
+		var cell: Vector2i = r["cell"]
+		var sz: Vector2i = r["size"]
+		var rect := Rect2(TowerGrid.cell_to_world(Vector2i(cell.x, cell.y + sz.y - 1)), Vector2(sz.x * TowerGrid.CELL_W, sz.y * TowerGrid.FLOOR_H))
+		var ok: bool = r["valid"]
+		draw_rect(rect, GHOST_OK if ok else GHOST_BAD)
+		draw_rect(rect, Color(GHOST_OK.r, GHOST_OK.g, GHOST_OK.b, 1.0) if ok else Color(GHOST_BAD.r, GHOST_BAD.g, GHOST_BAD.b, 1.0), false, 2.0 / zoom_f)
+		var label: String = r.get("label", "")
+		if label != "":
+			draw_string(font, rect.position + Vector2(4.0, -6.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color.WHITE)
+
+
+func _placement_rect(p: TowerModel.Placement) -> Rect2:
+	var top_left := TowerGrid.cell_to_world(Vector2i(p.cell.x, p.cell.y + p.floors_tall - 1))
+	return Rect2(
+		top_left,
+		Vector2(p.width * TowerGrid.CELL_W, p.floors_tall * TowerGrid.FLOOR_H - TowerGrid.SLAB_H)
+	)
+
+
+func _draw_structure(x0: int, x1: int, f_lo: int, f_hi: int) -> void:
+	for f in range(f_lo, f_hi + 1):
+		var run_start := -1
+		var run_kind := ""
+		for x in range(x0, x1 + 1):
+			var kind := model.structure_at(Vector2i(x, f)) if x < x1 else ""
+			if kind != run_kind:
+				if run_kind != "":
+					_draw_run(run_start, x, f, run_kind)
+				run_start = x
+				run_kind = kind
+
+
+func _draw_run(xa: int, xb: int, f: int, kind: String) -> void:
+	var p := TowerGrid.cell_to_world(Vector2i(xa, f))
+	var w := float((xb - xa) * TowerGrid.CELL_W)
+	var wall_h := float(TowerGrid.FLOOR_H - TowerGrid.SLAB_H)
+	draw_rect(Rect2(p, Vector2(w, wall_h)), LOBBY_WALL if kind == "lobby" else WALL)
+	draw_rect(Rect2(p + Vector2(0.0, wall_h), Vector2(w, TowerGrid.SLAB_H)), SLAB)
+
+
+func _draw_grid(x0: int, x1: int, f_lo: int, f_hi: int) -> void:
+	var y_top := float(-(f_hi + 1) * TowerGrid.FLOOR_H)
+	var y_bot := float(-f_lo * TowerGrid.FLOOR_H)
+	for x in range(x0, x1 + 1):
+		var wx := float(x * TowerGrid.CELL_W)
+		draw_line(Vector2(wx, y_top), Vector2(wx, y_bot), GRID_LINE)
+	for f in range(f_lo, f_hi + 2):
+		var wy := float(-f * TowerGrid.FLOOR_H)
+		draw_line(Vector2(x0 * TowerGrid.CELL_W, wy), Vector2(x1 * TowerGrid.CELL_W, wy), GRID_LINE)
+
+
+func _draw_facilities(vis: Rect2, font: Font, fsize: int, zoom_f: float) -> void:
+	for p in model.placements():
+		var rect := _placement_rect(p)
+		if not rect.intersects(vis):
+			continue
+		var def := model.catalog.get_def(p.def_id)
+		var col := def.color if def != null else Color.MAGENTA
+		var inner := rect.grow(-2.0)
+		draw_rect(inner, col)
+		draw_rect(inner, col.darkened(0.45), false, 2.0 / zoom_f)
+		if p.def_id == "stairs":
+			_draw_stairs(inner, p.floors_tall, col.darkened(0.5), zoom_f)
+		var name_text := def.name if def != null else p.def_id
+		var tc := TEXT if col.get_luminance() > 0.45 else Color.WHITE
+		draw_string(font, inner.position + Vector2(6.0, float(fsize) + 4.0), name_text, HORIZONTAL_ALIGNMENT_LEFT, inner.size.x - 8.0, fsize, tc)
+
+
+func _draw_stairs(inner: Rect2, floors: int, col: Color, zoom_f: float) -> void:
+	# Zigzag: one diagonal run per floor, alternating direction.
+	var seg_h := inner.size.y / float(floors)
+	for i in floors:
+		var y_top := inner.position.y + seg_h * i
+		var a := Vector2(inner.position.x + 6.0, y_top + seg_h - 6.0)
+		var b := Vector2(inner.end.x - 6.0, y_top + 6.0)
+		if i % 2 == 1:
+			a.x = inner.end.x - 6.0
+			b.x = inner.position.x + 6.0
+		draw_line(a, b, col, 3.0 / zoom_f)

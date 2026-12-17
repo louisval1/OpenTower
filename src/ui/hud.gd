@@ -1,0 +1,198 @@
+class_name Hud
+extends CanvasLayer
+## Top bar (funds, population, Prestige tier) and bottom build bar (tabs, items, tools).
+## Built in code; never mutates the model. See design/GDD.md section 11.
+
+## Emitted when a build item button is pressed.
+signal item_chosen(def_id: String)
+## Emitted when a tool button is pressed (a BuildController.Tool value).
+signal tool_chosen(tool: int)
+## Emitted when the Undo button is pressed.
+signal undo_pressed
+## Emitted when the pointer enters or leaves either bar.
+signal pointer_over_ui_changed(over: bool)
+
+const COST_OK := Color("#E9E1D3")
+const COST_SHORT := Color("#D9534F")
+const SELECT := Color("#F2B33D")
+
+var _model: TowerModel
+var _catalog: FacilityCatalog
+var _tab: String = ""
+var _active_item: String = ""
+var _active_tool: int = BuildController.Tool.INSPECT
+var _over_count: int = 0
+
+var _funds_label: Label
+var _pop_label: Label
+var _tier_label: Label
+var _status: Label
+var _tab_row: HBoxContainer
+var _item_row: HBoxContainer
+var _undo_button: Button
+var _tool_buttons: Dictionary = {}
+var _item_buttons: Dictionary = {}
+var _tab_buttons: Dictionary = {}
+
+
+## Builds the bars and binds them to the model.
+func setup(model: TowerModel, catalog: FacilityCatalog) -> void:
+	_model = model
+	_catalog = catalog
+	_build_top_bar()
+	_build_bottom_bar()
+	model.funds_changed.connect(func(_f: int) -> void: _refresh_numbers())
+	model.changed.connect(_refresh_numbers)
+	if not catalog.tabs.is_empty():
+		_show_tab(String(catalog.tabs[0]["id"]))
+	_refresh_numbers()
+
+
+## Shows a short message above the build bar.
+func set_status(text: String) -> void:
+	if _status != null:
+		_status.text = text
+
+
+## Highlights the active tool and item (and switches to the item's tab).
+func set_active(tool: int, def_id: String) -> void:
+	_active_tool = tool
+	_active_item = def_id if tool == BuildController.Tool.PLACE else ""
+	if _active_item != "":
+		var def := _catalog.get_def(_active_item)
+		if def != null and def.tab != _tab:
+			_show_tab(def.tab)
+	_refresh_highlights()
+
+
+func _panel(anchor_bottom: bool) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	p.set_anchors_preset(Control.PRESET_BOTTOM_WIDE if anchor_bottom else Control.PRESET_TOP_WIDE)
+	p.grow_vertical = Control.GROW_DIRECTION_BEGIN if anchor_bottom else Control.GROW_DIRECTION_END
+	p.mouse_entered.connect(_pointer_entered)
+	p.mouse_exited.connect(_pointer_exited)
+	add_child(p)
+	return p
+
+
+func _pointer_entered() -> void:
+	_over_count += 1
+	pointer_over_ui_changed.emit(true)
+
+
+func _pointer_exited() -> void:
+	_over_count = maxi(0, _over_count - 1)
+	if _over_count == 0:
+		pointer_over_ui_changed.emit(false)
+
+
+func _build_top_bar() -> void:
+	var bar := _panel(false)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 24)
+	bar.add_child(row)
+	var title := Label.new()
+	title.text = tr("OpenTower")
+	title.add_theme_color_override("font_color", SELECT)
+	row.add_child(title)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(spacer)
+	_funds_label = Label.new()
+	_pop_label = Label.new()
+	_tier_label = Label.new()
+	for l: Label in [_funds_label, _pop_label, _tier_label]:
+		row.add_child(l)
+
+
+func _build_bottom_bar() -> void:
+	var bar := _panel(true)
+	var col := VBoxContainer.new()
+	bar.add_child(col)
+	_status = Label.new()
+	_status.text = ""
+	col.add_child(_status)
+	var top := HBoxContainer.new()
+	col.add_child(top)
+	_tab_row = HBoxContainer.new()
+	_tab_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(_tab_row)
+	for t in _catalog.tabs:
+		var b := Button.new()
+		b.text = tr(String(t["name"]))
+		b.toggle_mode = true
+		var id := String(t["id"])
+		b.pressed.connect(_show_tab.bind(id))
+		_tab_row.add_child(b)
+		_tab_buttons[id] = b
+	var tools := HBoxContainer.new()
+	top.add_child(tools)
+	_add_tool(tools, "Inspect", BuildController.Tool.INSPECT)
+	_add_tool(tools, "Bulldoze", BuildController.Tool.BULLDOZE)
+	_add_tool(tools, "Move", BuildController.Tool.PAN)
+	_undo_button = Button.new()
+	_undo_button.text = tr("Undo")
+	_undo_button.tooltip_text = tr("Undo the last placement (Ctrl+Z)")
+	_undo_button.pressed.connect(func() -> void: undo_pressed.emit())
+	tools.add_child(_undo_button)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, 64)
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(scroll)
+	_item_row = HBoxContainer.new()
+	scroll.add_child(_item_row)
+
+
+func _add_tool(parent: Control, label: String, tool: int) -> void:
+	var b := Button.new()
+	b.text = tr(label)
+	b.toggle_mode = true
+	b.pressed.connect(func() -> void: tool_chosen.emit(tool))
+	parent.add_child(b)
+	_tool_buttons[tool] = b
+
+
+func _show_tab(tab_id: String) -> void:
+	_tab = tab_id
+	for c in _item_row.get_children():
+		c.queue_free()
+	_item_buttons.clear()
+	for def in _catalog.defs_in_tab(tab_id):
+		var b := Button.new()
+		b.toggle_mode = true
+		var locked := def.tier > _model.tier
+		b.disabled = locked
+		b.text = "%s\n%s" % [tr(def.name), HudFormat.money(def.cost) + (" /cell" if def.is_structure() else "")]
+		var tip := "%s - %s - %s" % [tr(def.name), HudFormat.money(def.cost), HudFormat.size_text(def.width, def.floors_tall)]
+		if locked:
+			tip += "\n" + tr("Needs tier %d") % def.tier
+		b.tooltip_text = tip
+		b.pressed.connect(func() -> void: item_chosen.emit(def.id))
+		_item_row.add_child(b)
+		_item_buttons[def.id] = b
+	_refresh_highlights()
+	_refresh_numbers()
+
+
+func _refresh_numbers() -> void:
+	if _model == null or _funds_label == null:
+		return
+	_funds_label.text = tr("Funds") + " " + HudFormat.money(_model.funds)
+	_pop_label.text = tr("Population") + " %d" % _model.population()
+	_tier_label.text = tr("Prestige tier") + " %d" % _model.tier
+	_undo_button.disabled = not _model.can_undo()
+	for id: String in _item_buttons:
+		var def := _catalog.get_def(id)
+		var b: Button = _item_buttons[id]
+		b.add_theme_color_override("font_color", COST_SHORT if _model.funds < def.cost else COST_OK)
+
+
+func _refresh_highlights() -> void:
+	for id: String in _item_buttons:
+		(_item_buttons[id] as Button).set_pressed_no_signal(id == _active_item)
+	for t: int in _tool_buttons:
+		(_tool_buttons[t] as Button).set_pressed_no_signal(t == _active_tool and _active_item == "")
+	for id: String in _tab_buttons:
+		(_tab_buttons[id] as Button).set_pressed_no_signal(id == _tab)
