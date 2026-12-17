@@ -262,3 +262,13 @@ func test_anim_flip_alternates_slowly_and_is_offset_per_uid() -> void:
 
 func test_anim_path_for_inserts_anim() -> void:
 	assert_str(PeopleView.anim_path_for("res://a/char_body1_cw1_sheet_96x128.png")).is_equal("res://a/char_body1_cw1_anim_sheet_96x128.png")
+
+
+func test_cull_rect_keeps_off_lot_street_approach_x() -> void:
+	# Camera showing the left lot edge plus the street approach strip: x = -street_approach_cells must stay inside the rect.
+	var cw := float(TowerGrid.CELL_W)
+	var vis := Rect2(-9.0 * cw, -2.0 * float(TowerGrid.FLOOR_H), 12.0 * cw, 2.0 * float(TowerGrid.FLOOR_H))
+	var cells := PeopleView.cull_rect_cells(vis)
+	assert_bool(cells.has_point(Vector2(-8.0, 0.5))).is_true()
+	var right := Rect2(float(TowerGrid.LOT_CELLS - 3) * cw, vis.position.y, 12.0 * cw, vis.size.y)
+	assert_bool(PeopleView.cull_rect_cells(right).has_point(Vector2(float(TowerGrid.LOT_CELLS + 8), 0.5))).is_true()
