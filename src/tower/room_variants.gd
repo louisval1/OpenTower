@@ -16,6 +16,7 @@ var _size_suffix: Dictionary = {}  ## def id -> "WxH": one image over the whole 
 var _anim: Dictionary = {}  ## def id -> {"fps": float, "frames": Array[String]}
 var _sky: Dictionary = {}  ## sky lobby art: tiles, tile_px, endcaps, endcap_px
 var _seats: Dictionary = {}  ## def id -> Array (per variant) of PackedFloat32Array chair centre x in px from the room left
+var _seat_dirs: Dictionary = {}  ## def id -> Array (per variant) of PackedInt32Array, 1 = seat faces right, -1 = left
 var _lobby_run: Dictionary = {}  ## ground lobby run art: tiles, tile_px, endcaps [left, right], endcap_px, entrance_tile
 
 
@@ -64,6 +65,15 @@ static func from_dict(d: Dictionary) -> RoomVariants:
 			xs.sort()
 			per_variant.append(xs)
 		rv._seats[str(id)] = per_variant
+	var sf: Dictionary = d.get("seat_facing", {}) as Dictionary
+	for id: Variant in sf:
+		var dirs_per_variant: Array = []
+		for lst: Variant in sf[id] as Array:
+			var dirs := PackedInt32Array()
+			for v: Variant in lst as Array:
+				dirs.append(-1 if int(v) < 0 else 1)
+			dirs_per_variant.append(dirs)
+		rv._seat_dirs[str(id)] = dirs_per_variant
 	var sk: Dictionary = d.get("sky_lobby", {}) as Dictionary
 	if not sk.is_empty():
 		var tl: Array[String] = []
@@ -96,6 +106,25 @@ func seat_anchors(def_id: String, variant: int) -> PackedFloat32Array:
 	if variant < 0 or variant >= per_variant.size():
 		return PackedFloat32Array()
 	return per_variant[variant] as PackedFloat32Array
+
+
+## Facing (1 right, -1 left) of each chair of a variant, parallel to `seat_anchors`; empty when none are listed.
+func seat_facings(def_id: String, variant: int) -> PackedInt32Array:
+	var per_variant: Array = _seat_dirs.get(def_id, []) as Array
+	if variant < 0 or variant >= per_variant.size():
+		return PackedInt32Array()
+	return per_variant[variant] as PackedInt32Array
+
+
+## True when the person on chair `index` faces left. False (face right, or keep movement facing) when the
+## room lists no facing or `index` is out of range; use `has_seat_facing` to tell those apart.
+static func seat_faces_left(facings: PackedInt32Array, index: int) -> bool:
+	return index >= 0 and index < facings.size() and facings[index] < 0
+
+
+## True when `facings` gives a facing for chair `index` (the room has facing data and the chair exists).
+static func has_seat_facing(facings: PackedInt32Array, index: int) -> bool:
+	return index >= 0 and index < facings.size()
 
 
 ## Drawn x (cells) of a seated person: the chair `anchors[hash(uid) % size]` of a room whose left edge is

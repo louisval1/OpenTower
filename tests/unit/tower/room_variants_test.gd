@@ -103,7 +103,50 @@ func test_seat_anchors_listed_sorted_and_in_room() -> void:
 			if i > 0:
 				assert_float(a[i]).is_greater_equal(a[i - 1])
 	assert_int(rv.seat_anchors("office", 99).size()).is_equal(0)
-	assert_int(rv.seat_anchors("snack_bar", 0).size()).is_equal(0)
+	assert_int(rv.seat_anchors("snack_bar", 99).size()).is_equal(0)
+	assert_int(rv.seat_anchors("apartment", 0).size()).is_equal(0)
+
+
+func test_food_room_seat_tables_well_formed() -> void:
+	var rv: RoomVariants = _variants()
+	var rooms: Dictionary = {"snack_bar": [4, 768.0], "bistro": [3, 1280.0]}
+	for id: String in rooms:
+		assert_int(rv.count(id)).is_equal(int((rooms[id] as Array)[0]))
+		for v: int in rv.count(id):
+			var a: PackedFloat32Array = rv.seat_anchors(id, v)
+			var f: PackedInt32Array = rv.seat_facings(id, v)
+			assert_int(a.size()).is_between(4, 8)
+			assert_int(f.size()).is_equal(a.size())
+			for i: int in a.size():
+				assert_float(a[i]).is_between(0.0, float((rooms[id] as Array)[1]))
+				assert_int(absi(f[i])).is_equal(1)
+				if i > 0:
+					assert_float(a[i]).is_greater_equal(a[i - 1])
+
+
+func test_every_listed_facing_matches_its_anchors_and_offices_have_none() -> void:
+	var rv: RoomVariants = _variants()
+	for id: String in ["office", "snack_bar", "bistro"]:
+		for v: int in rv.count(id):
+			var n: int = rv.seat_facings(id, v).size()
+			assert_bool(n == 0 or n == rv.seat_anchors(id, v).size()).is_true()
+	assert_int(rv.seat_facings("office", 0).size()).is_equal(0)
+	assert_int(rv.seat_facings("snack_bar", 99).size()).is_equal(0)
+
+
+func test_seat_facing_lookup_helpers() -> void:
+	var f := PackedInt32Array([1, -1, 1])
+	assert_bool(RoomVariants.seat_faces_left(f, 0)).is_false()
+	assert_bool(RoomVariants.seat_faces_left(f, 1)).is_true()
+	assert_bool(RoomVariants.seat_faces_left(f, 3)).is_false()
+	assert_bool(RoomVariants.seat_faces_left(f, -1)).is_false()
+	assert_bool(RoomVariants.has_seat_facing(f, 2)).is_true()
+	assert_bool(RoomVariants.has_seat_facing(f, 3)).is_false()
+	assert_bool(RoomVariants.has_seat_facing(PackedInt32Array(), 0)).is_false()
+	var rv: RoomVariants = _variants()
+	var facings: PackedInt32Array = rv.seat_facings("snack_bar", 0)
+	assert_bool(RoomVariants.seat_faces_left(facings, 1)).is_true()
+	assert_bool(RoomVariants.seat_faces_left(facings, 0)).is_false()
 
 
 func test_seat_x_snaps_deterministically_within_room() -> void:
