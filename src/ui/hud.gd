@@ -18,6 +18,16 @@ signal tower_report_toggled(on: bool)
 ## Emitted when the Finance report window opens or closes (button or F key).
 signal finance_report_toggled(on: bool)
 
+## Touch Confirm bar buttons (routed to BuildController by Main).
+signal confirm_pressed
+signal cancel_pressed
+## Floating Zoom +/- buttons: +1 in, -1 out.
+signal zoom_pressed(step: int)
+## Hand toggle: one finger pans even with a paint tool armed.
+signal hand_toggled(on: bool)
+## Quick build toggle: build on release without Confirm (touch only).
+signal quick_build_toggled(on: bool)
+
 const COST_OK := Color("#E9E1D3")
 const COST_SHORT := Color("#D9534F")
 ## Short-of-funds text on the dark card (lighter than COST_SHORT so it reads at 4.5:1).
@@ -40,6 +50,16 @@ const PAPER_STATUS_COLORS := {"green": "#2E7D4F", "amber": "#8A6100", "red": "#B
 const TOOL_ICON_PX := 24
 
 var _theme: Theme
+var _touch: bool = false
+var _cluster: TouchCluster
+var _card: InspectCard
+var _bottom_bar: PanelContainer
+var _brand: Label
+## Left-handed setting: mirrors the floating cluster to the bottom-left (Options UI not built yet).
+var left_handed: bool = false:
+	set(v):
+		left_handed = v
+		_layout_touch()
 var _tier_plate: Control
 var _hint_strip: Control
 var _model: TowerModel
@@ -103,6 +123,7 @@ func setup(model: TowerModel, catalog: FacilityCatalog) -> void:
 	_build_top_bar()
 	_build_bottom_bar()
 	_build_lift_overlay_ui()
+	_build_touch_ui()
 	model.funds_changed.connect(func(_f: int) -> void: _refresh_numbers())
 	model.changed.connect(_refresh_numbers)
 	if not catalog.tabs.is_empty():
@@ -140,6 +161,131 @@ func _panel(anchor_bottom: bool) -> PanelContainer:
 	return p
 
 
+## True when a screen point lies on interactive HUD (touch-down hit test; mouse_entered never fires for touch).
+## Wire with CameraRig.set_touch_ui_blocker(hud.blocks_point).
+func blocks_point(pos: Vector2) -> bool:
+	for c in get_children():
+		if c is Control and _blocks(c as Control, pos):
+			return true
+	return false
+
+
+func _blocks(c: Control, pos: Vector2) -> bool:
+	if not c.visible:
+		return false
+	if c.mouse_filter == Control.MOUSE_FILTER_STOP and c.get_global_rect().has_point(pos):
+		return true
+	for ch in c.get_children():
+		if ch is Control and _blocks(ch as Control, pos):
+			return true
+	return false
+
+
+## Switches touch presentation: floating cluster, 48 px targets, portrait/landscape layout.
+func set_touch_mode(on: bool) -> void:
+	_touch = on
+	_cluster.visible = on
+	var floor_px := TouchCluster.MIN_TARGET if on else 0.0
+	var sized: Array[Control] = [_undo_button, _report_button, _fin_button, _lift_button, _fin_prev, _fin_next]
+	sized.append_array(_speed_buttons.values())
+	sized.append_array(_tool_buttons.values())
+	for c in sized:
+		if c != null:
+			c.custom_minimum_size = Vector2(floor_px, floor_px)
+	if not on:
+		_card.close()
+	_layout_touch()
+
+
+## Mirrors BuildController.pending_changed into the Confirm bar.
+func set_pending(active: bool, info: Dictionary) -> void:
+	_cluster.set_pending(active, info)
+	_layout_touch()
+
+
+## Syncs the Hand / Quick build toggle buttons.
+func set_touch_toggles(hand_on: bool, quick_on: bool) -> void:
+	_cluster.set_toggles(hand_on, quick_on)
+
+
+## Opens the long-press detail card for the cell: name, floor, size, cost, upkeep, tier and the sim line.
+func show_cell_card(cell: Vector2i) -> void:
+	var p := _model.placement_at(cell)
+	var lines := PackedStringArray()
+	if p != null:
+		var def := _catalog.get_def(p.def_id)
+		if def == null:
+			return
+		lines.append(tr("Floor %s, %s") % [TowerGrid.floor_label(p.cell.y), HudFormat.size_text(p.width, p.floors_tall)])
+		lines.append(tr("Cost %s, refund %s") % [HudFormat.money(def.cost), HudFormat.money(_model.refund_for_placement(p))])
+		var upkeep := FacilitySim.from_def(def).upkeep_per_quarter
+		if upkeep > 0:
+			lines.append(tr("Upkeep %s per quarter") % HudFormat.money(upkeep))
+		if def.tier > 1:
+			lines.append(tr("Needs tier %d") % def.tier)
+		var live := facility_text(p)
+		if live != "":
+			lines.append(live)
+		_card.show_card(tr(def.name), lines)
+	else:
+		var kind := _model.structure_at(cell)
+		if kind == "":
+			_card.close()
+			return
+		var sdef := _catalog.get_def(kind)
+		lines.append(tr("Floor %s") % TowerGrid.floor_label(cell.y))
+		lines.append(tr("Refund %s") % HudFormat.money(_catalog.refund_for(sdef)))
+		_card.show_card(tr(sdef.name), lines)
+	_layout_touch()
+
+
+## Closes the long-press detail card.
+func close_card() -> void:
+	_card.close()
+
+
+func _build_touch_ui() -> void:
+	_cluster = TouchCluster.new()
+	_cluster.visible = false
+	_cluster.theme = _theme
+	add_child(_cluster)
+	_cluster.cancel_pressed.connect(func() -> void: cancel_pressed.emit())
+	_cluster.undo_pressed.connect(func() -> void: undo_pressed.emit())
+	_cluster.confirm_pressed.connect(func() -> void: confirm_pressed.emit())
+	_cluster.zoom_pressed.connect(func(step: int) -> void: zoom_pressed.emit(step))
+	_cluster.hand_toggled.connect(func(on: bool) -> void: hand_toggled.emit(on))
+	_cluster.quick_build_toggled.connect(func(on: bool) -> void: quick_build_toggled.emit(on))
+	_card = InspectCard.new()
+	_card.theme = _theme
+	_card.theme_type_variation = ThemeBuilder.HUD_WINDOW
+	add_child(_card)
+	_bottom_bar.resized.connect(_layout_touch)
+	get_viewport().size_changed.connect(_layout_touch)
+
+
+## Positions the floating cluster above the build bar (mirrored when left-handed) and the card under the
+## top bar. Portrait (h > w) hides the brand title to keep the top row on one line. 16 px margins, 24 px
+## bottom; real display insets are not read yet (spec section 6, task 11).
+func _layout_touch() -> void:
+	if _cluster == null or not is_inside_tree():
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var portrait := vp.y > vp.x
+	if _brand != null:
+		_brand.visible = not (_touch and portrait)
+	if not _touch:
+		return
+	_cluster.reset_size()
+	var cs := _cluster.get_combined_minimum_size()
+	_cluster.size = cs
+	var bar_top := _bottom_bar.get_global_rect().position.y if _bottom_bar != null else vp.y - 24.0
+	var x := 16.0 if left_handed else vp.x - 16.0 - cs.x
+	_cluster.position = Vector2(x, minf(bar_top, vp.y - 24.0) - 8.0 - cs.y)
+	if _card.visible:
+		_card.reset_size()
+		_card.position = Vector2(vp.x - 16.0 - _card.size.x if not left_handed else 16.0, 72.0)
+
+
 func _pointer_entered() -> void:
 	_over_count += 1
 	pointer_over_ui_changed.emit(true)
@@ -160,6 +306,7 @@ func _build_top_bar() -> void:
 	var title := Label.new()
 	title.text = tr("OpenTower")
 	title.theme_type_variation = ThemeBuilder.HUD_BRAND
+	_brand = title
 	row.add_child(title)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -197,6 +344,7 @@ func _stat_plate(caption: String, value: Label, min_w: float) -> Control:
 
 func _build_bottom_bar() -> void:
 	var bar := _panel(true)
+	_bottom_bar = bar
 	var col := VBoxContainer.new()
 	bar.add_child(col)
 	_status = Label.new()

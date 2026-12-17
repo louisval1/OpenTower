@@ -1,0 +1,10 @@
+{
+	"_doc": "Touch gesture tuning. Spec: design/ui/touch-controls-spec.md sections 1-2. Times in ms, distances in logical px.",
+	"slop_px": 10.0,
+	"tap_max_ms": 350,
+	"long_press_ms": 450,
+	"long_press_ring_show_ms": 150,
+	"pinch_zoom_in_ratio": 1.30,
+	"pinch_zoom_out_ratio": 0.77,
+	"ghost_offset_px": 64.0
+}
