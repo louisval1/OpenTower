@@ -1,6 +1,7 @@
 # AR-018: Glossy 3D people animation sheets (smooth walking, idle, working, eating, waiting)
 
-- **Status:** delivered (pilot and batches 1–3, visitors pending)
+- **Status:** delivered
+- **Batch 4 2026-12-17:** Delivered char_visitor01 through char_visitor10 and `production/qa/evidence/anim_batch4_check.png`. All 160 cells passed offline geometry and uniqueness checks. Accessories remain visible throughout walk, idle and wait. Generated parts vary slightly in shading and fit. Seated poses omit carried props. In-game motion untested.
 - **Batch 3 2026-12-17:** Both cleaners and both luggage guests delivered with production/qa/evidence/anim_batch3_check.png. Added spray bottles to the apron uniforms. Restored var02 and var06 watch accessories and matched var10 trousers to indigo. 112 cells checked offline, retaining var02’s taller source scale. Generated fabrics vary slightly in shading. In-game motion untested.
 - **Batch 2 2026-12-17:** char_var01–12 and `production/qa/evidence/anim_batch2_check.png` delivered. All 192 cells passed offline geometry checks. Generated clothing and limbs vary in shading and fit. The briefcase and umbrella are absent in the watch pose. In-game motion untested.
 - **Batch 1 2026-12-17:** 11 sheets and `production/qa/evidence/anim_batch1_check.png` delivered. All 176 cells passed offline geometry checks. Fuller typing arms on new sheets only. Generated limbs and torsos have some shading and silhouette differences from the originals. Rig and generation prompts in `tools/art/anim_rig/`.
