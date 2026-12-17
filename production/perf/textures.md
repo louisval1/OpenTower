@@ -34,3 +34,29 @@ Everything is `compress/mode=0` (lossless), so the export preset's `vram_texture
 - Quality risk: glossy gradients and soft specular highlights show 4x4 block banding and chroma bleed; alpha edges of the room silhouettes soften; dark areas band most. "Glossy 3D, crisp" is exactly where this shows. Keep people sheets (sharp alpha, packed frames) and UI icons lossless. Needs an A/B screenshot review at zoom 1.0 and 2.0 by art-director.
 - Web: desktop browsers expose S3TC/BPTC, mobile browsers expose ETC2/ASTC, so both `for_desktop` and `for_mobile` must be on in the preset to get compression everywhere; the exported pck then holds both encodings (roughly doubling that texture set in the pck, so pck grows rather than shrinks). Mode 3 (Basis Universal) ships one small file and transcodes at load to whatever the GPU supports, but costs load time on the single-threaded web build and is lower quality; test it on room art before choosing. In gl_compatibility ETC2 on desktop may be software-decoded, so verify the fallback path.
 - Alternative with no quality risk: lazy-load variants and dirty twins (audit section 4).
+
+## Art director verdict
+
+Date 2026-12-17. Verdict: **APPROVE FOR A SUBSET, pending A/B captures. Reject for the rest.** Reviewed: art bible sections 1, 4 (polished and crisp, one specular, no blur), a sample room (`env_penthouse_l3p1_640.png`), and `production/qa/evidence/perf-lifts-cloud-capture.png`. I did not run an encoder; the judgement is from the art and from known S3TC/ETC2 behaviour, so the captures below decide, not this text.
+
+What the art shows: the rooms are smooth painted-render surfaces: a window sky gradient (the worst banding case, a slow blue ramp), long lacquered-wood floor gradients, soft brass highlights and cream plaster walls. Alpha is mostly full-rect (room slabs), so alpha-edge softening is a minor risk for rooms; it matters for the `_glow` overlays and endcaps. At the default zoom 0.5 the textures are minified 2x and the cloud capture shows rooms as small, busy thumbnails: 4x4 block artefacts average out there. At 1x they are visible on skies and floors; at 2x (2x magnification) blocks and chroma bleed on the brass/wood edges will read as a quality drop, which contradicts pillar 1 and Tsuda's HD/crisp/polished goal. Zoom is player-controlled, so "default zoom only" is not a safe basis for approving hero art.
+
+| Category | Decision | Reason |
+|---|---|---|
+| Dirty-room twins (`*_dirty_*`, 8 files: hotel single x3, double x3, penthouse x2) | APPROVE (after capture check) | Transient state, already degraded by design, lowest scrutiny, same gradients as the clean twin so the test is cheap. |
+| Tier-3 large rooms (bistro, boutique, carpark, cinema, clinic, eventhall, recycling; 1280-1920 px wide) | CONDITIONAL: approve only if captures at 1x and 2x pass | Biggest memory win per file, and mostly viewed zoomed out, but each is a hero shop front. Decide per file. |
+| Office, apartment, cleaning, security, snackbar (repeated tiles) | HOLD; second wave after the subset ships | Seen many times side by side, so any block pattern repeats and reads as a texture flaw. |
+| Lobby main/endcaps, stairs, escalator and steps, skylobby, emptyfloor, hotel single/double clean, penthouse clean | REJECT (stay lossless) | First-read hero art, brass and glass highlights, sky ramps; or small enough that the saving is negligible. |
+| All `*_glow` overlays | REJECT | Soft additive radial gradients: the worst case for banding, and alpha is the content. |
+| People sheets, UI icons, lift art | REJECT (as proposed) | Sharp alpha and packed frames. |
+
+Also: the proposal says 43 files, but the folder holds roughly 100 PNGs including glow and escalator frames; re-count the real candidate set before quoting savings. Prefer BC7 (BPTC) over DXT5 on desktop web if the browser exposes it: same 8 bpp, much better gradients; ETC2 on mobile. Do not use Basis Universal for room art until it passes the same captures (lower quality, load-time cost). Zoom-out-only assets would need a zoom-aware texture swap, which is out of scope; do not assume it.
+
+### Test plan (all must pass before shipping)
+
+1. Build two web exports of the same save from one commit: lossless baseline and compressed subset. Store pairs in `production/qa/evidence/` named `perf-tex-<asset>-<zoom>-{lossless,vram}.png`.
+2. Capture at zoom 0.5 (default), 1.0 and 2.0, for each subset file, at native browser resolution; also a 2x-DPR capture at 1.0.
+3. Crop and enlarge (nearest, 400 percent) these regions: window sky gradient, floor gradient, brass fixtures/lamps, darkest wall area, and room edges against the slab. Place lossless and compressed side by side plus an abs-difference image amplified 8x.
+4. Pass criteria: no visible contour steps in skies or floors at 1.0 and 2.0 at normal viewing size; brass and wood edges show no chroma fringing; dirty and clean twins still read as the same room. Any file failing at 2.0 goes back to lossless.
+5. Repeat on a mobile browser (ETC2 path) and on desktop with the S3TC/BPTC fallback. Check the pck size growth noted above.
+6. Art director signs off on the captures; record the approved file list in this document before any `compress/mode` change is merged. Re-run the gdUnit4 suite and capture one full-tower shot (as in `perf-lifts-cloud-capture.png`) after.
