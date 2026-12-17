@@ -1,6 +1,7 @@
 # AR-018: Glossy 3D people animation sheets (smooth walking, idle, working, eating, waiting)
 
-- **Status:** delivered (approved pilot and batch 1 only, later batches pending)
+- **Status:** delivered (approved pilot and batches 1–2, later batches pending)
+- **Batch 2 2026-12-17:** char_var01–12 and `production/qa/evidence/anim_batch2_check.png` delivered. All 192 cells passed offline geometry checks. Generated clothing and limbs vary in shading and fit. The briefcase and umbrella are absent in the watch pose. In-game motion untested.
 - **Batch 1 2026-12-17:** 11 sheets and `production/qa/evidence/anim_batch1_check.png` delivered. All 176 cells passed offline geometry checks. Fuller typing arms on new sheets only. Generated limbs and torsos have some shading and silhouette differences from the originals. Rig and generation prompts in `tools/art/anim_rig/`.
 - **Pilot revision 2026-12-17:** Shared idle and wait artwork, raised typing hands with 3 px alternating movement, and adjusted skin and clothing from the original palette. Walk silhouettes unchanged. Sheet and previews checked offline. Shading varies slightly from the source.
 - **Pilot 2026-12-17:** char_body1_cw1 sheet, double walk strip and 3× GIF delivered. Geometry checks passed. Reference head and scarf paired with generated jointed parts. Clothing shading differs slightly from the source.
