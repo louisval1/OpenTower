@@ -87,6 +87,10 @@
 			"env_condo_l3p3",
 			"env_condo_l3p4"
 		],
+		"plant_room": [
+			"env_plant_room_l3p1",
+			"env_plant_room_l3p2"
+		],
 		"penthouse_critic": [
 			"env_critic_l3p1",
 			"env_critic_l3p2",

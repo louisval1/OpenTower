@@ -81,7 +81,7 @@ const GLOSSY_NAMES := {
 	"sky_lobby": "sky_lobby", "express_lift": "express_lift", "escalator": "escalator", "bistro": "bistro",
 	"boutique": "boutique", "event_hall": "event_hall", "cinema": "cinema", "clinic": "clinic",
 	"recycling_plant": "recycling_plant", "car_park": "car_park",
-	"penthouse_critic": "critic", "transit_hub": "transithub",
+	"plant_room": "plant_room", "penthouse_critic": "critic", "transit_hub": "transithub",
 	"condo": "condo",  ## art may be missing: _item_icon falls back to the old icon
 }
 const ITEM_ICON_PX := 64

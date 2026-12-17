@@ -885,13 +885,15 @@ func _build_evidence_critic_transit_tower() -> void:
 	var x_lo := catalog.start_lobby_x
 	for f in range(1, 7):
 		var cells: Array[Vector2i] = []
-		for x in range(x_lo, x_lo + 48):
+		for x in range(x_lo, x_lo + 52):
 			cells.append(Vector2i(x, f))
 		model.place_many("floor", cells)
 	var results := {}
 	results["transit_hub"] = TowerModel.result_text(model.place("transit_hub", Vector2i(x_lo, 1)))
 	for i in range(3):
 		results["critic%d" % i] = TowerModel.result_text(model.place("penthouse_critic", Vector2i(x_lo + i * 13, 5)))
+	for i in range(2):
+		results["plant%d" % i] = TowerModel.result_text(model.place("plant_room", Vector2i(x_lo + 31 + i * 0, 4 - i * 2)))
 	print("[evidence] critic/transit place results %s" % results)
 	model.funds = saved_funds
 	model.funds_changed.emit(model.funds)
