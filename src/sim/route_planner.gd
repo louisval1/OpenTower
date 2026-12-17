@@ -51,6 +51,14 @@ var _ss: Array[int] = []  ## stairs uid (0 none)
 var _sl: Array[int] = []  ## shaft uid (0 none)
 var _sst: Array[bool] = []  ## static node is a staff-only lift stop
 var _sadj: Array = []  ## per static node: Array of [static index, minutes, stair floors, lift 0/1]
+## The same adjacency flattened (CSR) for the search loop: node i owns entries _adj_start[i] .. _adj_start[i + 1].
+var _adj_start := PackedInt32Array()
+var _adj_to := PackedInt32Array()  ## target static index
+var _adj_min := PackedFloat64Array()
+var _adj_dz := PackedInt32Array()  ## stair floors used by the edge
+var _adj_lift := PackedInt32Array()  ## 1 for a lift ride
+var _reach: Dictionary = {}  ## staff bool -> PackedByteArray: static nodes reachable from the street (lazy, per version)
+var _floor_nodes: Dictionary = {}  ## floor -> Array[int] of static node indices
 
 
 ## `lifts` may be omitted; the planner then keeps its own LiftSystem view of the model.
@@ -89,8 +97,78 @@ func plan_from_street(dest: TowerModel.Placement, staff: bool = false) -> Route:
 
 
 ## True when the placement's anchor can be reached from the lobby within the limits.
+## Answered from one flood fill of the static graph per tower version (same limits and rules as `plan`),
+## so a tenancy pass over hundreds of rooms does not run one route search per room.
 func is_reachable_from_street(dest: TowerModel.Placement, staff: bool = false) -> bool:
-	return plan_from_street(dest, staff).ok
+	_refresh()
+	if not _static_ready:
+		_build_static()
+	var reach: PackedByteArray = _reach_set(staff)
+	var dfloor: int = dest.cell.y
+	var dx: float = anchor_x(dest)
+	if dfloor == 0 and not is_nan(_lobby_entry(dx)):
+		return true  # street -> destination directly
+	var nodes: Array = _floor_nodes.get(dfloor, []) as Array
+	for a: int in nodes:
+		if reach[a] == 1 and walk_ok(dfloor, _sx[a], dx):
+			return true
+	return false
+
+
+## Flood fill over (node, stairs used, lifts used) states from the street: which static nodes can be
+## reached within `stairs_max_floors` stair floors and `max_lift_legs` rides.
+func _reach_set(staff: bool) -> PackedByteArray:
+	var cached: Variant = _reach.get(staff, null)
+	if cached != null:
+		return cached as PackedByteArray
+	var n: int = _sf.size()
+	var smax: int = _cfg.stairs_max_floors + 1
+	var lmax: int = (_cfg.lifts.max_lift_legs if _cfg.lifts.loaded else 0) + 1
+	var layers: int = smax * lmax
+	var seen := PackedByteArray()
+	seen.resize(n * layers)
+	var reach := PackedByteArray()
+	reach.resize(n)
+	var queue := PackedInt32Array()
+	# seeds: the street's own edges (lobby floor nodes)
+	var nf: Array[int] = [STREET]
+	var nx: Array[float] = [0.0]
+	var ns: Array[int] = [0]
+	nf.append_array(_sf)
+	nx.append_array(_sx)
+	ns.append_array(_ss)
+	for b: int in range(n):
+		if _sl[b] != 0 and _sst[b] != staff:
+			continue
+		var e: Vector3 = _edge(nf, nx, ns, 0, b + 1)
+		if e.x >= 0.0 and int(e.z) < smax:
+			var s0: int = b * layers + int(e.z) * lmax
+			if seen[s0] == 0:
+				seen[s0] = 1
+				queue.append(s0)
+	var qi: int = 0
+	while qi < queue.size():
+		var cur: int = queue[qi]
+		qi += 1
+		var a: int = cur / layers
+		reach[a] = 1
+		var used: int = cur % layers
+		var su: int = used / lmax
+		var lu: int = used % lmax
+		for k: int in range(_adj_start[a], _adj_start[a + 1]):
+			var b2: int = _adj_to[k]
+			if _sl[b2] != 0 and _sst[b2] != staff:
+				continue
+			var nsu: int = su + _adj_dz[k]
+			var nlu: int = lu + _adj_lift[k]
+			if nsu >= smax or nlu >= lmax:
+				continue
+			var s2: int = b2 * layers + nsu * lmax + nlu
+			if seen[s2] == 0:
+				seen[s2] = 1
+				queue.append(s2)
+	_reach[staff] = reach
+	return reach
 
 
 ## True when every cell between xa and xb on a floor has structure (no gap in the floor).
@@ -107,6 +185,7 @@ func _refresh() -> void:
 		return
 	_version = _model.version
 	_cache.clear()
+	_reach.clear()
 	_stairs.clear()
 	_lobby_xs.clear()
 	_static_ready = false
@@ -222,6 +301,29 @@ func _build_static() -> void:
 					continue
 				var minutes: float = (sh2.w_est_s() + sh2.r_est_s(sh2.stops[i], sh2.stops[j])) / 60.0
 				(_sadj[r.y + i] as Array).append([r.y + j, minutes, 0, 1])
+	_flatten_adjacency()
+
+
+## Flattens `_sadj` into packed arrays and indexes static nodes by floor.
+func _flatten_adjacency() -> void:
+	_adj_start.clear()
+	_adj_to.clear()
+	_adj_min.clear()
+	_adj_dz.clear()
+	_adj_lift.clear()
+	_floor_nodes.clear()
+	for i: int in range(_sadj.size()):
+		_adj_start.append(_adj_to.size())
+		for ed: Array in _sadj[i] as Array:
+			_adj_to.append(int(ed[0]))
+			_adj_min.append(float(ed[1]))
+			_adj_dz.append(int(ed[2]))
+			_adj_lift.append(int(ed[3]))
+		var f: int = _sf[i]
+		if not _floor_nodes.has(f):
+			_floor_nodes[f] = [] as Array[int]
+		(_floor_nodes[f] as Array[int]).append(i)
+	_adj_start.append(_adj_to.size())
 
 
 func _search(from_floor: int, from_x: float, to_floor: int, to_x: float, staff: bool = false) -> Route:
@@ -285,19 +387,29 @@ func _search(from_floor: int, from_x: float, to_floor: int, to_x: float, staff: 
 			break
 		var su: int = used / lmax
 		var lu: int = used % lmax
-		var edges: Array = from_edges if a == 0 else (_sadj[a - 2] as Array)
-		var count: int = edges.size() + (1 if a >= 2 else 0)
+		var from_origin: bool = a == 0
+		var first: int = 0 if from_origin else _adj_start[a - 2]
+		var edge_count: int = from_edges.size() if from_origin else _adj_start[a - 1] - first
+		var count: int = edge_count + (1 if a >= 2 else 0)
+		var cur_dist: float = dist[cur]
 		for ei: int in range(count):
 			var b: int
 			var minutes: float
 			var dz: int
 			var is_lift: int
-			if ei < edges.size():
-				var ed: Array = edges[ei] as Array
-				b = int(ed[0]) if a == 0 else int(ed[0]) + 2
-				minutes = ed[1]
-				dz = int(ed[2])
-				is_lift = int(ed[3])
+			if ei < edge_count:
+				if from_origin:
+					var ed: Array = from_edges[ei] as Array
+					b = int(ed[0])
+					minutes = ed[1]
+					dz = int(ed[2])
+					is_lift = int(ed[3])
+				else:
+					var k: int = first + ei
+					b = _adj_to[k] + 2
+					minutes = _adj_min[k]
+					dz = _adj_dz[k]
+					is_lift = _adj_lift[k]
 			else:
 				var te: Vector3 = to_edge[a]
 				if te.x < 0.0:
@@ -315,7 +427,7 @@ func _search(from_floor: int, from_x: float, to_floor: int, to_x: float, staff: 
 			var s2: int = b * layers + nsu * lmax + nlu
 			if done[s2] == 1:
 				continue
-			var nd: float = dist[cur] + minutes
+			var nd: float = cur_dist + minutes
 			if nd < dist[s2] - 0.000000001:
 				dist[s2] = nd
 				prev[s2] = cur
