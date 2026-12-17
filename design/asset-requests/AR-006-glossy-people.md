@@ -1,6 +1,7 @@
 # AR-006: Glossy 3D people sprite sheets (milestone 2)
 
-- **Status:** requested
+- **Status:** delivered
+- **Delivery note:** 20 sRGB PNGs in `assets/sprites/glossy/people/`. Checked dimensions, 112 px standing height, y=124 baseline, clothing masks, 24 px silhouettes and 32 px marks. Eye sizes vary slightly with angle. Walk timing and overlay placement still need an engine check.
 - **Intended use:** Tenants, workers and visitors walking, standing and sitting in rooms. They must read in the walking band at 25% zoom. Stress must be readable without colour (never colour alone).
 - **Dimensions:** person 112 px tall (1.75 m). Cell 96x128. Sheet 768x128 (8 cells in a row).
 - **Perspective:** straight-on orthographic, all frames face right (engine flips); slight three-quarter turn so both eye dots show.
