@@ -10,8 +10,9 @@ extends Camera2D
 ## Emitted whenever position or zoom changes (the view redraws on it).
 signal moved
 
-## Allowed zoom factors, nearest-pixel friendly.
-const ZOOM_STEPS: Array[float] = [0.5, 1.0, 2.0, 3.0]
+## Allowed zoom factors. At 64 px/m, 0.5 shows what 1.0 showed at 32 px/m, so the old indices keep their framing.
+const ZOOM_STEPS: Array[float] = [0.25, 0.5, 1.0, 2.0]
+const DEFAULT_ZOOM_INDEX: int = 1
 const ACTIONS := {
 	&"cam_left": [KEY_A, KEY_LEFT],
 	&"cam_right": [KEY_D, KEY_RIGHT],
@@ -24,10 +25,10 @@ const ACTIONS := {
 ## Pixels from the left/right/top window edge that trigger edge scrolling.
 @export var edge_margin: float = 6.0
 ## Extra world pixels the camera centre may travel beyond the lot.
-@export var clamp_margin: float = 640.0
+@export var clamp_margin: float = 640.0 * TowerGrid.LEGACY_SCALE
 @export var edge_scroll_enabled: bool = true
 
-var _zoom_index: int = 1
+var _zoom_index: int = DEFAULT_ZOOM_INDEX
 var _mid_dragging: bool = false
 
 

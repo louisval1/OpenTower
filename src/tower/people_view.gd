@@ -8,9 +8,10 @@ extends Node2D
 ## _draw_figure for sprite drawing when the M2 people sheet lands.
 ## Implements design/quick-specs/m2-people-and-time.md section 3.2 (walking band, lanes) and 8 (view).
 
-const BODY_W := 8.0
-const BODY_H := 14.0
-const HEAD_R := 4.0
+## Placeholder figure, scaled from the old 32 px prototype (about 44 px tall) until the people art lands (AR-006, 112 px).
+const BODY_W := 8.0 * TowerGrid.LEGACY_SCALE
+const BODY_H := 14.0 * TowerGrid.LEGACY_SCALE
+const HEAD_R := 4.0 * TowerGrid.LEGACY_SCALE
 const CALM := Color("#4C8DB5")
 const UNEASY := Color("#F2B33D")
 const ANGRY := Color("#D9534F")
@@ -66,7 +67,7 @@ func _visible_rect() -> Rect2:
 func _draw() -> void:
 	if sim == null:
 		return
-	var vis := _visible_rect().grow(32.0)
+	var vis := _visible_rect().grow(float(TowerGrid.CELL_W))
 	var cfg := sim.config
 	# Visible world rect -> cell space (x cells, y floors up), one floor and one cell of margin.
 	var cw := float(TowerGrid.CELL_W)
@@ -90,8 +91,8 @@ func _draw_figure(foot: Vector2, col: Color, lane: int) -> void:
 	var shade := 1.0 - 0.06 * float(lane)
 	var c := Color(col.r * shade, col.g * shade, col.b * shade)
 	var body := Rect2(foot.x - BODY_W * 0.5, foot.y - BODY_H, BODY_W, BODY_H)
-	draw_rect(body.grow(1.0), OUTLINE)
+	draw_rect(body.grow(TowerGrid.LEGACY_SCALE), OUTLINE)
 	draw_rect(body, c)
-	var head := Vector2(foot.x, foot.y - BODY_H - HEAD_R + 1.0)
-	draw_circle(head, HEAD_R + 1.0, OUTLINE)
+	var head := Vector2(foot.x, foot.y - BODY_H - HEAD_R + TowerGrid.LEGACY_SCALE)
+	draw_circle(head, HEAD_R + TowerGrid.LEGACY_SCALE, OUTLINE)
 	draw_circle(head, HEAD_R, Color("#E8C9A0"))

@@ -8,6 +8,7 @@ extends Node
 
 const CATALOG_PATH := "res://assets/data/facilities.json"
 const SIM_CONFIG_PATH := "res://assets/data/simulation.json"
+const VARIANTS_PATH := "res://assets/data/room_variants.json"
 const SKY := Color("#9CC9E8")
 const EVIDENCE_HOVER := Vector2i(36, 11)
 const EVIDENCE_QUEUE_MIN_WAITING := 8  ## people queuing at once before the queue capture holds
@@ -28,6 +29,7 @@ func _ready() -> void:
 	RenderingServer.set_default_clear_color(SKY)
 	catalog = FacilityCatalog.load_from_file(CATALOG_PATH)
 	model = TowerModel.new(catalog)
+	model.variants = RoomVariants.load_from_file(VARIANTS_PATH)
 	var args := evidence_args(OS.get_cmdline_user_args())
 
 	_view.camera = _camera
@@ -62,11 +64,11 @@ func _ready() -> void:
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_camera.frame_rect(Rect2(
-			float(catalog.start_lobby_x * TowerGrid.CELL_W) - 96.0, float(-12 * TowerGrid.FLOOR_H),
-			float(catalog.start_lobby_width * TowerGrid.CELL_W) + 192.0, float(12 * TowerGrid.FLOOR_H)))
+			float(catalog.start_lobby_x * TowerGrid.CELL_W) - 96.0 * TowerGrid.LEGACY_SCALE, float(-12 * TowerGrid.FLOOR_H),
+			float(catalog.start_lobby_width * TowerGrid.CELL_W) + 192.0 * TowerGrid.LEGACY_SCALE, float(12 * TowerGrid.FLOOR_H)))
 		# The tower is taller than the screen at the smallest zoom; bias towards the top so the
 		# ghost on floor 11 stays visible above the HUD.
-		_camera.center_on(Vector2(_camera.position.x, -800.0))
+		_camera.center_on(Vector2(_camera.position.x, -800.0 * TowerGrid.LEGACY_SCALE))
 		_controller.select_tool(BuildController.Tool.PLACE, "floor")
 		_controller.set_hover_cell(EVIDENCE_HOVER)
 		print("[evidence] tower")
@@ -116,7 +118,7 @@ func _ready() -> void:
 		_build_evidence_lift_tower()
 		_fast_forward_to_lift_rush()
 		_lift_view.set_overlay(args.has("--evidence-lift-overlay"))
-		var lx := float(LIFT_EVIDENCE_X * TowerGrid.CELL_W) + 64.0
+		var lx := float(LIFT_EVIDENCE_X * TowerGrid.CELL_W) + 2.0 * TowerGrid.CELL_W
 		_camera.set_zoom_index(0)
 		_camera.center_on(Vector2(lx, -3.2 * TowerGrid.FLOOR_H))
 		var wait := 0
@@ -128,7 +130,7 @@ func _ready() -> void:
 		_camera.edge_scroll_enabled = false
 		_build_evidence_lift_tower()
 		_fast_forward_to_rush()
-		var ex := float(LIFT_EVIDENCE_X * TowerGrid.CELL_W) + 64.0
+		var ex := float(LIFT_EVIDENCE_X * TowerGrid.CELL_W) + 2.0 * TowerGrid.CELL_W
 		_camera.set_zoom_index(0)
 		_camera.center_on(Vector2(ex, -3.2 * TowerGrid.FLOOR_H))
 		var shaft := model.placement_at(Vector2i(LIFT_EVIDENCE_X, 0))
@@ -233,7 +235,7 @@ func _on_selection_changed(p: TowerModel.Placement) -> void:
 func _frame_start() -> void:
 	var cx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
 	_camera.set_zoom_index(1)
-	_camera.center_on(Vector2(cx, -160.0))
+	_camera.center_on(Vector2(cx, -160.0 * TowerGrid.LEGACY_SCALE))
 
 
 ## Deterministic 10-floor tower: lobby, floors 1..10, a stairs chain, greedy-filled rooms.
