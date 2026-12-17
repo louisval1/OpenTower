@@ -90,16 +90,32 @@ static func top_cause(scores: Dictionary) -> String:
 
 ## Inspector line, e.g. "Office Suite: green, 6 tenants, avg stress 22, top cause: waiting".
 ## `avg_stress` is the mean current stress of the tenants (the caller reads it from the sim);
-## `scores` is cause_scores(). A facility without tenants shows its vacancy reason instead.
+## `scores` is cause_scores(). A tenant facility without tenants shows its vacancy reason instead.
+## When the top cause is failed trips on a red/amber facility the cause leads and a zero average
+## stress is omitted: "Office Suite: red, 6 tenants, can't reach their floor (failed trips)".
+## `has_tenants` is false for facilities that never house tenants (Snack Bar): they show
+## "Snack Bar: grey, served 12 of 14 visits this quarter" (or "no evaluation yet" before any).
 static func facility_line(display_name: String, state: FacilityState, avg_stress: float,
-		scores: Dictionary) -> String:
+		scores: Dictionary, has_tenants: bool = true) -> String:
+	if not has_tenants:
+		var visits: int = state.served + state.turned_away
+		if visits > 0:
+			return "%s: %s, served %d of %d visits this quarter" % [display_name,
+					grade_name(state.grade), state.served, visits]
+		if state.grade == FacilityState.Grade.GREY:
+			return "%s: grey, no evaluation yet" % display_name
+		return "%s: %s, no visits yet this quarter" % [display_name, grade_name(state.grade)]
 	if not state.occupied and state.tenants.is_empty() and state.status_text() != "":
 		return "%s: %s, %s" % [display_name, grade_name(state.grade), state.status_text()]
 	var n: int = state.tenants.size()
-	var line := "%s: %s, %d tenant%s, avg stress %d" % [display_name, grade_name(state.grade), n,
-			"" if n == 1 else "s", roundi(avg_stress)]
+	var head := "%s: %s, %d tenant%s" % [display_name, grade_name(state.grade), n,
+			"" if n == 1 else "s"]
 	var cause: String = top_cause(scores)
-	return line + (", top cause: " + cause if cause != "" else "")
+	var stress: int = roundi(avg_stress)
+	if cause == "failed trips" and state.grade in [FacilityState.Grade.RED, FacilityState.Grade.AMBER]:
+		head += ", can't reach their floor (failed trips)"
+		return head + (", avg stress %d" % stress if stress != 0 else "")
+	return head + ", avg stress %d" % stress + (", top cause: " + cause if cause != "" else "")
 
 
 # --- Milestone 3: lifts ------------------------------------------------------------------
