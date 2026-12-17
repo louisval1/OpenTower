@@ -25,6 +25,11 @@ static func clock_line(day: int, minute_of_day: int, weekend: bool) -> String:
 			"Weekend" if weekend else "Weekday"]
 
 
+## Short clock for narrow top bars: "Day 4  06:05" (no weekday word; the weekend flag adds a trailing "*").
+static func clock_short(day: int, minute_of_day: int, weekend: bool) -> String:
+	return "Day %d  %02d:%02d%s" % [day + 1, minute_of_day / 60, minute_of_day % 60, " *" if weekend else ""]
+
+
 ## Quarter label for the top bar; `quarter` is the sim's 0-based index, shown 1-based ("Q1").
 static func quarter_label(quarter: int) -> String:
 	return "Q%d" % (quarter + 1)
