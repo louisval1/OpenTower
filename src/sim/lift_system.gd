@@ -23,6 +23,7 @@ var _ride_shaft: Dictionary = {}  ## person uid -> shaft uid (pending, waiting o
 var _next_step: int = 0
 var _seen_version: int = -1
 var _mode_minute: int = -1
+var offline: bool = false  ## Power cut: cars frozen, riders stay inside, the planner sees no lift edges.
 var closed_floors: Dictionary = {}  ## floor -> true; cars skip these stops (spec m6 edge 6). The ground floor never closes.
 
 
@@ -39,6 +40,10 @@ func _init(p_model: TowerModel, p_config: SimConfig) -> void:
 
 
 ## Replaces the closed-floor set (the Simulation owns it) and re-syncs the stops on the next sync().
+func set_offline(value: bool) -> void:
+	offline = value
+
+
 func set_closed_floors(set: Dictionary) -> void:
 	closed_floors = set.duplicate()
 	_seen_version = -2
@@ -232,6 +237,17 @@ func run_minute(minute: int) -> void:
 	if not cfg.loaded:
 		return
 	var spm: int = cfg.steps_per_minute()
+	if offline:  # frozen: no car moves; joins due in the dark wait for the first step after power returns
+		var resume: int = (minute + 1) * spm
+		for k: Variant in _pending.keys():
+			if int(k) < resume:
+				var moved: Array = _pending[k] as Array
+				_pending.erase(k)
+				if not _pending.has(resume):
+					_pending[resume] = []
+				(_pending[resume] as Array).append_array(moved)
+		_next_step = maxi(_next_step, resume)
+		return
 	if _next_step < minute * spm:
 		_next_step = minute * spm
 	sync()

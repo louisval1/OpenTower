@@ -365,7 +365,7 @@ func _build_static() -> void:
 			_sst.append(false)
 	var lmax: int = _cfg.lifts.max_lift_legs if _cfg.lifts.loaded else 0
 	var lift_ranges: Array[Vector3i] = []  ## shaft uid, first node, count
-	if lmax > 0:
+	if lmax > 0 and not _lifts.offline:
 		for uid: int in _lifts.shaft_uids():
 			var sh: LiftShaft = _lifts.shaft(uid)
 			if sh.living_cars() < 1 or sh.stops.size() < 2:

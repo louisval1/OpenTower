@@ -37,6 +37,17 @@ static func neighbours(sim: Simulation, p: TowerModel.Placement) -> Array[int]:
 	return out
 
 
+## True when `q` touches `p`: same floor edge to edge (gap 0) or the next floor with x overlap (any facility kind).
+static func adjacent(p: TowerModel.Placement, q: TowerModel.Placement) -> bool:
+	if p.uid == q.uid:
+		return false
+	var floors_meet: bool = q.cell.y < p.cell.y + p.floors_tall and p.cell.y < q.cell.y + q.floors_tall
+	var x_overlap: bool = q.cell.x < p.cell.x + p.width and p.cell.x < q.cell.x + q.width
+	var edge: bool = q.cell.x == p.cell.x + p.width or q.cell.x + q.width == p.cell.x
+	var stacked: bool = q.cell.y == p.cell.y + p.floors_tall or q.cell.y + q.floors_tall == p.cell.y
+	return (floors_meet and edge) or (stacked and x_overlap)
+
+
 ## Floor distance between a floor and a floor range [bottom, top].
 static func floor_distance(floor_index: int, bottom: int, top: int) -> int:
 	if floor_index < bottom:

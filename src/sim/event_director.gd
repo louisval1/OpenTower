@@ -23,6 +23,7 @@ var critic_days: Array[int] = []  ## Days with a scheduled critic visit (quiet d
 var skipped_rolls: int = 0  ## Rolls that fired but failed a guard (never retried).
 var last_skip: Dictionary = {}  ## {day, type, reason} of the latest skipped roll.
 
+var _dailies: Array[Callable] = []  ## `func(sim, day, now)` hooks run at the daily roll minute (natural rolls on).
 var _kinds: Dictionary = {}  ## type -> {factory: Callable, targets: Callable}
 var _active: Array[EventRecord] = []
 var _last_end_day: Dictionary = {}  ## type -> day the last event of the type ended
@@ -48,6 +49,11 @@ func _init(p_config: EventConfig, p_seed: int, p_days_per_quarter: int, p_feed: 
 ## them and picks by hash slot 12; an empty list skips the roll).
 func register_kind(type: String, factory: Callable, targets: Callable = Callable()) -> void:
 	_kinds[type] = {"factory": factory, "targets": targets}
+
+
+## Plugs a daily hook in (pests spawn from neglected rooms); it runs with the rolls and only when they are on.
+func register_daily(fn: Callable) -> void:
+	_dailies.append(fn)
 
 
 func has_kind(type: String) -> bool:
@@ -165,6 +171,9 @@ func tick(sim: Simulation, now: int) -> void:
 	var mpd: int = sim.config.minutes_per_day
 	if natural_rolls and not _kinds.is_empty() and now % mpd == config.roll_minute:
 		_daily_roll(sim, now / mpd, now)
+		if config.event_rate_scale > 0.0:
+			for fn: Callable in _dailies:
+				fn.call(sim, now / mpd, now)
 	for r: EventRecord in _active.duplicate():
 		if r.is_active() and r.start_min < now:
 			r.on_minute(sim, self, now)

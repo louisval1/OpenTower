@@ -11,6 +11,10 @@ static func world(top: int = 12, post_floor: int = -1) -> Dictionary:
 	var cat: Dictionary = SimFixtures.catalog_dict()
 	(cat["facilities"] as Array).append({"id": "security_post", "kind": "facility", "tab": "structure", "width": 14,
 			"cost": 25000, "floors": "above", "sim": {"upkeep_per_quarter": 1500}})
+	(cat["facilities"] as Array).append({"id": "plant_room", "kind": "facility", "tab": "structure", "width": 16,
+			"cost": 90000, "floors": "above", "sim": {"upkeep_per_quarter": 2500}})
+	(cat["facilities"] as Array).append({"id": "hotel_single", "kind": "facility", "tab": "structure", "width": 4, "cost": 6000,
+			"floors": "above", "sim": {"role": "guest", "occupants": 1, "price_per_night": 600, "clean_minutes": 20, "upkeep_per_quarter": 150}})
 	var m: TowerModel = TowerModel.new(FacilityCatalog.from_dict(cat))
 	for f: int in range(1, top + 1):
 		m.place_many("floor", TowerFixtures.row(SimFixtures.LOBBY_X, f, SimFixtures.LOBBY_W))

@@ -109,6 +109,11 @@ var income_last_q: Dictionary = {}  ## placement uid -> income posted last quart
 var closed_until: Dictionary = {}  ## floor -> minute a timed closure ends (fire repairs, evacuations)
 
 var _income_cur: Dictionary = {}
+var infested_rooms: Dictionary = {}  ## Hotel room uid -> first infested day (shared with the active pest event; view flag `infested`).
+var dirty_since: Dictionary = {}  ## Hotel room uid -> minute it became dirty (not saved; unknown entries start when first seen).
+var _pest_lost: int = 0  ## Lost nights on infested rooms not yet taken by the pest event.
+var _power_out: bool = false
+var _esc_saved_climb: float = 1.0
 var _closed_set: Dictionary = {}  ## floors closed now (timed closures plus active events); rebuilt every minute
 var _persons: Dictionary = {}  ## uid -> Person (insertion order = ascending uid)
 const VIEW_SPAN_UNKNOWN := Vector2i(-(1 << 30), 1 << 30)
@@ -159,6 +164,9 @@ func _init(p_model: TowerModel, p_config: SimConfig, p_prestige: PrestigeConfig 
 	events = EventDirector.new(event_config, config.rng_seed, config.days_per_quarter, problem_feed, event_log)
 	FireEvent.register(events)
 	ScareEvent.register(events)
+	PowerCutEvent.register(events)
+	PestEvent.register(events)
+	room_dirty_changed.connect(_track_dirty_since)
 	events.event_started.connect(func(r: EventRecord) -> void: event_started.emit(r))
 	events.event_phase_changed.connect(func(r: EventRecord, o: int, n: int) -> void: event_phase_changed.emit(r, o, n))
 	events.event_ended.connect(func(r: EventRecord) -> void: event_ended.emit(r))
@@ -1646,6 +1654,81 @@ func refresh_closed_floors() -> void:
 	model.version += 1
 
 
+## True while a power cut outage is on (cars frozen, escalators slow, lights dim).
+func power_out() -> bool:
+	return _power_out
+
+
+## Light level for the view: 1.0 normal, `power_cut.dim_factor` during an outage.
+func power_dim_factor() -> float:
+	return event_config.ev_float(PowerCutEvent.TYPE, "dim_factor", 0.35) if _power_out else 1.0
+
+
+## Switches the outage on or off (power cut event): freezes the lifts, drops escalators to stairs speed and bumps
+## the model `version` once so the planner re-plans.
+func set_power_out(on: bool) -> void:
+	if on == _power_out:
+		return
+	_power_out = on
+	lifts.set_offline(on)
+	if on:
+		_esc_saved_climb = config.escalator_climb_min_floor
+		config.escalator_climb_min_floor = event_config.ev_float(PowerCutEvent.TYPE, "escalator_climb_min_floor", config.escalator_climb_min_floor)
+	else:
+		config.escalator_climb_min_floor = _esc_saved_climb
+	model.version += 1
+
+
+func _reapply_power() -> void:
+	var on: bool = false
+	for r: EventRecord in events.active_of_type(PowerCutEvent.TYPE):
+		on = on or (r as PowerCutEvent).outage_on
+	set_power_out(on)
+
+
+## True when a Plant Room has a public route from the lobby.
+func has_plant_room() -> bool:
+	for pl: TowerModel.Placement in model.placements():
+		if pl.def_id == "plant_room" and planner.is_reachable_from_street(pl):
+			return true
+	return false
+
+
+func _track_dirty_since(room_uid: int, dirty: bool) -> void:
+	if dirty:
+		if not dirty_since.has(room_uid):
+			dirty_since[room_uid] = _now
+	else:
+		dirty_since.erase(room_uid)
+
+
+## Minutes a hotel room has been dirty (0 when clean; a dirty room first seen now starts counting now).
+func dirty_age(room_uid: int) -> int:
+	var fs: FacilityState = facility_state(room_uid)
+	if fs == null or fs.room != FacilityState.Room.DIRTY:
+		return 0
+	if not dirty_since.has(room_uid):
+		dirty_since[room_uid] = _now
+	return _now - int(dirty_since[room_uid])
+
+
+## Hotel room placements, ascending uid.
+func hotel_rooms() -> Array[TowerModel.Placement]:
+	var out: Array[TowerModel.Placement] = []
+	for pl: TowerModel.Placement in model.placements():
+		if _fsim(pl.def_id).is_hotel():
+			out.append(pl)
+	out.sort_custom(func(a: TowerModel.Placement, b: TowerModel.Placement) -> bool: return a.uid < b.uid)
+	return out
+
+
+## Lost nights on infested rooms since the last call.
+func take_pest_lost_nights() -> int:
+	var n: int = _pest_lost
+	_pest_lost = 0
+	return n
+
+
 ## Destroys a placement without refund (fire). Returns false when it is gone or a shaft.
 func destroy_facility(uid: int) -> bool:
 	var ok: bool = model.destroy_placement(uid)
@@ -1699,6 +1782,8 @@ func _run_bookings(day: int) -> void:
 		fs.rolls_ok += 1
 		if fs.room != FacilityState.Room.CLEAN:
 			fs.lost_nights += 1
+			if infested_rooms.has(pl.uid):
+				_pest_lost += 1
 			continue
 		fs.booked_nights += 1
 		fs.room = FacilityState.Room.BOOKED
@@ -1861,6 +1946,7 @@ func _dispatch_cleaners(t: float) -> void:
 		var best_df: float = INF
 		var best_dx: float = INF
 		var best_route: RoutePlanner.Route = null
+		var best_inf: bool = false
 		for fs: FacilityState in dirty:
 			if fs.cleaner_uid != 0:
 				continue
@@ -1872,7 +1958,9 @@ func _dispatch_cleaners(t: float) -> void:
 			fs.unservable = false
 			var df: float = absf(float(pl.cell.y - p.at_floor))
 			var dx: float = absf(ax - p.at_x)
-			if best == null or df < best_df or (df == best_df and dx < best_dx):
+			var inf: bool = infested_rooms.has(fs.uid)  # infested rooms are the crew's first job (spec m6 3.5)
+			if best == null or (inf and not best_inf) or (inf == best_inf and (df < best_df or (df == best_df and dx < best_dx))):
+				best_inf = inf
 				best = fs
 				best_df = df
 				best_dx = dx
@@ -1915,7 +2003,8 @@ func _staff_done(p: Person, failed: bool, t: float) -> void:
 	p.at_x = RoutePlanner.anchor_x(pl)
 	job_fs.room = FacilityState.Room.CLEANING
 	p.job_phase = 2
-	var finish: float = t + float(_fsim(job_fs.def_id).clean_minutes)
+	var job_min: int = event_config.ev_int(PestEvent.TYPE, "exterminate_min") if infested_rooms.has(job_fs.uid) else _fsim(job_fs.def_id).clean_minutes
+	var finish: float = t + float(job_min)
 	var trip := Person.Trip.new()
 	trip.add(Person.State.USING, t, finish, pl.cell.y, p.at_x, p.at_x, pl.uid)
 	p.trip = trip
@@ -1934,6 +2023,7 @@ func _on_cleaned(p: Person, ev: Ev) -> void:
 	if fs != null and fs.room == FacilityState.Room.CLEANING:
 		fs.room = FacilityState.Room.CLEAN
 		fs.cleaner_uid = 0
+		infested_rooms.erase(fs.uid)
 		room_dirty_changed.emit(fs.uid, false)
 	var crew: FacilityState = facility_state(p.home_uid)
 	if crew != null:
@@ -2358,6 +2448,7 @@ func load_dict(d: Dictionary) -> bool:
 	_last_content = Vector2i(int(lc[0]), int(lc[1]))
 	_enq_floor = int(d["enq_floor"])
 	_event_state_load(d.get("event_state"))
+	_reapply_power()
 	_closed_set = {}
 	refresh_closed_floors()
 	return true

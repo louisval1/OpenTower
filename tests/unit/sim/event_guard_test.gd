@@ -101,7 +101,7 @@ func test_blocked_roll_is_skipped_not_deferred() -> void:
 func test_no_kind_registered_does_nothing() -> void:
 	var sim: Simulation = EventTestKit.make_sim()
 	EventTestKit.certain_rolls(sim)
-	for t: String in ["fire", "security_scare"]:  # these kinds register by default; the rest still have none
+	for t: String in ["fire", "security_scare", "power_cut"]:  # these kinds register by default; the rest still have none
 		(sim.event_config.events[t] as Dictionary)["rate_q"] = 0.0
 	sim.events.tick(sim, DAY_OK * 1440 + 360)
 	assert_int(sim.events.active().size()).is_equal(0)
