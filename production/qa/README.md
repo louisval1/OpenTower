@@ -17,3 +17,5 @@ The cloud browser has no WebGL, so the Web build cannot be screenshotted there.
 
 - `evidence/boot-title-cloud-capture.png`: first cloud capture of the boot scene (2026-12-17).
 - `evidence/m1-tower-view-cloud-capture.png`: milestone 1 tower view, HUD and floor ghost (`-- --evidence-tower`, 2026-12-17).
+- `evidence/m2-people-cloud-capture.png`: milestone 2 people in the 08:30 rush with clock/speed/population top bar (`-- --evidence-people`, 2026-12-17).
+- `evidence/m2-quarter-toast-cloud-capture.png`: quarter settlement toast (`-- --evidence-quarter`, 2026-12-17).

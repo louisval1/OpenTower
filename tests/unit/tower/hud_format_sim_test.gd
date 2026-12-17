@@ -1,0 +1,82 @@
+extends GdUnitTestSuite
+## HudFormat M2 helpers (clock, ledger, facility inspector line). Story type: Logic (BLOCKING).
+
+
+func _state(grade: FacilityState.Grade, tenants: int) -> FacilityState:
+	var fs := FacilityState.new()
+	fs.grade = grade
+	fs.occupied = tenants > 0
+	fs.vacancy = FacilityState.Vacancy.NONE
+	for i: int in range(tenants):
+		fs.tenants.append(i + 1)
+	return fs
+
+
+func test_clock_line_weekday_and_weekend() -> void:
+	assert_str(HudFormat.clock_line(3, 365, false)).is_equal("Day 4  06:05  Weekday")
+	assert_str(HudFormat.clock_line(0, 0, true)).is_equal("Day 1  00:00  Weekend")
+
+
+func test_quarter_label_is_one_based() -> void:
+	assert_str(HudFormat.quarter_label(0)).is_equal("Q1")
+
+
+func test_speed_label() -> void:
+	assert_str(HudFormat.speed_label(0)).is_equal("||")
+	assert_str(HudFormat.speed_label(10)).is_equal("10x")
+
+
+func test_ledger_lines() -> void:
+	var l := Ledger.new()
+	l.rent = 1200
+	l.snack_sales = 300
+	l.apartment_sales = 0
+	l.upkeep = 500
+	var lines := HudFormat.ledger_lines(l)
+	assert_array(Array(lines)).is_equal([
+		"Rent  +$1,200", "Snack sales  +$300", "Apartment sales  $0", "Upkeep  -$500", "Net  +$1,000"])
+
+
+func test_ledger_negative_net() -> void:
+	var l := Ledger.new()
+	l.upkeep = 400
+	assert_str(HudFormat.ledger_lines(l)[4]).is_equal("Net  -$400")
+
+
+func test_facility_line_with_top_cause() -> void:
+	var fs := _state(FacilityState.Grade.GREEN, 6)
+	fs.wait_minutes = 10.0
+	var scores := HudFormat.cause_scores(fs, 2.0, 15.0)
+	assert_str(HudFormat.facility_line("Office Suite", fs, 22.4, scores)) \
+			.is_equal("Office Suite: green, 6 tenants, avg stress 22, top cause: waiting")
+
+
+func test_facility_line_no_cause_and_singular() -> void:
+	var fs := _state(FacilityState.Grade.AMBER, 1)
+	var scores := HudFormat.cause_scores(fs, 2.0, 15.0)
+	assert_str(HudFormat.facility_line("Flat", fs, 0.0, scores)) \
+			.is_equal("Flat: amber, 1 tenant, avg stress 0")
+
+
+func test_top_cause_picks_highest() -> void:
+	var fs := _state(FacilityState.Grade.RED, 2)
+	fs.wait_minutes = 1.0
+	fs.crowd_stress = 9.0
+	fs.failed_trips = 1
+	assert_str(HudFormat.top_cause(HudFormat.cause_scores(fs, 2.0, 15.0))).is_equal("failed trips")
+	fs.failed_trips = 0
+	assert_str(HudFormat.top_cause(HudFormat.cause_scores(fs, 2.0, 15.0))).is_equal("crowding")
+
+
+func test_cause_scores_fall_back_to_last_quarter() -> void:
+	var fs := _state(FacilityState.Grade.RED, 2)
+	fs.long_stress = 5.0
+	fs.reset_quarter()
+	assert_str(HudFormat.top_cause(HudFormat.cause_scores(fs, 2.0, 15.0))).is_equal("long trips")
+
+
+func test_vacant_facility_shows_reason() -> void:
+	var fs := FacilityState.new()
+	fs.vacancy = FacilityState.Vacancy.UNREACHABLE
+	assert_str(HudFormat.facility_line("Office Suite", fs, 0.0, {})) \
+			.is_equal("Office Suite: grey, No tenants: unreachable")

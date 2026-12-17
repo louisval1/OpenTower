@@ -7,11 +7,14 @@ extends Node
 ## Implements milestone 1 (tower view + floor placement), design/GDD.md sections 2 and 11.
 
 const CATALOG_PATH := "res://assets/data/facilities.json"
+const SIM_CONFIG_PATH := "res://assets/data/simulation.json"
 const SKY := Color("#9CC9E8")
 const EVIDENCE_HOVER := Vector2i(36, 11)
 
 var model: TowerModel
 var catalog: FacilityCatalog
+var sim: Simulation
+var _people_view: PeopleView
 
 @onready var _view: TowerView = %TowerView
 @onready var _camera: CameraRig = %CameraRig
@@ -30,12 +33,20 @@ func _ready() -> void:
 	_controller.setup(model, _view, _camera, catalog)
 	_hud.setup(model, catalog)
 
+	sim = Simulation.new(model, SimConfig.load_from_file(SIM_CONFIG_PATH))
+	_people_view = PeopleView.new()
+	_people_view.name = "PeopleView"
+	_view.add_child(_people_view)  # child of the tower view: drawn in front of facilities
+	_people_view.setup(sim, _camera)
+	_hud.bind_simulation(sim)
+
 	_hud.item_chosen.connect(func(id: String) -> void: _controller.select_tool(BuildController.Tool.PLACE, id))
 	_hud.tool_chosen.connect(func(t: int) -> void: _controller.select_tool(t))
 	_hud.undo_pressed.connect(_controller.undo)
 	_hud.pointer_over_ui_changed.connect(_controller.set_pointer_over_ui)
 	_controller.status_changed.connect(_hud.set_status)
 	_controller.tool_changed.connect(_hud.set_active)
+	_controller.selection_changed.connect(_on_selection_changed)
 
 	_frame_start()
 	if args.has("--evidence-tower"):
@@ -50,6 +61,23 @@ func _ready() -> void:
 		_controller.select_tool(BuildController.Tool.PLACE, "floor")
 		_controller.set_hover_cell(EVIDENCE_HOVER)
 		print("[evidence] tower")
+	elif args.has("--evidence-people"):
+		_camera.edge_scroll_enabled = false
+		_build_evidence_tower()
+		_fast_forward_to_rush()
+		# Close-up on the lower floors so figures are legible.
+		var cx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(cx, -2.5 * TowerGrid.FLOOR_H))
+		print("[evidence] people, %s, population %d, visible %d" % [sim.clock.time_text(), sim.population(), sim.people_views().size()])
+	elif args.has("--evidence-quarter"):
+		_camera.edge_scroll_enabled = false
+		_build_evidence_tower()
+		_advance_through_quarter()
+		var qx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(qx, -2.5 * TowerGrid.FLOOR_H))
+		print("[evidence] quarter, %s, quarters settled %d" % [sim.clock.time_text(), sim.ledgers().size()])
 	elif args.has("--evidence-title"):
 		print("[evidence] title screen")
 
@@ -61,6 +89,45 @@ static func evidence_args(args: PackedStringArray) -> PackedStringArray:
 		if a.begins_with("--evidence-"):
 			out.append(a)
 	return out
+
+
+func _process(delta: float) -> void:
+	if sim == null:
+		return
+	sim.sync_with_model()
+	sim.advance(delta)
+
+
+## Steps the sim (no rendering) to a weekday ~08:30 so the morning rush is on screen.
+func _fast_forward_to_rush(target_minute_of_day: int = 510) -> void:
+	sim.sync_with_model()
+	var guard := sim.config.minutes_per_day * sim.config.days_per_quarter * 2
+	while guard > 0 and not (sim.clock.minute_of_day() == target_minute_of_day and not sim.clock.is_weekend() and sim.clock.day() >= 1):
+		sim.step_minute()
+		guard -= 1
+	sim.set_speed(0)  # hold the frame still for the capture
+
+
+## Steps the sim (no rendering) until the first quarter settles, then holds it paused.
+func _advance_through_quarter() -> void:
+	sim.sync_with_model()
+	var settled := [false]
+	sim.quarter_settled.connect(func(_q: int, _l: Ledger) -> void: settled[0] = true)
+	var guard := sim.config.minutes_per_day * sim.config.days_per_quarter * 2
+	while guard > 0 and not settled[0]:
+		sim.step_minute()
+		guard -= 1
+	sim.set_speed(0)
+
+
+## Shows the facility inspector line after the controller's own status text (which it emits
+## right after selection_changed and would otherwise overwrite it). Deselect keeps the status.
+func _on_selection_changed(p: TowerModel.Placement) -> void:
+	if p == null:
+		return
+	var text := _hud.facility_text(p)
+	if text != "":
+		_hud.set_status.call_deferred(text)
 
 
 func _frame_start() -> void:
