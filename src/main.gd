@@ -116,7 +116,9 @@ func _ready() -> void:
 	_view.add_child(_events_overlay)  # above facilities and people; draws only while an event is active
 	_events_overlay.setup(sim, _camera)
 	_audio_hooks = AudioHooks.bind(Audio, _controller, model, sim, _hud)
+	sim.frame_budget_ms = sim.config.frame_budget_ms
 	save_session = SaveSession.new(model, sim, settings)
+	save_session.deferred_autosave = true
 	save_session.finished.connect(_on_save_finished)
 	_setup_day_night()
 	_controller.shaft_selected.connect(_hud.show_shaft)
@@ -514,8 +516,14 @@ func _show_sub_menu(m: Control, closed_signal: Signal) -> void:
 
 
 func _quit_to_menu() -> void:
+	save_session.flush()
 	_prior_speed = -1
 	get_tree().change_scene_to_file("res://src/ui/menu/main_menu.tscn")
+
+
+func _exit_tree() -> void:
+	if save_session != null:
+		save_session.flush()
 
 
 func _on_save_finished(kind: String, result: int) -> void:
@@ -556,6 +564,7 @@ func _process(delta: float) -> void:
 	if sim == null:
 		return
 	sim.sync_with_model()
+	save_session.pump()
 	sim.advance(delta)
 	# Between minute ticks the clock's fractional time keeps the ambient tint drifting smoothly;
 	# while paused the time is constant, so the tint is frozen.
