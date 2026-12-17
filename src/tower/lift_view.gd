@@ -37,6 +37,17 @@ const TEX_SERVICE_SHAFT := "env_servicelift_shaft_256x256.png"
 const TEX_SERVICE_DOOR_CLOSED := "env_servicelift_door_closed_256x256.png"
 const TEX_SERVICE_DOOR_OPEN := "env_servicelift_door_open_0%d_256x256.png"
 const TEX_SERVICE_CABS: Array[String] = ["env_servicelift_cab_empty_224x160.png", "env_servicelift_cab_cart_224x160.png"]
+## Express lift (def id express_lift, 6 cells = 384 px wide): same anchors scaled to 384; cab 352 px docks at x 16.
+const EXPRESS_ID := "express_lift"
+const TEX_EXPRESS_SHAFT := "env_expresslift_shaft_384x256.png"
+const TEX_EXPRESS_CAP_TOP := "env_expresslift_cap_top_384x128.png"
+const TEX_EXPRESS_CAP_PIT := "env_expresslift_cap_pit_384x96.png"
+const TEX_EXPRESS_DOOR_CLOSED := "env_expresslift_door_closed_384x256.png"
+const TEX_EXPRESS_DOOR_OPEN := "env_expresslift_door_open_0%d_384x256.png"
+const TEX_EXPRESS_CABS: Array[String] = ["env_expresslift_cab_empty_352x160.png", "env_expresslift_cab_pax4_352x160.png",
+		"env_expresslift_cab_pax8_352x160.png", "env_expresslift_cab_pax12_352x160.png"]
+## Extra x of the right-anchored lamps and badge on the 384 px express module (256 px module + 128).
+const EXPRESS_RIGHT_SHIFT := 128.0
 const TEX_LAMP_CALL := {1: "ui_lift_lamp_call_up_16x32.png", -1: "ui_lift_lamp_call_down_16x32.png", 0: "ui_lift_lamp_call_off_16x32.png"}
 const TEX_LAMP_STRIP := "ui_lift_lamp_strip_%d_48x12.png"
 ## Pixel anchors inside one 256 px floor module (AR-007 delivery note: cab docks at (16, 64)).
@@ -119,6 +130,16 @@ static func cab_variant(riders: int, capacity: int) -> int:
 	if frac <= 2.0 / 3.0 + 0.0001:
 		return 2
 	return 3
+
+
+## Express cab sprite: 0 empty, 1 pax4, 2 pax8, 3 pax12 by thirds of capacity (16: 1-5, 6-10, 11+).
+static func express_cab_variant(riders: int, capacity: int) -> int:
+	return cab_variant(riders, capacity)
+
+
+## True when a shaft def id uses the express art set.
+static func is_express_def(def_id: String) -> bool:
+	return def_id == EXPRESS_ID
 
 
 ## Service cab sprite: 0 empty, 1 cart when carrying anyone.
@@ -224,6 +245,17 @@ func _service_ready() -> bool:
 	return true
 
 
+## True when the express art set is complete (else express shafts use the passenger set).
+func _express_ready() -> bool:
+	for f in [TEX_EXPRESS_SHAFT, TEX_EXPRESS_CAP_TOP, TEX_EXPRESS_CAP_PIT, TEX_EXPRESS_DOOR_CLOSED] + TEX_EXPRESS_CABS:
+		if _tex(f) == null:
+			return false
+	for i in range(1, DOOR_FRAMES + 1):
+		if _tex(TEX_EXPRESS_DOOR_OPEN % i) == null:
+			return false
+	return true
+
+
 func _draw_shaft(p: TowerModel.Placement, vis: Rect2, font: Font, fsize: int, zoom_f: float) -> void:
 	var sh: LiftShaft = sim.lifts.shaft(p.uid)
 	if sh != null and _glossy_ready():
@@ -265,30 +297,44 @@ func _draw_shaft_glossy(p: TowerModel.Placement, sh: LiftShaft, vis: Rect2, font
 	var x0 := float(p.cell.x * TowerGrid.CELL_W)
 	var top_f := p.cell.y + p.floors_tall - 1
 	var svc: bool = sh.staff_only and _service_ready()
+	var use_express: bool = is_express_def(p.def_id) and _express_ready()
 	var t_shaft := TEX_SERVICE_SHAFT if svc else TEX_SHAFT
 	var t_closed := TEX_SERVICE_DOOR_CLOSED if svc else TEX_DOOR_CLOSED
 	var t_open := TEX_SERVICE_DOOR_OPEN if svc else TEX_DOOR_OPEN
+	var t_top := TEX_CAP_TOP
+	var t_pit := TEX_CAP_PIT
+	var cabs := TEX_CABS
+	var shift := 0.0
+	if use_express:
+		t_shaft = TEX_EXPRESS_SHAFT
+		t_closed = TEX_EXPRESS_DOOR_CLOSED
+		t_open = TEX_EXPRESS_DOOR_OPEN
+		t_top = TEX_EXPRESS_CAP_TOP
+		t_pit = TEX_EXPRESS_CAP_PIT
+		cabs = TEX_EXPRESS_CABS
+		shift = EXPRESS_RIGHT_SHIFT
+	var cap: int = sh.car_capacity if sh.car_capacity > 0 else lc.car_capacity
 	for f in range(p.cell.y, top_f + 1):
 		var pos := Vector2(x0, -float(f + 1) * float(TowerGrid.FLOOR_H))
 		if Rect2(pos, Vector2(w, TowerGrid.FLOOR_H)).intersects(vis):
 			draw_texture_rect(_tex(t_shaft), Rect2(pos, Vector2(w, TowerGrid.FLOOR_H)), false)
 	var top_pos := Vector2(x0, -float(top_f + 1) * float(TowerGrid.FLOOR_H) - 128.0)
-	draw_texture_rect(_tex(TEX_CAP_TOP), Rect2(top_pos, Vector2(w, 128.0)), false)
+	draw_texture_rect(_tex(t_top), Rect2(top_pos, Vector2(w, 128.0)), false)
 	var pit_pos := Vector2(x0, -float(p.cell.y) * float(TowerGrid.FLOOR_H))
-	draw_texture_rect(_tex(TEX_CAP_PIT), Rect2(pit_pos, Vector2(w, 96.0)), false)
+	draw_texture_rect(_tex(t_pit), Rect2(pit_pos, Vector2(w, 96.0)), false)
 	var docked: Dictionary = {}  ## floor -> car with doors in a door phase there
 	var passing: Dictionary = {}  ## floor -> true while a moving car overlaps it
 	for car: LiftCar in sh.cars:
 		var fp := sim.lifts.car_floor_pos(car)
 		var origin := cab_origin(p.cell.x, fp)
-		var cab_tex := _tex(TEX_CABS[cab_variant(car.riders.size(), lc.car_capacity)])
+		var cab_tex := _tex(cabs[cab_variant(car.riders.size(), cap)])
 		draw_texture(cab_tex, origin.round())
 		if car.state == LiftCar.State.MOVING:
 			for f in [floori(fp), ceili(fp)]:
 				passing[f] = true
 		else:
 			docked[car.floor] = car
-		_draw_car_marks(car, origin, font, fsize)
+		_draw_car_marks(car, origin, font, fsize, shift)
 	for f in range(p.cell.y, top_f + 1):
 		var pos := Vector2(x0, -float(f + 1) * float(TowerGrid.FLOOR_H))
 		var r := Rect2(pos, Vector2(w, TowerGrid.FLOOR_H))
@@ -304,10 +350,10 @@ func _draw_shaft_glossy(p: TowerModel.Placement, sh: LiftShaft, vis: Rect2, font
 			if not passing.has(f) or car != null:
 				var frame := door_frame(open)
 				draw_texture(_tex(t_closed if frame == 0 else t_open % frame), pos.round())
-			var load_idx := strip_index(car.riders.size(), lc.car_capacity) if car != null else 0
-			draw_texture(_tex(TEX_LAMP_STRIP % load_idx), (pos + STRIP_POS).round())
-			draw_texture(_tex(TEX_LAMP_CALL[1 if q_up > 0 else 0]), (pos + LAMP_UP_POS).round())
-			draw_texture(_tex(TEX_LAMP_CALL[-1 if q_down > 0 else 0]), (pos + LAMP_DOWN_POS).round())
+			var load_idx := strip_index(car.riders.size(), cap) if car != null else 0
+			draw_texture(_tex(TEX_LAMP_STRIP % load_idx), (pos + STRIP_POS + Vector2(shift * 0.5, 0.0)).round())
+			draw_texture(_tex(TEX_LAMP_CALL[1 if q_up > 0 else 0]), (pos + LAMP_UP_POS + Vector2(shift, 0.0)).round())
+			draw_texture(_tex(TEX_LAMP_CALL[-1 if q_down > 0 else 0]), (pos + LAMP_DOWN_POS + Vector2(shift, 0.0)).round())
 		var q := q_up + q_down
 		if q > 0:
 			_draw_queue_label(font, Vector2(r.position.x + 22.0, r.position.y + 96.0),
@@ -325,10 +371,10 @@ func _draw_queue_label(font: Font, top_left: Vector2, txt: String, size: int) ->
 
 
 ## Rider count badge and direction arrow on a glossy cab (kept from the placeholder view).
-func _draw_car_marks(car: LiftCar, origin: Vector2, font: Font, fsize: int) -> void:
+func _draw_car_marks(car: LiftCar, origin: Vector2, font: Font, fsize: int, right_shift: float = 0.0) -> void:
 	var n := car.riders.size()
 	if n > 0:
-		var c := origin + Vector2(196.0, 22.0)
+		var c := origin + Vector2(196.0 + right_shift, 22.0)
 		draw_circle(c, 16.0, BADGE_BG)
 		draw_string(font, c + Vector2(-14.0, fsize * 0.35), str(n), HORIZONTAL_ALIGNMENT_CENTER, 28.0, fsize, Color.WHITE)
 	if car.dir != 0:
