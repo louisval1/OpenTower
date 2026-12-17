@@ -48,7 +48,7 @@
 			20
 		]
 	],
-	"food_seat_frac": 0.15,
+	"food_seat_frac": 0.5,
 	"max_bars_per_floor": 3,
 	"security_pop_frac": 0.7,
 	"max_quarters": 80,

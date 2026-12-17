@@ -1,0 +1,4 @@
+strategy,seed,tier,award_q,band_lo,band_hi,verdict,delta_q
+S1,20261217,2,3,3,5,on_target,0
+S1,20261217,3,13,9,13,on_target,0
+S1,20261217,4,-1,20,28,not_implemented,0
