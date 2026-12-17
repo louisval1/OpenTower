@@ -21,6 +21,7 @@ signal person_spawned(uid: int)
 signal person_removed(uid: int)
 signal speed_changed(speed: int)  ## The clock speed changed (0 = paused).
 signal reachability_changed(uid: int, reachable: bool)  ## A facility gained or lost its public route from the lobby (checked on tower edits and every REACH_TICK_MINUTES).
+signal lunch_served(uid: int, def_id: String)  ## A person finished a lunch visit at a food facility (once per served visit; uid = facility placement uid).
 signal lift_event(event: LiftEvent)  ## Every lift event, after the Simulation handled it (stats, tests, view effects).
 
 enum EvKind { SCHEDULE, LEG_START, LEG_END, PHASE_END, SERVED, CLEANED, VISIT_ARRIVE }
@@ -1093,6 +1094,7 @@ func _on_served(p: Person, ev: Ev) -> void:
 	bar_fs.visit_stress_sum += p.stress  # stress at the end of the visit, before relief
 	p.stress = stress.clamp_stress(p.stress - config.lunch_relief)
 	settlement.record_snack_sale(roundi(float(_fsim(bar.def_id).price_per_visit) * rent_income(bar.uid)))
+	lunch_served.emit(bar.uid, bar.def_id)
 
 
 func _apply_trip_stress(p: Person, fs: FacilityState, wait: float, trip_min: float,
