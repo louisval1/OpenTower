@@ -101,6 +101,14 @@
 		"lift_shaft": "A usable lift shaft exists in the tower.",
 		"rated_facility": "At least one facility has a settled grade."
 	},
+	"staging": {
+		"lift_shaft": {
+			"def_id": "lift",
+			"slab_def_id": "floor",
+			"floors": 2,
+			"cars": 1
+		}
+	},
 	"order": [
 		"t01",
 		"t02",

@@ -19,6 +19,8 @@ func _controller(available: Array[String], saved: TutorialState = null) -> Tutor
 ## Emits events that satisfy the step's trigger tree (first branch of any `any`).
 func _satisfy(id: String) -> void:
 	_emit_node(_cfg.step(id)["trigger"] as Dictionary, id)
+	for extra: Dictionary in _cfg.step(id).get("extra_triggers", []):  # harmless when the capability is absent
+		_emit_node({"all": extra["all"]}, id)
 
 
 func _emit_node(node: Dictionary, id: String) -> void:
