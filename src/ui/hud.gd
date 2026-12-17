@@ -555,6 +555,15 @@ func close_tray() -> void:
 		_tray.close()
 
 
+## Drops keyboard focus from the build tabs so no stray focus ring stays after Esc or a tap outside
+## closes the tray (Tab navigation still shows the ring).
+func _release_tab_focus() -> void:
+	for id: String in _tab_buttons:
+		var b := _tab_buttons[id] as Control
+		if b != null and b.has_focus():
+			b.release_focus()
+
+
 ## True when the card tray is open or opening.
 func is_tray_open() -> bool:
 	return _tray != null and _tray.is_open()
@@ -1304,6 +1313,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k != null and k.pressed and not k.echo and k.keycode == KEY_ESCAPE and is_tray_open() \
 			and _active_item == "" and _active_tool == BuildController.Tool.INSPECT:
 		close_tray()
+		_release_tab_focus()
 		get_viewport().set_input_as_handled()
 		return
 	if k != null and k.pressed and not k.echo and InputActions.pressed(event, &"show_help"):
@@ -1382,6 +1392,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var placing := _active_item != "" and _active_tool == BuildController.Tool.PLACE
 		if BuildTray.world_tap_closes(true, pos.distance_to(_tap_start) > TAP_SLOP, placing):
 			close_tray()
+			_release_tab_focus()
 
 
 ## Shift+N opens tab N, Alt+N picks card N of the open tab (same gates as a click). The plain
