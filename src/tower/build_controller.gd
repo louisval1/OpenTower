@@ -20,6 +20,11 @@ signal placed(def_id: String, count: int, kind: String)
 signal bulldozed(count: int)
 ## A build attempt was refused; `result` is a TowerModel.Result.
 signal build_denied(result: int)
+## A build succeeded at `cell` (first cell of a drag). `floor` is cell.y. Feeds Hud.notify_placement_committed.
+signal placement_committed(def_id: String, cell: Vector2i, floor: int)
+## A build attempt was refused; `reason` is the player-facing text (TowerModel.result_text).
+signal placement_rejected(def_id: String, reason: String)
+
 ## Pending placement (touch ghost awaiting Confirm) changed. `info` keys: valid (bool), reason (String), cost (int,
 ## negative = refund) and count (int). `active` false means no pending placement.
 signal pending_changed(active: bool, info: Dictionary)
@@ -154,11 +159,11 @@ func confirm() -> bool:
 		if def.is_structure():
 			var n := model.place_many(def_id, _pending_cells)
 			var first := model.check_place(def_id, _pending_cells[0]) if n == 0 and not _pending_cells.is_empty() else TowerModel.Result.OK
-			_report_place(def, first, n)
+			_report_place(def, first, n, _pending_cells[0] if not _pending_cells.is_empty() else _hover)
 			applied = n > 0
 		else:
 			var r := model.place(def_id, _facility_cell(def, _hover))
-			_report_place(def, r, 1 if r == TowerModel.Result.OK else 0)
+			_report_place(def, r, 1 if r == TowerModel.Result.OK else 0, _facility_cell(def, _hover))
 			applied = r == TowerModel.Result.OK
 	elif tool == Tool.BULLDOZE:
 		_apply_bulldoze(_pending_cells)
@@ -443,7 +448,7 @@ func _left_pressed(screen_pos: Vector2) -> void:
 				_refresh_preview()
 			else:
 				var r := model.place(def_id, _facility_cell(def, _hover))
-				_report_place(def, r, 1 if r == TowerModel.Result.OK else 0)
+				_report_place(def, r, 1 if r == TowerModel.Result.OK else 0, _facility_cell(def, _hover))
 		Tool.BULLDOZE:
 			_dragging = true
 			_drag_start = _hover
@@ -462,7 +467,7 @@ func _finish_drag() -> void:
 		var def := catalog.get_def(def_id)
 		var n := model.place_many(def_id, cells)
 		var first := model.check_place(def_id, cells[0]) if n == 0 and not cells.is_empty() else TowerModel.Result.OK
-		_report_place(def, first, n)
+		_report_place(def, first, n, cells[0] if not cells.is_empty() else _hover)
 	elif tool == Tool.BULLDOZE:
 		_apply_bulldoze(cells)
 	_refresh_preview()
@@ -493,12 +498,14 @@ func _emit_pending() -> void:
 	pending_changed.emit(_pending, pending_info())
 
 
-func _report_place(def: FacilityDef, r: TowerModel.Result, count: int) -> void:
+func _report_place(def: FacilityDef, r: TowerModel.Result, count: int, cell: Vector2i = Vector2i.ZERO) -> void:
 	if count > 0:
 		placed.emit(def.id, count, def.kind)
+		placement_committed.emit(def.id, cell, cell.y)
 		status_changed.emit("Built %s." % def.name if count == 1 else "Built %d x %s." % [count, def.name])
 	else:
 		build_denied.emit(r)
+		placement_rejected.emit(def.id, TowerModel.result_text(r))
 		status_changed.emit(TowerModel.result_text(r))
 
 
