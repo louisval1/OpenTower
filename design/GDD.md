@@ -87,7 +87,7 @@ ground and 10 below. Godot 2D nodes, Compatibility renderer.
 
 ## 9. Economy — draft
 
-- Funds start at a fixed amount (sandbox option: unlimited).
+- Funds start at a fixed amount (sandbox option: unlimited). M1 placeholder numbers (tunable, in `assets/data/facilities.json`): start $2,000,000; lobby $300 and floor $150 per cell; Office Suite $18,000; Apartment $30,000; Snack Bar $12,000; Stairs $5,000; bulldoze refunds 50 %, undo refunds 100 %.
 - Income: office rent and hotel bills per quarter, apartment sales once, shop and food sales per visit.
 - Costs: construction, upkeep per quarter, lift cars.
 - Players can set rent level (low, normal, high) per facility: higher rent, more stress.

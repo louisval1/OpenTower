@@ -1,0 +1,147 @@
+class_name CameraRig
+extends Camera2D
+## Pannable, pixel-snapped zoom camera for the tower side view.
+##
+## Implements: design/GDD.md section 2 (pan by drag, WASD, edge scroll; 4 zoom steps) and
+## section 11 (left/right/top edge scroll only, so the bottom build bar is never fought).
+## Input actions are registered in code if the project does not define them, so they can
+## be rebound in the Input Map later.
+
+## Emitted whenever position or zoom changes (the view redraws on it).
+signal moved
+
+## Allowed zoom factors, nearest-pixel friendly.
+const ZOOM_STEPS: Array[float] = [0.5, 1.0, 2.0, 3.0]
+const ACTIONS := {
+	&"cam_left": [KEY_A, KEY_LEFT],
+	&"cam_right": [KEY_D, KEY_RIGHT],
+	&"cam_up": [KEY_W, KEY_UP],
+	&"cam_down": [KEY_S, KEY_DOWN],
+}
+
+## Keyboard / edge pan speed in screen pixels per second.
+@export var pan_speed: float = 900.0
+## Pixels from the left/right/top window edge that trigger edge scrolling.
+@export var edge_margin: float = 6.0
+## Extra world pixels the camera centre may travel beyond the lot.
+@export var clamp_margin: float = 640.0
+@export var edge_scroll_enabled: bool = true
+
+var _zoom_index: int = 1
+var _mid_dragging: bool = false
+
+
+func _ready() -> void:
+	_register_actions()
+	_apply_zoom()
+
+
+## World-space rectangle currently visible.
+func get_visible_world_rect() -> Rect2:
+	var size := get_viewport_rect().size / zoom.x
+	return Rect2(position - size * 0.5, size)
+
+
+## Moves the camera by a screen-space delta (positive moves the view right/down).
+func pan_by_screen(delta: Vector2) -> void:
+	_set_center(position + delta / zoom.x)
+
+
+## Centres the camera on a world point.
+func center_on(p: Vector2) -> void:
+	_set_center(p)
+
+
+## Sets zoom by index into ZOOM_STEPS (clamped).
+func set_zoom_index(i: int) -> void:
+	_zoom_index = clampi(i, 0, ZOOM_STEPS.size() - 1)
+	_apply_zoom()
+	_set_center(position)
+
+
+## Picks the largest zoom step that fits `rect` in the viewport and centres on it.
+func frame_rect(rect: Rect2) -> void:
+	var vp := get_viewport_rect().size
+	_zoom_index = 0
+	for i in ZOOM_STEPS.size():
+		if rect.size.x * ZOOM_STEPS[i] <= vp.x and rect.size.y * ZOOM_STEPS[i] <= vp.y:
+			_zoom_index = i
+	_apply_zoom()
+	_set_center(rect.get_center())
+
+
+func _process(delta: float) -> void:
+	var dir := Input.get_vector(&"cam_left", &"cam_right", &"cam_up", &"cam_down")
+	dir += _edge_direction()
+	if dir != Vector2.ZERO:
+		pan_by_screen(dir * pan_speed * delta)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		match mb.button_index:
+			MOUSE_BUTTON_MIDDLE:
+				_mid_dragging = mb.pressed
+			MOUSE_BUTTON_WHEEL_UP:
+				if mb.pressed:
+					_zoom_at(1, mb.position)
+			MOUSE_BUTTON_WHEEL_DOWN:
+				if mb.pressed:
+					_zoom_at(-1, mb.position)
+	elif event is InputEventMouseMotion and _mid_dragging:
+		pan_by_screen(-(event as InputEventMouseMotion).relative)
+
+
+func _edge_direction() -> Vector2:
+	if not edge_scroll_enabled or not get_window().has_focus():
+		return Vector2.ZERO
+	var vp := get_viewport()
+	var size := vp.get_visible_rect().size
+	var m := vp.get_mouse_position()
+	if m.x < 0.0 or m.y < 0.0 or m.x > size.x or m.y > size.y:
+		return Vector2.ZERO
+	var d := Vector2.ZERO
+	if m.x <= edge_margin:
+		d.x = -1.0
+	elif m.x >= size.x - edge_margin:
+		d.x = 1.0
+	if m.y <= edge_margin:
+		d.y = -1.0  # top only; never the bottom edge
+	return d
+
+
+func _zoom_at(step: int, screen_pos: Vector2) -> void:
+	var ni := clampi(_zoom_index + step, 0, ZOOM_STEPS.size() - 1)
+	if ni == _zoom_index:
+		return
+	var half := get_viewport_rect().size * 0.5
+	var world := position + (screen_pos - half) / zoom.x
+	_zoom_index = ni
+	_apply_zoom()
+	_set_center(world - (screen_pos - half) / zoom.x)
+
+
+func _apply_zoom() -> void:
+	var z := ZOOM_STEPS[_zoom_index]
+	zoom = Vector2(z, z)
+
+
+func _set_center(p: Vector2) -> void:
+	var lo := Vector2(-clamp_margin, float(-(TowerGrid.MAX_FLOOR + 1) * TowerGrid.FLOOR_H) - clamp_margin)
+	var hi := Vector2(
+		float(TowerGrid.LOT_CELLS * TowerGrid.CELL_W) + clamp_margin,
+		float(-TowerGrid.MIN_FLOOR * TowerGrid.FLOOR_H) + clamp_margin
+	)
+	position = p.clamp(lo, hi)
+	moved.emit()
+
+
+func _register_actions() -> void:
+	for action: StringName in ACTIONS:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+			for key: int in ACTIONS[action]:
+				var ev := InputEventKey.new()
+				ev.physical_keycode = key as Key
+				InputMap.action_add_event(action, ev)

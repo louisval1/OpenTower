@@ -1,0 +1,18 @@
+{
+	"rules": {"start_funds": 2000000, "refund_ratio": 0.5, "start_lobby_x": 30, "start_lobby_width": 60},
+	"tabs": [
+		{"id": "structure", "name": "Structure"},
+		{"id": "work", "name": "Work"},
+		{"id": "living", "name": "Living"},
+		{"id": "food", "name": "Food and Shops"},
+		{"id": "transport", "name": "Transport"}
+	],
+	"facilities": [
+		{"id": "lobby", "name": "Lobby", "kind": "structure", "tab": "structure", "tier": 1, "width": 1, "floors_tall": 1, "cost": 300, "floors": "ground", "color": "#E9E1D3"},
+		{"id": "floor", "name": "Floor", "kind": "structure", "tab": "structure", "tier": 1, "width": 1, "floors_tall": 1, "cost": 150, "floors": "above", "color": "#3B4250"},
+		{"id": "office", "name": "Office Suite", "kind": "facility", "tab": "work", "tier": 1, "width": 9, "floors_tall": 1, "cost": 18000, "floors": "above", "color": "#9CC9E8"},
+		{"id": "apartment", "name": "Apartment", "kind": "facility", "tab": "living", "tier": 1, "width": 14, "floors_tall": 1, "cost": 30000, "floors": "above", "color": "#B5654A"},
+		{"id": "snack_bar", "name": "Snack Bar", "kind": "facility", "tab": "food", "tier": 1, "width": 12, "floors_tall": 1, "cost": 12000, "floors": "any", "color": "#F2B33D"},
+		{"id": "stairs", "name": "Stairs", "kind": "facility", "tab": "transport", "tier": 1, "width": 6, "floors_tall": 2, "cost": 5000, "floors": "any", "color": "#5FA36A"}
+	]
+}

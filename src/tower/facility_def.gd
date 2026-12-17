@@ -1,0 +1,35 @@
+class_name FacilityDef
+extends RefCounted
+## Static definition of one buildable item, loaded from facilities.json.
+
+var id: String = ""
+var name: String = ""
+var kind: String = "facility"  ## "structure" or "facility"
+var tab: String = ""
+var tier: int = 1
+var width: int = 1
+var floors_tall: int = 1
+var cost: int = 0  ## per cell for structures
+var floors: String = "any"  ## "ground", "above" or "any"
+var color: Color = Color.GRAY
+
+
+## Builds a def from a parsed JSON dictionary; missing keys keep defaults.
+static func from_dict(d: Dictionary) -> FacilityDef:
+	var def := FacilityDef.new()
+	def.id = str(d.get("id", ""))
+	def.name = str(d.get("name", def.id))
+	def.kind = str(d.get("kind", "facility"))
+	def.tab = str(d.get("tab", ""))
+	def.tier = int(d.get("tier", 1))
+	def.width = int(d.get("width", 1))
+	def.floors_tall = int(d.get("floors_tall", 1))
+	def.cost = int(d.get("cost", 0))
+	def.floors = str(d.get("floors", "any"))
+	def.color = Color.from_string(str(d.get("color", "#808080")), Color.GRAY)
+	return def
+
+
+## True for structure items (lobby, floor).
+func is_structure() -> bool:
+	return kind == "structure"
