@@ -21,6 +21,10 @@ signal person_spawned(uid: int)
 signal person_removed(uid: int)
 signal speed_changed(speed: int)  ## The clock speed changed (0 = paused).
 signal reachability_changed(uid: int, reachable: bool)  ## A facility gained or lost its public route from the lobby (checked on tower edits and every REACH_TICK_MINUTES).
+signal event_started(record: EventRecord)  ## An event began (warning phase).
+signal event_phase_changed(record: EventRecord, old_phase: int, new_phase: int)  ## EventRecord.Phase values.
+signal event_ended(record: EventRecord)  ## An event ended; `record.outcome` is handled, lost or found.
+signal problem_feed_changed  ## The problem feed changed (UI redraw).
 signal lunch_served(uid: int, def_id: String)  ## A person finished a lunch visit at a food facility (once per served visit; uid = facility placement uid).
 signal lift_event(event: LiftEvent)  ## Every lift event, after the Simulation handled it (stats, tests, view effects).
 
@@ -97,7 +101,22 @@ var prestige: PrestigeConfig  ## Tier data; a config without rows disables the t
 var tier_state: TierState = TierState.new()
 var neighbours: NeighbourModel = NeighbourModel.new()  ## Matrix and FN1/FN2 (spec m5 3.8); tests may replace it.
 var rent_levels: RentLevels = RentLevels.new()  ## Level table (spec m5 3.9).
+var event_config: EventConfig  ## events.json numbers (spec m6).
+var events: EventDirector  ## Event framework; read-only for the UI (use queries and orders only).
+var problem_feed: ProblemFeed = ProblemFeed.new()  ## Ranked attention list (read-only for the UI).
+var event_log: EventLog = EventLog.new()
 
+var income_last_q: Dictionary = {}  ## placement uid -> income posted last quarter (rent, stays, sales); spec m6 scare/power losses
+var closed_until: Dictionary = {}  ## floor -> minute a timed closure ends (fire repairs, evacuations)
+
+var _income_cur: Dictionary = {}
+var rush_room_uid: int = 0  ## Hotel room the crew cleans before any other job (critic rush order; 0 none).
+var infested_rooms: Dictionary = {}  ## Hotel room uid -> first infested day (shared with the active pest event; view flag `infested`).
+var dirty_since: Dictionary = {}  ## Hotel room uid -> minute it became dirty (not saved; unknown entries start when first seen).
+var _pest_lost: int = 0  ## Lost nights on infested rooms not yet taken by the pest event.
+var _power_out: bool = false
+var _esc_saved_climb: float = 1.0
+var _closed_set: Dictionary = {}  ## floors closed now (timed closures plus active events); rebuilt every minute
 var _persons: Dictionary = {}  ## uid -> Person (insertion order = ascending uid)
 const VIEW_SPAN_UNKNOWN := Vector2i(-(1 << 30), 1 << 30)
 var _moving: Dictionary = {}  ## uid -> Vector2i(min floor, max floor) of the trip, for people with a trip (view index)
@@ -140,6 +159,22 @@ func _init(p_model: TowerModel, p_config: SimConfig, p_prestige: PrestigeConfig 
 	clock = SimClock.new(config)
 	neighbours = NeighbourModel.load_default()
 	rent_levels = RentLevels.load_default()
+	event_config = EventConfig.load_default()
+	problem_feed.capacity = event_config.feed_capacity
+	problem_feed.snooze_minutes = event_config.snooze_game_hours * 60
+	event_log.capacity = event_config.log_capacity
+	events = EventDirector.new(event_config, config.rng_seed, config.days_per_quarter, problem_feed, event_log)
+	FireEvent.register(events)
+	ScareEvent.register(events)
+	PowerCutEvent.register(events)
+	PestEvent.register(events)
+	CriticEvent.register(events)
+	TimeCapsuleEvent.register(events)
+	room_dirty_changed.connect(_track_dirty_since)
+	events.event_started.connect(func(r: EventRecord) -> void: event_started.emit(r))
+	events.event_phase_changed.connect(func(r: EventRecord, o: int, n: int) -> void: event_phase_changed.emit(r, o, n))
+	events.event_ended.connect(func(r: EventRecord) -> void: event_ended.emit(r))
+	problem_feed.changed.connect(func() -> void: problem_feed_changed.emit())
 	lifts = LiftSystem.new(model, config)
 	lifts.peak_windows = prestige.peak_windows
 	planner = RoutePlanner.new(model, config, lifts)
@@ -188,6 +223,8 @@ func step_minute() -> void:
 		_shift_end(float(_now))
 	if prestige.loaded and mod == prestige.census_minute:
 		_take_census(day)
+	events.tick(self, _now)
+	refresh_closed_floors()
 	_process_events(_now)
 	if _in_shift(mod):
 		_dispatch_cleaners(float(_now))
@@ -550,8 +587,10 @@ func _settle_quarter(day: int) -> void:
 			grade = Evaluation.evaluate(fs, fsim.is_snack_bar(), config)
 		var leaves: bool = Evaluation.apply_streak(fs, grade, config)
 		if fsim.has_tenants():
-			rent_total += Settlement.rent_for(roundi(float(fsim.rent_per_quarter) * rent_income(uid) * rent_mult_n(uid)),
+			var rent_i: int = Settlement.rent_for(roundi(float(fsim.rent_per_quarter) * rent_income(uid) * rent_mult_n(uid)),
 					fs.occupied_days, config.days_per_quarter)
+			rent_total += rent_i
+			_post_income(uid, rent_i)
 			if leaves and fs.occupied:
 				leavers.append(fs)
 		fs.grade = grade
@@ -560,6 +599,8 @@ func _settle_quarter(day: int) -> void:
 			if grade == FacilityState.Grade.GREEN:
 				green += 1
 		fs.reset_quarter()
+	income_last_q = _income_cur
+	_income_cur = {}
 	var plant_upkeep: int = 0
 	var plants: int = 0
 	for pl2: TowerModel.Placement in model.placements():
@@ -668,6 +709,10 @@ func _wait_value() -> float:
 	return PrestigeConfig.NA if w < 0.0 else w
 
 
+## Tier IV build ids that count only when a placement is reachable from the street.
+const _REACH_BUILD_IDS: Array[String] = ["clinic", "recycling_plant", "transit_hub", "penthouse_critic"]
+
+
 func _build_met_map(row: PrestigeConfig.Row) -> Dictionary:
 	var present: Dictionary = {}
 	for pl: TowerModel.Placement in model.placements():
@@ -675,15 +720,18 @@ func _build_met_map(row: PrestigeConfig.Row) -> Dictionary:
 	if present.has("security_post") and not security_active():
 		present.erase("security_post")
 	for pl3: TowerModel.Placement in model.placements():
-		if (pl3.def_id == "clinic" or pl3.def_id == "recycling_plant") and not planner.is_reachable_from_street(pl3) \
+		if _REACH_BUILD_IDS.has(pl3.def_id) and not planner.is_reachable_from_street(pl3) \
 				and present.has(pl3.def_id):
 			present.erase(pl3.def_id)  # tier IV: placed and reachable (a second, reachable one restores it below)
 	for pl4: TowerModel.Placement in model.placements():
-		if (pl4.def_id == "clinic" or pl4.def_id == "recycling_plant") and planner.is_reachable_from_street(pl4):
+		if _REACH_BUILD_IDS.has(pl4.def_id) and planner.is_reachable_from_street(pl4):
 			present[pl4.def_id] = true
 	var out: Dictionary = {}
 	for b: String in row.build:
-		out[b] = present.has(b)
+		if b == CriticEvent.PSEUDO_ID:  # a reachable Critic Suite stands and a good review is on record (spec m6 3.6)
+			out[b] = present.has(b) and events.critic_good
+		else:
+			out[b] = present.has(b)
 	return out
 
 
@@ -1081,6 +1129,8 @@ func _on_phase_end(p: Person, ev: Ev) -> void:
 		_guest_done(p, ev.failed)
 	elif p.role == "visitor":
 		_visitor_done(p, ev.failed)
+	elif p.role == "critic":
+		_critic_done(p, ev.failed, ev.minutes)
 	elif p.role == "staff":
 		_staff_done(p, ev.failed, float(_now))
 
@@ -1093,7 +1143,9 @@ func _on_served(p: Person, ev: Ev) -> void:
 	bar_fs.served += 1
 	bar_fs.visit_stress_sum += p.stress  # stress at the end of the visit, before relief
 	p.stress = stress.clamp_stress(p.stress - config.lunch_relief)
-	settlement.record_snack_sale(roundi(float(_fsim(bar.def_id).price_per_visit) * rent_income(bar.uid)))
+	var snack: int = roundi(float(_fsim(bar.def_id).price_per_visit) * rent_income(bar.uid))
+	settlement.record_snack_sale(snack)
+	_post_income(bar.uid, snack)
 	lunch_served.emit(bar.uid, bar.def_id)
 
 
@@ -1146,6 +1198,8 @@ func _abort_trip(p: Person, t: float) -> void:
 		_guest_done(p, true)
 	elif p.role == "visitor":
 		_visitor_done(p, true)
+	elif p.role == "critic":
+		_critic_done(p, true, 0.0)
 	elif p.role == "staff":
 		_staff_done(p, true, t)
 
@@ -1561,10 +1615,200 @@ func unservable_rooms() -> Array[int]:
 	return out
 
 
-## Penthouse hook for the Critic (M6): the room is clean and vacant.
+# --- event hooks (spec m6) ---------------------------------------------------------------
+
+## Adds posted income of a placement to this quarter's tally (the last full quarter feeds `income_last_q`).
+func _post_income(uid: int, amount: int) -> void:
+	if amount != 0:
+		_income_cur[uid] = int(_income_cur.get(uid, 0)) + amount
+
+
+## Income of a placement in the last settled quarter (0 when unknown).
+func income_of_last_quarter(uid: int) -> int:
+	return int(income_last_q.get(uid, 0))
+
+
+## Holds `floor_index` closed until `until_min` (the later of two closures wins).
+func close_floor_until(floor_index: int, until_min: int) -> void:
+	closed_until[floor_index] = maxi(int(closed_until.get(floor_index, 0)), until_min)
+
+
+## True while the floor is closed by an event (lifts skip it).
+func is_floor_closed(floor_index: int) -> bool:
+	return _closed_set.has(floor_index)
+
+
+## Closed floors, ascending.
+func closed_floor_list() -> Array[int]:
+	var out: Array[int] = []
+	for f: Variant in _closed_set:
+		out.append(int(f))
+	out.sort()
+	return out
+
+
+## Rebuilds the closed set from timed closures and active events; on a change tells the lifts and bumps the model
+## `version` once so the planner re-plans (spec m6 3.2).
+func refresh_closed_floors() -> void:
+	var set: Dictionary = {}
+	for f: Variant in closed_until.keys():
+		if int(closed_until[f]) > _now:
+			set[int(f)] = true
+		else:
+			closed_until.erase(f)
+	for r: EventRecord in events.active():
+		for f2: int in r.closed_floors():
+			set[f2] = true
+	var a: Array = set.keys()
+	var b: Array = _closed_set.keys()
+	a.sort()
+	b.sort()
+	if a == b:
+		return
+	_closed_set = set
+	lifts.set_closed_floors(set)
+	model.version += 1
+
+
+## True while a power cut outage is on (cars frozen, escalators slow, lights dim).
+func power_out() -> bool:
+	return _power_out
+
+
+## Light level for the view: 1.0 normal, `power_cut.dim_factor` during an outage.
+func power_dim_factor() -> float:
+	return event_config.ev_float(PowerCutEvent.TYPE, "dim_factor", 0.35) if _power_out else 1.0
+
+
+## Switches the outage on or off (power cut event): freezes the lifts, drops escalators to stairs speed and bumps
+## the model `version` once so the planner re-plans.
+func set_power_out(on: bool) -> void:
+	if on == _power_out:
+		return
+	_power_out = on
+	lifts.set_offline(on)
+	if on:
+		_esc_saved_climb = config.escalator_climb_min_floor
+		config.escalator_climb_min_floor = event_config.ev_float(PowerCutEvent.TYPE, "escalator_climb_min_floor", config.escalator_climb_min_floor)
+	else:
+		config.escalator_climb_min_floor = _esc_saved_climb
+	model.version += 1
+
+
+func _reapply_power() -> void:
+	var on: bool = false
+	for r: EventRecord in events.active_of_type(PowerCutEvent.TYPE):
+		on = on or (r as PowerCutEvent).outage_on
+	set_power_out(on)
+
+
+## True when a Plant Room has a public route from the lobby.
+func has_plant_room() -> bool:
+	for pl: TowerModel.Placement in model.placements():
+		if pl.def_id == "plant_room" and planner.is_reachable_from_street(pl):
+			return true
+	return false
+
+
+func _track_dirty_since(room_uid: int, dirty: bool) -> void:
+	if dirty:
+		if not dirty_since.has(room_uid):
+			dirty_since[room_uid] = _now
+	else:
+		dirty_since.erase(room_uid)
+
+
+## Minutes a hotel room has been dirty (0 when clean; a dirty room first seen now starts counting now).
+func dirty_age(room_uid: int) -> int:
+	var fs: FacilityState = facility_state(room_uid)
+	if fs == null or fs.room != FacilityState.Room.DIRTY:
+		return 0
+	if not dirty_since.has(room_uid):
+		dirty_since[room_uid] = _now
+	return _now - int(dirty_since[room_uid])
+
+
+## Hotel room placements, ascending uid.
+func hotel_rooms() -> Array[TowerModel.Placement]:
+	var out: Array[TowerModel.Placement] = []
+	for pl: TowerModel.Placement in model.placements():
+		if _fsim(pl.def_id).is_hotel():
+			out.append(pl)
+	out.sort_custom(func(a: TowerModel.Placement, b: TowerModel.Placement) -> bool: return a.uid < b.uid)
+	return out
+
+
+## Lost nights on infested rooms since the last call.
+func take_pest_lost_nights() -> int:
+	var n: int = _pest_lost
+	_pest_lost = 0
+	return n
+
+
+## Destroys a placement without refund (fire). Returns false when it is gone or a shaft.
+func destroy_facility(uid: int) -> bool:
+	var ok: bool = model.destroy_placement(uid)
+	if ok:
+		sync_with_model()
+	return ok
+
+
+## Security Posts with a public route from the lobby, ascending uid.
+func security_posts() -> Array[TowerModel.Placement]:
+	var out: Array[TowerModel.Placement] = []
+	for pl: TowerModel.Placement in model.placements():
+		if pl.def_id == "security_post" and planner.is_reachable_from_street(pl):
+			out.append(pl)
+	return out
+
+
+## Spawns the critic (role "critic": not in the census, stress 0, a normal public lift user) at the street,
+## bound for the Penthouse. Returns the person uid, or -1 when the Penthouse is gone. A critic with no route
+## ends up with `trip == null` (the event scores it 0).
+func spawn_critic(penthouse_uid: int) -> int:
+	var pl: TowerModel.Placement = _live.get(penthouse_uid, null) as TowerModel.Placement
+	if pl == null:
+		return -1
+	var p := Person.new()
+	p.uid = _next_person_uid
+	_next_person_uid += 1
+	p.role = "critic"
+	p.home_uid = pl.uid
+	p.home_floor = pl.cell.y
+	p.home_x = pl.cell.x + pl.width * 0.5
+	p.lane = p.uid % config.lane_count
+	p.loc = Person.Loc.OFFSITE
+	p.rest_since = float(_now)
+	p.rest_rate_per_hour = _rest_rate(p)
+	_persons[p.uid] = p
+	_floor_index_dirty = true
+	person_spawned.emit(p.uid)
+	_street_trip(p, float(_now), true)
+	model.set_population(_persons.size())
+	return p.uid
+
+
+## Removes the critic person (leaves the tower).
+func remove_critic(uid: int) -> void:
+	if person(uid) != null:
+		_remove_person(uid)
+		model.set_population(_persons.size())
+
+
+## The critic's trip ended (or failed): tells the active critic event, which scores the visit.
+func _critic_done(p: Person, failed: bool, minutes: float) -> void:
+	for r: EventRecord in events.active_of_type(CriticEvent.TYPE):
+		var rec: CriticEvent = r as CriticEvent
+		if rec.critic_uid == p.uid:
+			rec.arrived_at(self, events, failed, minutes, _now)
+
+
+## Critic Suite hook (M6): the room is clean and vacant (a placement with no state yet is a fresh, clean one).
 func critic_ready(placement_uid: int) -> bool:
 	var fs: FacilityState = facility_state(placement_uid)
-	return fs != null and fs.room == FacilityState.Room.CLEAN and fs.tenants.is_empty()
+	if fs == null:
+		return _live.has(placement_uid)
+	return fs.room == FacilityState.Room.CLEAN and fs.tenants.is_empty()
 
 
 ## True when a completed Security Post has a public route from the lobby (spec 3.6).
@@ -1597,6 +1841,8 @@ func _run_bookings(day: int) -> void:
 		fs.rolls_ok += 1
 		if fs.room != FacilityState.Room.CLEAN:
 			fs.lost_nights += 1
+			if infested_rooms.has(pl.uid):
+				_pest_lost += 1
 			continue
 		fs.booked_nights += 1
 		fs.room = FacilityState.Room.BOOKED
@@ -1663,6 +1909,7 @@ func _guest_done(p: Person, failed: bool) -> void:
 		if fs != null and fs.room == FacilityState.Room.OCCUPIED:
 			var price: int = roundi(float(_fsim(fs.def_id).price_per_night) * rent_income(fs.uid) * rent_mult_n(fs.uid))
 			settlement.record_hotel_stay(price)
+			_post_income(fs.uid, price)
 			fs.completed_stays += 1
 			fs.room = FacilityState.Room.DIRTY
 			fs.unservable = false
@@ -1758,6 +2005,7 @@ func _dispatch_cleaners(t: float) -> void:
 		var best_df: float = INF
 		var best_dx: float = INF
 		var best_route: RoutePlanner.Route = null
+		var best_pri: int = -1
 		for fs: FacilityState in dirty:
 			if fs.cleaner_uid != 0:
 				continue
@@ -1769,7 +2017,10 @@ func _dispatch_cleaners(t: float) -> void:
 			fs.unservable = false
 			var df: float = absf(float(pl.cell.y - p.at_floor))
 			var dx: float = absf(ax - p.at_x)
-			if best == null or df < best_df or (df == best_df and dx < best_dx):
+			# rush-clean order first, then infested rooms (spec m6 3.5, 3.6), then the nearest
+			var pri: int = 2 if (rush_room_uid != 0 and fs.uid == rush_room_uid) else (1 if infested_rooms.has(fs.uid) else 0)
+			if best == null or pri > best_pri or (pri == best_pri and (df < best_df or (df == best_df and dx < best_dx))):
+				best_pri = pri
 				best = fs
 				best_df = df
 				best_dx = dx
@@ -1812,7 +2063,8 @@ func _staff_done(p: Person, failed: bool, t: float) -> void:
 	p.at_x = RoutePlanner.anchor_x(pl)
 	job_fs.room = FacilityState.Room.CLEANING
 	p.job_phase = 2
-	var finish: float = t + float(_fsim(job_fs.def_id).clean_minutes)
+	var job_min: int = event_config.ev_int(PestEvent.TYPE, "exterminate_min") if infested_rooms.has(job_fs.uid) else _fsim(job_fs.def_id).clean_minutes
+	var finish: float = t + float(job_min)
 	var trip := Person.Trip.new()
 	trip.add(Person.State.USING, t, finish, pl.cell.y, p.at_x, p.at_x, pl.uid)
 	p.trip = trip
@@ -1831,6 +2083,9 @@ func _on_cleaned(p: Person, ev: Ev) -> void:
 	if fs != null and fs.room == FacilityState.Room.CLEANING:
 		fs.room = FacilityState.Room.CLEAN
 		fs.cleaner_uid = 0
+		infested_rooms.erase(fs.uid)
+		if fs.uid == rush_room_uid:
+			rush_room_uid = 0
 		room_dirty_changed.emit(fs.uid, false)
 	var crew: FacilityState = facility_state(p.home_uid)
 	if crew != null:
@@ -1956,7 +2211,9 @@ func _visit_end(p: Person, t: float) -> void:
 	var fsim: FacilitySim = _fsim(fs.def_id)
 	fs.visits_served += 1
 	_visitors_served_day += 1
-	settlement.record_visit_sale(roundi(float(fsim.price_per_visit) * rent_income(fs.uid)))
+	var visit_sale: int = roundi(float(fsim.price_per_visit) * rent_income(fs.uid))
+	settlement.record_visit_sale(visit_sale)
+	_post_income(fs.uid, visit_sale)
 	_apply_neighbour_stress(p, fsim.dwell_min)
 	_park_acc += (1.0 - 1.0 / _park_mult) * float(_park_fee)
 	if _park_acc >= 1.0:
@@ -2193,7 +2450,8 @@ func to_dict() -> Dictionary:
 			"tier_state": tier_state.to_dict(), "now": _now,
 			"census_days": _census_days_to_array(), "last_census": _census_to_dict(_last_census),
 			"pending_grant": _pending_grant, "last_content": [_last_content.x, _last_content.y],
-			"enq_floor": _enq_floor,
+			"enq_floor": _enq_floor, "events": events.to_dict(), "event_log": event_log.to_dict(),
+			"problem_feed": problem_feed.to_dict(), "event_state": _event_state_to_dict(),
 			"people": _people_to_dict(), "lifts": _lifts_to_dict(), "facilities": _facilities_to_dict()}
 
 
@@ -2219,12 +2477,24 @@ func load_dict(d: Dictionary) -> bool:
 		days.append(_census_to_dict(row))
 	if not (d["last_census"] as Dictionary).is_empty() and not _census_valid(d["last_census"]):
 		return false
+	for key: String in ["events", "event_log", "problem_feed"]:  # optional: saves from before M6 have none
+		if d.has(key) and not (d[key] is Dictionary):
+			return false
+	var ev_backup: Dictionary = {"events": events.to_dict(), "event_log": event_log.to_dict(),
+			"problem_feed": problem_feed.to_dict()}
 	var backup: Dictionary = {"clock": clock.to_dict(), "settlement": settlement.to_dict(),
 			"tier_state": tier_state.to_dict(), "people": _people_to_dict(),
 			"lifts": _lifts_to_dict(), "facilities": _facilities_to_dict()}
 	var ok: bool = clock.load_dict(d["clock"]) and settlement.load_dict(d["settlement"]) \
 			and tier_state.load_dict(d["tier_state"]) and _people_load_dict(d["people"]) \
 			and _lifts_load_dict(d["lifts"]) and _facilities_load_dict(d["facilities"])
+	if ok and d.has("events"):
+		ok = events.load_dict(d["events"]) and event_log.load_dict(d.get("event_log", {"rows": []})) \
+				and problem_feed.load_dict(d.get("problem_feed", {"entries": []}))
+		if not ok:
+			events.load_dict(ev_backup["events"])
+			event_log.load_dict(ev_backup["event_log"])
+			problem_feed.load_dict(ev_backup["problem_feed"])
 	if not ok:
 		clock.load_dict(backup["clock"])
 		settlement.load_dict(backup["settlement"])
@@ -2239,7 +2509,50 @@ func load_dict(d: Dictionary) -> bool:
 	_pending_grant = int(d["pending_grant"])
 	_last_content = Vector2i(int(lc[0]), int(lc[1]))
 	_enq_floor = int(d["enq_floor"])
+	_event_state_load(d.get("event_state"))
+	_reapply_power()
+	_closed_set = {}
+	refresh_closed_floors()
 	return true
+
+
+func _event_state_to_dict() -> Dictionary:
+	return {"income_last_q": _pairs(income_last_q), "income_cur": _pairs(_income_cur), "closed_until": _pairs(closed_until)}
+
+
+static func _pairs(d: Dictionary) -> Array:
+	var keys: Array = d.keys()
+	keys.sort()
+	var out: Array = []
+	for k: Variant in keys:
+		out.append([int(k), int(d[k])])
+	return out
+
+
+static func _unpairs(rows: Variant) -> Variant:
+	var out: Dictionary = {}
+	if not (rows is Array):
+		return null
+	for r: Variant in rows:
+		if not (r is Array) or (r as Array).size() != 2 or not StateIO.is_num(r[0]) or not StateIO.is_num(r[1]):
+			return null
+		out[int(r[0])] = int(r[1])
+	return out
+
+
+func _event_state_load(d: Variant) -> void:
+	income_last_q = {}
+	_income_cur = {}
+	closed_until = {}
+	if not (d is Dictionary):
+		return
+	var a: Variant = _unpairs(d.get("income_last_q"))
+	var b: Variant = _unpairs(d.get("income_cur"))
+	var c: Variant = _unpairs(d.get("closed_until"))
+	if a != null and b != null and c != null:
+		income_last_q = a
+		_income_cur = b
+		closed_until = c
 
 
 func _census_valid(c: Dictionary) -> bool:

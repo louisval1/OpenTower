@@ -23,6 +23,8 @@ var _ride_shaft: Dictionary = {}  ## person uid -> shaft uid (pending, waiting o
 var _next_step: int = 0
 var _seen_version: int = -1
 var _mode_minute: int = -1
+var offline: bool = false  ## Power cut: cars frozen, riders stay inside, the planner sees no lift edges.
+var closed_floors: Dictionary = {}  ## floor -> true; cars skip these stops (spec m6 edge 6). The ground floor never closes.
 
 
 func _init(p_model: TowerModel, p_config: SimConfig) -> void:
@@ -35,6 +37,16 @@ func _init(p_model: TowerModel, p_config: SimConfig) -> void:
 		if not model.lift_block_ids.has(b.id):
 			model.lift_block_ids.append(b.id)
 	sync()
+
+
+## Replaces the closed-floor set (the Simulation owns it) and re-syncs the stops on the next sync().
+func set_offline(value: bool) -> void:
+	offline = value
+
+
+func set_closed_floors(set: Dictionary) -> void:
+	closed_floors = set.duplicate()
+	_seen_version = -2
 
 
 # --- sync with the tower ---------------------------------------------------------------
@@ -74,6 +86,13 @@ func sync() -> void:
 				if stop_floor_valid(p, int(f)):
 					valid.append(int(f))
 			conf["stops"] = valid
+		if not closed_floors.is_empty() or sh.stops.size() != p.floors_tall:
+			var base: Array = conf["stops"] if conf.has("stops") else range(p.cell.y, p.cell.y + p.floors_tall)
+			var open_stops: Array[int] = []
+			for f2: Variant in base:
+				if int(f2) == 0 or not closed_floors.has(int(f2)):
+					open_stops.append(int(f2))
+			conf["stops"] = open_stops
 		sh.apply_config(conf)
 	for uid: int in _sorted_keys(_shafts):
 		if not live.has(uid):
@@ -218,6 +237,17 @@ func run_minute(minute: int) -> void:
 	if not cfg.loaded:
 		return
 	var spm: int = cfg.steps_per_minute()
+	if offline:  # frozen: no car moves; joins due in the dark wait for the first step after power returns
+		var resume: int = (minute + 1) * spm
+		for k: Variant in _pending.keys():
+			if int(k) < resume:
+				var moved: Array = _pending[k] as Array
+				_pending.erase(k)
+				if not _pending.has(resume):
+					_pending[resume] = []
+				(_pending[resume] as Array).append_array(moved)
+		_next_step = maxi(_next_step, resume)
+		return
 	if _next_step < minute * spm:
 		_next_step = minute * spm
 	sync()

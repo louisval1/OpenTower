@@ -29,6 +29,8 @@ var _lift_view: LiftView
 var _day_night: DayNight
 var _sky: SkyBackdrop
 var _glow: GlowLayer
+var _events_ui: EventsUi
+var _events_overlay: EventsOverlay
 var _tutorial: TutorialHost  ## Guide; starts on Help (or on launch when `tutorial/auto_start` is set).
 var _sky_step_minute: float = -1.0  ## Quantised minute of the last sky update.
 var _sky_step_dark: float = -1.0  ## Quantised darkness of the last sky update.
@@ -107,6 +109,12 @@ func _ready() -> void:
 	_view.bind_dirty(func(uid: int) -> bool: return sim.room_state(uid) == FacilityState.Room.DIRTY, sim.minute_ticked, sim.room_dirty_changed)
 	_hud.bind_simulation(sim)
 	_hud.attach_rent_panel()
+	_events_ui = _hud.attach_events_ui()
+	_hud.problem_jump_requested.connect(func(fl: int, x: int) -> void: _camera.focus_cell(Vector2i(x, fl)))
+	_events_overlay = EventsOverlay.new()
+	_events_overlay.name = "EventsOverlay"
+	_view.add_child(_events_overlay)  # above facilities and people; draws only while an event is active
+	_events_overlay.setup(sim, _camera)
 	_audio_hooks = AudioHooks.bind(Audio, _controller, model, sim, _hud)
 	save_session = SaveSession.new(model, sim, settings)
 	save_session.finished.connect(_on_save_finished)
@@ -291,6 +299,11 @@ func _ready() -> void:
 		_evidence_m4_tower(3)
 		_hud.set_finance_report(true)
 		print("[evidence] finance report, %s, quarters settled %d" % [sim.clock.time_text(), sim.ledgers().size()])
+	elif args.has("--evidence-fire") or args.has("--evidence-power-cut") or args.has("--evidence-events-log") or args.has("--evidence-pests"):
+		_camera.edge_scroll_enabled = false
+		_build_evidence_hotel_tower()
+		_fast_forward_to_hotel_evening()
+		_evidence_events(args)
 	elif args.has("--evidence-hotel"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_hotel_tower()
@@ -597,7 +610,11 @@ func _on_minute_ticked(_minute: int) -> void:
 ## Structure tint from the smooth (unquantised) clock time; skipped jumps snap because it is a pure function.
 func _apply_ambient() -> void:
 	_ambient_minute = sim.clock.time_minutes()
-	_view.set_ambient(_day_night.sample(_ambient_minute).ambient)
+	var amb: Color = _day_night.sample(_ambient_minute).ambient
+	var dim: float = sim.power_dim_factor()  # power cut: reuse the ambient tint and glow, no second layer
+	_view.set_ambient(Color(amb.r * dim, amb.g * dim, amb.b * dim, amb.a))
+	if _glow != null:
+		_glow.modulate = Color(dim, dim, dim, dim)
 
 
 ## Steps the sim (no rendering) to a weekday ~08:30 so the morning rush is on screen.
@@ -689,6 +706,48 @@ func _fast_forward_to_hotel_evening() -> void:
 			print("[evidence] dirty at ", sim.clock.time_text())
 			break
 	sim.set_speed(0)
+
+
+## Event captures (spec m6 section 10/11): forces events on the hotel tower and frames them. Sim is paused.
+func _evidence_events(args: PackedStringArray) -> void:
+	var cx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
+	_camera.set_zoom_index(0)
+	_camera.center_on(Vector2(cx + 4.0 * TowerGrid.CELL_W, -1.2 * TowerGrid.FLOOR_H))
+	var office := model.placement_at(Vector2i(catalog.start_lobby_x + 14, 1))
+	var room := model.placement_at(Vector2i(catalog.start_lobby_x, 3))
+	var now: int = sim.clock.minute
+	if args.has("--evidence-fire"):
+		var fe: EventRecord = sim.events.force(sim, "fire", office.uid, now)
+		for i in 40:
+			sim.step_minute()
+		print("[evidence] fire, burning %d, closed floors %s" % [(fe as FireEvent).burning.size(), sim.closed_floor_list()])
+	elif args.has("--evidence-power-cut"):
+		var pc: EventRecord = sim.events.force(sim, "power_cut", -1, now)
+		for i in 30:
+			sim.step_minute()
+		print("[evidence] power cut, out %s, dim %.2f, phase %d" % [sim.power_out(), sim.power_dim_factor(), pc.phase])
+	elif args.has("--evidence-pests"):
+		sim.events.force(sim, "pests", room.uid, now)
+		for i in 5:
+			sim.step_minute()
+		print("[evidence] pests, infested %d" % sim.infested_rooms.size())
+	else:
+		var f1: EventRecord = sim.events.force(sim, "fire", office.uid, now)
+		sim.events.order(sim, f1.uid, FireEvent.ORDER_BRIGADE, sim.clock.minute)
+		for i in 90:
+			sim.step_minute()
+		var p1: EventRecord = sim.events.force(sim, "pests", room.uid, sim.clock.minute)
+		sim.events.order(sim, p1.uid, PestEvent.ORDER_EXTERMINATOR, sim.clock.minute)
+		var s1: EventRecord = sim.events.force(sim, "security_scare", office.uid, sim.clock.minute)
+		for i in 400:
+			sim.step_minute()
+		print("[evidence] events log, entries %d" % sim.event_log.size())
+		if _events_ui != null:
+			_events_ui.set_log_open(true)
+	sim.set_speed(0)
+	if _day_night != null:
+		_on_minute_ticked(sim.clock.minute)
+	_events_overlay._refresh()
 
 
 ## Milestone 4 captures: the 10-floor offices/apartments tower stepped through `quarters` quarters.
