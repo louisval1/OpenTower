@@ -298,7 +298,8 @@ func facility_text(p: TowerModel.Placement) -> String:
 	var avg: float = total / fs.tenants.size() if not fs.tenants.is_empty() else 0.0
 	var scores := HudFormat.cause_scores(fs, _sim.config.wait_rate, _sim.config.unreachable_stress)
 	var def := _catalog.get_def(p.def_id)
-	return HudFormat.facility_line(tr(def.name) if def != null else p.def_id, fs, avg, scores)
+	return HudFormat.facility_line(tr(def.name) if def != null else p.def_id, fs, avg, scores,
+			FacilitySim.from_def(def).has_tenants() if def != null else true)
 
 
 func _process(_delta: float) -> void:
