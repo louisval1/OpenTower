@@ -3,7 +3,9 @@ extends Node2D
 ## Draws the tower cross-section with placeholder art (palette from design/GDD.md section 12).
 ##
 ## Pure presentation: reads TowerModel and TowerGrid, owns no game state. Only the visible
-## world rectangle is drawn. Redraws on model.changed, preview changes and camera movement.
+## world rectangle is drawn. Redraws only when something drawn changes: model.changed, preview and
+## selection changes, camera movement, grid toggle, and a hotel room flipping dirty/clean (the one
+## sim read in `_draw`, through `dirty_source`). Ambient is a `self_modulate`, so it needs no redraw.
 
 const SLAB := Color("#3B4250")
 const WALL := Color("#8C8F96")
@@ -44,20 +46,44 @@ var dirty_source: Callable = Callable()
 var _textures: Dictionary = {}
 var _preview: Array[Dictionary] = []
 var _selected: TowerModel.Placement
+## Number of `_draw` calls since creation (perf counter for tests and captures).
+var draw_count: int = 0
+## Per placement uid: [clean sprite path, dirty sprite path]; cleared on model.changed.
+var _path_cache: Dictionary = {}
+## Per structure kind: tile_info result; cleared on model.changed.
+var _tile_cache: Dictionary = {}
+## Floor label strings by floor number (labels never change).
+var _label_cache: Dictionary = {}
+## Hotel placements (those with a dirty twin) and the dirty flag last seen by the poll for each uid.
+var _hotels: Array[TowerModel.Placement] = []
+var _hotels_valid: bool = false
+var _dirty_seen: Dictionary = {}
 
 
 ## Binds the model and redraws when it changes.
 func setup(m: TowerModel) -> void:
 	model = m
-	model.changed.connect(queue_redraw)
+	model.changed.connect(_on_model_changed)
 	queue_redraw()
 
 
-## Wires the dirty-room lookup and a signal (e.g. Simulation.minute_ticked) that triggers a redraw.
-func bind_dirty(source: Callable, changed_signal: Signal) -> void:
+func _on_model_changed() -> void:
+	_path_cache.clear()
+	_tile_cache.clear()
+	_hotels_valid = false
+	queue_redraw()
+
+
+## Wires the dirty-room lookup. `changed_signal` (e.g. Simulation.minute_ticked) is only a cheap poll
+## trigger: a redraw is queued when a hotel room's dirty flag differs from the one last drawn (the
+## sim moves DIRTY to CLEANING without a signal, so room_dirty_changed alone would miss that flip).
+## `immediate_signal` (Simulation.room_dirty_changed(uid, dirty)) queues a redraw at once.
+func bind_dirty(source: Callable, changed_signal: Signal, immediate_signal: Signal = Signal()) -> void:
 	dirty_source = source
 	if not changed_signal.is_connected(_on_dirty_tick):
 		changed_signal.connect(_on_dirty_tick)
+	if not immediate_signal.is_null() and not immediate_signal.is_connected(_on_dirty_tick):
+		immediate_signal.connect(_on_dirty_tick)
 
 
 ## Sets the night ambient multiply for the structure draw (one `self_modulate`; children such as
@@ -66,18 +92,37 @@ func set_ambient(color: Color) -> void:
 	self_modulate = color
 
 
-func _on_dirty_tick(_arg: Variant = null) -> void:
-	queue_redraw()
+func _on_dirty_tick(_a: Variant = null, _b: Variant = null) -> void:
+	if model == null or not dirty_source.is_valid():
+		return
+	if not _hotels_valid:
+		_hotels.clear()
+		for p in model.placements_cached():
+			if model.variants.has_dirty(p.def_id):
+				_hotels.append(p)
+		_hotels_valid = true
+	var changed := false
+	for p in _hotels:
+		var d := bool(dirty_source.call(p.uid))
+		if d != bool(_dirty_seen.get(p.uid, false)):
+			_dirty_seen[p.uid] = d
+			changed = true
+	if changed:
+		queue_redraw()
 
 
 ## Sprite for a placement: the dirty twin when the room is dirty and its file exists, else the clean one.
 func _room_texture(p: TowerModel.Placement) -> Texture2D:
-	var w: int = p.width * TowerGrid.CELL_W
+	var paths: PackedStringArray = _path_cache.get(p.uid, PackedStringArray()) as PackedStringArray
+	if paths.is_empty():
+		var w: int = p.width * TowerGrid.CELL_W
+		paths = PackedStringArray([model.variants.sprite_path(p.def_id, p.variant, w), model.variants.dirty_sprite_path(p.def_id, p.variant, w)])
+		_path_cache[p.uid] = paths
 	if dirty_source.is_valid() and model.variants.has_dirty(p.def_id) and bool(dirty_source.call(p.uid)):
-		var d := _abs_sprite(model.variants.dirty_sprite_path(p.def_id, p.variant, w))
+		var d := _abs_sprite(paths[1])
 		if d != null:
 			return d
-	return _abs_sprite(model.variants.sprite_path(p.def_id, p.variant, w))
+	return _abs_sprite(paths[0])
 
 
 const GHOST_LABEL_MIN_PX := 14.0
@@ -126,6 +171,7 @@ func _visible_rect() -> Rect2:
 func _draw() -> void:
 	if model == null:
 		return
+	draw_count += 1
 	var vis := _visible_rect().grow(float(TowerGrid.CELL_W))
 	var zoom_f := camera.zoom.x if camera != null else 1.0
 	var font := ThemeDB.fallback_font
@@ -154,7 +200,7 @@ func _draw() -> void:
 	# Floor labels at the left of the lot.
 	for f in range(f_lo, f_hi + 1):
 		var y := float(-f * TowerGrid.FLOOR_H) - 8.0 * TowerGrid.LEGACY_SCALE
-		draw_string(font, Vector2(-64.0 * TowerGrid.LEGACY_SCALE, y), TowerGrid.floor_label(f), HORIZONTAL_ALIGNMENT_RIGHT, 52.0 * TowerGrid.LEGACY_SCALE, fsize, LABEL_TEXT)
+		draw_string(font, Vector2(-64.0 * TowerGrid.LEGACY_SCALE, y), _floor_label(f), HORIZONTAL_ALIGNMENT_RIGHT, 52.0 * TowerGrid.LEGACY_SCALE, fsize, LABEL_TEXT)
 
 	_draw_facilities(vis, font, fsize, zoom_f)
 
@@ -181,6 +227,12 @@ func _draw_ghost_label(font: Font, rect_pos: Vector2, label: String, zoom_f: flo
 	var plate := Rect2(rect_pos + Vector2(0.0, -ts.y - pad * 2.0), ts + Vector2(pad * 2.0, pad * 2.0))
 	draw_rect(plate, Color(0.08, 0.07, 0.1, 0.85))
 	draw_string(font, plate.position + Vector2(pad, pad + font.get_ascent(fs)), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+
+
+func _floor_label(f: int) -> String:
+	if not _label_cache.has(f):
+		_label_cache[f] = TowerGrid.floor_label(f)
+	return _label_cache[f]
 
 
 func _placement_rect(p: TowerModel.Placement) -> Rect2:
@@ -247,7 +299,9 @@ func _draw_sky_lobby_run(xa: int, xb: int, f: int) -> void:
 
 
 func _draw_tiled_strip(xa: int, xb: int, f: int, kind: String) -> bool:
-	var info: Dictionary = model.variants.tile_info(kind)
+	if not _tile_cache.has(kind):
+		_tile_cache[kind] = model.variants.tile_info(kind)
+	var info: Dictionary = _tile_cache[kind]
 	if info.is_empty():
 		return false
 	var tex := _abs_sprite(info["path"] as String)
