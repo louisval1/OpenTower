@@ -17,6 +17,29 @@ class Seg extends RefCounted:
 	var x1: float = 0.0
 	var fac_uid: int = 0
 
+	## Save data (JSON safe).
+	func to_dict() -> Dictionary:
+		return {"kind": int(kind), "t0": t0, "t1": t1, "floor": floor_index, "floor_to": floor_to,
+				"x0": x0, "x1": x1, "fac": fac_uid}
+
+	## Builds a segment from `to_dict()` data; null when malformed.
+	static func from_dict(d: Dictionary) -> Seg:
+		if not StateIO.nums(d, ["kind", "t0", "t1", "floor", "floor_to", "x0", "x1", "fac"]):
+			return null
+		var k: int = int(d["kind"])
+		if k < 0 or k > int(Person.State.LIFT_RIDE):
+			return null
+		var s := Seg.new()
+		s.kind = k as Person.State
+		s.t0 = float(d["t0"])
+		s.t1 = float(d["t1"])
+		s.floor_index = int(d["floor"])
+		s.floor_to = int(d["floor_to"])
+		s.x0 = float(d["x0"])
+		s.x1 = float(d["x1"])
+		s.fac_uid = int(d["fac"])
+		return s
+
 ## A planned trip (possibly several phases, e.g. lunch) as consecutive segments.
 class Trip extends RefCounted:
 	var segs: Array[Seg] = []
@@ -34,6 +57,28 @@ class Trip extends RefCounted:
 		s.x1 = x1
 		s.fac_uid = fac_uid
 		segs.append(s)
+
+	## Save data (JSON safe).
+	func to_dict() -> Dictionary:
+		var rows: Array = []
+		for s: Seg in segs:
+			rows.append(s.to_dict())
+		return {"segs": rows, "phase_crowd": phase_crowd}
+
+	## Builds a trip from `to_dict()` data; null when malformed.
+	static func from_dict(d: Dictionary) -> Trip:
+		if not StateIO.has_arr(d, "segs") or not StateIO.nums(d, ["phase_crowd"]):
+			return null
+		var t := Trip.new()
+		for row: Variant in d["segs"]:
+			if not (row is Dictionary):
+				return null
+			var sg: Seg = Seg.from_dict(row as Dictionary)
+			if sg == null:
+				return null
+			t.segs.append(sg)
+		t.phase_crowd = float(d["phase_crowd"])
+		return t
 
 	func end_time() -> float:
 		return segs[segs.size() - 1].t1 if not segs.is_empty() else 0.0
@@ -69,3 +114,64 @@ var at_x: float = 0.0
 ## overlap by up to a minute (a leg ends on the ceiling minute, the next starts on the floor), so
 ## there can be two; each LEG_END releases exactly its own leg's bucket.
 var buckets: Array[Vector2] = []
+
+
+const _NUM_KEYS: Array = ["uid", "home_uid", "home_floor", "home_x", "lane", "loc", "stress", "rest_since",
+		"rest_rate_per_hour", "trip_id", "day_peak", "day_trips", "guest_phase", "job", "job_phase",
+		"at_floor", "at_x"]
+
+
+## Save data (JSON safe). The in-progress lift `run` is saved by the Simulation (it owns that class).
+func to_dict() -> Dictionary:
+	var bs: Array = []
+	for b: Vector2 in buckets:
+		bs.append([b.x, b.y])
+	return {"uid": uid, "role": role, "home_uid": home_uid, "home_floor": home_floor, "home_x": home_x,
+			"lane": lane, "loc": int(loc), "stress": stress, "rest_since": rest_since,
+			"rest_rate_per_hour": rest_rate_per_hour, "trip": trip.to_dict() if trip != null else null,
+			"trip_id": trip_id, "day_peak": day_peak, "day_trips": day_trips, "guest_phase": guest_phase,
+			"job": job, "job_phase": job_phase, "at_floor": at_floor, "at_x": at_x, "buckets": bs}
+
+
+## Replaces this person's state (run is cleared). False and unchanged when the data is malformed.
+func load_dict(d: Dictionary) -> bool:
+	if not StateIO.nums(d, _NUM_KEYS) or not StateIO.has_str(d, "role") or not StateIO.has_arr(d, "buckets") \
+			or not d.has("trip"):
+		return false
+	var l: int = int(d["loc"])
+	if l < 0 or l > int(Loc.HOME) or int(d["uid"]) <= 0:
+		return false
+	var new_trip: Trip = null
+	if d["trip"] != null:
+		if not (d["trip"] is Dictionary):
+			return false
+		new_trip = Trip.from_dict(d["trip"] as Dictionary)
+		if new_trip == null:
+			return false
+	var new_buckets: Array[Vector2] = []
+	for b: Variant in d["buckets"]:
+		if not StateIO.num_row(b, 2):
+			return false
+		new_buckets.append(Vector2(float(b[0]), float(b[1])))
+	uid = int(d["uid"])
+	role = String(d["role"])
+	home_uid = int(d["home_uid"])
+	home_floor = int(d["home_floor"])
+	home_x = float(d["home_x"])
+	lane = int(d["lane"])
+	loc = l as Loc
+	stress = float(d["stress"])
+	rest_since = float(d["rest_since"])
+	rest_rate_per_hour = float(d["rest_rate_per_hour"])
+	trip = new_trip
+	run = null
+	trip_id = int(d["trip_id"])
+	day_peak = float(d["day_peak"])
+	day_trips = int(d["day_trips"])
+	guest_phase = int(d["guest_phase"])
+	job = int(d["job"])
+	job_phase = int(d["job_phase"])
+	at_floor = int(d["at_floor"])
+	at_x = float(d["at_x"])
+	buckets = new_buckets
+	return true

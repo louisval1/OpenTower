@@ -1,0 +1,106 @@
+{
+	"data": {
+		"catalog": "res://assets/data/facilities.json",
+		"simulation": "res://assets/data/simulation.json",
+		"prestige": "res://assets/data/prestige_tiers.json"
+	},
+	"actions_per_day": 40,
+	"reserve_min": 40000,
+	"reserve_upkeep_mult": 1.0,
+	"reserve_queue_mult": 0.5,
+	"shaft_xs": [
+		24,
+		48,
+		72,
+		96
+	],
+	"service_lift_x": 112,
+	"h_max": 29,
+	"wait_add_car_frac": 0.5,
+	"max_cars_per_day": 3,
+	"default_wait_gate_s": 45,
+	"depart_wait_population": 600,
+	"depart_wait_s": 20,
+	"rebuild_per_quarter": 3,
+	"rebuild_red_wait_s": 60,
+	"rebuild_red_streak": 2,
+	"shaft_chunk_floors": 6,
+	"stairs_top_floor": 4,
+	"gaps": [
+		[
+			0,
+			24
+		],
+		[
+			28,
+			20
+		],
+		[
+			52,
+			20
+		],
+		[
+			76,
+			20
+		],
+		[
+			100,
+			20
+		]
+	],
+	"food_seat_frac": 0.15,
+	"max_bars_per_floor": 3,
+	"security_pop_frac": 0.7,
+	"max_quarters": 80,
+	"wall_limit_run_s": 1500,
+	"bankrupt_negative_quarters": 2,
+	"tier_cap": 3,
+	"not_implemented_from_tier": 4,
+	"peak_sample_minutes": [
+		570,
+		1110
+	],
+	"bands": {
+		"2": {
+			"lo": 3,
+			"hi": 5,
+			"slow_limit": 7,
+			"stuck_q": 12
+		},
+		"3": {
+			"lo": 9,
+			"hi": 13,
+			"slow_limit": 16,
+			"stuck_q": 22
+		},
+		"4": {
+			"lo": 20,
+			"hi": 28,
+			"slow_limit": 34,
+			"stuck_q": 44
+		},
+		"5": {
+			"lo": 34,
+			"hi": 46,
+			"slow_limit": 54,
+			"stuck_q": 64
+		},
+		"6": {
+			"lo": 48,
+			"hi": 64,
+			"slow_limit": 74,
+			"stuck_q": 80
+		}
+	},
+	"stairs_xs": [
+		100,
+		106
+	],
+	"stairs_reserved_width": 12,
+	"apartment_office_ratio": 3,
+	"residential_food_mult": 1.25,
+	"hotel_floor_frac": 0.6,
+	"rooms_per_crew": 20,
+	"penthouse_min_floor": 20,
+	"max_hotel_rooms_per_floor": 20
+}

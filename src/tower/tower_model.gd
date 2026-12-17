@@ -59,6 +59,8 @@ var variants: RoomVariants = RoomVariants.new()
 
 var _structures: Dictionary = {}  ## Vector2i -> String (def id)
 var _placements: Dictionary = {}  ## uid -> Placement
+var _placements_sorted: Array[Placement] = []  ## cache of placements() order; rebuilt lazily
+var _placements_dirty: bool = true
 var _owner: Dictionary = {}  ## Vector2i -> uid (facility footprint cells)
 var _next_uid: int = 1
 var _population: int = 0
@@ -360,14 +362,23 @@ func placement_at(cell: Vector2i) -> Placement:
 	return _placements.get(uid, null) as Placement if uid != 0 else null
 
 
-## All facility placements (ascending uid).
+## All facility placements (ascending uid). Returns a fresh array the caller may modify.
 func placements() -> Array[Placement]:
-	var out: Array[Placement] = []
-	var uids: Array = _placements.keys()
-	uids.sort()
-	for uid: int in uids:
-		out.append(_placements[uid] as Placement)
-	return out
+	return placements_cached().duplicate()
+
+
+## Read-only view of the cached, uid-sorted placement list. The array is shared and rebuilt only when a
+## placement is added or removed: callers must not modify it nor keep it across model edits.
+## Example: `for p in model.placements_cached(): ...` (hot draw paths).
+func placements_cached() -> Array[Placement]:
+	if _placements_dirty:
+		var uids: Array = _placements.keys()
+		uids.sort()
+		_placements_sorted = []
+		for uid: int in uids:
+			_placements_sorted.append(_placements[uid] as Placement)
+		_placements_dirty = false
+	return _placements_sorted
 
 
 ## Copy of the structure map (Vector2i -> String).
@@ -415,6 +426,67 @@ func _spend(amount: int) -> void:
 func _refund(amount: int) -> void:
 	funds += amount
 	construction_refunded += amount
+
+
+## Save state as JSON-safe data: structures [x, y, id], placements, funds, tier, uid counter.
+## Undo history is not saved. Arrays are sorted so equal states give equal output.
+func to_dict() -> Dictionary:
+	var structs: Array = []
+	var cells: Array = _structures.keys()
+	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+	for c: Vector2i in cells:
+		structs.append([c.x, c.y, _structures[c]])
+	var placed: Array = []
+	for p: Placement in placements():
+		placed.append({"uid": p.uid, "def": p.def_id, "x": p.cell.x, "y": p.cell.y})
+	return {"funds": funds, "tier": tier, "min_build_floor": min_build_floor,
+			"next_uid": _next_uid, "structures": structs, "placements": placed}
+
+
+## Replaces this model's state from `to_dict()` data (instance stays, so views keep their wiring).
+## Returns false and leaves the model unchanged when the data is malformed or names an unknown
+## item. Clears undo history and emits `changed` and `funds_changed`.
+func load_dict(d: Dictionary) -> bool:
+	var new_structs: Dictionary = {}
+	var new_placements: Dictionary = {}
+	var new_owner: Dictionary = {}
+	for row: Variant in d.get("structures", []):
+		if not (row is Array) or (row as Array).size() != 3 or catalog.get_def(String(row[2])) == null:
+			return false
+		new_structs[Vector2i(int(row[0]), int(row[1]))] = String(row[2])
+	var max_uid: int = 0
+	for row: Variant in d.get("placements", []):
+		if not (row is Dictionary):
+			return false
+		var def: FacilityDef = catalog.get_def(String((row as Dictionary).get("def", "")))
+		if def == null:
+			return false
+		var p := Placement.new()
+		p.uid = int(row.get("uid", 0))
+		p.def_id = def.id
+		p.cell = Vector2i(int(row.get("x", 0)), int(row.get("y", 0)))
+		p.width = def.width
+		p.floors_tall = def.floors_tall
+		if p.uid <= 0 or new_placements.has(p.uid):
+			return false
+		new_placements[p.uid] = p
+		max_uid = maxi(max_uid, p.uid)
+		for x: int in range(p.cell.x, p.cell.x + p.width):
+			for f: int in range(p.cell.y, p.cell.y + p.floors_tall):
+				if new_owner.has(Vector2i(x, f)):
+					return false
+				new_owner[Vector2i(x, f)] = p.uid
+	_structures = new_structs
+	_placements = new_placements
+	_owner = new_owner
+	funds = int(d.get("funds", funds))
+	tier = int(d.get("tier", tier))
+	min_build_floor = int(d.get("min_build_floor", min_build_floor))
+	_next_uid = maxi(int(d.get("next_uid", 1)), max_uid + 1)
+	_undo_stack.clear()
+	changed.emit()
+	funds_changed.emit(funds)
+	return true
 
 
 func _new_entry() -> Dictionary:
@@ -472,6 +544,7 @@ func _choose_variant(p: Placement) -> int:
 
 func _insert_placement(p: Placement) -> void:
 	_placements[p.uid] = p
+	_placements_dirty = true
 	for x: int in range(p.cell.x, p.cell.x + p.width):
 		for f: int in range(p.cell.y, p.cell.y + p.floors_tall):
 			_owner[Vector2i(x, f)] = p.uid
@@ -586,6 +659,7 @@ func _remove_placement(p: Placement) -> void:
 		for f: int in range(p.cell.y, p.cell.y + p.floors_tall):
 			_owner.erase(Vector2i(x, f))
 	_placements.erase(p.uid)
+	_placements_dirty = true
 
 
 func _bulldoze_raw(cell: Vector2i) -> Result:

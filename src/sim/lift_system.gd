@@ -381,3 +381,72 @@ func _sorted_dict(d: Dictionary) -> Dictionary:
 	for k: int in _sorted_keys(d):
 		out[k] = d[k]
 	return out
+
+
+# --- save / load ------------------------------------------------------------------------
+
+## Save data (JSON safe). The tower layout is saved by TowerModel; `peak_windows` is config.
+## Events not yet drained are not saved: save between minutes, after the Simulation drained them.
+func to_dict() -> Dictionary:
+	var shafts: Array = []
+	for uid: int in _sorted_keys(_shafts):
+		shafts.append((_shafts[uid] as LiftShaft).to_dict())
+	var pending: Array = []
+	for step: int in _sorted_keys(_pending):
+		var rows: Array = []
+		for entry: Array in _pending[step] as Array:
+			rows.append(entry.duplicate())
+		pending.append([step, rows])
+	var rides: Array = []
+	for u: int in _sorted_keys(_ride_shaft):
+		rides.append([u, int(_ride_shaft[u])])
+	return {"shafts": shafts, "pending": pending, "rides": rides, "next_step": _next_step,
+			"mode_minute": _mode_minute}
+
+
+## Replaces the shafts and ride bookkeeping, marks the tower version as seen (the shafts were just
+## restored, so `sync` must not rebuild them) and forgets undrained events.
+## False and unchanged when the data is malformed.
+func load_dict(d: Dictionary) -> bool:
+	if not StateIO.has_arr(d, "shafts") or not StateIO.has_arr(d, "pending") or not StateIO.has_arr(d, "rides") \
+			or not StateIO.nums(d, ["next_step", "mode_minute"]):
+		return false
+	var scratch: Array[LiftEvent] = []
+	var new_shafts: Dictionary = {}
+	for row: Variant in d["shafts"]:
+		if not (row is Dictionary) or not StateIO.nums(row, ["uid", "bottom", "top", "anchor_x"]):
+			return false
+		var sd: Dictionary = row
+		var sh := LiftShaft.new(int(sd["uid"]), int(sd["bottom"]), int(sd["top"]) - int(sd["bottom"]) + 1,
+				float(sd["anchor_x"]), cfg, scratch, Callable())
+		if int(sd["top"]) < int(sd["bottom"]) or not sh.load_dict(sd) or new_shafts.has(sh.uid):
+			return false
+		new_shafts[sh.uid] = sh
+	var new_pending: Dictionary = {}
+	for row2: Variant in d["pending"]:
+		if not (row2 is Array) or (row2 as Array).size() != 2 or not StateIO.is_num(row2[0]) \
+				or not (row2[1] is Array):
+			return false
+		var list: Array = []
+		for e: Variant in row2[1]:
+			if not StateIO.num_row(e, 4):
+				return false
+			list.append([int(e[0]), int(e[1]), int(e[2]), int(e[3])])
+		new_pending[int(row2[0])] = list
+	var new_rides: Dictionary = {}
+	for row3: Variant in d["rides"]:
+		if not StateIO.num_row(row3, 2):
+			return false
+		new_rides[int(row3[0])] = int(row3[1])
+	for uid: int in new_shafts:
+		var sh2: LiftShaft = new_shafts[uid] as LiftShaft
+		sh2._events = _events
+		sh2._release = _release
+	_shafts = _sorted_dict(new_shafts)
+	_pending = new_pending
+	_ride_shaft = new_rides
+	_next_step = int(d["next_step"])
+	_mode_minute = int(d["mode_minute"])
+	_seen_version = model.version
+	_events.clear()
+	return true

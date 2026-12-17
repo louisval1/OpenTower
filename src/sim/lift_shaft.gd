@@ -766,3 +766,139 @@ func _sorted(keys: Array) -> Array[int]:
 		out.append(int(k))
 	out.sort()
 	return out
+
+
+# --- save / load ------------------------------------------------------------------------
+
+const _SAVE_INTS: Array = ["uid", "bottom", "top", "depart_wait_s", "boardings", "gave_up", "full_skips",
+		"wait_steps_total", "peak_wait_steps", "peak_boardings"]
+
+
+func _queues_to_rows(qd: Dictionary) -> Array:
+	var rows: Array = []
+	for f: int in _sorted(qd.keys()):
+		rows.append([f, (qd[f] as LiftQueue).to_dict()])
+	return rows
+
+
+## Parses [[floor, queue_dict], ...]; null when malformed.
+func _queues_from_rows(rows: Variant) -> Variant:
+	if not (rows is Array):
+		return null
+	var out: Dictionary = {}
+	for row: Variant in rows:
+		if not (row is Array) or (row as Array).size() != 2 or not StateIO.is_num(row[0]) \
+				or not (row[1] is Dictionary):
+			return null
+		var q := LiftQueue.new()
+		if not q.load_dict(row[1] as Dictionary) or out.has(int(row[0])):
+			return null
+		out[int(row[0])] = q
+	return out
+
+
+## Save data (JSON safe, canonical key order). Config reference, event sink and release callback are
+## wired by the owner and not saved.
+func to_dict() -> Dictionary:
+	var cs: Array = []
+	for c: LiftCar in cars:
+		cs.append(c.to_dict())
+	var waiting: Array = []
+	for u: int in _sorted(_waiting.keys()):
+		var w: Vector2i = _waiting[u] as Vector2i
+		waiting.append([u, w.x, w.y])
+	var bins: Array = []
+	for f: int in _sorted(_bins.keys()):
+		var by_bin: Dictionary = _bins[f] as Dictionary
+		var brow: Array = []
+		for b: int in _sorted(by_bin.keys()):
+			var v: Vector2i = by_bin[b] as Vector2i
+			brow.append([b, v.x, v.y])
+		bins.append([f, brow])
+	return {"uid": uid, "bottom": bottom, "top": top, "anchor_x": anchor_x, "stops": stops.duplicate(),
+			"depart_wait_s": depart_wait_s, "mode": mode, "staff_only": staff_only, "peak_block": peak_block,
+			"wake": wake, "boardings": boardings, "gave_up": gave_up, "full_skips": full_skips,
+			"wait_steps_total": wait_steps_total, "peak_wait_steps": peak_wait_steps,
+			"peak_boardings": peak_boardings, "cars": cs, "up_q": _queues_to_rows(up_q),
+			"down_q": _queues_to_rows(down_q), "waiting": waiting, "riding": _sorted(_riding.keys()),
+			"bins": bins}
+
+
+## Replaces this shaft's state and rebuilds the stop set, waiting/riding indices and bins.
+## False and unchanged when the data is malformed.
+func load_dict(d: Dictionary) -> bool:
+	if not StateIO.nums(d, _SAVE_INTS + ["anchor_x"]) or not StateIO.has_arr(d, "stops") \
+			or not StateIO.has_str(d, "mode") or not LiftConfig.MODES.has(String(d["mode"])):
+		return false
+	for k: String in ["staff_only", "peak_block", "wake"]:
+		if not StateIO.has_bool(d, k):
+			return false
+	for k2: String in ["cars", "waiting", "riding", "bins"]:
+		if not StateIO.has_arr(d, k2):
+			return false
+	if int(d["top"]) < int(d["bottom"]):
+		return false
+	var new_stops: Array[int] = []
+	for s: Variant in d["stops"]:
+		if not StateIO.is_num(s):
+			return false
+		new_stops.append(int(s))
+	if new_stops.is_empty():
+		return false
+	var new_cars: Array[LiftCar] = []
+	for row: Variant in d["cars"]:
+		var c := LiftCar.new()
+		if not (row is Dictionary) or not c.load_dict(row as Dictionary):
+			return false
+		new_cars.append(c)
+	var new_up: Variant = _queues_from_rows(d["up_q"] if d.has("up_q") else null)
+	var new_down: Variant = _queues_from_rows(d["down_q"] if d.has("down_q") else null)
+	if new_up == null or new_down == null:
+		return false
+	var new_waiting: Dictionary = {}
+	for row2: Variant in d["waiting"]:
+		if not StateIO.num_row(row2, 3):
+			return false
+		new_waiting[int(row2[0])] = Vector2i(int(row2[1]), int(row2[2]))
+	var new_riding: Dictionary = {}
+	for u: Variant in d["riding"]:
+		if not StateIO.is_num(u):
+			return false
+		new_riding[int(u)] = true
+	var new_bins: Dictionary = {}
+	for row3: Variant in d["bins"]:
+		if not (row3 is Array) or (row3 as Array).size() != 2 or not StateIO.is_num(row3[0]) \
+				or not (row3[1] is Array):
+			return false
+		var by_bin: Dictionary = {}
+		for b: Variant in row3[1]:
+			if not StateIO.num_row(b, 3):
+				return false
+			by_bin[int(b[0])] = Vector2i(int(b[1]), int(b[2]))
+		new_bins[int(row3[0])] = by_bin
+	uid = int(d["uid"])
+	bottom = int(d["bottom"])
+	top = int(d["top"])
+	anchor_x = float(d["anchor_x"])
+	stops = new_stops
+	_stop_set.clear()
+	for f: int in stops:
+		_stop_set[f] = true
+	depart_wait_s = int(d["depart_wait_s"])
+	mode = String(d["mode"])
+	staff_only = bool(d["staff_only"])
+	peak_block = bool(d["peak_block"])
+	wake = bool(d["wake"])
+	boardings = int(d["boardings"])
+	gave_up = int(d["gave_up"])
+	full_skips = int(d["full_skips"])
+	wait_steps_total = int(d["wait_steps_total"])
+	peak_wait_steps = int(d["peak_wait_steps"])
+	peak_boardings = int(d["peak_boardings"])
+	cars = new_cars
+	up_q = new_up as Dictionary
+	down_q = new_down as Dictionary
+	_waiting = new_waiting
+	_riding = new_riding
+	_bins = new_bins
+	return true

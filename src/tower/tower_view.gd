@@ -58,6 +58,12 @@ func bind_dirty(source: Callable, changed_signal: Signal) -> void:
 		changed_signal.connect(_on_dirty_tick)
 
 
+## Sets the night ambient multiply for the structure draw (one `self_modulate`; children such as
+## people and lifts are not affected). `Color.WHITE` is the untouched day art.
+func set_ambient(color: Color) -> void:
+	self_modulate = color
+
+
 func _on_dirty_tick(_arg: Variant = null) -> void:
 	queue_redraw()
 
@@ -242,7 +248,7 @@ func _draw_grid(x0: int, x1: int, f_lo: int, f_hi: int) -> void:
 
 
 func _draw_facilities(vis: Rect2, font: Font, fsize: int, zoom_f: float) -> void:
-	for p in model.placements():
+	for p in model.placements_cached():
 		var rect := _placement_rect(p)
 		if not rect.intersects(vis):
 			continue

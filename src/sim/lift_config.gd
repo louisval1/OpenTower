@@ -158,3 +158,61 @@ func floor_s() -> float:
 ## Seconds to open or close the doors.
 func door_s() -> float:
 	return float(door_steps * step_seconds)
+
+
+const _COPY_KEYS: Array[String] = ["loaded", "step_seconds", "floor_steps", "door_steps", "board_per_step",
+		"alight_per_step", "car_capacity", "default_depart_wait_s", "peak_depart_wait_s", "stop_prob",
+		"max_lift_legs", "route_alternatives", "lift_giveup_minutes", "lift_wait_rate", "ride_rate",
+		"car_comfort", "ride_crowd_mult", "bin_minutes", "bins", "queue_draw_max"]
+
+
+## Save data (JSON safe) in the same shape `from_dict` reads (the "lifts" section of simulation.json).
+func to_dict() -> Dictionary:
+	var bl: Array = []
+	for b: Block in blocks:
+		bl.append({"id": b.id, "day": b.day, "from": b.from_minute, "to": b.to_minute, "mode": b.mode,
+				"peak": b.peak})
+	var ws: Array = []
+	for w: float in wait_s:
+		ws.append(w)
+	return {"step_seconds": step_seconds, "floor_steps": floor_steps, "door_steps": door_steps,
+			"board_per_step": board_per_step, "alight_per_step": alight_per_step, "car_capacity": car_capacity,
+			"default_depart_wait_s": default_depart_wait_s, "peak_depart_wait_s": peak_depart_wait_s,
+			"stop_prob": stop_prob, "max_lift_legs": max_lift_legs, "route_alternatives": route_alternatives,
+			"lift_giveup_minutes": lift_giveup_minutes,
+			"stress": {"lift_wait_rate": lift_wait_rate, "ride_rate": ride_rate, "car_comfort": car_comfort,
+					"ride_crowd_mult": ride_crowd_mult},
+			"overlay": {"bin_minutes": bin_minutes, "bins": bins, "wait_s": ws, "queue_draw_max": queue_draw_max},
+			"blocks": bl}
+
+
+## Replaces the numbers from `to_dict()` data. False and unchanged when a key is missing or mistyped.
+func load_dict(d: Dictionary) -> bool:
+	for k: String in _KEYS:
+		if not d.has(k):
+			return false
+	if not StateIO.nums(d, ["step_seconds", "floor_steps", "door_steps", "board_per_step", "alight_per_step",
+			"car_capacity", "default_depart_wait_s", "peak_depart_wait_s", "stop_prob", "max_lift_legs",
+			"route_alternatives", "lift_giveup_minutes"]) or not StateIO.has_dict(d, "stress") \
+			or not StateIO.has_dict(d, "overlay") or not StateIO.has_arr(d, "blocks"):
+		return false
+	var st: Dictionary = d["stress"]
+	var ov: Dictionary = d["overlay"]
+	if not StateIO.nums(st, ["lift_wait_rate", "ride_rate", "car_comfort", "ride_crowd_mult"]) \
+			or not StateIO.nums(ov, ["bin_minutes", "bins", "queue_draw_max"]) or not StateIO.has_arr(ov, "wait_s"):
+		return false
+	for w: Variant in ov["wait_s"]:
+		if not StateIO.is_num(w):
+			return false
+	for item: Variant in d["blocks"]:
+		if not (item is Dictionary) or not StateIO.nums(item, ["from", "to"]) \
+				or not StateIO.has_str(item, "id") or not StateIO.has_str(item, "day") \
+				or not StateIO.has_str(item, "mode") or not StateIO.has_bool(item, "peak"):
+			return false
+	var c: LiftConfig = LiftConfig.from_dict(d)
+	for k: String in _COPY_KEYS:
+		set(k, c.get(k))
+	wait_s = c.wait_s
+	blocks = c.blocks
+	_missing = c._missing
+	return true

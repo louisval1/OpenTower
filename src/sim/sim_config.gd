@@ -25,6 +25,9 @@ var stairs_capacity: int = 0
 var queue_giveup_minutes: float = 0.0
 var band_height_frac: float = 0.0
 var lane_count: int = 0
+## Optional: schedule events that need a new route search are pushed to the next minute once this many
+## searches ran in one step (spreads the move-in rush over steps). 0 = unlimited.
+var max_cold_plans_per_minute: int = 0
 # stress
 var wait_rate: float = 0.0
 var long_rate: float = 0.0
@@ -157,6 +160,7 @@ static func from_dict(d: Dictionary) -> SimConfig:
 	c.queue_giveup_minutes = float(m.get("queue_giveup_minutes", 0.0))
 	c.band_height_frac = float(m.get("band_height_frac", 0.0))
 	c.lane_count = int(m.get("lane_count", 0))
+	c.max_cold_plans_per_minute = int(m.get("max_cold_plans_per_minute", 0))
 	var s: Dictionary = _sec(d, "stress")
 	c.wait_rate = float(s.get("wait_rate", 0.0))
 	c.long_rate = float(s.get("long_rate", 0.0))

@@ -1,0 +1,869 @@
+{
+	"data_version": 1,
+	"enabled": true,
+	"tutorial_seed": 7041,
+	"tutorial_start_funds": 220000,
+	"tutorial_start_funds_range": [
+		120000,
+		400000
+	],
+	"tutorial_start_minute": 1200,
+	"tutorial_funds_floor": 40000,
+	"tutorial_regrant_max": 2,
+	"tutorial_regrant_amount": 40000,
+	"tutorial_extra_floor_offices": 2,
+	"handover_min_funds": 60000,
+	"skip_after_s": 10,
+	"replay_fast": false,
+	"hint_ladder_multipliers": [
+		1,
+		2,
+		3
+	],
+	"budget": {
+		"max_total_wait_s": 240,
+		"steps": {
+			"t05": {
+				"game_minutes": 780,
+				"cap_real_s": 25
+			},
+			"t07": {
+				"game_minutes": 180,
+				"cap_real_s": 12
+			},
+			"t08": {
+				"game_minutes": 180,
+				"cap_real_s": 12
+			},
+			"t11": {
+				"game_minutes": 4560,
+				"skip_after_s": 10
+			},
+			"t12": {
+				"game_minutes": 5760,
+				"skip_after_s": 10
+			},
+			"t13": {
+				"game_minutes": 5760,
+				"skip_after_s": 10
+			}
+		}
+	},
+	"capabilities": {
+		"problem_feed": {
+			"needs_milestone": "M-UI feed",
+			"probe_path": "res://src/ui/problem_feed.gd"
+		},
+		"stress_overlay": {
+			"needs_milestone": "M-UI stress overlay",
+			"probe_path": "res://src/tower/stress_overlay.gd"
+		},
+		"tenant_wishes": {
+			"needs_milestone": "Wishes (after M5)",
+			"probe_path": "res://src/sim/wish_system.gd"
+		}
+	},
+	"seeds": {
+		"s_start": {
+			"funds_key": "tutorial_start_funds",
+			"start_minute_key": "tutorial_start_minute",
+			"rng_key": "tutorial_seed",
+			"paused": true,
+			"scripted": true
+		},
+		"s_player": {
+			"player_tower": true
+		},
+		"s_t12_weak": {
+			"player_tower": true,
+			"check_only": true,
+			"ensure": "weak_facility"
+		},
+		"s_tier2_ready": {
+			"preview": true,
+			"scripted": true,
+			"workers": 260,
+			"offices": 44,
+			"settled": true,
+			"hold_count": 1
+		},
+		"s_wish": {
+			"preview": true,
+			"scripted": true,
+			"wish": "food_nearby",
+			"lifetime_frozen": true
+		},
+		"s_sandbox": {
+			"funds_source": "facilities.rules.start_funds"
+		}
+	},
+	"preconditions": {
+		"lift_shaft": "A usable lift shaft exists in the tower.",
+		"rated_facility": "At least one facility has a settled grade."
+	},
+	"order": [
+		"t01",
+		"t02",
+		"t03",
+		"t04",
+		"t05",
+		"t06",
+		"t07",
+		"t08",
+		"t09",
+		"t16",
+		"t10",
+		"t11",
+		"t12",
+		"t13",
+		"t14",
+		"t15"
+	],
+	"steps": {
+		"t01": {
+			"chapter": "a_ground",
+			"status": "live",
+			"requires": [],
+			"needs": [],
+			"pause": "paused",
+			"trigger": {
+				"all": [
+					{
+						"event": "camera_moved"
+					},
+					{
+						"event": "hud_numbers_inspected",
+						"min": {
+							"distinct": "min_numbers"
+						}
+					}
+				]
+			},
+			"stuck_s": 20,
+			"seed": "s_start",
+			"funds": null,
+			"goal_key": "tutorial.t01.title",
+			"action_key": "tutorial.t01.action",
+			"hint_keys": [
+				"tutorial.t01.hint1",
+				"tutorial.t01.hint2",
+				"tutorial.t01.hint3"
+			],
+			"min_numbers": 2,
+			"target_id": "hud.top.funds"
+		},
+		"t02": {
+			"chapter": "a_ground",
+			"status": "live",
+			"requires": [],
+			"needs": [],
+			"pause": "paused",
+			"trigger": {
+				"all": [
+					{
+						"event": "placed",
+						"match": {
+							"def_id": "floor",
+							"floor": 1
+						},
+						"min": {
+							"width": "min_cells"
+						}
+					}
+				]
+			},
+			"stuck_s": 20,
+			"seed": "s_start",
+			"funds": null,
+			"goal_key": "tutorial.t02.title",
+			"action_key": "tutorial.t02.action",
+			"hint_keys": [
+				"tutorial.t02.hint1",
+				"tutorial.t02.hint2",
+				"tutorial.t02.hint3"
+			],
+			"min_cells": 30,
+			"target_id": "hud.build.item.floor"
+		},
+		"t03": {
+			"chapter": "a_ground",
+			"status": "live",
+			"requires": [],
+			"needs": [],
+			"pause": "paused",
+			"trigger": {
+				"all": [
+					{
+						"event": "placed",
+						"match": {
+							"def_id": "office"
+						},
+						"min": {
+							"floor": 1
+						}
+					}
+				]
+			},
+			"stuck_s": 25,
+			"seed": "s_start",
+			"funds": null,
+			"goal_key": "tutorial.t03.title",
+			"action_key": "tutorial.t03.action",
+			"hint_keys": [
+				"tutorial.t03.hint1",
+				"tutorial.t03.hint2",
+				"tutorial.t03.hint3"
+			],
+			"target_id": "hud.build.item.office"
+		},
+		"t04": {
+			"chapter": "a_ground",
+			"status": "live",
+			"requires": [],
+			"needs": [],
+			"pause": "paused",
+			"trigger": {
+				"all": [
+					{
+						"event": "placed",
+						"match": {
+							"def_id": "stairs"
+						}
+					},
+					{
+						"event": "facility_reachable",
+						"match": {
+							"def_id": "office"
+						},
+						"min": {
+							"floor": 2
+						}
+					}
+				]
+			},
+			"stuck_s": 25,
+			"seed": "s_start",
+			"funds": null,
+			"goal_key": "tutorial.t04.title",
+			"action_key": "tutorial.t04.action",
+			"hint_keys": [
+				"tutorial.t04.hint1",
+				"tutorial.t04.hint2",
+				"tutorial.t04.hint3"
+			],
+			"target_id": "hud.build.item.stairs"
+		},
+		"t05": {
+			"chapter": "a_ground",
+			"status": "live",
+			"requires": [],
+			"needs": [],
+			"pause": "run_until",
+			"trigger": {
+				"all": [
+					{
+						"event": "clock_reached",
+						"after_clock": {
+							"day": "stop_day",
+							"minute": "stop_minute"
+						},
+						"min": {
+							"population": 1
+						}
+					}
+				]
+			},
+			"stuck_s": 15,
+			"seed": "s_start",
+			"funds": null,
+			"goal_key": "tutorial.t05.title",
+			"action_key": "tutorial.t05.action",
+			"hint_keys": [
+				"tutorial.t05.hint1",
+				"tutorial.t05.hint2",
+				"tutorial.t05.hint3"
+			],
+			"stop_day": 1,
+			"stop_minute": 540,
+			"target_id": "hud.top.speed.x10"
+		},
+		"t06": {
+			"chapter": "b_vertical",
+			"status": "live",
+			"requires": [],
+			"needs": [],
+			"pause": "paused",
+			"trigger": {
+				"all": [
+					{
+						"event": "shaft_usable"
+					},
+					{
+						"event": "placed",
+						"match": {
+							"def_id": "office"
+						},
+						"min": {
+							"floor": "t06_min_floor"
+						}
+					},
+					{
+						"event": "facility_reachable",
+						"match": {
+							"def_id": "office"
+						},
+						"min": {
+							"floor": "t06_min_floor"
+						}
+					}
+				]
+			},
+			"stuck_s": 30,
+			"seed": "s_player",
+			"funds": null,
+			"goal_key": "tutorial.t06.title",
+			"action_key": "tutorial.t06.action",
+			"hint_keys": [
+				"tutorial.t06.hint1",
+				"tutorial.t06.hint2",
+				"tutorial.t06.hint3"
+			],
+			"t06_target_floor": 6,
+			"t06_min_floor": 5,
+			"target_id": "hud.build.item.lift"
+		},
+		"t07": {
+			"chapter": "b_vertical",
+			"status": "live",
+			"requires": [],
+			"needs": [
+				"lift_shaft"
+			],
+			"pause": "run_until",
+			"trigger": {
+				"all": [
+					{
+						"event": "lift_overlay_toggled",
+						"match": {
+							"on": true
+						}
+					},
+					{
+						"event": "queue_seen",
+						"min": {
+							"length": "min_queued"
+						}
+					}
+				]
+			},
+			"stuck_s": 20,
+			"seed": "s_player",
+			"funds": null,
+			"goal_key": "tutorial.t07.title",
+			"action_key": "tutorial.t07.action",
+			"hint_keys": [
+				"tutorial.t07.hint1",
+				"tutorial.t07.hint2",
+				"tutorial.t07.hint3"
+			],
+			"stop_day": 1,
+			"stop_minute": 570,
+			"min_queued": 4,
+			"extra_offices_key": "tutorial_extra_floor_offices",
+			"target_id": "hud.lift.button"
+		},
+		"t08": {
+			"chapter": "b_vertical",
+			"status": "live",
+			"requires": [],
+			"needs": [
+				"lift_shaft"
+			],
+			"pause": "paused",
+			"trigger": {
+				"all": [
+					{
+						"event": "lift_config_changed",
+						"match": {
+							"cars_increased": true
+						}
+					},
+					{
+						"any": [
+							{
+								"event": "wait_improved",
+								"min": {
+									"gain_pct": "gain_pct"
+								}
+							},
+							{
+								"event": "wait_improved",
+								"min": {
+									"tries": "retry_max"
+								}
+							}
+						]
+					}
+				]
+			},
+			"stuck_s": 25,
+			"seed": "s_player",
+			"funds": null,
+			"goal_key": "tutorial.t08.title",
+			"action_key": "tutorial.t08.action",
+			"hint_keys": [
+				"tutorial.t08.hint1",
+				"tutorial.t08.hint2",
+				"tutorial.t08.hint3"
+			],
+			"gain_pct": 15,
+			"retry_max": 2,
+			"target_id": "hud.window.lift_editor"
+		},
+		"t09": {
+			"chapter": "c_reading",
+			"status": "live",
+			"requires": [],
+			"needs": [],
+			"pause": "paused",
+			"trigger": {
+				"all": [
+					{
+						"event": "person_selected",
+						"min": {
+							"tint": "min_tint"
+						}
+					},
+					{
+						"event": "facility_panel_opened",
+						"min": {
+							"visible_s": "read_s"
+						}
+					}
+				]
+			},
+			"stuck_s": 30,
+			"seed": "s_player",
+			"funds": null,
+			"goal_key": "tutorial.t09.title",
+			"action_key": "tutorial.t09.action",
+			"hint_keys": [
+				"tutorial.t09.hint1",
+				"tutorial.t09.hint2",
+				"tutorial.t09.hint3"
+			],
+			"min_tint": 1,
+			"read_s": 3,
+			"extra_triggers": [
+				{
+					"capability": "stress_overlay",
+					"all": [
+						{
+							"event": "stress_overlay_toggled",
+							"match": {
+								"on": true
+							}
+						}
+					]
+				}
+			],
+			"target_id": "hud.dock.right"
+		},
+		"t16": {
+			"chapter": "optional",
+			"status": "optional",
+			"requires": [],
+			"needs": [],
+			"pause": "run_until",
+			"trigger": {
+				"all": [
+					{
+						"event": "lunch_served",
+						"count": "min_served"
+					}
+				]
+			},
+			"stuck_s": 30,
+			"seed": "s_player",
+			"funds": null,
+			"goal_key": "tutorial.t16.title",
+			"action_key": "tutorial.t16.action",
+			"hint_keys": [
+				"tutorial.t16.hint1",
+				"tutorial.t16.hint2",
+				"tutorial.t16.hint3"
+			],
+			"optional": true,
+			"min_served": 1,
+			"target_id": "hud.build.item.snack_bar"
+		},
+		"t10": {
+			"chapter": "c_reading",
+			"status": "gated",
+			"requires": [
+				"problem_feed"
+			],
+			"needs": [],
+			"pause": "paused",
+			"trigger": {
+				"all": [
+					{
+						"event": "feed_row_jumped"
+					}
+				]
+			},
+			"stuck_s": 30,
+			"seed": "s_player",
+			"funds": null,
+			"goal_key": "tutorial.t10.title",
+			"action_key": "tutorial.t10.action",
+			"hint_keys": [
+				"tutorial.t10.hint1",
+				"tutorial.t10.hint2",
+				"tutorial.t10.hint3"
+			],
+			"target_id": "hud.dock.left"
+		},
+		"t11": {
+			"chapter": "d_rating",
+			"status": "live",
+			"requires": [],
+			"needs": [],
+			"pause": "run_until",
+			"trigger": {
+				"all": [
+					{
+						"event": "quarter_settled",
+						"match": {
+							"quarter": 0
+						}
+					},
+					{
+						"event": "finance_report_toggled",
+						"match": {
+							"on": true
+						}
+					},
+					{
+						"event": "tower_report_toggled",
+						"match": {
+							"on": true
+						}
+					}
+				]
+			},
+			"stuck_s": 30,
+			"seed": "s_player",
+			"funds": null,
+			"goal_key": "tutorial.t11.title",
+			"action_key": "tutorial.t11.action",
+			"hint_keys": [
+				"tutorial.t11.hint1",
+				"tutorial.t11.hint2",
+				"tutorial.t11.hint3"
+			],
+			"ff_wait_s": 10,
+			"ff_max_minutes": 6000,
+			"quarter": 0,
+			"target_id": "hud.top.finance"
+		},
+		"t12": {
+			"chapter": "d_rating",
+			"status": "live",
+			"requires": [],
+			"needs": [
+				"rated_facility"
+			],
+			"pause": "paused",
+			"trigger": {
+				"all": [
+					{
+						"any": [
+							{
+								"event": "quarter_settled",
+								"match": {
+									"quarter": 1
+								},
+								"min": {
+									"score_gain": "min_gain"
+								}
+							},
+							{
+								"event": "quarter_settled",
+								"match": {
+									"quarter": 1,
+									"grade_improved": true
+								}
+							},
+							{
+								"event": "quarter_settled",
+								"match": {
+									"quarter": 1
+								},
+								"min": {
+									"attempts": "retry_max"
+								}
+							}
+						]
+					}
+				]
+			},
+			"stuck_s": 30,
+			"seed": "s_t12_weak",
+			"funds": null,
+			"goal_key": "tutorial.t12.title",
+			"action_key": "tutorial.t12.action",
+			"hint_keys": [
+				"tutorial.t12.hint1",
+				"tutorial.t12.hint2",
+				"tutorial.t12.hint3"
+			],
+			"min_gain": 3,
+			"retry_max": 1,
+			"ff_wait_s": 10,
+			"ff_max_minutes": 6000,
+			"quarter": 1,
+			"target_id": "hud.top.report"
+		},
+		"t13": {
+			"chapter": "e_growth",
+			"status": "live",
+			"requires": [],
+			"needs": [],
+			"pause": "paused",
+			"trigger": {
+				"all": [
+					{
+						"event": "tower_report_tab",
+						"match": {
+							"tab": "requirements"
+						}
+					},
+					{
+						"event": "requirement_row_inspected",
+						"count": "min_rows"
+					}
+				]
+			},
+			"stuck_s": 30,
+			"seed": "s_player",
+			"funds": null,
+			"goal_key": "tutorial.t13.title",
+			"action_key": "tutorial.t13.action",
+			"hint_keys": [
+				"tutorial.t13.hint1",
+				"tutorial.t13.hint2",
+				"tutorial.t13.hint3"
+			],
+			"min_rows": 2,
+			"t13_demo": true,
+			"demo_seed": "s_tier2_ready",
+			"target_id": "hud.window.tower_report"
+		},
+		"t14": {
+			"chapter": "e_growth",
+			"status": "gated",
+			"requires": [
+				"tenant_wishes"
+			],
+			"needs": [],
+			"pause": "paused",
+			"trigger": {
+				"all": [
+					{
+						"event": "wish_opened"
+					},
+					{
+						"event": "wish_granted"
+					}
+				]
+			},
+			"stuck_s": 30,
+			"seed": "s_wish",
+			"funds": null,
+			"goal_key": "tutorial.t14.title",
+			"action_key": "tutorial.t14.action",
+			"hint_keys": [
+				"tutorial.t14.hint1",
+				"tutorial.t14.hint2",
+				"tutorial.t14.hint3"
+			],
+			"lifetime_frozen": true,
+			"give_up_s": 60,
+			"target_id": "hud.dock.right"
+		},
+		"t15": {
+			"chapter": "f_handoff",
+			"status": "live",
+			"requires": [],
+			"needs": [],
+			"pause": "paused",
+			"trigger": {
+				"all": [
+					{
+						"event": "continue_pressed"
+					}
+				]
+			},
+			"stuck_s": 60,
+			"seed": "s_player",
+			"funds": null,
+			"goal_key": "tutorial.t15.title",
+			"action_key": "tutorial.t15.action",
+			"hint_keys": [
+				"tutorial.t15.hint1",
+				"tutorial.t15.hint2",
+				"tutorial.t15.hint3"
+			],
+			"grant_ledger_line": "tutorial_grant",
+			"target_id": ""
+		}
+	},
+	"copy": {
+		"tutorial.t01.title": "Look around",
+		"tutorial.t01.body": "This is your lot. The top bar shows your funds, the date and clock, the speed controls and your population.",
+		"tutorial.t01.action": "Pan or zoom once, then hover over two of the top-bar numbers.",
+		"tutorial.t01.hint1": "Drag with the middle mouse button to pan, and scroll to zoom.",
+		"tutorial.t01.hint2": "The camera help is highlighted. Pan or zoom once.",
+		"tutorial.t01.hint3": "You can skip this step with the chip below.",
+		"tutorial.t01.done": "Good. You know where things are.",
+		"tutorial.t02.title": "Raise a floor",
+		"tutorial.t02.body": "Floors are the ground everything stands on, and you pay per cell. Ctrl+Z undoes a placement and refunds it in full.",
+		"tutorial.t02.action": "Choose Floor and drag a run of at least {min_cells} cells on floor 1.",
+		"tutorial.t02.hint1": "Open the Structure tab and choose Floor.",
+		"tutorial.t02.hint2": "Drag along floor 1, directly above the lobby. The arrow shows where.",
+		"tutorial.t02.hint3": "Press the assist chip and I will place the floor for you.",
+		"tutorial.t02.done": "Floor laid. It cost {cost} in total.",
+		"tutorial.t03.title": "Place an Office Suite",
+		"tutorial.t03.body": "An office pays rent and brings workers. Hover a facility to see its Cost, Upkeep, Income and Likes.",
+		"tutorial.t03.action": "Place one Office Suite on floor 1.",
+		"tutorial.t03.hint1": "Open the Work tab and choose Office Suite.",
+		"tutorial.t03.hint2": "Click on the floor you just built.",
+		"tutorial.t03.hint3": "Press the assist chip and I will place the office for you.",
+		"tutorial.t03.done": "An Office Suite earns about {office_income} a quarter before upkeep.",
+		"tutorial.t04.title": "Stairs and the unreachable floor",
+		"tutorial.t04.body": "People cannot reach a floor with no route. Stairs are slow and cheap, and they reach at most {stairs_max_floors} floors.",
+		"tutorial.t04.action": "Add a second floor with an Office Suite, then link floors 1 and 2 with Stairs.",
+		"tutorial.t04.hint1": "Stairs link a floor to the one directly above it. Build them between floors 1 and 2.",
+		"tutorial.t04.hint2": "The outline shows the stairs footprint.",
+		"tutorial.t04.hint3": "Press the assist chip and I will place the stairs for you.",
+		"tutorial.t04.done": "Reachable. The 'No tenants: unreachable' line is gone.",
+		"tutorial.t04.nosupport": "That cell has nothing to stand on. Build a floor under it first.",
+		"tutorial.t05.title": "First morning",
+		"tutorial.t05.body": "Tenants move in at 06:00 and walk to work between 08:00 and 09:00. Your population shows in the top bar.",
+		"tutorial.t05.action": "Press 10x and watch until the clock reaches {stop_clock}.",
+		"tutorial.t05.hint1": "Press the 10x speed button.",
+		"tutorial.t05.hint2": "The 10x and pause buttons are highlighted.",
+		"tutorial.t05.hint3": "The step stops by itself at {stop_clock}.",
+		"tutorial.t05.done": "People arrived. Income follows them.",
+		"tutorial.t06.title": "Build a lift",
+		"tutorial.t06.body": "A lift is shaft segments plus at least one car. Cost grows with the number of floors.",
+		"tutorial.t06.action": "Build a lift from floor 0 up to floor {t06_target_floor}, then place an Office Suite there.",
+		"tutorial.t06.hint1": "Open the Transport tab and choose Lift.",
+		"tutorial.t06.hint2": "Drag the shaft up one floor at a time. A lone segment is not usable.",
+		"tutorial.t06.hint3": "Press the assist chip and I will build a lift for you.",
+		"tutorial.t06.done": "Floor {t06_target_floor} is open for business.",
+		"tutorial.t06.too_tall": "That shaft would be taller than allowed.",
+		"tutorial.t07.title": "Feel the queue",
+		"tutorial.t07.body": "A lift makes people wait, and waiting makes them unhappy. The overlay shows how long.",
+		"tutorial.t07.action": "Switch on the Lift overlay and run the morning peak at 10x.",
+		"tutorial.t07.hint1": "Press the Lift overlay button in the top bar, or press L.",
+		"tutorial.t07.hint2": "The busiest floor is highlighted.",
+		"tutorial.t07.hint3": "Run at 10x until the morning peak ends.",
+		"tutorial.t07.done": "That wait is what your tenants feel every morning.",
+		"tutorial.t07.noqueue": "No queue formed. Your lift is keeping up, and that is fine.",
+		"tutorial.t08.title": "Tune the lift",
+		"tutorial.t08.body": "Cars, stops and modes change waits. The lowest and highest floors are always stops.",
+		"tutorial.t08.action": "Open the lift editor and add one car.",
+		"tutorial.t08.hint1": "Select the lift shaft to open its editor.",
+		"tutorial.t08.hint2": "Add one car with the plus button.",
+		"tutorial.t08.hint3": "Press the assist chip and I will add a car for you.",
+		"tutorial.t08.done": "The wait changed by {gain_shown} percent.",
+		"tutorial.t08.nogain": "The wait did not improve much. Try adding a stop or a second car.",
+		"tutorial.t09.title": "Reading stress",
+		"tutorial.t09.body": "An unhappy tenant has a cause. Stress is Calm below {tint_uneasy}, Uneasy to {tint_angry}, then Furious. Four sources add up: waiting, long trips, crowds and failed trips.",
+		"tutorial.t09.action": "Click an uneasy or angry person, then read the cause counters in the facility panel.",
+		"tutorial.t09.hint1": "Click a person who looks uneasy or angry.",
+		"tutorial.t09.hint2": "The longest queue's tenant is highlighted.",
+		"tutorial.t09.hint3": "Press the assist chip and I will select a tenant for you.",
+		"tutorial.t09.done": "Now you can see why, not only who.",
+		"tutorial.t16.title": "Lunch relief",
+		"tutorial.t16.body": "A Snack Bar relieves stress at lunch. This is optional.",
+		"tutorial.t16.action": "Place a Snack Bar and let one lunch hour run.",
+		"tutorial.t16.hint1": "Open the Services tab and choose Snack Bar.",
+		"tutorial.t16.hint2": "Place it within a few floors of your offices.",
+		"tutorial.t16.hint3": "Run the clock to lunchtime.",
+		"tutorial.t16.done": "Lunch served. Stress relief noted.",
+		"tutorial.t10.title": "The problem feed",
+		"tutorial.t10.body": "You can always see trouble coming. Attention lists the worst problems first.",
+		"tutorial.t10.action": "Open Attention, read a warning row and press Jump.",
+		"tutorial.t10.hint1": "Open the Attention list.",
+		"tutorial.t10.hint2": "Read a warning row.",
+		"tutorial.t10.hint3": "Press Jump on a row.",
+		"tutorial.t10.done": "You can find trouble fast now.",
+		"tutorial.t10.fallback": "Your worst facility is {worst_facility}. Click to look at it.",
+		"tutorial.t11.title": "The quarterly rating",
+		"tutorial.t11.body": "Every quarter ends with a settlement and a grade per facility. Net is rent plus sales minus upkeep. Green starts at {green_min}, amber at {amber_min}. Grey means no data yet. Your first quarter is short.",
+		"tutorial.t11.action": "Run to the end of the quarter, then open the Finance report and the Tower report.",
+		"tutorial.t11.hint1": "Fast-forward at 10x to the end of the quarter.",
+		"tutorial.t11.hint2": "Open the Finance report from the settlement banner.",
+		"tutorial.t11.hint3": "Open the Tower report as well.",
+		"tutorial.t11.done": "That was your first settlement.",
+		"tutorial.t11.grey": "Grey means no data yet. It needs more days of samples.",
+		"tutorial.t12.title": "Fix what the rating says",
+		"tutorial.t12.body": "Close the loop: rating, cause, fix, better rating.",
+		"tutorial.t12.action": "Pick the lowest-scoring facility, apply one fix, then run to the next quarter end.",
+		"tutorial.t12.hint1": "Look at the cause counters of the lowest-scoring facility.",
+		"tutorial.t12.hint2": "The biggest counter names the likeliest fix.",
+		"tutorial.t12.hint3": "Press the assist chip and I will add one car for you.",
+		"tutorial.t12.done": "The rating moved because of what you changed.",
+		"tutorial.t13.title": "Prestige tiers",
+		"tutorial.t13.body": "A tier needs Size ({size} of {size_gate}), Standing and Build together, held for {hold_gate} quarters (now {hold}). The next grant is {grant}.",
+		"tutorial.t13.action": "Open the Tower report requirements tab and click two requirement rows.",
+		"tutorial.t13.hint1": "Open the Tower report and choose the requirements tab.",
+		"tutorial.t13.hint2": "Click the Size row of tier II.",
+		"tutorial.t13.hint3": "Click the Build row as well.",
+		"tutorial.t13.done": "You know what the next tier asks for.",
+		"tutorial.t14.title": "Tenant Wishes",
+		"tutorial.t14.body": "A tenant tells you a small, concrete ask. Meeting it is optional and relieves stress.",
+		"tutorial.t14.action": "Read the wish, then meet it with one build or lift edit.",
+		"tutorial.t14.hint1": "Hover the speech bubble above the facility.",
+		"tutorial.t14.hint2": "Open the facility panel to read the wish.",
+		"tutorial.t14.hint3": "Build a Snack Bar within 5 floors to meet it.",
+		"tutorial.t14.done": "Wish granted.",
+		"tutorial.t14.optional": "Wishes are optional. You can meet them whenever you like.",
+		"tutorial.t15.title": "Hand-over to sandbox",
+		"tutorial.t15.body": "The tower is yours. Funds are {funds}. Two things to try: reach 250 people, and build a Snack Bar on the office floor.",
+		"tutorial.t15.action": "Press Continue to start playing freely.",
+		"tutorial.t15.hint1": "Read the closing card.",
+		"tutorial.t15.hint2": "Press Continue when ready.",
+		"tutorial.t15.hint3": "Press Continue.",
+		"tutorial.t15.done": "Welcome to the sandbox.",
+		"tutorial.t05.stop": "Paused at the stop minute.",
+		"tutorial.ui.step_counter": "STEP {n} OF {total}",
+		"tutorial.ui.region": "Guide, step {n} of {total}",
+		"tutorial.ui.next": "Next",
+		"tutorial.ui.waiting": "Waiting for you...",
+		"tutorial.ui.done": "Done",
+		"tutorial.ui.back": "Back",
+		"tutorial.ui.skip": "Skip",
+		"tutorial.ui.hide": "Hide",
+		"tutorial.ui.show": "Show guide",
+		"tutorial.ui.skip_step": "Skip this step",
+		"tutorial.ui.end_guide": "End guide",
+		"tutorial.ui.end_confirm": "End the guide? You can restart it from Help.",
+		"tutorial.ui.end_confirm_yes": "End guide",
+		"tutorial.ui.keep_going": "Keep going",
+		"tutorial.ui.skip_locked": "Skip unlocks in a moment",
+		"tutorial.ui.look_here": "Look here",
+		"tutorial.ui.review": "Reviewing an earlier step",
+		"tutorial.ui.return": "Back to current step",
+		"tutorial.ui.a11y_next": "Next step",
+		"tutorial.ui.a11y_back": "Previous step",
+		"tutorial.ui.a11y_skip": "Skip guide options",
+		"tutorial.ui.a11y_hide": "Hide guide",
+		"tutorial.ui.a11y_highlight": "Highlighted by the guide",
+		"tutorial.ui.why": "Why?"
+	},
+	"coach_done_hold_s": 1.2
+}

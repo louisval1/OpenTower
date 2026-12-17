@@ -19,6 +19,7 @@ signal census_taken(day: int, census: Dictionary)  ## Daily 22:00 census: {day, 
 signal room_dirty_changed(room_uid: int, dirty: bool)  ## A hotel room became dirty (check-out, true) or clean (cleaned, false).
 signal person_spawned(uid: int)
 signal person_removed(uid: int)
+signal speed_changed(speed: int)  ## The clock speed changed (0 = paused).
 signal lift_event(event: LiftEvent)  ## Every lift event, after the Simulation handled it (stats, tests, view effects).
 
 enum EvKind { SCHEDULE, LEG_START, LEG_END, PHASE_END, SERVED, CLEANED, VISIT_ARRIVE }
@@ -104,6 +105,9 @@ var _queue: Dictionary = {}  ## absolute minute -> Array[Ev]
 var _next_person_uid: int = 1
 var _seen_version: int = -1
 var _now: int = 0
+var _present: Dictionary = {}  ## placement uid -> people inside (see present_count)
+var _present_minute: int = -1
+var _present_version: int = -1
 var _census_days: Array[Dictionary] = []  ## This quarter's 22:00 censuses.
 var _last_census: Dictionary = {}
 var _pending_grant: int = 0  ## Credited at the next tenant_check_minute (06:00).
@@ -178,6 +182,7 @@ func step_minute() -> void:
 		_dispatch_cleaners(float(_now))
 	lifts.run_minute(_now)
 	_handle_lift_events()
+	_present_minute = -1  # people moved this minute: rebuild on the next present_count
 	minute_ticked.emit(_now)
 
 
@@ -209,7 +214,10 @@ func sync_with_model() -> void:
 
 
 func set_speed(value: int) -> bool:
-	return clock.set_speed(value)
+	var ok: bool = clock.set_speed(value)
+	if ok:
+		speed_changed.emit(value)
+	return ok
 
 
 func speed() -> int:
@@ -236,6 +244,34 @@ func person(uid: int) -> Person:
 ## Per-placement state (tenancy, grade, counters) or null.
 func facility_state(placement_uid: int) -> FacilityState:
 	return _states.get(placement_uid, null) as FacilityState
+
+
+## People inside a placement this game minute: at home there with no trip active (workers at their
+## desks, residents, staff in their room) or in a USING segment of it (snack bar, bistro...). Counted
+## in one pass over all people, cached per game minute and rebuilt lazily on the first query of a minute.
+func present_count(placement_uid: int) -> int:
+	if _present_minute != _now or _present_version != _seen_version:
+		_rebuild_present()
+	return int(_present.get(placement_uid, 0))
+
+
+func _rebuild_present() -> void:
+	_present.clear()
+	_present_minute = _now
+	_present_version = _seen_version
+	var t: float = float(_now)
+	for uid: int in _persons:
+		var p: Person = _persons[uid] as Person
+		var fac: int = 0
+		if p.trip == null:
+			if p.loc == Person.Loc.HOME:
+				fac = p.home_uid
+		else:
+			var s: Person.Seg = p.trip.segment_at(t)
+			if s.kind == Person.State.USING:
+				fac = s.fac_uid
+		if fac != 0:
+			_present[fac] = int(_present.get(fac, 0)) + 1
 
 
 ## Closed quarter ledgers, oldest first.
@@ -667,8 +703,14 @@ func _enqueue(minute: int, ev: Ev) -> void:
 func _process_events(minute: int) -> void:
 	var list: Array = _queue.get(minute, [])
 	var i: int = 0
+	var plans_at_start: int = planner.cold_plan_count
+	var budget: int = config.max_cold_plans_per_minute
 	while i < list.size():
-		_dispatch(list[i] as Ev)
+		var ev: Ev = list[i] as Ev
+		if budget > 0 and ev.kind == EvKind.SCHEDULE and planner.cold_plan_count - plans_at_start >= budget:
+			_enqueue(minute + 1, ev)  # over the route-search budget: try again next minute
+		else:
+			_dispatch(ev)
 		i += 1
 		if i == list.size():
 			list = _queue.get(minute, list)
@@ -2013,3 +2055,367 @@ func _apply_rent_start_stress() -> void:
 		var p: Person = _persons[uid] as Person
 		if p.role == "office_worker" or p.role == "resident":
 			_apply_rent_start(p)
+
+
+# --- save state --------------------------------------------------------------------------
+
+static func _num(v: Variant) -> bool:
+	return typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT
+
+
+## Save state as JSON-safe data: clock, settlement, tier state, scalar counters and the census
+## history, plus the people (persons, event queue, uid counter, crowd map), lifts and facility
+## sections from the `_people_to_dict`, `_lifts_to_dict` and `_facilities_to_dict` hooks. There is no
+## RNG state: all randomness is `SimHash` of config.rng_seed. The route planner and stress model are
+## derived from the model and config.
+func to_dict() -> Dictionary:
+	return {"clock": clock.to_dict(), "settlement": settlement.to_dict(),
+			"tier_state": tier_state.to_dict(), "now": _now,
+			"census_days": _census_days_to_array(), "last_census": _census_to_dict(_last_census),
+			"pending_grant": _pending_grant, "last_content": [_last_content.x, _last_content.y],
+			"enq_floor": _enq_floor,
+			"people": _people_to_dict(), "lifts": _lifts_to_dict(), "facilities": _facilities_to_dict()}
+
+
+## Restores `to_dict()` data. Returns false on malformed data and leaves the simulation as it was
+## (own fields are validated first; if a sub-section then refuses, everything is rolled back).
+func load_dict(d: Dictionary) -> bool:
+	for key: String in ["clock", "settlement", "tier_state", "last_census", "people", "lifts", "facilities"]:
+		if not (d.get(key) is Dictionary):
+			return false
+	for key: String in ["census_days", "last_content"]:
+		if not (d.get(key) is Array):
+			return false
+	for key: String in ["now", "pending_grant", "enq_floor"]:
+		if not _num(d.get(key)):
+			return false
+	var lc: Array = d["last_content"]
+	if lc.size() != 2 or not _num(lc[0]) or not _num(lc[1]):
+		return false
+	var days: Array[Dictionary] = []
+	for row: Variant in d["census_days"]:
+		if not (row is Dictionary) or not _census_valid(row):
+			return false
+		days.append(_census_to_dict(row))
+	if not (d["last_census"] as Dictionary).is_empty() and not _census_valid(d["last_census"]):
+		return false
+	var backup: Dictionary = {"clock": clock.to_dict(), "settlement": settlement.to_dict(),
+			"tier_state": tier_state.to_dict(), "people": _people_to_dict(),
+			"lifts": _lifts_to_dict(), "facilities": _facilities_to_dict()}
+	var ok: bool = clock.load_dict(d["clock"]) and settlement.load_dict(d["settlement"]) \
+			and tier_state.load_dict(d["tier_state"]) and _people_load_dict(d["people"]) \
+			and _lifts_load_dict(d["lifts"]) and _facilities_load_dict(d["facilities"])
+	if not ok:
+		clock.load_dict(backup["clock"])
+		settlement.load_dict(backup["settlement"])
+		tier_state.load_dict(backup["tier_state"])
+		_people_load_dict(backup["people"])
+		_lifts_load_dict(backup["lifts"])
+		_facilities_load_dict(backup["facilities"])
+		return false
+	_now = int(d["now"])
+	_census_days = days
+	_last_census = _census_to_dict(d["last_census"])
+	_pending_grant = int(d["pending_grant"])
+	_last_content = Vector2i(int(lc[0]), int(lc[1]))
+	_enq_floor = int(d["enq_floor"])
+	return true
+
+
+func _census_valid(c: Dictionary) -> bool:
+	for k: String in ["day", "total", "worker", "resident", "guest", "visitor"]:
+		if not _num(c.get(k)):
+			return false
+	return true
+
+
+func _census_to_dict(c: Dictionary) -> Dictionary:
+	if c.is_empty():
+		return {}
+	var out: Dictionary = {}
+	for k: String in ["day", "total", "worker", "resident", "guest", "visitor"]:
+		out[k] = int(c.get(k, 0))
+	return out
+
+
+func _census_days_to_array() -> Array:
+	var out: Array = []
+	for c: Dictionary in _census_days:
+		out.append(_census_to_dict(c))
+	return out
+
+
+# --- save / load of people, lifts and facilities (SaveSystem sections) -------------------------
+
+const _EV_NUMS: Array = ["kind", "person_uid", "trip_id", "floor_index", "x", "weight", "wait", "minutes", "at",
+		"fac_uid", "lift_wait", "ride_stress"]
+
+
+func _ev_to_dict(ev: Ev) -> Dictionary:
+	return {"kind": int(ev.kind), "person_uid": ev.person_uid, "trip_id": ev.trip_id, "label": ev.label,
+			"floor_index": ev.floor_index, "x": ev.x, "weight": ev.weight, "wait": ev.wait,
+			"minutes": ev.minutes, "at": ev.at, "failed": ev.failed, "complete": ev.complete,
+			"end_home": ev.end_home, "fac_uid": ev.fac_uid, "lift_wait": ev.lift_wait,
+			"ride_stress": ev.ride_stress}
+
+
+func _ev_from_dict(d: Variant) -> Ev:
+	if not (d is Dictionary):
+		return null
+	var dd: Dictionary = d
+	if not StateIO.nums(dd, _EV_NUMS) or not StateIO.has_str(dd, "label"):
+		return null
+	for k: String in ["failed", "complete", "end_home"]:
+		if not StateIO.has_bool(dd, k):
+			return null
+	if int(dd["kind"]) < 0 or int(dd["kind"]) > int(EvKind.CLEANED):
+		return null
+	var ev := Ev.new()
+	ev.kind = int(dd["kind"]) as EvKind
+	ev.person_uid = int(dd["person_uid"])
+	ev.trip_id = int(dd["trip_id"])
+	ev.label = String(dd["label"])
+	ev.floor_index = int(dd["floor_index"])
+	ev.x = float(dd["x"])
+	ev.weight = float(dd["weight"])
+	ev.wait = float(dd["wait"])
+	ev.minutes = float(dd["minutes"])
+	ev.at = float(dd["at"])
+	ev.failed = bool(dd["failed"])
+	ev.complete = bool(dd["complete"])
+	ev.end_home = bool(dd["end_home"])
+	ev.fac_uid = int(dd["fac_uid"])
+	ev.lift_wait = float(dd["lift_wait"])
+	ev.ride_stress = float(dd["ride_stress"])
+	return ev
+
+
+func _seg_ref(trip: Person.Trip, seg: Person.Seg) -> Variant:
+	if seg == null:
+		return null
+	if trip != null:
+		var i: int = trip.segs.find(seg)
+		if i >= 0:
+			return i
+	return seg.to_dict()
+
+
+func _seg_unref(trip: Person.Trip, v: Variant, ok: Array) -> Person.Seg:
+	if v == null:
+		return null
+	if v is Dictionary:
+		var s: Person.Seg = Person.Seg.from_dict(v as Dictionary)
+		ok[0] = ok[0] and s != null
+		return s
+	if StateIO.is_num(v) and trip != null and int(v) >= 0 and int(v) < trip.segs.size():
+		return trip.segs[int(v)]
+	ok[0] = false
+	return null
+
+
+func _run_to_dict(run: Run, trip: Person.Trip) -> Dictionary:
+	var legs: Array = []
+	for l: RoutePlanner.Leg in run.legs:
+		legs.append(l.to_dict())
+	var ph: Variant = null
+	if run.ph != null:
+		var walks: Array = []
+		for w: Person.Seg in run.ph.walks:
+			walks.append(w.to_dict())
+		ph = {"t_end": run.ph.t_end, "wait": run.ph.wait, "failed": run.ph.failed, "walks": walks,
+				"lift_wait": run.ph.lift_wait, "ride_stress": run.ph.ride_stress}
+	return {"legs": legs, "idx": run.idx, "ph": ph, "t0": run.t0, "complete": run.complete,
+			"end_home": run.end_home, "dest_floor": run.dest_floor, "dest_x": run.dest_x,
+			"est_total": run.est_total, "waiting": run.waiting, "riding": run.riding,
+			"wait_seg": _seg_ref(trip, run.wait_seg), "ride_seg": _seg_ref(trip, run.ride_seg),
+			"shaft_uid": run.shaft_uid, "load": run.load, "replans": run.replans,
+			"lunch_bar": run.lunch_bar, "lunch_seat": run.lunch_seat, "lunch_x": run.lunch_x,
+			"back": run.back.to_dict() if run.back != null else null, "staff": run.staff}
+
+
+func _run_from_dict(d: Variant, trip: Person.Trip) -> Variant:
+	if not (d is Dictionary):
+		return null
+	var dd: Dictionary = d
+	if not StateIO.nums(dd, ["idx", "t0", "dest_floor", "dest_x", "est_total", "shaft_uid", "load", "replans",
+			"lunch_bar", "lunch_seat", "lunch_x"]) or not StateIO.has_arr(dd, "legs"):
+		return null
+	for k: String in ["complete", "end_home", "waiting", "riding", "staff"]:
+		if not StateIO.has_bool(dd, k):
+			return null
+	if not dd.has("ph") or not dd.has("back") or not dd.has("wait_seg") or not dd.has("ride_seg"):
+		return null
+	var run := Run.new()
+	for row: Variant in dd["legs"]:
+		var leg: RoutePlanner.Leg = RoutePlanner.Leg.from_dict(row as Dictionary) if row is Dictionary else null
+		if leg == null:
+			return null
+		run.legs.append(leg)
+	if dd["ph"] != null:
+		var pd: Variant = dd["ph"]
+		if not (pd is Dictionary) or not StateIO.nums(pd, ["t_end", "wait", "lift_wait", "ride_stress"]) \
+				or not StateIO.has_bool(pd, "failed") or not StateIO.has_arr(pd, "walks"):
+			return null
+		var ph := Phase.new()
+		ph.t_end = float(pd["t_end"])
+		ph.wait = float(pd["wait"])
+		ph.failed = bool(pd["failed"])
+		ph.lift_wait = float(pd["lift_wait"])
+		ph.ride_stress = float(pd["ride_stress"])
+		for w: Variant in pd["walks"]:
+			var seg: Person.Seg = Person.Seg.from_dict(w as Dictionary) if w is Dictionary else null
+			if seg == null:
+				return null
+			ph.walks.append(seg)
+		run.ph = ph
+	if dd["back"] != null:
+		var br: RoutePlanner.Route = RoutePlanner.Route.from_dict(dd["back"] as Dictionary) \
+				if dd["back"] is Dictionary else null
+		if br == null:
+			return null
+		run.back = br
+	var ok: Array = [true]
+	run.wait_seg = _seg_unref(trip, dd["wait_seg"], ok)
+	run.ride_seg = _seg_unref(trip, dd["ride_seg"], ok)
+	if not ok[0]:
+		return null
+	run.idx = int(dd["idx"])
+	run.t0 = float(dd["t0"])
+	run.complete = bool(dd["complete"])
+	run.end_home = bool(dd["end_home"])
+	run.dest_floor = int(dd["dest_floor"])
+	run.dest_x = float(dd["dest_x"])
+	run.est_total = float(dd["est_total"])
+	run.waiting = bool(dd["waiting"])
+	run.riding = bool(dd["riding"])
+	run.shaft_uid = int(dd["shaft_uid"])
+	run.load = float(dd["load"])
+	run.replans = int(dd["replans"])
+	run.lunch_bar = int(dd["lunch_bar"])
+	run.lunch_seat = int(dd["lunch_seat"])
+	run.lunch_x = float(dd["lunch_x"])
+	run.staff = bool(dd["staff"])
+	return run
+
+
+## Save data of everybody: persons (with their lift runs), the event queue, the uid counter and the
+## crowd map. JSON safe, ascending uid / minute order.
+func _people_to_dict() -> Dictionary:
+	var rows: Array = []
+	for uid: int in _sorted_keys(_persons):
+		var p: Person = _persons[uid] as Person
+		var row: Dictionary = p.to_dict()
+		row["run"] = _run_to_dict(p.run as Run, p.trip) if p.run != null else null
+		rows.append(row)
+	var queue: Array = []
+	for minute: int in _sorted_keys(_queue):
+		var evs: Array = []
+		for ev: Ev in _queue[minute] as Array:
+			evs.append(_ev_to_dict(ev))
+		queue.append([minute, evs])
+	return {"next_person_uid": _next_person_uid, "persons": rows, "queue": queue, "crowd": crowd.to_dict()}
+
+
+## Restores people from `_people_to_dict()` data, updates the model population. False and
+## unchanged when malformed.
+func _people_load_dict(d: Dictionary) -> bool:
+	if not StateIO.nums(d, ["next_person_uid"]) or not StateIO.has_arr(d, "persons") \
+			or not StateIO.has_arr(d, "queue") or not StateIO.has_dict(d, "crowd"):
+		return false
+	var new_persons: Dictionary = {}
+	var max_uid: int = 0
+	for row: Variant in d["persons"]:
+		if not (row is Dictionary) or not (row as Dictionary).has("run"):
+			return false
+		var p := Person.new()
+		if not p.load_dict(row as Dictionary) or new_persons.has(p.uid):
+			return false
+		if row["run"] != null:
+			var run: Variant = _run_from_dict(row["run"], p.trip)
+			if run == null:
+				return false
+			p.run = run as Run
+		new_persons[p.uid] = p
+		max_uid = maxi(max_uid, p.uid)
+	if int(d["next_person_uid"]) <= max_uid:
+		return false
+	var new_queue: Dictionary = {}
+	for row2: Variant in d["queue"]:
+		if not (row2 is Array) or (row2 as Array).size() != 2 or not StateIO.is_num(row2[0]) \
+				or not (row2[1] is Array):
+			return false
+		var list: Array = []
+		for e: Variant in row2[1]:
+			var ev: Ev = _ev_from_dict(e)
+			if ev == null:
+				return false
+			list.append(ev)
+		new_queue[int(row2[0])] = list
+	var new_crowd := CrowdMap.new(config.crowd_bucket_cells)
+	if not new_crowd.load_dict(d["crowd"] as Dictionary):
+		return false
+	_persons = new_persons
+	_queue = new_queue
+	_next_person_uid = int(d["next_person_uid"])
+	crowd = new_crowd
+	model.set_population(_persons.size())
+	return true
+
+
+## Save data of the lift shafts, cars, queues and ride bookkeeping.
+func _lifts_to_dict() -> Dictionary:
+	return lifts.to_dict()
+
+
+## Restores the lifts. False and unchanged when malformed.
+func _lifts_load_dict(d: Dictionary) -> bool:
+	return lifts.load_dict(d)
+
+
+## Save data of per-facility state (tenancy, counters, grade) and the stairs / snack-bar seat pools.
+func _facilities_to_dict() -> Dictionary:
+	var rows: Array = []
+	for uid: int in _sorted_keys(_states):
+		rows.append([uid, (_states[uid] as FacilityState).to_dict()])
+	var stairs: Array = []
+	for uid: int in _sorted_keys(_stairs_pools):
+		stairs.append([uid, (_stairs_pools[uid] as ServerPool).to_dict()])
+	var seats: Array = []
+	for uid: int in _sorted_keys(_seat_pools):
+		seats.append([uid, (_seat_pools[uid] as ServerPool).to_dict()])
+	return {"states": rows, "stairs_pools": stairs, "seat_pools": seats}
+
+
+## Restores facility state and rebuilds the live-placement index from the model.
+## False and unchanged when malformed.
+func _facilities_load_dict(d: Dictionary) -> bool:
+	if not StateIO.has_arr(d, "states") or not StateIO.has_arr(d, "stairs_pools") \
+			or not StateIO.has_arr(d, "seat_pools"):
+		return false
+	var new_states: Dictionary = {}
+	for row: Variant in d["states"]:
+		if not (row is Array) or (row as Array).size() != 2 or not StateIO.is_num(row[0]) \
+				or not (row[1] is Dictionary):
+			return false
+		var fs := FacilityState.new()
+		if not fs.load_dict(row[1] as Dictionary) or fs.uid != int(row[0]) or new_states.has(fs.uid):
+			return false
+		new_states[fs.uid] = fs
+	var pools: Array[Dictionary] = [{}, {}]
+	for i: int in range(2):
+		for row2: Variant in d["stairs_pools" if i == 0 else "seat_pools"]:
+			if not (row2 is Array) or (row2 as Array).size() != 2 or not StateIO.is_num(row2[0]) \
+					or not (row2[1] is Dictionary):
+				return false
+			var pool := ServerPool.new(0)
+			if not pool.load_dict(row2[1] as Dictionary):
+				return false
+			pools[i][int(row2[0])] = pool
+	_states = new_states
+	_stairs_pools = pools[0]
+	_seat_pools = pools[1]
+	_live.clear()
+	for pl: TowerModel.Placement in model.placements():
+		_live[pl.uid] = pl
+	_seen_version = model.version
+	return true

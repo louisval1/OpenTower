@@ -70,3 +70,32 @@ func prune(time: float) -> void:
 		var list: Array[Vector2] = _busy[slot]
 		while not list.is_empty() and list[0].y <= time:
 			list.remove_at(0)
+
+
+## Save data (JSON safe): per slot, a list of [start, end] bookings.
+func to_dict() -> Dictionary:
+	var slots: Array = []
+	for list: Array[Vector2] in _busy:
+		var rows: Array = []
+		for iv: Vector2 in list:
+			rows.append([iv.x, iv.y])
+		slots.append(rows)
+	return {"slots": slots}
+
+
+## Replaces the bookings (slot count included). False and unchanged when malformed.
+func load_dict(d: Dictionary) -> bool:
+	if not StateIO.has_arr(d, "slots"):
+		return false
+	var busy: Array[Array] = []
+	for slot: Variant in d["slots"]:
+		if not (slot is Array):
+			return false
+		var list: Array[Vector2] = []
+		for iv: Variant in slot:
+			if not StateIO.num_row(iv, 2):
+				return false
+			list.append(Vector2(float(iv[0]), float(iv[1])))
+		busy.append(list)
+	_busy = busy
+	return true
