@@ -25,6 +25,9 @@ signal placement_committed(def_id: String, cell: Vector2i, floor: int)
 ## A build attempt was refused; `reason` is the player-facing text (TowerModel.result_text).
 signal placement_rejected(def_id: String, reason: String)
 
+## The hovered floor changed (feeds the HUD: `below` items are offered only on basement floors, spec m7 11 B1).
+signal hover_floor_changed(floor: int)
+
 ## Pending placement (touch ghost awaiting Confirm) changed. `info` keys: valid (bool), reason (String), cost (int,
 ## negative = refund) and count (int). `active` false means no pending placement.
 signal pending_changed(active: bool, info: Dictionary)
@@ -49,6 +52,7 @@ var _long_press_ms: int = -1  ## Ticks of the last long-press, -1 none.
 var _over_ui: bool = false
 var _hover: Vector2i = Vector2i.ZERO
 var _has_hover: bool = false
+var _last_hover_floor: int = -2147483648  ## last floor sent through hover_floor_changed
 var _hover_pinned: bool = false
 var _dragging: bool = false
 var _drag_start: Vector2i
@@ -729,6 +733,9 @@ func _facility_cell(def: FacilityDef, hover: Vector2i) -> Vector2i:
 func _refresh_preview(report: bool = false) -> void:
 	if view == null:
 		return
+	if _has_hover and _hover.y != _last_hover_floor:
+		_last_hover_floor = _hover.y
+		hover_floor_changed.emit(_hover.y)
 	if not _has_hover or (_over_ui and not _dragging):
 		view.clear_preview()
 		return
@@ -759,10 +766,12 @@ func _refresh_preview(report: bool = false) -> void:
 		else:
 			var c := _facility_cell(def, _hover)
 			var r := model.check_place(def_id, c)
-			rects.append({"cell": c, "size": Vector2i(def.width, def.floors_tall), "valid": r == TowerModel.Result.OK,
-				"label": def.name if r == TowerModel.Result.OK else "%s - %s" % [def.name, TowerModel.result_text(r)]})
+			# A `below` facility is anchored at its top floor: its ghost spans down from the hover floor.
+			rects.append({"cell": Vector2i(c.x, EndgameUi.ghost_bottom(def, c.y)), "size": Vector2i(def.width, def.floors_tall),
+				"valid": r == TowerModel.Result.OK,
+				"label": def.name if r == TowerModel.Result.OK else "%s - %s" % [def.name, EndgameUi.ghost_reason(def, r)]})
 			if report:
-				status_changed.emit(def.name + (": ok" if r == TowerModel.Result.OK else ": " + TowerModel.result_text(r)))
+				status_changed.emit(def.name + (": ok" if r == TowerModel.Result.OK else ": " + EndgameUi.ghost_reason(def, r)))
 	elif tool == Tool.BULLDOZE:
 		var cells: Array[Vector2i] = [_hover]
 		if _dragging:

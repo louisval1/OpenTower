@@ -271,7 +271,7 @@ func _rebuild() -> void:
 	if min_x > max_x:
 		min_x = _model.catalog.start_lobby_x if _model.catalog != null else 0
 		max_x = min_x
-	_bounds = world_bounds(min_x, max_x, mini(_model.min_build_floor, 0), _model.top_floor())
+	_bounds = world_bounds(min_x, max_x, mini(_model.lowest_build_floor(), 0), _model.top_floor())
 	queue_redraw()
 
 

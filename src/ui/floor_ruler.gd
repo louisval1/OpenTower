@@ -236,7 +236,7 @@ func _refresh_range() -> void:
 	if _model == null:
 		return
 	_version = _model.version
-	set_range(mini(_model.min_build_floor, 0), _model.top_floor() + 1)
+	set_range(mini(_model.lowest_build_floor(), 0), _model.top_floor() + 1)
 
 
 func _refresh_problems() -> void:

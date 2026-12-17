@@ -233,6 +233,10 @@ func _draw() -> void:
 		draw_string(font, Vector2(-64.0 * TowerGrid.LEGACY_SCALE, y), _floor_label(f), HORIZONTAL_ALIGNMENT_RIGHT, 52.0 * TowerGrid.LEGACY_SCALE, fsize, LABEL_TEXT)
 
 	_draw_facilities(vis, font, fsize, zoom_f)
+	# Basement: dimmed, and the opaque ground fill above means no sky shows underground (spec m7 3.1).
+	var dim: Rect2 = EndgameUi.basement_dim_rect(vis)
+	if dim.size != Vector2.ZERO:
+		draw_rect(dim, Color(0.0, 0.0, 0.0, EndgameUi.BASEMENT_DIM_ALPHA))
 
 	if _selected != null:
 		draw_rect(_placement_rect(_selected).grow(2.0), AMBER, false, 3.0 / zoom_f)

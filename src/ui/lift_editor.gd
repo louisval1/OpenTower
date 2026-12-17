@@ -168,7 +168,7 @@ func _rebuild() -> void:
 	var hi: int = lo + p.floors_tall - 1
 	for f: int in range(hi, lo - 1, -1):
 		var cb := CheckBox.new()
-		cb.text = str(f)
+		cb.text = EndgameUi.stop_label(f, _model.garden_base_at(f) != null, _is_transit_stop(f))
 		cb.disabled = f == lo or f == hi  # end stops are always served
 		cb.toggled.connect(_on_stop_toggled)
 		_stops_grid.add_child(cb)
@@ -218,7 +218,7 @@ func _refresh() -> void:
 	var stops: Array[int] = _stops(cfg)
 	for f: int in _stop_boxes:
 		(_stop_boxes[f] as CheckBox).set_pressed_no_signal(stops.has(f))
-	_stops_label.text = HudFormat.stop_summary(stops, lo, hi)
+	_stops_label.text = HudFormat.stop_summary(stops, lo, hi) + "\n" + tr(EndgameUi.shaft_extent_text(lo, hi))
 	var modes: Dictionary = cfg.get("modes", {}) as Dictionary
 	for id: String in _mode_menus:
 		var cur: String = str(modes.get(id, _default_mode(id)))
@@ -227,6 +227,15 @@ func _refresh() -> void:
 	if _depart_label != null:
 		_depart_label.text = _depart.tooltip_text
 	_refresh_readout()
+
+
+## True when floor `f` is the top floor of a placed Transit Hub (a basement transit stop, spec m7 3.1).
+func _is_transit_stop(f: int) -> bool:
+	for pl: TowerModel.Placement in _model.placements_cached():
+		var d: FacilityDef = _model.catalog.get_def(pl.def_id)
+		if d != null and bool(d.sim.get("hub", false)) and pl.cell.y + pl.floors_tall - 1 == f:
+			return true
+	return false
 
 
 func _stops(cfg: Dictionary) -> Array[int]:
