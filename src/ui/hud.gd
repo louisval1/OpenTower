@@ -18,7 +18,14 @@ const COST_OK := Color("#E9E1D3")
 const COST_SHORT := Color("#D9534F")
 const SELECT := Color("#F2B33D")
 const ICON_DIR := "res://assets/ui/icons/"
-const ITEM_ICON_PX := 40
+const GLOSSY_ICON_DIR := "res://assets/sprites/glossy/ui/"
+## Facility id -> Glossy build-button name (ui_btn_build_<name>_<state>_64.png). Ids not listed
+## (or whose file is missing) fall back to the old Codex icons in ICON_DIR.
+const GLOSSY_NAMES := {
+	"floor": "emptyfloor", "snack_bar": "snackbar", "lobby": "lobby", "office": "office",
+	"apartment": "apartment", "stairs": "stairs", "lift": "lift",
+}
+const ITEM_ICON_PX := 64
 const TOOL_ICON_PX := 24
 
 var _model: TowerModel
@@ -164,7 +171,7 @@ func _build_bottom_bar() -> void:
 	_undo_button.pressed.connect(func() -> void: undo_pressed.emit())
 	tools.add_child(_undo_button)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 64)
+	scroll.custom_minimum_size = Vector2(0, 80)
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	col.add_child(scroll)
 	_item_row = HBoxContainer.new()
@@ -188,6 +195,22 @@ func _icon(id: String, locked: bool = false) -> Texture2D:
 	return load(path) as Texture2D if ResourceLoader.exists(path) else null
 
 
+## Pure: Glossy icon path for a facility id and state ("normal", "hover" or "disabled"),
+## or "" when the id has no Glossy mapping.
+static func glossy_icon_path(id: String, state: String) -> String:
+	if not GLOSSY_NAMES.has(id):
+		return ""
+	return "%sui_btn_build_%s_%s_64.png" % [GLOSSY_ICON_DIR, GLOSSY_NAMES[id], state]
+
+
+## Build-item icon: Glossy when present, else the old icon. state: normal, hover or disabled.
+func _item_icon(id: String, state: String) -> Texture2D:
+	var path := glossy_icon_path(id, state)
+	if path != "" and ResourceLoader.exists(path):
+		return load(path) as Texture2D
+	return _icon(id, state == "disabled")
+
+
 func _show_tab(tab_id: String) -> void:
 	_tab = tab_id
 	for c in _item_row.get_children():
@@ -198,8 +221,12 @@ func _show_tab(tab_id: String) -> void:
 		b.toggle_mode = true
 		var locked := def.tier > _model.tier
 		b.disabled = locked
-		b.icon = _icon(def.id, locked)
+		b.icon = _item_icon(def.id, "disabled" if locked else "normal")
 		b.add_theme_constant_override("icon_max_width", ITEM_ICON_PX)
+		if not locked:
+			var item_id: String = def.id
+			b.mouse_entered.connect(func() -> void: b.icon = _item_icon(item_id, "hover"))
+			b.mouse_exited.connect(func() -> void: b.icon = _item_icon(item_id, "normal"))
 		b.text = "%s\n%s" % [tr(def.name), HudFormat.money(def.cost) + (" /cell" if def.is_structure() else "")]
 		var tip := "%s - %s - %s" % [tr(def.name), HudFormat.money(def.cost), HudFormat.size_text(def.width, def.floors_tall)]
 		if locked:
