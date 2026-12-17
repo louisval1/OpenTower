@@ -137,6 +137,25 @@ func _ready() -> void:
 		if shaft != null:
 			_hud.show_shaft(shaft.uid)
 		print("[evidence] lift editor, %s, shaft %d" % [sim.clock.time_text(), shaft.uid if shaft != null else -1])
+	elif args.has("--evidence-poses"):
+		_camera.edge_scroll_enabled = false
+		_build_evidence_tower(true)
+		_fast_forward_to_queue()
+		_force_evidence_stress()
+		var px := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(56.0 * TowerGrid.CELL_W, -1.0 * TowerGrid.FLOOR_H))
+		var counts := {}
+		for v in sim.people_views():
+			var k := "%s/%s" % [Person.State.keys()[v.state], StressModel.Tint.keys()[v.tint]]
+			counts[k] = int(counts.get(k, 0)) + 1
+		print("[evidence] poses, %s, state/tint counts %s" % [sim.clock.time_text(), counts])
+	elif _evidence_tab(args) != "":
+		_camera.edge_scroll_enabled = false
+		_build_evidence_tower()
+		_hud.show_tab(_evidence_tab(args))
+		print("[evidence] tab ", _evidence_tab(args))
+
 	elif args.has("--evidence-tower-report"):
 		_evidence_m4_tower(1)
 		_hud.set_tower_report(true)
@@ -419,3 +438,34 @@ func _fast_forward_to_lift_rush() -> void:
 		if waiting >= 6 and sim.clock.minute_of_day() >= 510:
 			break
 	sim.set_speed(0)
+
+
+## Tab id for `--evidence-tab=<Work|Living|Food and Shops|Transport>` (matched by id or name,
+## case-insensitive), else "" . `--evidence-tabs` alone opens the first non-structure tab (Work).
+func _evidence_tab(args: PackedStringArray) -> String:
+	for a in args:
+		if a.begins_with("--evidence-tab="):
+			var want := a.substr("--evidence-tab=".length()).to_lower()
+			for t in catalog.tabs:
+				if String(t["id"]).to_lower() == want or String(t["name"]).to_lower() == want:
+					return String(t["id"])
+	if args.has("--evidence-tabs"):
+		return "work"
+	return ""
+
+
+## Evidence only: forces stress on the visible people so every pose and overlay shows. Cycles
+## calm / uneasy / angry (0, 40, 80) over the people sorted by uid, seated and queuing alike.
+func _force_evidence_stress() -> void:
+	var levels: Array[float] = [0.0, 40.0, 80.0]
+	var i := 0
+	var ids: Array[int] = []
+	for v in sim.people_views():
+		ids.append(v.uid)
+	ids.sort()
+	for uid in ids:
+		var p := sim.person(uid)
+		p.stress = levels[i % levels.size()]
+		p.rest_since = sim.clock.time_minutes()
+		p.rest_rate_per_hour = 0.0
+		i += 1

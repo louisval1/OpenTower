@@ -40,6 +40,15 @@ const DOOR_FRAMES := 4
 const LAMP_UP_POS := Vector2(184.0, 148.0)
 const LAMP_DOWN_POS := Vector2(184.0, 184.0)
 const STRIP_POS := Vector2(104.0, 66.0)
+## Closed door drawn over a cab that is passing the floor: translucent so the car reads as moving behind glass.
+const PASSING_DOOR_ALPHA := 0.4
+## Queue count label: small text on a dark plate, readable on the light steel shaft tile.
+const QUEUE_FONT_BASE := 10.0
+const QUEUE_FONT_MIN := 9
+const QUEUE_FONT_MAX := 26
+const QUEUE_PLATE_BG := Color(0.07, 0.09, 0.13, 0.85)
+const QUEUE_PLATE_PAD := Vector2(4.0, 2.0)
+const QUEUE_TEXT := Color("#FFE9A8")
 
 var model: TowerModel
 var sim: Simulation
@@ -110,6 +119,23 @@ static func door_frame(open_frac: float) -> int:
 	return clampi(ceili(open_frac * float(DOOR_FRAMES)), 1, DOOR_FRAMES)
 
 
+## Door modulate alpha: translucent while a moving car passes the floor, opaque otherwise.
+static func door_alpha(passing: bool) -> float:
+	return PASSING_DOOR_ALPHA if passing else 1.0
+
+
+## Queue label font size in world px for a camera zoom (smaller than the general UI size; grows
+## when zoomed out so it stays about the same on screen).
+static func queue_font_size(zoom_f: float) -> int:
+	return clampi(roundi(QUEUE_FONT_BASE / maxf(zoom_f, 0.01)), QUEUE_FONT_MIN, QUEUE_FONT_MAX)
+
+
+## Queue label text: the count, or "N+" when only `shown` of `q` waiting people are drawn.
+static func queue_text(q: int, queue_draw_max: int) -> String:
+	var shown := mini(q, queue_draw_max) if queue_draw_max > 0 else q
+	return str(q) if q == shown else "%d+" % q
+
+
 ## Load indicator strip index 0..4 (dot N lit) for riders against capacity.
 static func strip_index(riders: int, capacity: int) -> int:
 	if riders <= 0:
@@ -176,7 +202,7 @@ func _glossy_ready() -> bool:
 func _draw_shaft(p: TowerModel.Placement, vis: Rect2, font: Font, fsize: int, zoom_f: float) -> void:
 	var sh: LiftShaft = sim.lifts.shaft(p.uid)
 	if sh != null and _glossy_ready():
-		_draw_shaft_glossy(p, sh, vis, font, fsize)
+		_draw_shaft_glossy(p, sh, vis, font, fsize, zoom_f)
 		return
 	var k := TowerGrid.LEGACY_SCALE
 	for f in range(p.cell.y, p.cell.y + p.floors_tall):
@@ -207,8 +233,8 @@ func _draw_shaft(p: TowerModel.Placement, vis: Rect2, font: Font, fsize: int, zo
 
 
 ## Glossy path: shaft tiles per floor, caps, cabs, then doors and lamps per stop (AR-007 order).
-## Doors are skipped on floors a moving car is passing so the cab stays visible.
-func _draw_shaft_glossy(p: TowerModel.Placement, sh: LiftShaft, vis: Rect2, font: Font, fsize: int) -> void:
+## On floors a moving car overlaps the closed door is drawn translucent over the cab.
+func _draw_shaft_glossy(p: TowerModel.Placement, sh: LiftShaft, vis: Rect2, font: Font, fsize: int, zoom_f: float) -> void:
 	var lc: LiftConfig = sim.config.lifts
 	var w := float(p.width * TowerGrid.CELL_W)
 	var x0 := float(p.cell.x * TowerGrid.CELL_W)
@@ -255,10 +281,18 @@ func _draw_shaft_glossy(p: TowerModel.Placement, sh: LiftShaft, vis: Rect2, font
 			draw_texture(_tex(TEX_LAMP_CALL[-1 if q_down > 0 else 0]), (pos + LAMP_DOWN_POS).round())
 		var q := q_up + q_down
 		if q > 0:
-			var shown := mini(q, lc.queue_draw_max) if lc.queue_draw_max > 0 else q
-			var txt := str(q) if q == shown else "%d+" % q
-			draw_string(font, Vector2(r.position.x + 22.0, r.position.y + 96.0 + float(fsize)), txt,
-					HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color.WHITE)
+			_draw_queue_label(font, Vector2(r.position.x + 22.0, r.position.y + 96.0),
+					queue_text(q, lc.queue_draw_max), queue_font_size(zoom_f))
+
+
+## Queue count on a dark plate with light text; `top_left` is the plate's top-left corner.
+func _draw_queue_label(font: Font, top_left: Vector2, txt: String, size: int) -> void:
+	var ts := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, size)
+	var plate := Rect2(top_left, ts + QUEUE_PLATE_PAD * 2.0)
+	draw_rect(plate, QUEUE_PLATE_BG)
+	draw_rect(plate, OUTLINE, false, 1.0)
+	draw_string(font, top_left + QUEUE_PLATE_PAD + Vector2(0.0, font.get_ascent(size)), txt,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, size, QUEUE_TEXT)
 
 
 ## Rider count badge and direction arrow on a glossy cab (kept from the placeholder view).

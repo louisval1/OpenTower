@@ -33,7 +33,9 @@ const F_WALK_FIRST := 2
 const WALK_FRAMES := 4
 const F_STAND_SLUMP := 6
 const F_SIT_SLUMP := 7
-## Head-top row of each cell, for placing the stress overlay.
+## Fallback head-top row of each cell (median over the 24 sheets, measured 2026-12-17), used only when a
+## sheet's image cannot be read. Normally the rows are measured per sheet at load (see head_top_rows).
+const ALPHA_THRESHOLD := 32  ## 8-bit alpha above which a pixel counts as figure / overlay ink
 const HEAD_TOP: PackedInt32Array = [12, 33, 14, 17, 13, 11, 18, 39]
 ## One walk cycle (4 frames) spans this many world px of travel; frame phase follows distance, not time.
 const WALK_CYCLE_PX := 96.0
@@ -54,6 +56,9 @@ var sim: Simulation
 var _rows := PackedFloat32Array()  ## reused row buffer for Simulation.people_view_rows
 var _sheets: Dictionary = {}  ## sheet index -> Texture2D (or null when missing)
 var _overlays: Dictionary = {}  ## stress level (3/4) -> Texture2D (or null)
+var _head_tops: Dictionary = {}  ## sheet index -> PackedInt32Array of per-cell head-top rows
+var _overlay_pad: Dictionary = {}  ## stress level -> transparent rows under the overlay's lowest ink
+var _pending: Array = []  ## second pass: [foot, frame, level, flip, sheet_index] flattened per overlay
 var _facing_left: Dictionary = {}  ## uid -> bool, last horizontal direction of travel
 var _last_x: Dictionary = {}  ## uid -> last drawn x (cells)
 ## Camera used for culling; if null the viewport canvas transform is used.
@@ -139,6 +144,47 @@ static func frame_index(state: Person.State, stress: int, travel_px: float) -> i
 	return F_STAND_SLUMP if slump else F_STAND
 
 
+## First row (0-based) in each of the 8 cells of a sheet image that has alpha above ALPHA_THRESHOLD.
+## A cell with no ink falls back to the HEAD_TOP constant. Pure, so it is unit-testable with a built Image.
+static func head_top_rows(img: Image) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var cw := int(CELL_SIZE.x)
+	var ch := mini(int(CELL_SIZE.y), img.get_height())
+	for cell in HEAD_TOP.size():
+		var top := HEAD_TOP[cell]
+		var found := false
+		for y in ch:
+			for x in cw:
+				var px := cell * cw + x
+				if px < img.get_width() and img.get_pixel(px, y).a8 > ALPHA_THRESHOLD:
+					top = y
+					found = true
+					break
+			if found:
+				break
+		out.append(top)
+	return out
+
+
+## Number of fully transparent rows below the lowest ink row of an image (0 for an empty image).
+static func bottom_padding(img: Image) -> int:
+	for y in range(img.get_height() - 1, -1, -1):
+		for x in img.get_width():
+			if img.get_pixel(x, y).a8 > ALPHA_THRESHOLD:
+				return img.get_height() - 1 - y
+	return 0
+
+
+## Head-top row of a cell on the given sheet, measured from the texture (cached), else the constant.
+func _head_top(index: int, tex: Texture2D, frame: int) -> int:
+	if not _head_tops.has(index):
+		var img := tex.get_image()
+		if img != null and img.is_compressed():
+			img.decompress()
+		_head_tops[index] = head_top_rows(img) if img != null else HEAD_TOP
+	return (_head_tops[index] as PackedInt32Array)[frame]
+
+
 func _sheet(index: int) -> Texture2D:
 	if not _sheets.has(index):
 		var path := sheet_path_for_index(index)
@@ -169,6 +215,7 @@ func _draw() -> void:
 	var fh := float(TowerGrid.FLOOR_H)
 	var cells := Rect2(vis.position.x / cw - 1.0, -vis.end.y / fh - 1.0, vis.size.x / cw + 2.0, vis.size.y / fh + 2.0)
 	var n := sim.people_view_rows(cells, _rows)
+	_pending.clear()
 	# Far lanes first so nearer lanes overlap them.
 	for li in range(cfg.lane_count - 1, -1, -1):
 		for i in n:
@@ -193,20 +240,39 @@ func _draw() -> void:
 				continue
 			var travel := foot.x + _rows[o + 1] * float(TowerGrid.FLOOR_H)
 			var frame := frame_index(int(_rows[o + 4]) as Person.State, stress_level(tint), travel)
-			_draw_sprite(tex, foot, frame, stress_level(tint), bool(_facing_left.get(uid, false)), li)
+			var level := stress_level(tint)
+			_draw_sprite(tex, foot, frame, bool(_facing_left.get(uid, false)), li)
+			if level >= 3:
+				_pending.append([foot, _head_top(sheet_index(uid), tex, frame), level])
+	# Second pass: every stress overlay after all sprites, so a nearer figure never hides another's overlay.
+	for p in _pending:
+		_draw_overlay(p[0] as Vector2, p[1] as int, p[2] as int)
 
 
-func _draw_sprite(tex: Texture2D, foot: Vector2, frame: int, level: int, flip: bool, lane: int) -> void:
+func _draw_sprite(tex: Texture2D, foot: Vector2, frame: int, flip: bool, lane: int) -> void:
 	var shade := 1.0 - 0.06 * float(lane)
 	draw_set_transform(foot, 0.0, Vector2(-1.0 if flip else 1.0, 1.0))
 	var src := Rect2(CELL_SIZE.x * float(frame), 0.0, CELL_SIZE.x, CELL_SIZE.y)
 	draw_texture_rect_region(tex, Rect2(-CELL_SIZE.x * 0.5, -FEET_Y, CELL_SIZE.x, CELL_SIZE.y), src, Color(shade, shade, shade))
-	if level >= 3:
-		var ov := _overlay(level)
-		if ov != null:
-			var top := -FEET_Y + float(HEAD_TOP[frame]) - OVERLAY_GAP - OVERLAY_SIZE.y
-			draw_texture_rect(ov, Rect2(-OVERLAY_SIZE.x * 0.5, top, OVERLAY_SIZE.x, OVERLAY_SIZE.y), false)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Overlay above the head; its lowest ink sits OVERLAY_GAP px over the head top (transparent art padding is skipped).
+func _draw_overlay(foot: Vector2, head_top: int, level: int) -> void:
+	var ov := _overlay(level)
+	if ov == null:
+		return
+	var top := foot.y - FEET_Y + float(head_top) - OVERLAY_GAP - OVERLAY_SIZE.y + float(_overlay_padding(level, ov))
+	draw_texture_rect(ov, Rect2(foot.x - OVERLAY_SIZE.x * 0.5, top, OVERLAY_SIZE.x, OVERLAY_SIZE.y), false)
+
+
+func _overlay_padding(level: int, ov: Texture2D) -> int:
+	if not _overlay_pad.has(level):
+		var img := ov.get_image()
+		if img != null and img.is_compressed():
+			img.decompress()
+		_overlay_pad[level] = bottom_padding(img) if img != null else 0
+	return _overlay_pad[level]
 
 
 func _draw_figure(foot: Vector2, col: Color, lane: int) -> void:

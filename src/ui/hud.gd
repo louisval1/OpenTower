@@ -232,6 +232,12 @@ func _item_icon(id: String, state: String) -> Texture2D:
 	return _icon(id, state == "disabled")
 
 
+## Opens a build-bar tab by id (used by evidence captures; same as pressing its button).
+func show_tab(tab_id: String) -> void:
+	_show_tab(tab_id)
+	_refresh_highlights()
+
+
 func _show_tab(tab_id: String) -> void:
 	_tab = tab_id
 	for c in _item_row.get_children():
