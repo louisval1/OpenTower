@@ -288,6 +288,9 @@ func set_touch_mode(on: bool) -> void:
 			c.custom_minimum_size = Vector2(floor_px, floor_px)
 	if not on:
 		_card.close()
+	for id: String in _item_buttons:
+		(_item_buttons[id] as BuildCard).show_number = not on
+		(_item_buttons[id] as BuildCard).touch_mode = on
 	if _lift_editor != null:
 		_lift_editor.set_touch_mode(on)
 	_apply_touch_hints(on)
@@ -300,11 +303,16 @@ func _refresh_touch_px() -> void:
 	var win := get_window()
 	var scale := LayoutMetrics.stretch_scale(Vector2(win.size) if win != null else Vector2.ZERO,
 			get_viewport().get_visible_rect().size if is_inside_tree() else Vector2.ZERO)
-	_touch_px = LayoutMetrics.min_touch_size(scale)
+	_touch_px = LayoutMetrics.min_touch_size(scale, LayoutMetrics.target_px_for(LayoutMetrics.TOUCH_TARGET_PX, _device_pixel_ratio()))
 	_cluster.set_target_px(_touch_px)
 	_card.set_target_px(_touch_px)
 	if _lift_editor != null:
 		_lift_editor.set_target_px(_touch_px)
+
+
+## Physical px per CSS px (web and hidpi); 1.0 when unknown.
+func _device_pixel_ratio() -> float:
+	return maxf(DisplayServer.screen_get_scale(), 1.0)
 
 
 ## Touch wording on the hint strip, and no Shift/Alt hotkey digits on the tabs.
@@ -690,6 +698,8 @@ func _show_tab(tab_id: String) -> void:
 		var b := BuildCard.new()
 		b.setup(def, index, [_item_icon(def.id, "normal"), _item_icon(def.id, "hover"), _item_icon(def.id, "disabled")],
 				_theme, tr(_tab_name(tab_id)), _catalog.refund_for(def))
+		b.show_number = not _touch
+		b.touch_mode = _touch
 		b.refresh(_card_funds(), _card_tier())
 		var hover_def: FacilityDef = def
 		b.mouse_entered.connect(_on_card_hover.bind(hover_def))
