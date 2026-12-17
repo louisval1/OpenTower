@@ -82,3 +82,29 @@ func is_weekend() -> bool:
 func time_text() -> String:
 	var mod: int = minute_of_day()
 	return "Day %d  %02d:%02d" % [day(), mod / 60, mod % 60]
+
+
+## Save state as JSON-safe data: {minute, speed, acc}.
+func to_dict() -> Dictionary:
+	return {"minute": minute, "speed": speed, "acc": _acc}
+
+
+## Restores `to_dict()` data. Returns false and changes nothing on malformed data
+## (non-numeric fields, negative minute, speed not in config.speeds, acc outside [0, 1)).
+func load_dict(d: Dictionary) -> bool:
+	for key: String in ["minute", "speed", "acc"]:
+		if not _is_num(d.get(key)):
+			return false
+	var m: int = int(d["minute"])
+	var s: int = int(d["speed"])
+	var a: float = float(d["acc"])
+	if m < 0 or not config.speeds.has(s) or a < 0.0 or a >= 1.0:
+		return false
+	minute = m
+	speed = s
+	_acc = a
+	return true
+
+
+static func _is_num(v: Variant) -> bool:
+	return typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT

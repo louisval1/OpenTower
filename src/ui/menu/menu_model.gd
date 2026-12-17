@@ -21,7 +21,7 @@ const ENTRIES: Array[Dictionary] = [
 ]
 
 ## Entries whose action is not built yet and shows a "coming soon" modal.
-const COMING_SOON: Array[StringName] = [LOAD_TOWER, OPTIONS, HOW_TO_PLAY]
+const COMING_SOON: Array[StringName] = [HOW_TO_PLAY]
 
 ## Latest save summary, or empty when there is none (no save system exists yet). Keys: name, tier,
 ## population, funds, in_game, saved_ago.
@@ -78,3 +78,18 @@ static func format_money(v: int) -> String:
 static func tier_numeral(tier: int) -> String:
 	var n := ["I", "II", "III", "IV", "V"]
 	return n[clampi(tier, 1, 5) - 1]
+
+
+## "just now", "12 min ago", "3 h ago", "2 days ago" for a save made at `then` (unix s), seen at
+## `now`. Empty when `then` is unknown (0).
+static func saved_ago(now: int, then: int) -> String:
+	if then <= 0:
+		return ""
+	var d := maxi(0, now - then)
+	if d < 60:
+		return "just now"
+	if d < 3600:
+		return "%d min ago" % (d / 60)
+	if d < 86400:
+		return "%d h ago" % (d / 3600)
+	return "%d days ago" % (d / 86400)

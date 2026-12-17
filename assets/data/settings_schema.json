@@ -1,0 +1,268 @@
+{
+	"settings_version": 1,
+	"min_volume_db": -60.0,
+	"entries": {
+		"vol_master": {
+			"type": "int",
+			"default": 80,
+			"min": 0,
+			"max": 100,
+			"step": 1,
+			"tab": "audio",
+			"label": "Master volume",
+			"description": "Overall loudness of everything.",
+			"format": "%d"
+		},
+		"vol_music": {
+			"type": "int",
+			"default": 70,
+			"min": 0,
+			"max": 100,
+			"step": 1,
+			"tab": "audio",
+			"label": "Music",
+			"description": "Background music loudness.",
+			"format": "%d"
+		},
+		"vol_ambience": {
+			"type": "int",
+			"default": 60,
+			"min": 0,
+			"max": 100,
+			"step": 1,
+			"tab": "audio",
+			"label": "Ambience",
+			"description": "City and crowd background sound.",
+			"format": "%d"
+		},
+		"vol_sfx": {
+			"type": "int",
+			"default": 80,
+			"min": 0,
+			"max": 100,
+			"step": 1,
+			"tab": "audio",
+			"label": "Effects",
+			"description": "Building, construction and lift sounds.",
+			"format": "%d"
+		},
+		"vol_ui": {
+			"type": "int",
+			"default": 80,
+			"min": 0,
+			"max": 100,
+			"step": 1,
+			"tab": "audio",
+			"label": "Interface",
+			"description": "Button and menu sounds.",
+			"format": "%d"
+		},
+		"mute": {
+			"type": "bool",
+			"default": false,
+			"tab": "audio",
+			"label": "Mute all",
+			"description": "Silence all game audio."
+		},
+		"mute_unfocused": {
+			"type": "bool",
+			"default": true,
+			"tab": "audio",
+			"label": "Mute when unfocused",
+			"description": "Silence the game while its window is in the background."
+		},
+		"ui_scale": {
+			"type": "int",
+			"default": 0,
+			"min": 75,
+			"max": 200,
+			"step": 25,
+			"special": [
+				0
+			],
+			"tab": "display",
+			"label": "UI scale",
+			"description": "Scales every panel and button. Text size is set separately under Accessibility.",
+			"format": "%d%%",
+			"special_labels": {
+				"0": "Auto"
+			}
+		},
+		"text_size": {
+			"type": "enum",
+			"default": 1,
+			"options": [
+				0,
+				1,
+				2,
+				3
+			],
+			"tab": "accessibility",
+			"label": "Text size",
+			"description": "Size of interface text, independent of UI scale.",
+			"option_labels": [
+				"Small",
+				"Normal",
+				"Large",
+				"Extra large"
+			]
+		},
+		"show_fps": {
+			"type": "bool",
+			"default": false,
+			"tab": "display",
+			"label": "Show FPS",
+			"description": "Show a frames-per-second counter."
+		},
+		"default_speed_step": {
+			"type": "int",
+			"default": 1,
+			"min": 1,
+			"max": 3,
+			"step": 1,
+			"tab": "gameplay",
+			"label": "Default speed step",
+			"description": "Which speed button a loaded tower starts on (1 = slowest).",
+			"format": "%d"
+		},
+		"speed_preset": {
+			"type": "enum",
+			"default": "standard",
+			"options": [
+				"slow",
+				"standard",
+				"fast"
+			],
+			"tab": "gameplay",
+			"label": "Speed per step",
+			"description": "What the three speed buttons mean.",
+			"option_labels": [
+				"Slow (1x 2x 5x)",
+				"Standard (1x 3x 10x)",
+				"Fast (2x 5x 20x)"
+			]
+		},
+		"autosave_interval": {
+			"type": "enum",
+			"default": 1,
+			"options": [
+				0,
+				1,
+				2
+			],
+			"tab": "gameplay",
+			"label": "Autosave",
+			"description": "How often the tower saves itself.",
+			"option_labels": [
+				"Off",
+				"Every quarter",
+				"Every 2 quarters"
+			]
+		},
+		"autosave_slots": {
+			"type": "int",
+			"default": 3,
+			"min": 1,
+			"max": 5,
+			"step": 1,
+			"tab": "gameplay",
+			"label": "Autosave slots kept",
+			"description": "How many rotating autosaves are kept.",
+			"format": "%d"
+		},
+		"edge_scroll": {
+			"type": "bool",
+			"default": true,
+			"tab": "gameplay",
+			"label": "Edge scrolling",
+			"description": "Move the camera by pushing the pointer to the screen edge."
+		},
+		"reduce_motion": {
+			"type": "bool",
+			"default": false,
+			"tab": "accessibility",
+			"label": "Reduce motion",
+			"description": "Stops camera easing and sliding toasts."
+		},
+		"reduce_flashing": {
+			"type": "bool",
+			"default": false,
+			"tab": "accessibility",
+			"label": "Reduce flashing",
+			"description": "No strobing alerts."
+		},
+		"colorblind_palette": {
+			"type": "enum",
+			"default": 0,
+			"options": [
+				0,
+				1,
+				2,
+				3
+			],
+			"tab": "accessibility",
+			"label": "Colour-blind palette",
+			"description": "Alternative overlay colours.",
+			"option_labels": [
+				"Off",
+				"Deuteranopia",
+				"Protanopia",
+				"Tritanopia"
+			]
+		},
+		"high_contrast": {
+			"type": "bool",
+			"default": false,
+			"tab": "accessibility",
+			"label": "High-contrast UI",
+			"description": "Stronger outlines and text contrast."
+		}
+	},
+	"notes": {
+		"ui_scale": "0 = Auto, else percent in 25 steps (75..200)",
+		"text_size": "index into text_scales: small, normal, large, extra large",
+		"autosave_interval": "0 = Off, 1 = every quarter, 2 = every 2 quarters",
+		"colorblind_palette": "0 = default, 1 = deuteranopia, 2 = protanopia, 3 = tritanopia"
+	},
+	"text_scales": [
+		0.85,
+		1.0,
+		1.25,
+		1.5
+	],
+	"speed_presets": {
+		"slow": [
+			1,
+			2,
+			5
+		],
+		"standard": [
+			1,
+			3,
+			10
+		],
+		"fast": [
+			2,
+			5,
+			20
+		]
+	},
+	"auto_ui_scale": {
+		"min": 75,
+		"max": 200
+	},
+	"tabs": [
+		"gameplay",
+		"display",
+		"audio",
+		"controls",
+		"accessibility"
+	],
+	"audio_keys": {
+		"vol_master": "master",
+		"vol_music": "music",
+		"vol_ambience": "ambience",
+		"vol_sfx": "sfx",
+		"vol_ui": "ui"
+	}
+}

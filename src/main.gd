@@ -18,6 +18,12 @@ var model: TowerModel
 var catalog: FacilityCatalog
 var sim: Simulation
 var _audio_hooks: AudioHooks  ## Keeps the audio signal wiring alive.
+var save_session: SaveSession
+var settings: SettingsStore
+var _pause: PauseMenu
+var _menu_layer: CanvasLayer
+var _prior_speed: int = -1  ## Sim speed to restore when the pause menu closes; -1 when not paused by it.
+var _sub_menu: Control  ## Save, Load or Options screen open over the pause menu.
 var _people_view: PeopleView
 var _lift_view: LiftView
 var _day_night: DayNight
@@ -39,6 +45,9 @@ func _ready() -> void:
 	model = TowerModel.new(catalog)
 	model.variants = RoomVariants.load_from_file(VARIANTS_PATH)
 	var args := evidence_args(OS.get_cmdline_user_args())
+	settings = SettingsStore.shared()
+	settings.load_file()
+	settings.apply_all(get_window())
 
 	_view.camera = _camera
 	_view.setup(model)
@@ -57,6 +66,8 @@ func _ready() -> void:
 	_view.bind_dirty(func(uid: int) -> bool: return sim.room_state(uid) == FacilityState.Room.DIRTY, sim.minute_ticked)
 	_hud.bind_simulation(sim)
 	_audio_hooks = AudioHooks.bind(Audio, _controller, model, sim, _hud)
+	save_session = SaveSession.new(model, sim, settings)
+	save_session.finished.connect(_on_save_finished)
 	_setup_day_night()
 	_controller.shaft_selected.connect(_hud.show_shaft)
 
@@ -70,8 +81,11 @@ func _ready() -> void:
 
 	_hud.lift_overlay_toggled.connect(_lift_view.set_overlay)
 
+	_setup_pause_menu()
 	_frame_start()
-	if args.has("--evidence-tower"):
+	if SaveSession.pending_load_slot != "":
+		save_session.load_pending()  # the menu asked for a saved tower
+	elif args.has("--evidence-tower"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_camera.frame_rect(Rect2(
@@ -213,8 +227,124 @@ func _ready() -> void:
 		model.tier = 2
 		sim.tier_changed.emit(2, 150000)
 		print("[evidence] tier banner, tier %d" % sim.tier())
+	elif args.has("--evidence-pause"):
+		_build_evidence_tower()
+		_pause.open_menu()
+		print("[evidence] pause menu, speed %d, prior %d" % [sim.speed(), _prior_speed])
 	elif args.has("--evidence-title"):
 		print("[evidence] title screen")
+
+
+func _notification(what: int) -> void:
+	if settings == null:
+		return
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		settings.handle_focus(false)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		settings.handle_focus(true)
+
+
+## F5 quick save, F9 quick load, Esc opens the pause menu.
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.echo or save_session == null:
+		return
+	# Esc first cancels the active build tool (BuildController); only from the plain inspect
+	# tool does it open the pause menu. While the menu is open it closes itself.
+	if key.keycode == KEY_ESCAPE and _pause != null and not _pause.is_open() \
+			and _controller.tool == BuildController.Tool.INSPECT:
+		_pause.open_menu()
+		get_viewport().set_input_as_handled()
+		return
+	if key.keycode == KEY_F5:
+		save_session.quick_save()
+		get_viewport().set_input_as_handled()
+	elif key.keycode == KEY_F9:
+		save_session.quick_load()
+		get_viewport().set_input_as_handled()
+
+
+## Builds the pause menu on its own layer above the HUD. The menu owns no game state: it emits
+## choices and this node pauses the simulation, opens Save/Load/Options and quits to the title.
+func _setup_pause_menu() -> void:
+	_menu_layer = CanvasLayer.new()
+	_menu_layer.name = "MenuLayer"
+	_menu_layer.layer = 50
+	add_child(_menu_layer)
+	_pause = PauseMenu.new()
+	_pause.name = "PauseMenu"
+	_pause.listen_for_escape = false  # opened by _unhandled_key_input; closes on Esc below
+	_menu_layer.add_child(_pause)
+	_pause.visibility_toggled.connect(_on_pause_toggled)
+	_pause.save_requested.connect(_open_save_load.bind(SaveLoadMenu.Mode.SAVE))
+	_pause.load_requested.connect(_open_save_load.bind(SaveLoadMenu.Mode.LOAD))
+	_pause.options_requested.connect(_open_options)
+	_pause.quit_to_menu_requested.connect(_quit_to_menu)
+
+
+func _on_pause_toggled(open: bool) -> void:
+	if open:
+		_prior_speed = sim.speed()
+		sim.set_speed(0)
+	elif _prior_speed >= 0:
+		sim.set_speed(_prior_speed)
+		_prior_speed = -1
+	_pause.listen_for_escape = open and _sub_menu == null
+
+
+func _open_save_load(mode: SaveLoadMenu.Mode) -> void:
+	if _sub_menu != null:
+		return
+	var m := SaveLoadMenu.new()
+	m.setup(save_session.system, mode)
+	m.save_requested.connect(func(slot_id: String, slot_name: String) -> void:
+		# Record the speed the player was running at, not the menu's forced pause.
+		if _prior_speed >= 0:
+			sim.set_speed(_prior_speed)
+		save_session.save_slot(slot_id, slot_name)
+		sim.set_speed(0)
+		m.refresh())
+	m.load_requested.connect(func(slot_id: String) -> void:
+		var r: int = save_session.load_slot(slot_id)
+		if r == SaveSystem.Result.OK:
+			_prior_speed = -1  # keep the loaded tower's own speed
+			m.close()
+			_pause.close_menu())
+	_show_sub_menu(m, m.closed)
+
+
+func _open_options() -> void:
+	if _sub_menu != null:
+		return
+	var m := OptionsMenu.new()
+	m.setup(settings)
+	_show_sub_menu(m, m.closed)
+
+
+func _show_sub_menu(m: Control, closed_signal: Signal) -> void:
+	_sub_menu = m
+	_pause.listen_for_escape = false
+	closed_signal.connect(func() -> void:
+		_sub_menu = null
+		if _pause.is_open():
+			_pause.listen_for_escape = true
+			(_pause.buttons[&"resume"] as Button).grab_focus())
+	_menu_layer.add_child(m)
+
+
+func _quit_to_menu() -> void:
+	_prior_speed = -1
+	get_tree().change_scene_to_file("res://src/ui/menu/main_menu.tscn")
+
+
+func _on_save_finished(kind: String, result: int) -> void:
+	var text: String
+	if result == SaveSystem.Result.OK:
+		text = {"save": "Game saved.", "autosave": "Autosaved.", "load": "Game loaded."}.get(kind, "")
+	else:
+		text = SaveSystem.result_text(result as SaveSystem.Result)
+	if text != "" and result != SaveSystem.Result.SKIPPED:
+		_hud.set_status(text)
 
 
 ## Returns the user args that start with `--evidence-`, for captures and tests.

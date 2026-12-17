@@ -12,14 +12,14 @@ Status: draft for director approval. Owner: art-director. Implementation: techni
 
 | Key | Hour | Sky top | Sky horizon | Ambient tint / strength | d | Sun / moon | Stars |
 |---|---|---|---|---|---|---|---|
-| Night | 00:00 | #0F1632 | #27386B | #5B6A9A / 55% | 1.00 | moon high-left of centre, full | 100% |
-| Pre-dawn | 05:00 | #1E2A55 | #5A6A9E | #6C78A8 / 45% | 0.85 | moon sets right, sun not up | 60% |
+| Night | 00:00 | #0F1632 | #27386B | #55608E / 90% | 1.00 | moon high-left of centre, full | 100% |
+| Pre-dawn | 05:00 | #1E2A55 | #5A6A9E | #6970A0 / 75% | 0.85 | moon sets right, sun not up | 60% |
 | Dawn | 06:30 | #5E7DB5 | #F2A27A | #FFD2B0 / 25% | 0.40 | sun disc at horizon left, glow warm | 0% |
 | Day | 08:30 | #7FB6E6 | #9CC9E8 | white / 0% | 0.00 | sun high | 0% |
 | Day (end) | 16:30 | #7FB6E6 | #9CC9E8 | white / 0% | 0.00 | sun high right | 0% |
 | Golden hour | 17:45 | #7FA3D0 | #F5C27A | #FFC98F / 30% | 0.15 | sun low right, large warm glow | 0% |
-| Dusk | 19:15 | #3A3F7A | #E0805C | #7A6FA8 / 45% | 0.70 | sun gone, moon rising left | 30% |
-| Night | 21:00 | #0F1632 | #27386B | #5B6A9A / 55% | 1.00 | moon | 100% |
+| Dusk | 19:15 | #3A3F7A | #E0805C | #756AA5 / 65% | 0.70 | sun gone, moon rising left | 30% |
+| Night | 21:00 | #0F1632 | #27386B | #55608E / 90% | 1.00 | moon | 100% |
 
 Between 21:00 and 24:00 and 00:00 the night key holds. Day hold 08:30-16:30 gives about 40 real s of clean baked art per day at 1x. `SKY` const #9CC9E8 in `src/main.gd` equals the day horizon colour; keep it as the clear-colour fallback and update it to the current horizon colour on each quantised step.
 

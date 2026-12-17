@@ -34,3 +34,26 @@ func costs_total() -> int:
 ## FF1 net = income_total - costs_total (grants are separate).
 func total_net() -> int:
 	return income_total() - costs_total()
+
+
+const _FIELDS: Array[String] = ["quarter", "rent", "snack_sales", "apartment_sales", "hotel_stays",
+		"upkeep", "construction_spent", "construction_refunded", "grants", "closing_funds"]
+
+
+## Save state as JSON-safe data: every money line as an int.
+func to_dict() -> Dictionary:
+	var out: Dictionary = {}
+	for f: String in _FIELDS:
+		out[f] = int(get(f))
+	return out
+
+
+## Restores `to_dict()` data. Returns false and changes nothing unless every field is a number.
+func load_dict(d: Dictionary) -> bool:
+	for f: String in _FIELDS:
+		var v: Variant = d.get(f)
+		if typeof(v) != TYPE_INT and typeof(v) != TYPE_FLOAT:
+			return false
+	for f: String in _FIELDS:
+		set(f, int(d[f]))
+	return true
