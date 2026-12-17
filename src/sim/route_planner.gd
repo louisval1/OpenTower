@@ -122,6 +122,15 @@ var _adj_dz := PackedInt32Array()  ## stair floors used by the edge
 var _adj_lift := PackedInt32Array()  ## 1 for a lift ride
 var _adj_dze := PackedInt32Array()  ## escalator floors used by the edge
 var _reach: Dictionary = {}  ## staff bool -> PackedByteArray: static nodes reachable from the street (lazy, per version)
+var _trees: Dictionary = {}  ## staff bool -> [dist PackedFloat64Array, prev PackedInt32Array]: street-rooted search tree (per version)
+## Scratch state reused by every search (only touched entries are reset), plus a binary min-heap.
+var _s_dist := PackedFloat64Array()
+var _s_prev := PackedInt32Array()
+var _s_flag := PackedByteArray()  ## bit 1 queued, bit 2 done
+var _s_touched := PackedInt32Array()
+var _hk := PackedFloat64Array()
+var _hv := PackedInt32Array()
+var _hn: int = 0
 var _floor_nodes: Dictionary = {}  ## floor -> Array[int] of static node indices
 
 
@@ -151,7 +160,11 @@ func plan(from_floor: int, from_x: float, to_floor: int, to_x: float, staff: boo
 	if cached != null:
 		return cached
 	cold_plan_count += 1
-	var route: Route = _search(from_floor, from_x, to_floor, to_x, staff)
+	var route: Route
+	if from_floor == STREET and to_floor != STREET:
+		route = _plan_from_street_tree(to_floor, to_x, staff)
+	else:
+		route = _search(from_floor, from_x, to_floor, to_x, staff)
 	_cache[key] = route
 	return route
 
@@ -269,6 +282,7 @@ func _refresh() -> void:
 	_version = _model.version
 	_cache.clear()
 	_reach.clear()
+	_trees.clear()
 	_stairs.clear()
 	_esc_uids.clear()
 	_lobby_xs.clear()
@@ -322,28 +336,34 @@ func _climb_minutes(uid: int) -> float:
 ## Edge (minutes, distance, stair floors) between two nodes, minutes < 0 when none. Lift edges are
 ## handled by the static adjacency, never here.
 func _edge(nf: Array[int], nx: Array[float], ns: Array[int], a: int, b: int) -> Vector3:
+	return _edge_pt(nf[a], nx[a], ns[a], nf[b], nx[b], ns[b])
+
+
+## `_edge` on loose node attributes (floor, anchor x, stairs uid) so the search needs no node arrays.
+func _edge_pt(fa: int, xa: float, sa: int, fb: int, xb: float, sb: int) -> Vector3:
 	var none := Vector3(-1.0, 0.0, 0.0)
-	if ns[a] != 0 and ns[a] == ns[b]:
-		if nf[a] == nf[b]:
+	if sa != 0 and sa == sb:
+		if fa == fb:
 			return none
-		return Vector3(_climb_minutes(ns[a]), 0.0, 1.0)
-	var street_a: bool = nf[a] == STREET
-	var street_b: bool = nf[b] == STREET
+		return Vector3(_climb_minutes(sa), 0.0, 1.0)
+	var street_a: bool = fa == STREET
+	var street_b: bool = fb == STREET
 	if street_a and street_b:
 		return none
 	if street_a or street_b:
-		var other: int = b if street_a else a
-		if nf[other] != 0:
+		var other_f: int = fb if street_a else fa
+		var other_x: float = xb if street_a else xa
+		if other_f != 0:
 			return none
-		var entry: float = _lobby_entry(nx[other])
+		var entry: float = _lobby_entry(other_x)
 		if is_nan(entry):
 			return none
-		var dd: float = absf(nx[other] - entry)
+		var dd: float = absf(other_x - entry)
 		return Vector3(dd / _cfg.walk_speed, dd, 0.0)
-	if nf[a] != nf[b] or not walk_ok(nf[a], nx[a], nx[b]):
+	if fa != fb or not walk_ok(fa, xa, xb):
 		return none
-	var d: float = absf(nx[a] - nx[b])
-	return Vector3(d / walk_speed_between(nf[a], nx[a], nx[b]), d, 0.0)
+	var d: float = absf(xa - xb)
+	return Vector3(d / walk_speed_between(fa, xa, xb), d, 0.0)
 
 
 ## Builds the static nodes (stairs ends, lift stops) and their adjacency once per tower version.
@@ -365,7 +385,7 @@ func _build_static() -> void:
 			_sst.append(false)
 	var lmax: int = _cfg.lifts.max_lift_legs if _cfg.lifts.loaded else 0
 	var lift_ranges: Array[Vector3i] = []  ## shaft uid, first node, count
-	if lmax > 0:
+	if lmax > 0 and not _lifts.offline:
 		for uid: int in _lifts.shaft_uids():
 			var sh: LiftShaft = _lifts.shaft(uid)
 			if sh.living_cars() < 1 or sh.stops.size() < 2:
@@ -434,137 +454,298 @@ func _flatten_adjacency() -> void:
 	_adj_start.append(_adj_to.size())
 
 
-func _search(from_floor: int, from_x: float, to_floor: int, to_x: float, staff: bool = false) -> Route:
-	if not _static_ready:
-		_build_static()
-	var ns_count: int = _sf.size()
-	var nf: Array[int] = [from_floor, to_floor]
-	var nx: Array[float] = [from_x, to_x]
-	var ns: Array[int] = [0, 0]
-	var nl: Array[int] = [0, 0]
-	var nst: Array[bool] = [false, false]
-	nf.append_array(_sf)
-	nx.append_array(_sx)
-	ns.append_array(_ss)
-	nl.append_array(_sl)
-	nst.append_array(_sst)
-	var n: int = ns_count + 2
+## Layer geometry shared by the searches: [smax, emax, lmax, layers].
+func _layer_dims() -> Vector4i:
 	var smax: int = _cfg.stairs_max_floors + 1
 	var lmax: int = (_cfg.lifts.max_lift_legs if _cfg.lifts.loaded else 0) + 1
 	var emax: int = _cfg.escalator_max_floors + 1
-	var layers: int = smax * emax * lmax
-	# edges leaving the origin and entering the destination (walks / stairs only)
+	return Vector4i(smax, emax, lmax, smax * emax * lmax)
+
+
+func _heap_push(key: float, val: int) -> void:
+	var i: int = _hn
+	_hn += 1
+	if _hk.size() < _hn:
+		_hk.resize(maxi(64, _hn * 2))
+		_hv.resize(_hk.size())
+	while i > 0:
+		var par: int = (i - 1) >> 1
+		if _hk[par] <= key:
+			break
+		_hk[i] = _hk[par]
+		_hv[i] = _hv[par]
+		i = par
+	_hk[i] = key
+	_hv[i] = val
+
+
+## Removes and returns the state with the smallest key.
+func _heap_pop() -> int:
+	var top: int = _hv[0]
+	_hn -= 1
+	if _hn > 0:
+		var key: float = _hk[_hn]
+		var val: int = _hv[_hn]
+		var i: int = 0
+		while true:
+			var c: int = 2 * i + 1
+			if c >= _hn:
+				break
+			if c + 1 < _hn and _hk[c + 1] < _hk[c]:
+				c += 1
+			if _hk[c] >= key:
+				break
+			_hk[i] = _hk[c]
+			_hv[i] = _hv[c]
+			i = c
+		_hk[i] = key
+		_hv[i] = val
+	return top
+
+
+## Sizes the scratch arrays for `total` states and resets the entries the last search touched.
+func _scratch_reset(total: int) -> void:
+	if _s_dist.size() != total:
+		_s_dist.resize(total)
+		_s_dist.fill(_INF)
+		_s_prev.resize(total)
+		_s_prev.fill(-1)
+		_s_flag.resize(total)
+		_s_flag.fill(0)
+	else:
+		for s: int in _s_touched:
+			_s_dist[s] = _INF
+			_s_prev[s] = -1
+			_s_flag[s] = 0
+	_s_touched.clear()
+	_hn = 0
+
+
+## Relaxes edges out of static node `a` in state `cur` (shared by the tree and the point-to-point search).
+## Pushes improved states on the heap. `base` is the node offset of static node 0 in state numbering (0 or 2).
+func _relax_static(cur: int, a: int, base: int, cur_dist: float, staff: bool, d: Vector4i) -> void:
+	var layers: int = d.w
+	var used: int = cur % layers
+	var lmax: int = d.z
+	var emax: int = d.y
+	var su: int = used / (lmax * emax)
+	var eu: int = (used / lmax) % emax
+	var lu: int = used % lmax
+	var bias: float = _cfg.lifts.transfer_bias_min
+	for k: int in range(_adj_start[a], _adj_start[a + 1]):
+		var b2: int = _adj_to[k]
+		if _sl[b2] != 0 and _sst[b2] != staff:
+			continue
+		var is_lift: int = _adj_lift[k]
+		var nsu: int = su + _adj_dz[k]
+		var nlu: int = lu + is_lift
+		var neu: int = eu + _adj_dze[k]
+		if nsu >= d.x or nlu >= lmax or neu >= emax:
+			continue
+		var s2: int = (b2 + base) * layers + (nsu * emax + neu) * lmax + nlu
+		if (_s_flag[s2] & 2) != 0:
+			continue
+		var nd: float = cur_dist + _adj_min[k] + (bias if is_lift == 1 and lu >= 1 else 0.0)
+		if nd < _s_dist[s2] - 0.000000001:
+			if _s_flag[s2] == 0:
+				_s_flag[s2] = 1
+				_s_touched.append(s2)
+			_s_dist[s2] = nd
+			_s_prev[s2] = cur
+			_heap_push(nd, s2)
+
+
+## One full search from the street over the static graph (destination independent), cached per tower version.
+## Returns [dist, prev] indexed by static node * layers + layer (prev -1 at seeds).
+func _street_tree(staff: bool) -> Array:
+	var cached: Variant = _trees.get(staff, null)
+	if cached != null:
+		return cached as Array
+	if not _static_ready:
+		_build_static()
+	var d: Vector4i = _layer_dims()
+	var n: int = _sf.size()
+	_scratch_reset(n * d.w)
+	for b: int in _floor_nodes.get(0, [] as Array[int]) as Array[int]:
+		if _sl[b] != 0 and _sst[b] != staff:
+			continue
+		var e: Vector3 = _edge_pt(STREET, 0.0, 0, _sf[b], _sx[b], _ss[b])
+		if e.x >= 0.0 and int(e.z) < d.x:
+			var s0: int = b * d.w + int(e.z) * d.y * d.z
+			if e.x < _s_dist[s0] - 0.000000001:
+				if _s_flag[s0] == 0:
+					_s_flag[s0] = 1
+					_s_touched.append(s0)
+				_s_dist[s0] = e.x
+				_heap_push(e.x, s0)
+	while _hn > 0:
+		var cur: int = _heap_pop()
+		if (_s_flag[cur] & 2) != 0:
+			continue
+		_s_flag[cur] |= 2
+		_relax_static(cur, cur / d.w, 0, _s_dist[cur], staff, d)
+	var tree: Array = [_s_dist.duplicate(), _s_prev.duplicate()]
+	_s_touched.clear()
+	_s_dist.resize(0)  # force a full re-init on the next search (the tree copy owns the data)
+	_trees[staff] = tree
+	return tree
+
+
+## Street -> (to_floor, to_x) from the cached street tree: the best of the direct lobby walk and, over the static
+## nodes on the destination floor, tree cost + final walk. Same cost model and limits as `_search`.
+func _plan_from_street_tree(to_floor: int, to_x: float, staff: bool) -> Route:
+	var tree: Array = _street_tree(staff)
+	var dist: PackedFloat64Array = tree[0] as PackedFloat64Array
+	var prev: PackedInt32Array = tree[1] as PackedInt32Array
+	var layers: int = _layer_dims().w
+	var best_cost: float = _INF
+	var best_state: int = -1
+	var direct: Vector3 = _edge_pt(STREET, 0.0, 0, to_floor, to_x, 0)
+	if direct.x >= 0.0:
+		best_cost = direct.x
+	for a: int in _floor_nodes.get(to_floor, [] as Array[int]) as Array[int]:
+		var te: Vector3 = _edge_pt(_sf[a], _sx[a], _ss[a], to_floor, to_x, 0)
+		if te.x < 0.0:
+			continue
+		for layer: int in range(layers):
+			var dd: float = dist[a * layers + layer]
+			if dd >= _INF:
+				continue
+			var c: float = dd + te.x
+			if c < best_cost - 0.000000001:
+				best_cost = c
+				best_state = a * layers + layer
+	if best_cost >= _INF:
+		return Route.new()
+	var chain: Array[int] = [0]
+	if best_state != -1:
+		var st: int = best_state
+		var rev: Array[int] = []
+		while st != -1:
+			rev.append(st / layers + 2)
+			st = prev[st]
+		rev.reverse()
+		chain.append_array(rev)
+	chain.append(1)
+	return _build_route(chain, STREET, 0.0, to_floor, to_x, best_cost)
+
+
+func _search(from_floor: int, from_x: float, to_floor: int, to_x: float, staff: bool = false) -> Route:
+	if not _static_ready:
+		_build_static()
+	var d: Vector4i = _layer_dims()
+	var n: int = _sf.size() + 2
+	var layers: int = d.w
+	# edges leaving the origin (to nodes on its floor, or the lobby floor from the street) and the destination
 	var from_edges: Array = []
-	var to_edge: Array[Vector3] = []
-	to_edge.resize(n)
-	for b: int in range(1, n):
-		var e: Vector3 = _edge(nf, nx, ns, 0, b)
+	var origin_floor: int = 0 if from_floor == STREET else from_floor
+	var direct: Vector3 = _edge_pt(from_floor, from_x, 0, to_floor, to_x, 0)
+	if direct.x >= 0.0:
+		from_edges.append([1, direct.x, int(direct.z)])
+	for b: int in _floor_nodes.get(origin_floor, [] as Array[int]) as Array[int]:
+		var e: Vector3 = _edge_pt(from_floor, from_x, 0, _sf[b], _sx[b], _ss[b])
 		if e.x >= 0.0:
-			from_edges.append([b, e.x, int(e.z), 0, 0])
-	for a: int in range(2, n):
-		to_edge[a] = _edge(nf, nx, ns, a, 1)
-	var dist := PackedFloat64Array()
-	dist.resize(n * layers)
-	dist.fill(_INF)
-	var prev := PackedInt32Array()
-	prev.resize(n * layers)
-	prev.fill(-1)
-	var done := PackedByteArray()
-	done.resize(n * layers)
-	var queued := PackedByteArray()
-	queued.resize(n * layers)
-	var open: Array[int] = [0]
-	queued[0] = 1
-	dist[0] = 0.0
+			from_edges.append([b + 2, e.x, int(e.z)])
+	var to_edge := PackedFloat64Array()
+	to_edge.resize(n)
+	to_edge.fill(-1.0)
+	var dest_floor: int = 0 if to_floor == STREET else to_floor
+	for a: int in _floor_nodes.get(dest_floor, [] as Array[int]) as Array[int]:
+		var te: Vector3 = _edge_pt(_sf[a], _sx[a], _ss[a], to_floor, to_x, 0)
+		if te.x >= 0.0:
+			to_edge[a + 2] = te.x
+	_scratch_reset(n * layers)
+	_s_dist[0] = 0.0
+	_s_flag[0] = 1
+	_s_touched.append(0)
+	_heap_push(0.0, 0)
 	var found: int = -1
-	while not open.is_empty():
-		var oi: int = 0
-		var best: float = _INF
-		for k: int in range(open.size()):
-			var d0: float = dist[open[k]]
-			if d0 < best:
-				best = d0
-				oi = k
-		var cur: int = open[oi]
-		open[oi] = open[open.size() - 1]
-		open.pop_back()
-		done[cur] = 1
+	while _hn > 0:
+		var cur: int = _heap_pop()
+		if (_s_flag[cur] & 2) != 0:
+			continue
+		_s_flag[cur] |= 2
 		var a: int = cur / layers
-		var used: int = cur % layers
 		if a == 1:
 			found = cur
 			break
-		var su: int = used / (lmax * emax)
-		var eu: int = (used / lmax) % emax
-		var lu: int = used % lmax
-		var from_origin: bool = a == 0
-		var first: int = 0 if from_origin else _adj_start[a - 2]
-		var edge_count: int = from_edges.size() if from_origin else _adj_start[a - 1] - first
-		var count: int = edge_count + (1 if a >= 2 else 0)
-		var cur_dist: float = dist[cur]
-		for ei: int in range(count):
-			var b: int
-			var minutes: float
-			var dz: int
-			var is_lift: int
-			var dze: int = 0
-			if ei < edge_count:
-				if from_origin:
-					var ed: Array = from_edges[ei] as Array
-					b = int(ed[0])
-					minutes = ed[1]
-					dz = int(ed[2])
-					is_lift = int(ed[3])
-					dze = int(ed[4])
-				else:
-					var k: int = first + ei
-					b = _adj_to[k] + 2
-					minutes = _adj_min[k]
-					dz = _adj_dz[k]
-					is_lift = _adj_lift[k]
-					dze = _adj_dze[k]
-			else:
-				var te: Vector3 = to_edge[a]
-				if te.x < 0.0:
+		var cur_dist: float = _s_dist[cur]
+		if a >= 2:
+			_relax_static(cur, a - 2, 2, cur_dist, staff, d)
+			if to_edge[a] >= 0.0:
+				_relax_dest(cur, cur_dist + to_edge[a], d.w)
+		else:
+			for ed: Array in from_edges:
+				var b: int = int(ed[0])
+				var nsu: int = int(ed[2])
+				if nsu >= d.x or (b >= 2 and _sl[b - 2] != 0 and _sst[b - 2] != staff):
 					continue
-				b = 1
-				minutes = te.x
-				dz = int(te.z)
-				is_lift = 0
-			if b == 0 or (nl[b] != 0 and nst[b] != staff):
-				continue
-			var nsu: int = su + dz
-			var nlu: int = lu + is_lift
-			var neu: int = eu + dze
-			if nsu >= smax or nlu >= lmax or neu >= emax:
-				continue
-			var s2: int = b * layers + (nsu * emax + neu) * lmax + nlu
-			if done[s2] == 1:
-				continue
-			var nd: float = cur_dist + minutes + (_cfg.lifts.transfer_bias_min if is_lift == 1 and lu >= 1 else 0.0)
-			if nd < dist[s2] - 0.000000001:
-				dist[s2] = nd
-				prev[s2] = cur
-				if queued[s2] == 0:
-					queued[s2] = 1
-					open.append(s2)
-	var route := Route.new()
+				var s2: int = b * layers + nsu * d.y * d.z
+				if (_s_flag[s2] & 2) == 0 and float(ed[1]) < _s_dist[s2] - 0.000000001:
+					if _s_flag[s2] == 0:
+						_s_flag[s2] = 1
+						_s_touched.append(s2)
+					_s_dist[s2] = float(ed[1])
+					_s_prev[s2] = cur
+					_heap_push(float(ed[1]), s2)
 	if found == -1:
-		return route
+		return Route.new()
 	var chain: Array[int] = []
 	var state: int = found
 	while state != -1:
-		chain.push_front(state / layers)
-		state = prev[state]
+		chain.append(state / layers)
+		state = _s_prev[state]
+	chain.reverse()
+	return _build_route(chain, from_floor, from_x, to_floor, to_x, _s_dist[found])
+
+
+## Relaxes the final edge into the destination (node 1, layer unchanged: the last walk adds no stairs or lifts).
+func _relax_dest(cur: int, nd: float, layers: int) -> void:
+	var s2: int = layers + cur % layers
+	if (_s_flag[s2] & 2) != 0:
+		return
+	if nd < _s_dist[s2] - 0.000000001:
+		if _s_flag[s2] == 0:
+			_s_flag[s2] = 1
+			_s_touched.append(s2)
+		_s_dist[s2] = nd
+		_s_prev[s2] = cur
+		_heap_push(nd, s2)
+
+
+## Turns a node chain (0 origin, 1 destination, static index + 2) into a Route with its legs.
+func _build_route(chain_ids: Array[int], from_floor: int, from_x: float, to_floor: int, to_x: float, cost: float) -> Route:
+	# attributes of just the chain's nodes, so the legs below index small arrays
+	var nf: Array[int] = []
+	var nx: Array[float] = []
+	var ns: Array[int] = []
+	var nl: Array[int] = []
+	for id: int in chain_ids:
+		if id == 0:
+			nf.append(from_floor)
+			nx.append(from_x)
+			ns.append(0)
+			nl.append(0)
+		elif id == 1:
+			nf.append(to_floor)
+			nx.append(to_x)
+			ns.append(0)
+			nl.append(0)
+		else:
+			nf.append(_sf[id - 2])
+			nx.append(_sx[id - 2])
+			ns.append(_ss[id - 2])
+			nl.append(_sl[id - 2])
+	var route := Route.new()
 	route.ok = true
-	route.plan_cost = dist[found]
+	route.plan_cost = cost
 	route.start_floor = from_floor
 	route.start_x = from_x
 	route.end_floor = to_floor
 	route.end_x = to_x
-	for i: int in range(chain.size() - 1):
-		var a: int = chain[i]
-		var b: int = chain[i + 1]
+	for i: int in range(chain_ids.size() - 1):
+		var a: int = i
+		var b: int = i + 1
 		var leg := Leg.new()
 		if ns[a] != 0 and ns[a] == ns[b]:
 			leg.kind = Leg.Kind.CLIMB

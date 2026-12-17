@@ -5,6 +5,7 @@ extends RefCounted
 
 signal changed
 signal funds_changed(funds: int)
+signal undone  ## A successful undo() finished (after changed and funds_changed).
 signal rent_level_changed(uid: int, level: String)  ## A placement's rent level was set (no re-plan, `version` is untouched).
 
 enum Result {
@@ -298,10 +299,23 @@ func undo() -> bool:
 	version += 1
 	changed.emit()
 	funds_changed.emit(funds)
+	undone.emit()
 	return true
 
 
 ## True when there is something to undo.
+## Removes a placement with no refund (a fire destroyed it; the slab stays). False for shafts and unknown uids.
+func destroy_placement(uid: int) -> bool:
+	var p: Placement = _placements.get(uid, null) as Placement
+	if p == null or not p.config.is_empty():
+		return false
+	_remove_placement(p)
+	_undo_stack.clear()
+	version += 1
+	changed.emit()
+	return true
+
+
 func can_undo() -> bool:
 	return not _undo_stack.is_empty()
 

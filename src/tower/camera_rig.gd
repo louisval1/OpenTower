@@ -66,6 +66,10 @@ func center_on(p: Vector2) -> void:
 	_set_center(p)
 
 
+## Centres on the middle of a grid cell (problem feed Jump, Events log Jump).
+func focus_cell(cell: Vector2i) -> void:
+	_set_center(TowerGrid.cell_to_world(cell) + Vector2(TowerGrid.CELL_W, TowerGrid.FLOOR_H) * 0.5)
+
 ## Centres the camera on a world point; eased unless `smooth` is false (reduced motion, tests).
 ## Any manual pan or center_on cancels a running ease.
 func pan_to_world(p: Vector2, smooth: bool = true) -> void:

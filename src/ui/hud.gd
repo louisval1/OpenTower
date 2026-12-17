@@ -51,6 +51,18 @@ signal zoom_pressed(step: int)
 signal hand_toggled(on: bool)
 ## Quick build toggle: build on release without Confirm (touch only).
 signal quick_build_toggled(on: bool)
+## A top-bar number was tapped, clicked or long-pressed. which is &"funds", &"population", &"clock" or &"tier".
+signal hud_numbers_inspected(which: StringName)
+## A person was selected (people view calls notify_person_selected). tint is StressModel.Tint (0 calm, 1 uneasy, 2 angry).
+signal person_selected(uid: int, tint: int)
+## The facility panel closed (or switched facility) after being visible visible_s real seconds.
+signal facility_panel_viewed(uid: int, def_id: String, visible_s: float)
+## The Tower report section header was tapped. tab_id is &"population" or &"requirements".
+signal tower_report_tab(tab_id: StringName)
+## A requirement row in the Tower report was tapped. row_id is the prestige requirement row id.
+signal requirement_row_inspected(row_id: StringName)
+## The tutorial's Continue control was pressed (notify_continue_pressed; the coach panel has no such control yet).
+signal continue_pressed
 
 const COST_OK := Color("#E9E1D3")
 const COST_SHORT := Color("#D9534F")
@@ -69,6 +81,7 @@ const GLOSSY_NAMES := {
 	"sky_lobby": "sky_lobby", "express_lift": "express_lift", "escalator": "escalator", "bistro": "bistro",
 	"boutique": "boutique", "event_hall": "event_hall", "cinema": "cinema", "clinic": "clinic",
 	"recycling_plant": "recycling_plant", "car_park": "car_park",
+	"penthouse_critic": "critic", "transit_hub": "transithub",
 	"condo": "condo",  ## art may be missing: _item_icon falls back to the old icon
 }
 const ITEM_ICON_PX := 64
@@ -508,6 +521,8 @@ func _build_top_bar() -> void:
 	_funds_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	_funds_plate = _stat_plate("Funds", _funds_label, 128.0)
 	_pop_plate = _stat_plate("Population", _pop_label, 84.0)
+	_make_inspectable(_funds_plate, &"funds")
+	_make_inspectable(_pop_plate, &"population")
 	row.add_child(_funds_plate)
 	row.add_child(_pop_plate)
 	_tier_label.theme_type_variation = ThemeBuilder.HUD_HEADING
@@ -515,7 +530,19 @@ func _build_top_bar() -> void:
 	_tier_plate = PanelContainer.new()
 	_tier_plate.theme_type_variation = ThemeBuilder.HUD_BADGE
 	_tier_plate.add_child(_tier_label)
+	_make_inspectable(_tier_plate, &"tier")
 	row.add_child(_tier_plate)
+
+
+## Makes a top-bar number tappable: a press (mouse click, tap, or the start of a long-press, which is the same
+## press held 0.4 s like the card popup) emits hud_numbers_inspected(which). Display only, nothing else changes.
+func _make_inspectable(c: Control, which: StringName) -> void:
+	c.mouse_filter = Control.MOUSE_FILTER_STOP
+	c.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+				hud_numbers_inspected.emit(which))
 
 
 ## Captioned numeric readout on a dark inset plate (funds, population): caption above, Fraunces value below.
@@ -844,6 +871,7 @@ func bind_simulation(sim: Simulation) -> void:
 	_clock_label.theme_type_variation = ThemeBuilder.HUD_CLOCK
 	_quarter_label = Label.new()
 	_quarter_label.theme_type_variation = ThemeBuilder.HUD_CAPTION
+	_make_inspectable(_clock_label, &"clock")
 	_top_row.add_child(_clock_label)
 	_top_row.add_child(_quarter_label)
 	_top_row.move_child(_clock_label, 3)  # after title, help and spacer, before funds
@@ -1266,7 +1294,8 @@ func _build_tier_ui() -> void:
 	_report_label.theme_type_variation = ThemeBuilder.HUD_PAPER_TEXT
 	_report_label.bbcode_enabled = true
 	_report_label.fit_content = true
-	_report_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_report_label.mouse_filter = Control.MOUSE_FILTER_STOP  # section headers and requirement rows are [url] links
+	_report_label.meta_clicked.connect(_on_report_meta)
 	rpaper.add_child(_report_label)
 	var close := Button.new()
 	close.theme_type_variation = ThemeBuilder.HUD_GOLD_BUTTON
@@ -1309,23 +1338,33 @@ func _on_report_pressed() -> void:
 
 
 func _refresh_report(prog: Dictionary) -> void:
-	var t := "[b]%s[/b]\n" % tr("Population by role")
+	var t := "[url=tab:population][b]%s[/b][/url]\n" % tr("Population by role")
 	for l: String in HudFormat.population_lines(_sim.last_census()):
 		t += l + "\n"
 	t += HudFormat.hotel_line(int(_sim.last_census().get("guest", 0)), _sim.dirty_count(),
 			_sim.unservable_rooms().size()) + "\n"
-	t += "\n[b]%s -> %s[/b]\n" % [tr(HudFormat.tier_badge(int(prog["tier"]))),
+	t += "\n[url=tab:requirements][b]%s -> %s[/b][/url]\n" % [tr(HudFormat.tier_badge(int(prog["tier"]))),
 			tr(HudFormat.tier_badge(int(prog["next_tier"]))) if int(prog["next_tier"]) > 0 else tr("max")]
 	for r: Dictionary in prog["rows"]:
 		var line := tr(HudFormat.requirement_line(r))
 		if String(r["id"]) == String(prog["nearest_unmet"]):
 			line = "> " + line
-		t += "[color=%s]%s[/color]\n" % [PAPER_STATUS_COLORS.get(String(r["status"]), "#2E2A24"), line]
+		t += "[url=row:%s][color=%s]%s[/color][/url]\n" % [String(r["id"]),
+				PAPER_STATUS_COLORS.get(String(r["status"]), "#2E2A24"), line]
 	t += "%s\n" % tr(HudFormat.tier_tooltip(prog))
 	var hint := HudFormat.nearest_unmet_text(prog)
 	if hint != "":
 		t += tr(hint) + "\n"
 	_report_label.text = t
+
+
+## Tower report link clicked: "tab:<id>" (section header) or "row:<id>" (requirement row).
+func _on_report_meta(meta: Variant) -> void:
+	var m := String(meta)
+	if m.begins_with("tab:"):
+		tower_report_tab.emit(StringName(m.substr(4)))
+	elif m.begins_with("row:"):
+		requirement_row_inspected.emit(StringName(m.substr(4)))
 
 
 func _on_tier_changed(new_tier: int, grant: int) -> void:
@@ -1805,6 +1844,25 @@ func notify_dock_toggled(side: StringName, collapsed: bool) -> void:
 	dock_toggled.emit(side, collapsed)
 
 
+## Call when the player selects a person (the people view owns that input; the HUD cannot see it, so this is
+## the hook). tint is StressModel.Tint; -1 looks it up from the bound simulation (calm when unknown).
+func notify_person_selected(uid: int, tint: int = -1) -> void:
+	if tint < 0:
+		tint = StressModel.Tint.CALM
+		if _sim != null:
+			var p: Person = _sim.person(uid)
+			if p != null:
+				tint = int(_sim.stress.tint(_sim.current_stress(p, _sim.clock.time_minutes())))
+	person_selected.emit(uid, tint)
+
+
+## Call when the tutorial's Continue control is pressed (the coach panel has no Continue button yet).
+func notify_continue_pressed() -> void:
+	continue_pressed.emit()
+
+
+var _view_uid: int = -1  ## Placement the inspector is timing, -1 when none.
+var _view_def: String = ""
 var _rent_panel: RentPanel
 var _inspector: FacilityInspector
 var _inspected_uid: int = -1
@@ -1865,18 +1923,35 @@ func get_inspector() -> FacilityInspector:
 	return _inspector
 
 
+## Reports the finished viewing of the inspector (facility_panel_viewed) and stops timing.
+func _end_inspector_view() -> void:
+	if _view_uid >= 0 and _inspector != null:
+		var secs := _inspector.visible_seconds()
+		var uid := _view_uid
+		_view_uid = -1
+		facility_panel_viewed.emit(uid, _view_def, secs)
+	_view_uid = -1
+
+
 func _on_facility_selected(uid: int) -> void:
+	if uid != _view_uid:
+		_end_inspector_view()
 	_inspected_uid = uid
 	if _inspector == null:
 		return
 	if uid < 0 or _model.placement(uid) == null:
 		_inspector.visible = false
 		return
+	if _view_uid < 0:
+		_view_uid = uid
+		_view_def = _model.placement(uid).def_id
+		_inspector.restart_view_timer()
 	_refresh_inspector()
 	_layout_inspector()
 
 
 func _on_inspector_closed() -> void:
+	_end_inspector_view()
 	_inspected_uid = -1
 	facility_selected.emit(-1)
 	set_status("")
@@ -1888,6 +1963,7 @@ func _refresh_inspector() -> void:
 	var p := _model.placement(_inspected_uid)
 	if p == null:
 		_inspector.visible = false
+		_end_inspector_view()
 		_inspected_uid = -1
 		return
 	var def := _catalog.get_def(p.def_id)
@@ -1910,3 +1986,27 @@ func _layout_inspector() -> void:
 			_inspector.desired_height(), _touch)
 	_inspector.position = r.position
 	_inspector.size = r.size
+
+
+# --- Milestone 6: problem feed, event orders, Events log, auto-slow banner --------------------------
+
+## Camera request from the problem feed or Events log; Main connects it to the camera.
+signal problem_jump_requested(floor_index: int, x_cell: int)
+
+var _events_ui: EventsUi
+
+
+## Adds the left problem-feed dock, event order buttons, the Events log (key E) and the auto-slow banner.
+## Needs bind_simulation() first. Idempotent; returns the node (null before a simulation is bound).
+func attach_events_ui() -> EventsUi:
+	if _sim == null:
+		push_warning("Hud.attach_events_ui called before bind_simulation(); ignoring")
+		return null
+	if _events_ui == null:
+		_events_ui = EventsUi.new()
+		add_child(_events_ui)
+		_events_ui.setup(_sim, _theme, _toast_stack)
+		_events_ui.problem_jump_requested.connect(problem_jump_requested.emit)
+		_events_ui.pointer_over_changed.connect(
+				func(over: bool) -> void: if over: _pointer_entered() else: _pointer_exited())
+	return _events_ui

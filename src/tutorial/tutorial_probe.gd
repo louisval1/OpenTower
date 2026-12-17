@@ -11,10 +11,10 @@ extends RefCounted
 ## `wait_improved` through sample_wait_baseline() / sample_wait_rerun().
 ##
 ## Still missing signals (source "new", no emitter exists yet; the owning UI must call emit_event):
-## undone, person_selected, facility_panel_opened, tower_report_tab, requirement_row_inspected,
-## feed_row_jumped, wish_opened/granted/dismissed/expired (wish UI), lunch_served (no sim signal),
+## person_selected, facility_panel_opened, tower_report_tab, requirement_row_inspected,
+## feed_row_jumped, wish_opened/granted/dismissed/expired (wish UI),
 ## camera_moved, hud_numbers_inspected, continue_pressed, stress_overlay_toggled (overlay not built).
-## No longer missing: reachability (was a per-poll planner call) and the tower-wide lift wait sample.
+## No longer missing: undone (TowerModel.undone), lunch_served (Simulation.lunch_served), reachability (was a per-poll planner call) and the tower-wide lift wait sample.
 ##
 ## Signal `event_emitted(event, payload)` is the only output. Tests inject a probe and call emit_event().
 
@@ -23,14 +23,14 @@ signal event_emitted(event: String, payload: Dictionary)
 ## Every legal event name -> where it comes from. "existing": mapped here from a signal or model diff;
 ## "derived": computed by the staging scripts, fed through emit_event(); "new": needs a UI or sim signal.
 const EVENTS: Dictionary = {
-	"placed": "existing", "bulldozed": "existing", "undone": "new", "funds_changed": "existing",
+	"placed": "existing", "bulldozed": "existing", "undone": "existing", "funds_changed": "existing",
 	"facility_reachable": "existing", "shaft_usable": "existing", "lift_config_changed": "existing",
 	"lift_overlay_toggled": "existing", "queue_seen": "existing", "clock_reached": "existing",
 	"person_selected": "new", "facility_panel_opened": "new", "quarter_settled": "existing",
 	"tower_report_toggled": "existing", "finance_report_toggled": "existing",
 	"tower_report_tab": "new", "requirement_row_inspected": "new", "tier_changed": "existing",
 	"feed_row_jumped": "new", "wish_opened": "new", "wish_granted": "new", "wish_dismissed": "new",
-	"wish_expired": "new", "lunch_served": "new", "camera_moved": "new", "hud_numbers_inspected": "new",
+	"wish_expired": "new", "lunch_served": "existing", "camera_moved": "new", "hud_numbers_inspected": "new",
 	"continue_pressed": "new", "stress_overlay_toggled": "new", "wait_improved": "derived",
 }
 
@@ -40,6 +40,7 @@ var _structs: Dictionary = {}  ## Vector2i -> def id, last seen
 var _known: Dictionary = {}  ## placement uid -> {def_id, cars, stops, modes, usable}
 var _reachable: Dictionary = {}  ## placement uid -> true once facility_reachable fired
 var _wait_baseline_s: float = 0.0  ## Tower wait sampled at the T07 peak window; 0.0 = none yet.
+var _numbers_seen: Dictionary = {}  ## which -> true for hud_numbers_inspected (distinct count for T01).
 var _wait_tries: int = 0  ## Re-run verdicts emitted since the baseline was taken.
 var _prev_ratings: Dictionary = {}  ## placement uid -> {score, grade} at the previous settlement (T12 baseline).
 var _tracked_uid: int = -1  ## Lowest-scoring rated facility at the previous settlement; the T12 subject.
@@ -66,6 +67,7 @@ func bind_tower(model: TowerModel) -> void:
 		_reachable.erase(p.uid)
 	model.changed.connect(_on_model_changed)
 	model.funds_changed.connect(_on_funds_changed)
+	model.undone.connect(_on_undone)
 
 
 ## Starts watching a simulation (clock, quarters, tiers, lift events, reachability).
@@ -81,9 +83,10 @@ func bind_simulation(sim: Simulation) -> void:
 	sim.quarter_settled.connect(_on_quarter)
 	sim.tier_changed.connect(_on_tier)
 	sim.lift_event.connect(_on_lift_event)
+	sim.lunch_served.connect(_on_lunch_served)
 
 
-## Connects the HUD's existing overlay and report toggles. `hud` is any object with those signals.
+## Connects the HUD's overlay/report toggles and inspection signals. `hud` is any object with those signals.
 func bind_hud(hud: Object) -> void:
 	if hud.has_signal("lift_overlay_toggled"):
 		hud.connect("lift_overlay_toggled", func(on: bool) -> void: emit_event("lift_overlay_toggled", {"on": on}))
@@ -91,6 +94,28 @@ func bind_hud(hud: Object) -> void:
 		hud.connect("tower_report_toggled", func(on: bool) -> void: emit_event("tower_report_toggled", {"on": on}))
 	if hud.has_signal("finance_report_toggled"):
 		hud.connect("finance_report_toggled", func(on: bool) -> void: emit_event("finance_report_toggled", {"on": on}))
+	# Inspection events; each is guarded so a HUD without the signal still binds.
+	_numbers_seen.clear()
+	if hud.has_signal("hud_numbers_inspected"):
+		hud.connect("hud_numbers_inspected", _on_numbers_inspected)
+	if hud.has_signal("person_selected"):
+		hud.connect("person_selected", func(uid: int, tint: int) -> void: emit_event("person_selected", {"uid": uid, "tint": tint}))
+	if hud.has_signal("facility_panel_viewed"):
+		hud.connect("facility_panel_viewed", func(uid: int, def_id: String, visible_s: float) -> void:
+			emit_event("facility_panel_opened", {"uid": uid, "def_id": def_id, "visible_s": visible_s}))
+	if hud.has_signal("tower_report_tab"):
+		hud.connect("tower_report_tab", func(tab: StringName) -> void: emit_event("tower_report_tab", {"tab": String(tab)}))
+	if hud.has_signal("requirement_row_inspected"):
+		hud.connect("requirement_row_inspected", func(row: StringName) -> void: emit_event("requirement_row_inspected", {"row_id": String(row)}))
+	if hud.has_signal("continue_pressed"):
+		hud.connect("continue_pressed", func() -> void: emit_event("continue_pressed"))
+
+
+## hud_numbers_inspected carries `which` and `distinct` (different numbers inspected so far; T01's trigger
+## needs distinct >= min_numbers).
+func _on_numbers_inspected(which: StringName) -> void:
+	_numbers_seen[String(which)] = true
+	emit_event("hud_numbers_inspected", {"which": String(which), "distinct": _numbers_seen.size()})
 
 
 ## Disconnects from the model and simulation.
@@ -98,11 +123,15 @@ func unbind() -> void:
 	if _model != null and _model.changed.is_connected(_on_model_changed):
 		_model.changed.disconnect(_on_model_changed)
 		_model.funds_changed.disconnect(_on_funds_changed)
+	if _model != null and _model.undone.is_connected(_on_undone):
+		_model.undone.disconnect(_on_undone)
 	if _sim != null and _sim.minute_ticked.is_connected(_on_minute):
 		_sim.minute_ticked.disconnect(_on_minute)
 		_sim.quarter_settled.disconnect(_on_quarter)
 		_sim.tier_changed.disconnect(_on_tier)
 		_sim.lift_event.disconnect(_on_lift_event)
+	if _sim != null and _sim.lunch_served.is_connected(_on_lunch_served):
+		_sim.lunch_served.disconnect(_on_lunch_served)
 	if _sim != null and _sim.reachability_changed.is_connected(_on_reachability_changed):
 		_sim.reachability_changed.disconnect(_on_reachability_changed)
 	_model = null
@@ -175,6 +204,14 @@ func _snap(p: TowerModel.Placement) -> Dictionary:
 
 func _on_funds_changed(funds: int) -> void:
 	emit_event("funds_changed", {"funds": funds})
+
+
+func _on_undone() -> void:
+	emit_event("undone", {})
+
+
+func _on_lunch_served(uid: int, def_id: String) -> void:
+	emit_event("lunch_served", {"uid": uid, "def_id": def_id})
 
 
 func _on_model_changed() -> void:
