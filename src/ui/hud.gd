@@ -36,6 +36,15 @@ var _undo_button: Button
 var _tool_buttons: Dictionary = {}
 var _item_buttons: Dictionary = {}
 var _tab_buttons: Dictionary = {}
+var _top_row: HBoxContainer
+var _sim: Simulation
+var _clock_label: Label
+var _quarter_label: Label
+var _speed_buttons: Dictionary = {}  ## speed (int) -> Button
+var _speed_before_pause: int = 1
+var _sim_dirty: bool = false
+var _toast: PanelContainer
+var _toast_label: Label
 
 
 ## Builds the bars and binds them to the model.
@@ -95,6 +104,7 @@ func _build_top_bar() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 24)
 	bar.add_child(row)
+	_top_row = row
 	var title := Label.new()
 	title.text = tr("OpenTower")
 	title.add_theme_color_override("font_color", SELECT)
@@ -211,3 +221,148 @@ func _refresh_highlights() -> void:
 		(_tool_buttons[t] as Button).set_pressed_no_signal(t == _active_tool and _active_item == "")
 	for id: String in _tab_buttons:
 		(_tab_buttons[id] as Button).set_pressed_no_signal(id == _tab)
+
+
+# --- Milestone 2: simulation binding -------------------------------------------------------
+
+## Binds the top bar to a Simulation: clock (day, time, weekday/weekend), quarter, population,
+## speed buttons (pause, then each non-zero config speed) and a dismissable quarter-settlement
+## toast. Call once, after setup(). Keys: Space toggles pause, 1/2/3 pick the 1st/2nd/3rd
+## non-zero speed. The HUD only calls sim.set_speed(); it never mutates other sim state.
+func bind_simulation(sim: Simulation) -> void:
+	if _top_row == null:
+		push_warning("Hud.bind_simulation called before setup(); ignoring")
+		return
+	_sim = sim
+	_clock_label = Label.new()
+	_quarter_label = Label.new()
+	_top_row.add_child(_clock_label)
+	_top_row.add_child(_quarter_label)
+	_top_row.move_child(_clock_label, 2)  # after title and spacer, before funds
+	_top_row.move_child(_quarter_label, 3)
+	var speeds := HBoxContainer.new()
+	for s: int in sim.config.speeds:
+		var b := Button.new()
+		b.text = HudFormat.speed_label(s)
+		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_NONE  # keep Space for the pause shortcut
+		b.tooltip_text = tr("Pause (Space)") if s == 0 else tr("Speed %dx") % s
+		b.pressed.connect(_choose_speed.bind(s))
+		speeds.add_child(b)
+		_speed_buttons[s] = b
+	_top_row.add_child(speeds)
+	_top_row.move_child(speeds, 4)
+	_build_toast()
+	sim.minute_ticked.connect(func(_m: int) -> void: _sim_dirty = true)
+	sim.quarter_settled.connect(_on_quarter_settled)
+	sim.person_spawned.connect(func(_u: int) -> void: _sim_dirty = true)
+	sim.person_removed.connect(func(_u: int) -> void: _sim_dirty = true)
+	set_process(true)
+	_refresh_sim()
+
+
+## Shows the inspector line for a placement in the status label (no-op until bound).
+## Connect BuildController.selection_changed to this; pass null to clear.
+func inspect_placement(p: TowerModel.Placement) -> void:
+	if p == null:
+		set_status("")
+		return
+	set_status(facility_text(p))
+
+
+## Inspector text for a placement, or "" when the sim has no state for it yet.
+func facility_text(p: TowerModel.Placement) -> String:
+	if _sim == null:
+		return ""
+	var fs: FacilityState = _sim.facility_state(p.uid)
+	if fs == null:
+		return ""
+	var total := 0.0
+	var t: float = _sim.clock.time_minutes()
+	for uid: int in fs.tenants:
+		var person: Person = _sim.person(uid)
+		if person != null:
+			total += _sim.current_stress(person, t)
+	var avg: float = total / fs.tenants.size() if not fs.tenants.is_empty() else 0.0
+	var scores := HudFormat.cause_scores(fs, _sim.config.wait_rate, _sim.config.unreachable_stress)
+	var def := _catalog.get_def(p.def_id)
+	return HudFormat.facility_line(tr(def.name) if def != null else p.def_id, fs, avg, scores)
+
+
+func _process(_delta: float) -> void:
+	if _sim_dirty:
+		_sim_dirty = false
+		_refresh_sim()
+
+
+func _refresh_sim() -> void:
+	if _sim == null:
+		return
+	var c: SimClock = _sim.clock
+	_clock_label.text = HudFormat.clock_line(c.day(), c.minute_of_day(), c.is_weekend())
+	_quarter_label.text = HudFormat.quarter_label(c.quarter())
+	_pop_label.text = tr("Population") + " %d" % _sim.population()
+	for s: int in _speed_buttons:
+		(_speed_buttons[s] as Button).set_pressed_no_signal(s == _sim.speed())
+
+
+func _choose_speed(s: int) -> void:
+	if _sim == null:
+		return
+	if s != 0:
+		_speed_before_pause = s
+	_sim.set_speed(s)
+	_refresh_sim()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	if _sim == null or k == null or not k.pressed or k.echo or k.ctrl_pressed or k.meta_pressed or k.alt_pressed:
+		return
+	var nonzero: Array[int] = []
+	for s: int in _sim.config.speeds:
+		if s != 0:
+			nonzero.append(s)
+	var idx: int = k.keycode - KEY_1
+	if k.keycode == KEY_SPACE:
+		_choose_speed(_speed_before_pause if _sim.speed() == 0 else 0)
+	elif idx >= 0 and idx < mini(3, nonzero.size()):
+		_choose_speed(nonzero[idx])
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
+func _build_toast() -> void:
+	_toast = PanelContainer.new()
+	_toast.mouse_filter = Control.MOUSE_FILTER_STOP
+	_toast.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_toast.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_toast.offset_top = 44.0  # below the top bar
+	_toast.offset_right = -8.0  # small margin from the window edge
+	_toast.visible = false
+	_toast.mouse_entered.connect(_pointer_entered)
+	_toast.mouse_exited.connect(_pointer_exited)
+	var col := VBoxContainer.new()
+	_toast.add_child(col)
+	_toast_label = Label.new()
+	col.add_child(_toast_label)
+	var dismiss := Button.new()
+	dismiss.text = tr("Dismiss")
+	dismiss.pressed.connect(_dismiss_toast)
+	col.add_child(dismiss)
+	add_child(_toast)
+
+
+func _on_quarter_settled(quarter: int, ledger: Ledger) -> void:
+	var lines := PackedStringArray([tr("Quarter %d settled") % (quarter + 1)])
+	for l: String in HudFormat.ledger_lines(ledger):
+		lines.append(l)
+	_toast_label.text = "\n".join(lines)
+	_toast.visible = true
+	_sim_dirty = true
+
+
+func _dismiss_toast() -> void:
+	_toast.visible = false
+	_pointer_exited()  # a hidden panel never fires mouse_exited
