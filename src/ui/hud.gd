@@ -15,6 +15,8 @@ signal pointer_over_ui_changed(over: bool)
 signal lift_overlay_toggled(on: bool)
 ## Emitted when the Tower report window opens or closes (button or T key).
 signal tower_report_toggled(on: bool)
+## Emitted when the Finance report window opens or closes (button or F key).
+signal finance_report_toggled(on: bool)
 
 const COST_OK := Color("#E9E1D3")
 const COST_SHORT := Color("#D9534F")
@@ -61,6 +63,15 @@ var _report_label: RichTextLabel
 var _banner: PanelContainer
 var _banner_label: Label
 var _toast_stack: VBoxContainer
+var _fin_button: Button
+var _fin: PanelContainer
+var _fin_heading: Label
+var _fin_table: RichTextLabel
+var _fin_todate: Label
+var _fin_graph: FinanceGraph
+var _fin_prev: Button
+var _fin_next: Button
+var _fin_index: int = -1  ## Selected closed-quarter index; -1 follows the latest.
 const STATUS_COLORS := {"green": "#7DB35A", "amber": "#E3C13B", "red": "#D9534F"}
 
 const WAIT_COLORS: Array[Color] = [Color("#9C9A94"), Color("#7DB35A"), Color("#E3C13B"), Color("#E8862E"),
@@ -335,6 +346,8 @@ func _refresh_sim() -> void:
 	_tier_bar.value = HudFormat.tier_meter_fraction(prog)
 	if _report.visible:
 		_refresh_report(prog)
+	if _fin.visible:
+		_refresh_finance()
 	for s: int in _speed_buttons:
 		(_speed_buttons[s] as Button).set_pressed_no_signal(s == _sim.speed())
 
@@ -354,6 +367,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			and not k.meta_pressed and not k.alt_pressed and _report_button != null:
 		_report_button.button_pressed = not _report_button.button_pressed
 		_on_report_pressed()
+		get_viewport().set_input_as_handled()
+		return
+	if k != null and k.pressed and not k.echo and k.keycode == KEY_F and not k.ctrl_pressed \
+			and not k.meta_pressed and not k.alt_pressed and _fin_button != null:
+		set_finance_report(not _fin.visible)
 		get_viewport().set_input_as_handled()
 		return
 	if k != null and k.pressed and not k.echo and k.keycode == KEY_L and not k.ctrl_pressed \
@@ -409,6 +427,8 @@ func _on_quarter_settled(quarter: int, ledger: Ledger) -> void:
 	_toast_label.text = "\n".join(lines)
 	_toast.visible = true
 	_sim_dirty = true
+	if _fin != null and _fin.visible:
+		_refresh_finance()
 
 
 func _dismiss_toast() -> void:
@@ -530,6 +550,7 @@ func _build_tier_ui() -> void:
 	_report_button.pressed.connect(_on_report_pressed)
 	_top_row.add_child(_report_button)
 	_top_row.move_child(_report_button, _tier_bar.get_index() + 1)
+	_build_finance_ui()
 	_report = PanelContainer.new()
 	_report.visible = false
 	_report.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -575,6 +596,7 @@ func _build_tier_ui() -> void:
 func _on_report_pressed() -> void:
 	_report.visible = _report_button.button_pressed
 	if _report.visible:
+		set_finance_report(false)  # the two windows share one spot
 		_refresh_report(_sim.tier_progress())
 	tower_report_toggled.emit(_report.visible)
 
@@ -583,6 +605,8 @@ func _refresh_report(prog: Dictionary) -> void:
 	var t := "[b]%s[/b]\n" % tr("Population by role")
 	for l: String in HudFormat.population_lines(_sim.last_census()):
 		t += l + "\n"
+	t += HudFormat.hotel_line(int(_sim.last_census().get("guest", 0)), _sim.dirty_count(),
+			_sim.unservable_rooms().size()) + "\n"
 	t += "\n[b]%s -> %s[/b]\n" % [tr(HudFormat.tier_badge(int(prog["tier"]))),
 			tr(HudFormat.tier_badge(int(prog["next_tier"]))) if int(prog["next_tier"]) > 0 else tr("max")]
 	for r: Dictionary in prog["rows"]:
@@ -608,3 +632,120 @@ func _on_tier_changed(new_tier: int, grant: int) -> void:
 func _dismiss_banner() -> void:
 	_banner.visible = false
 	_pointer_exited()
+
+
+# --- Milestone 4: Finance report ------------------------------------------------------------
+
+## True while the Finance report window is open.
+func is_finance_report_open() -> bool:
+	return _fin != null and _fin.visible
+
+
+## Opens or closes the Finance report (same as the button or F). Opening closes the Tower report.
+func set_finance_report(on: bool) -> void:
+	if _fin == null or _fin.visible == on:
+		return
+	_fin.visible = on
+	_fin_button.set_pressed_no_signal(on)
+	if on:
+		set_tower_report(false)
+		_fin_index = -1
+		_refresh_finance()
+	finance_report_toggled.emit(on)
+
+
+func _build_finance_ui() -> void:
+	_fin_button = Button.new()
+	_fin_button.text = tr("Finance report")
+	_fin_button.toggle_mode = true
+	_fin_button.focus_mode = Control.FOCUS_NONE
+	_fin_button.tooltip_text = tr("Income and costs per quarter (F)")
+	_fin_button.pressed.connect(func() -> void: set_finance_report(_fin_button.button_pressed))
+	_top_row.add_child(_fin_button)
+	_top_row.move_child(_fin_button, _report_button.get_index() + 1)
+	_fin = PanelContainer.new()
+	_fin.visible = false
+	_fin.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_fin.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_fin.offset_top = 52.0
+	_fin.custom_minimum_size = Vector2(440, 0)
+	_fin.mouse_filter = Control.MOUSE_FILTER_STOP
+	_fin.mouse_entered.connect(_pointer_entered)
+	_fin.mouse_exited.connect(_pointer_exited)
+	_fin.visibility_changed.connect(func() -> void:
+		if not _fin.visible:
+			_pointer_exited())
+	var col := VBoxContainer.new()
+	_fin.add_child(col)
+	var nav := HBoxContainer.new()
+	col.add_child(nav)
+	_fin_prev = Button.new()
+	_fin_prev.text = "<"
+	_fin_prev.tooltip_text = tr("Earlier quarter")
+	_fin_prev.pressed.connect(_fin_step.bind(-1))
+	nav.add_child(_fin_prev)
+	_fin_heading = Label.new()
+	_fin_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fin_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fin_heading.add_theme_color_override("font_color", SELECT)
+	nav.add_child(_fin_heading)
+	_fin_next = Button.new()
+	_fin_next.text = ">"
+	_fin_next.tooltip_text = tr("Later quarter")
+	_fin_next.pressed.connect(_fin_step.bind(1))
+	nav.add_child(_fin_next)
+	_fin_table = RichTextLabel.new()
+	_fin_table.bbcode_enabled = true
+	_fin_table.fit_content = true
+	_fin_table.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(_fin_table)
+	_fin_graph = FinanceGraph.new()
+	col.add_child(_fin_graph)
+	_fin_todate = Label.new()
+	col.add_child(_fin_todate)
+	var close := Button.new()
+	close.text = tr("Close")
+	close.pressed.connect(func() -> void: set_finance_report(false))
+	col.add_child(close)
+	add_child(_fin)
+
+
+func _fin_step(delta: int) -> void:
+	var n: int = _sim.ledgers().size()
+	var cur: int = n - 1 if _fin_index < 0 else _fin_index
+	_fin_index = clampi(cur + delta, 0, maxi(n - 1, 0))
+	if _fin_index == n - 1:
+		_fin_index = -1
+	_refresh_finance()
+
+
+func _refresh_finance() -> void:
+	var all: Array = HudFormat.finance_window(_sim.ledgers(), _sim.prestige.finance_history_quarters)
+	var n: int = all.size()
+	var idx: int = n - 1 if _fin_index < 0 else clampi(_fin_index, 0, maxi(n - 1, 0))
+	_fin_prev.disabled = idx <= 0
+	_fin_next.disabled = idx >= n - 1
+	_fin_heading.text = tr(HudFormat.finance_heading(all, idx, _sim.prestige.flat_band)) if n > 0 \
+			else tr("No closed quarters yet")
+	var t := ""
+	if n > 0:
+		t = "[table=2]"
+		for r: Dictionary in HudFormat.finance_rows(all[idx]):
+			var label := tr(String(r["label"]))
+			match String(r["kind"]):
+				"head":
+					t += "[cell][b]%s[/b][/cell][cell][/cell]" % label
+				"total":
+					t += "[cell][b]%s[/b][/cell][cell][b]%s[/b][/cell]" % [label, r["text"]]
+				_:
+					t += "[cell]  %s[/cell][cell]%s[/cell]" % [label, r["text"]]
+		t += "[/table]"
+	_fin_table.text = t
+	var nets: Array[int] = []
+	var labels := PackedStringArray()
+	for l: Ledger in all:
+		nets.append(l.total_net())
+		labels.append(HudFormat.quarter_label(l.quarter))
+	var cur_l: Ledger = _sim.current_ledger()
+	_fin_graph.set_data(nets, labels, cur_l.total_net(), true)
+	_fin_todate.text = HudFormat.to_date_line(_sim.clock.quarter(), cur_l)

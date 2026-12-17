@@ -318,3 +318,109 @@ static func population_lines(census: Dictionary) -> PackedStringArray:
 ## Banner text for an award: "Tier III reached, grant $50,000".
 static func tier_banner(tier: int, grant: int) -> String:
 	return "%s reached, grant %s" % [tier_badge(tier), money(grant)]
+
+
+# --- Milestone 4: finance report and hotel line --------------------------------------------
+
+## Compact money for graph axes: "$0", "$500", "$12k", "$1.5k", "-$2.5M".
+static func money_short(value: int) -> String:
+	var a: int = absi(value)
+	var sign_s: String = "-" if value < 0 else ""
+	if a >= 1000000:
+		return "%s$%sM" % [sign_s, _trim_num(float(a) / 1000000.0)]
+	if a >= 1000:
+		return "%s$%sk" % [sign_s, _trim_num(float(a) / 1000.0)]
+	return "%s$%d" % [sign_s, a]
+
+
+static func _trim_num(v: float) -> String:
+	var s: String = "%.1f" % v
+	return s.substr(0, s.length() - 2) if s.ends_with(".0") else s
+
+
+## Round axis for a graph covering [lo, hi] (zero is always included). Returns
+## {lo, hi, step} with lo and hi multiples of step (1, 2 or 5 times a power of ten).
+static func nice_axis(lo: int, hi: int, target_ticks: int = 4) -> Dictionary:
+	var l: int = mini(lo, 0)
+	var h: int = maxi(hi, 0)
+	if l == 0 and h == 0:
+		h = 1000
+	var raw: float = float(h - l) / float(maxi(target_ticks, 1))
+	var mag: float = pow(10.0, floorf(log(raw) / log(10.0)))
+	var step: int = 1
+	for m: float in [1.0, 2.0, 5.0, 10.0]:
+		step = maxi(1, roundi(m * mag))
+		if float(step) >= raw:
+			break
+	return {"lo": floori(float(l) / step) * step, "hi": ceili(float(h) / step) * step, "step": step}
+
+
+## The last `max_quarters` ledgers, oldest first.
+static func finance_window(ledgers: Array, max_quarters: int = 12) -> Array:
+	var n: int = ledgers.size()
+	return ledgers.slice(maxi(0, n - max_quarters)) if max_quarters > 0 else ledgers.duplicate()
+
+
+## Rows of one ledger: [{label, text, kind}], kind "head" (text ""), "row" or "total".
+## Income lines carry +, cost lines -, a refund + (spec FF1; grants are apart from net).
+static func finance_rows(ledger: Ledger) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	out.append({"label": "Income", "text": "", "kind": "head"})
+	out.append({"label": "Rent", "text": signed_money(ledger.rent), "kind": "row"})
+	out.append({"label": "Snack sales", "text": signed_money(ledger.snack_sales), "kind": "row"})
+	out.append({"label": "Apartment sales", "text": signed_money(ledger.apartment_sales), "kind": "row"})
+	out.append({"label": "Hotel stays", "text": signed_money(ledger.hotel_stays), "kind": "row"})
+	out.append({"label": "Costs", "text": "", "kind": "head"})
+	out.append({"label": "Upkeep", "text": signed_money(-ledger.upkeep), "kind": "row"})
+	out.append({"label": "Construction spent", "text": signed_money(-ledger.construction_spent), "kind": "row"})
+	out.append({"label": "Construction refunded", "text": signed_money(ledger.construction_refunded), "kind": "row"})
+	out.append({"label": "Net", "text": signed_money(ledger.total_net()), "kind": "total"})
+	out.append({"label": "Grants", "text": signed_money(ledger.grants), "kind": "row"})
+	out.append({"label": "Closing funds", "text": money(ledger.closing_funds), "kind": "total"})
+	return out
+
+
+## Same rows as plain lines: "Rent  +$1,200"; headings alone.
+static func finance_lines(ledger: Ledger) -> PackedStringArray:
+	var out := PackedStringArray()
+	for r: Dictionary in finance_rows(ledger):
+		out.append(String(r["label"]) if r["kind"] == "head" else "%s  %s" % [r["label"], r["text"]])
+	return out
+
+
+## Trend arrow of ledgers[index] vs the quarter before: 1, 0, -1 (0 for the first quarter).
+static func finance_trend(ledgers: Array, index: int, flat_band: float) -> int:
+	if index <= 0 or index >= ledgers.size():
+		return 0
+	return Settlement.trend((ledgers[index] as Ledger).total_net(), (ledgers[index - 1] as Ledger).total_net(), flat_band)
+
+
+## Colour-independent trend text: "^ Up", "v Down", "- Flat".
+static func trend_text(direction: int) -> String:
+	if direction > 0:
+		return "^ Up"
+	return "v Down" if direction < 0 else "- Flat"
+
+
+## Heading for a selected quarter: "Q3 net -$88,000   ^ Up (vs Q2)", or "Q1 net $0   - Flat" for the first.
+static func finance_heading(ledgers: Array, index: int, flat_band: float) -> String:
+	if index < 0 or index >= ledgers.size():
+		return "No closed quarters yet"
+	var l: Ledger = ledgers[index]
+	var s: String = "Q%d net %s   %s" % [l.quarter + 1, signed_money(l.total_net()),
+			trend_text(finance_trend(ledgers, index, flat_band))]
+	if index > 0:
+		s += " (vs Q%d)" % ((ledgers[index - 1] as Ledger).quarter + 1)
+	return s
+
+
+## Quarter-to-date line from the open ledger: "Q4 to date: income $x, costs $y, net +$z".
+static func to_date_line(quarter: int, ledger: Ledger) -> String:
+	return "Q%d to date: income %s, costs %s, net %s" % [quarter + 1, money(ledger.income_total()),
+			money(ledger.costs_total()), signed_money(ledger.total_net())]
+
+
+## Hotel line for the Tower report: "Hotel: 12 guests, 3 dirty rooms, 1 unreachable".
+static func hotel_line(guests: int, dirty: int, unservable: int) -> String:
+	return "Hotel: %d guest%s, %d dirty room%s, %d unreachable" % [guests, "" if guests == 1 else "s",
+			dirty, "" if dirty == 1 else "s", unservable]

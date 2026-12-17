@@ -769,6 +769,16 @@ func _lunch_seated(p: Person, ph: Phase, t0: float, arrive: float, best: TowerMo
 	var trip: Person.Trip = p.trip
 	var fsim: FacilitySim = _fsim(best.def_id)
 	var pool: ServerPool = _seat_pool(best, fsim)
+	# The seat picked when leaving the desk was only peeked, not booked: by the time a lift run arrives
+	# many people may have picked the same seat. Re-pick at arrival and turn away past seat_wait_max.
+	seat = pool.best_slot(arrive, config.lunch_minutes)
+	if pool.peek_wait(arrive, config.lunch_minutes) > config.seat_wait_max:
+		_state_for(best).turned_away += 1
+		p.stress = stress.clamp_stress(p.stress + config.no_lunch_stress)
+		p.day_peak = maxf(p.day_peak, p.stress)
+		_emit_phase(p, ph, t0, arrive, false, false, emit_legs)
+		_begin_route(p, back_route, arrive, true, true)
+		return
 	var seat_wait: float = pool.reserve_slot(seat, arrive, config.lunch_minutes)
 	if seat_wait > 0.0:
 		trip.add(Person.State.QUEUING, arrive, arrive + seat_wait, best.cell.y, slot_x, slot_x, best.uid)
