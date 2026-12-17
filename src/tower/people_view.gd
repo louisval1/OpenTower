@@ -102,6 +102,7 @@ var _lane_start := PackedInt32Array()  ## scratch: write cursor per lane/sheet b
 var _lane_of := PackedInt32Array()  ## scratch: lane per row (reused); seated-in-anchored-room rows hold lane_count (drawn first)
 var _seat_x := PackedFloat32Array()  ## scratch: drawn x per row (seat anchor for seated rows)
 var _seat_keys := PackedInt64Array()  ## scratch: (placement uid << 32 | person uid) of seated rows, sorted per draw
+var _seat_left := PackedInt32Array()  ## scratch: per row 1 = seat faces left, 0 = seat faces right, -1 = no seat facing (use movement)
 var _seat_rank: Dictionary = {}  ## scratch: person uid -> rank among seated people of its room (cleared per draw)
 var _sheet_of := PackedInt32Array()  ## scratch: sheet index per row (reused)
 var _draw_calls: int = 0  ## sprite/dot draws issued by the last _draw (debug counter)
@@ -373,6 +374,7 @@ func _draw() -> void:
 	_sheet_of.resize(n)
 	_cell_of.resize(n)
 	_seat_x.resize(n)
+	_seat_left.resize(n)
 	_assign_seats(n)
 	var clock_min := sim.clock.time_minutes()
 	var has_activity := Simulation.VIEW_ROW_STRIDE > 6
@@ -419,7 +421,10 @@ func _draw() -> void:
 		var travel := foot.x + _rows[o + 1] * float(TowerGrid.FLOOR_H)
 		var level := stress_level(tint)
 		var frame := cell if cell >= 0 else frame_index(int(_rows[o + 4]) as Person.State, level, travel)
-		_draw_sprite(tex, foot, frame, bool(_facing_left.get(uid, false)), li)
+		var flip := bool(_facing_left.get(uid, false))
+		if _seat_left[_order[k]] >= 0:
+			flip = _seat_left[_order[k]] == 1  # seated: face the chair's direction, not the last walk direction
+		_draw_sprite(tex, foot, frame, flip, li)
 		if level >= 3 and cell < 0:
 			_pend_foot.append(foot)
 			_pend_info.append(_head_top(sidx, tex, frame))
@@ -438,6 +443,7 @@ func _assign_seats(n: int) -> void:
 	_seat_rank.clear()
 	for i in n:
 		_lane_of[i] = -1
+		_seat_left[i] = -1
 		_seat_x[i] = _rows[i * stride]
 		var pl := _seat_placement(i * stride)
 		if pl != null:
@@ -461,6 +467,9 @@ func _assign_seats(n: int) -> void:
 		var anchors := sim.model.variants.seat_anchors(pl.def_id, pl.variant)
 		var idx := RoomVariants.seat_index(int(_seat_rank.get(int(_rows[ro + 5]), 0)), pl.uid, anchors.size())
 		_seat_x[i] = RoomVariants.seat_x_at(pl.cell.x, pl.width, anchors, idx)
+		var facings := sim.model.variants.seat_facings(pl.def_id, pl.variant)
+		if RoomVariants.has_seat_facing(facings, idx):
+			_seat_left[i] = 1 if RoomVariants.seat_faces_left(facings, idx) else 0
 		_lane_of[i] = lc
 
 
