@@ -54,7 +54,7 @@ const HEAD_TOP: PackedInt32Array = [12, 33, 14, 17, 13, 11, 18, 39]
 const WALK_CYCLE_PX := 96.0
 ## Stress tint that maps to AR-006 "stress 3" (slump + overlay 3) and "stress 4" (overlay 4).
 const STRESS3_TINT := StressModel.Tint.UNEASY
-const DOT_MAX_PX := 6.0  ## below this on-screen height a person is drawn as a dot (never reached at the 0.25x minimum zoom: 28 px)
+const DOT_MAX_PX := 32.0  ## below this on-screen height a person is drawn as a dot (person is 112 px tall: dots only at zoom 0.25, full figures at 0.5x and above)
 const STRESS4_TINT := StressModel.Tint.ANGRY
 
 ## Placeholder figure, scaled from the old 32 px prototype (about 44 px tall) until the people art lands (AR-006, 112 px).

@@ -57,7 +57,9 @@ func test_cull_rect_cells_has_margin() -> void:
 
 func test_dot_lod_threshold() -> void:
 	assert_bool(PeopleView.use_dots(0.05)).is_true()
-	assert_bool(PeopleView.use_dots(0.25)).is_false()  # 28 px: see spec note, DOT_MAX_PX is 6
+	assert_bool(PeopleView.use_dots(0.25)).is_true()  # 28 px < DOT_MAX_PX 32
+	assert_bool(PeopleView.use_dots(0.5)).is_false()  # 56 px
+	assert_bool(PeopleView.use_dots(1.0)).is_false()  # 112 px
 
 
 func test_view_never_uses_full_rows() -> void:
