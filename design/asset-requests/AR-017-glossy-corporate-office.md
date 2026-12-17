@@ -1,6 +1,7 @@
 # AR-017: Glossy 3D Corporate Office (replaces the home-office look)
 
 - **Status:** delivered
+- **Mask refresh 2026-12-17** — Rebuilt all eight glow masks from the current day sprites. Verified opaque 576×256 PNGs, black bottom 32 rows and peak 191/255. Visually checked all eight night composites. Day sprites unchanged.
 - **Delivery 2026-12-17** — Eight opaque 576×256 offices and eight matching glow masks (peak 191/255). The five-cubicle reference redo and other continuous back rows exceed the 35% tall-furniture cap. Foregrounds remain open. Rendered colours, anchor positions and glow alignment are approximate. Director review pending.
 - **Why:** playtest feedback (Tsuda, 2026-12-17): the Office Suite reads as a home office. It should feel like a corporate office: cubicles, computer screens, a coffee machine, and similar props.
 - **Intended use:** `office` facility (9 cells x 1 floor, 576 x 256). Redraw ALL six variants in the Glossy 3D style (design/art-bible.md, same rules as AR-005: interior cutaway, straight-on orthographic, 64 px/m, key light upper left, fully opaque PNG, 110 px walking band clear, no text, no people, no crimson or royal blue walls). Same file names so they replace the old art: `env_office_l1p1_576.png`, `l1p2`, `l2p1`, `l2p2`, `l3p1`, `l3p2`, plus add `l1p3`, `l2p3` (8 variants total, all clearly different layouts and tints).
