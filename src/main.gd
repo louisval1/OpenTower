@@ -41,10 +41,16 @@ var _ambient_minute: float = -1.0  ## Clock time of the last ambient update.
 
 func _ready() -> void:
 	RenderingServer.set_default_clear_color(SKY)
-	catalog = FacilityCatalog.load_from_file(CATALOG_PATH)
-	model = TowerModel.new(catalog)
-	model.variants = RoomVariants.load_from_file(VARIANTS_PATH)
 	var args := evidence_args(OS.get_cmdline_user_args())
+	var big := BigTower.parse_options(OS.get_cmdline_user_args(), _web_query())
+	if big["enabled"]:
+		var b := BigTower.build_scaled(BigTower.DEFAULT_FLOORS, BigTower.DEFAULT_POPULATION)
+		catalog = b["catalog"]
+		model = b["model"]
+	else:
+		catalog = FacilityCatalog.load_from_file(CATALOG_PATH)
+		model = TowerModel.new(catalog)
+		model.variants = RoomVariants.load_from_file(VARIANTS_PATH)
 	settings = SettingsStore.shared()
 	settings.load_file()
 	InputActions.register_all(settings)
@@ -86,6 +92,17 @@ func _ready() -> void:
 	_frame_start()
 	if SaveSession.pending_load_slot != "":
 		save_session.load_pending()  # the menu asked for a saved tower
+	elif big["enabled"]:
+		_camera.edge_scroll_enabled = false
+		_fast_forward_to_rush()
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2), -2.5 * TowerGrid.FLOOR_H))
+		sim.set_speed(big["speed"])
+		var overlay := PerfOverlay.new()
+		overlay.name = "PerfOverlay"
+		overlay.setup(sim)
+		add_child(overlay)
+		print("[evidence] bigtower, %s, population %d, speed %d" % [sim.clock.time_text(), sim.population(), sim.speed()])
 	elif _evidence_daynight_minute(args) >= 0:
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
@@ -349,6 +366,13 @@ func _on_save_finished(kind: String, result: int) -> void:
 
 
 ## Returns the user args that start with `--evidence-`, for captures and tests.
+## Query string of the page URL in web builds ("?perf=bigtower&speed=3"); empty elsewhere.
+static func _web_query() -> String:
+	if not OS.has_feature("web"):
+		return ""
+	return str(JavaScriptBridge.eval("window.location.search", true))
+
+
 static func evidence_args(args: PackedStringArray) -> PackedStringArray:
 	var out := PackedStringArray()
 	for a in args:
