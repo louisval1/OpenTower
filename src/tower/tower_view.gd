@@ -42,6 +42,7 @@ var dirty_source: Callable = Callable()
 var _textures: Dictionary = {}
 var _preview: Array[Dictionary] = []
 var _selected: TowerModel.Placement
+var _handle_edges: PackedVector2Array = PackedVector2Array()  ## [left, right] world edge points, or empty.
 
 
 ## Binds the model and redraws when it changes.
@@ -89,6 +90,14 @@ func set_preview(rects: Array[Dictionary]) -> void:
 func clear_preview() -> void:
 	if not _preview.is_empty():
 		_preview = []
+		queue_redraw()
+
+
+## Shows the two run-end handles (touch). Edges are world points at the run's outer left/right edge,
+## mid-row; pass an empty array to hide. Handles draw RunHandles.HANDLE_PX square on screen at any zoom.
+func set_run_handles(edges: PackedVector2Array) -> void:
+	if edges != _handle_edges:
+		_handle_edges = edges
 		queue_redraw()
 
 
@@ -169,6 +178,19 @@ func _draw() -> void:
 		var label: String = r.get("label", "")
 		if label != "":
 			_draw_ghost_label(font, rect.position, label, zoom_f)
+
+	if _handle_edges.size() == 2:
+		var px := RunHandles.HANDLE_PX / zoom_f
+		for i in 2:
+			var h := RunHandles.Handle.LEFT if i == 0 else RunHandles.Handle.RIGHT
+			var c := _handle_edges[i] + Vector2(-px if h == RunHandles.Handle.LEFT else px, 0.0) * 0.5
+			var hr := Rect2(c - Vector2(px, px) * 0.5, Vector2(px, px))
+			draw_rect(hr, Color(AMBER.r, AMBER.g, AMBER.b, 0.85))
+			draw_rect(hr, Color(0.1, 0.1, 0.12, 1.0), false, 2.0 / zoom_f)
+			var ax := 1.0 if h == RunHandles.Handle.RIGHT else -1.0  # arrow points outward
+			var m := px * 0.2
+			draw_colored_polygon(PackedVector2Array([c + Vector2(ax * m, 0), c + Vector2(-ax * m, -m), c + Vector2(-ax * m, m)]),
+				Color(0.1, 0.1, 0.12, 1.0))
 
 
 ## Ghost reason label: at least GHOST_LABEL_MIN_PX on screen at any zoom, on a dark backing plate.

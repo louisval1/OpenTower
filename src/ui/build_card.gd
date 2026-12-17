@@ -31,6 +31,13 @@ signal detail_hide_requested(card: BuildCard)
 
 var def: FacilityDef
 var number: int = 0  ## 1-based position in the tab; shown on the badge.
+## False hides the number badge (touch mode: there is no number-key shortcut to hint at).
+var touch_mode: bool = false  ## Touch has no hover: emulated-mouse hover must never open the popup.
+var show_number: bool = true:
+	set(v):
+		if show_number != v:
+			show_number = v
+			queue_redraw()
 var state: Dictionary = {"locked": false, "unaffordable": false, "short_amount": 0, "reason": "", "is_new": false}
 var tab_name: String = ""
 var refund: int = 0
@@ -250,7 +257,7 @@ func setup(item: FacilityDef, index: int, icons: Array, theme_ref: Theme, tab_la
 	_hover_timer.one_shot = true
 	_hover_timer.wait_time = HOVER_DELAY_S
 	_hover_timer.timeout.connect(func() -> void:
-		if is_inside_tree() and _pointer_inside():
+		if is_inside_tree() and not touch_mode and _pointer_inside():
 			detail_requested.emit(self, CardDetailPopup.Mode.HOVER))
 	add_child(_hover_timer)
 	_info = Button.new()
@@ -307,6 +314,8 @@ func _layout_info() -> void:
 
 
 func _on_mouse_entered() -> void:
+	if touch_mode:
+		return
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_hover_timer.start()
 
@@ -383,14 +392,15 @@ func _draw() -> void:
 			Color(1, 1, 1, 0.75) if locked else Color.WHITE)
 	if locked:
 		_hatch(tile, Color(0, 0, 0, 0.28), 9.0)
-	# Number badge.
-	var bc := tile.position + Vector2(14, 14)
-	draw_circle(bc, 10.0, ThemeBuilder.CHARCOAL_LO)
-	draw_arc(bc, 10.0, 0.0, TAU, 20, ThemeBuilder.BRASS, 1.5)
+	# Number badge (hidden in touch mode).
 	var f := ThemeBuilder.ui_font()
-	var ds := str(number)
-	var dw := f.get_string_size(ds, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-	draw_string(f, bc + Vector2(-dw * 0.5, 4.5), ds, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeBuilder.CREAM)
+	if show_number:
+		var bc := tile.position + Vector2(14, 14)
+		draw_circle(bc, 10.0, ThemeBuilder.CHARCOAL_LO)
+		draw_arc(bc, 10.0, 0.0, TAU, 20, ThemeBuilder.BRASS, 1.5)
+		var ds := str(number)
+		var dw := f.get_string_size(ds, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		draw_string(f, bc + Vector2(-dw * 0.5, 4.5), ds, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeBuilder.CREAM)
 	if locked:
 		var pc := Vector2(tile.end.x - 15.0, tile.position.y + 15.0)
 		draw_circle(pc, 12.0, ThemeBuilder.BRASS_HI)

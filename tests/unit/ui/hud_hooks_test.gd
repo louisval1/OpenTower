@@ -218,3 +218,28 @@ func test_camera_moved_on_canvas_transform_change() -> void:
 	_hud.poll_camera()
 	vp.set_canvas_transform(saved)
 	await assert_signal(monitor).is_emitted("camera_moved", [Rect2(500, 300, vp.get_visible_rect().size.x, vp.get_visible_rect().size.y)])
+
+
+func test_touch_card_tap_selects_without_popup_and_collapse_keeps_selection() -> void:
+	_hud.set_touch_mode(true)
+	var first: FacilityDef = _catalog.defs_in_tab(String(_catalog.tabs[0]["id"]))[0]
+	var chosen: Array[String] = []
+	_hud.item_chosen.connect(func(id: String) -> void: chosen.append(id))
+	var card := _hud.get_ui_target(StringName("hud.build.item." + first.id)) as BuildCard
+	card.pressed.emit()  # a plain tap: no long-press, so no suppression
+	assert_array(chosen).is_equal([first.id])
+	assert_bool(_hud.is_bar_collapsed()).is_true()
+	assert_bool(_hud._popup.visible).is_false()
+	assert_bool(_hud._item_buttons.has(first.id)).is_true()  # card row is kept, only hidden
+
+
+func test_touch_card_hover_never_opens_popup_portrait() -> void:
+	get_viewport().size = Vector2i(820, 1180)
+	_hud.set_touch_mode(true)
+	var first: FacilityDef = _catalog.defs_in_tab(String(_catalog.tabs[0]["id"]))[0]
+	var card := _hud.get_ui_target(StringName("hud.build.item." + first.id)) as BuildCard
+	assert_bool(card.touch_mode).is_true()
+	card._on_mouse_entered()
+	assert_bool(card._hover_timer.is_stopped()).is_true()
+	card.pressed.emit()
+	assert_bool(_hud._popup.visible).is_false()

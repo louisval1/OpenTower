@@ -61,6 +61,9 @@ var _drag_pointer: Vector2 = Vector2.ZERO
 var _pending: bool = false  ## A ghost is waiting for Confirm / Cancel (touch, quick build off).
 var _pending_cells: Array[Vector2i] = []  ## Structure / bulldoze run awaiting Confirm.
 var _finger_ghosting: bool = false  ## A finger is moving a facility ghost right now.
+var _handle_drag: int = RunHandles.Handle.NONE  ## Run-end handle a finger is dragging (RunHandles.Handle).
+var _handle_grab: Vector2 = Vector2.ZERO  ## Run edge minus finger at grab, screen px (keeps the edge under the thumb).
+var _handle_snapshot: Array[Vector2i] = []  ## Run before a handle drag, restored if a second finger cancels it.
 ## Hand toggle (spec section 2): one finger pans even with a paint tool armed. Resets on tool change.
 var hand_mode: bool = false:
 	set(v):
@@ -342,6 +345,8 @@ func _touch_world_pos(screen_pos: Vector2) -> void:
 func _on_touch_tap(pos: Vector2) -> void:
 	if tool == Tool.PAN:
 		return
+	if _handle_at(pos) != RunHandles.Handle.NONE:
+		return  # a tap on a handle is not a new ghost
 	_touch_world_pos(pos)
 	if _over_ui:
 		return
@@ -382,6 +387,14 @@ func _on_touch_long_press(pos: Vector2) -> void:
 
 func _on_touch_drag_started(start: Vector2) -> void:
 	_drag_pointer = start
+	# Handles take priority over painting a new run.
+	var h := _handle_at(start)
+	if h != RunHandles.Handle.NONE:
+		_handle_drag = h
+		_handle_snapshot = _pending_cells.duplicate()
+		var edges := _run_edges_screen()
+		_handle_grab = (edges[0] if h == RunHandles.Handle.LEFT else edges[1]) - start
+		return
 	_finger_ghosting = false
 	var def := catalog.get_def(def_id) if tool == Tool.PLACE else null
 	if tool == Tool.BULLDOZE or (def != null and def.is_structure()):
@@ -399,6 +412,9 @@ func _on_touch_drag_started(start: Vector2) -> void:
 
 func _on_touch_drag_moved(pos: Vector2) -> void:
 	_drag_pointer = pos
+	if _handle_drag != RunHandles.Handle.NONE:
+		_drag_handle_to(pos)
+		return
 	var prev := _hover
 	_touch_world_pos(pos if _dragging else _touch_ghost_pos(pos))
 	if _hover != prev:
@@ -406,6 +422,10 @@ func _on_touch_drag_moved(pos: Vector2) -> void:
 
 
 func _on_touch_drag_ended(_pos: Vector2) -> void:
+	if _handle_drag != RunHandles.Handle.NONE:
+		_handle_drag = RunHandles.Handle.NONE
+		_handle_snapshot = []
+		return
 	_finger_ghosting = false
 	if _dragging:
 		_finish_drag()
@@ -413,6 +433,12 @@ func _on_touch_drag_ended(_pos: Vector2) -> void:
 
 func _on_touch_paint_cancelled() -> void:
 	# A second finger (pinch) aborts the gesture; nothing is built and no ghost is left behind.
+	if _handle_drag != RunHandles.Handle.NONE:
+		_handle_drag = RunHandles.Handle.NONE
+		_pending_cells = _handle_snapshot.duplicate()  # a cancelled resize keeps the run as it was
+		_handle_snapshot = []
+		_refresh_preview(true)
+		return
 	if _dragging or _finger_ghosting:
 		_finger_ghosting = false
 		_cancel_drag()
@@ -481,6 +507,7 @@ func _set_pending(on: bool) -> void:
 	_pending = on
 	if not on:
 		_pending_cells = []
+		_handle_drag = RunHandles.Handle.NONE
 	_emit_pending()
 
 
@@ -491,6 +518,69 @@ func _clear_pending() -> void:
 
 func _emit_pending() -> void:
 	pending_changed.emit(_pending, pending_info())
+	_update_handles()
+
+
+## True when the pending run shows end handles: touch, a structure / bulldoze run, one finger paints.
+func _handles_active() -> bool:
+	if not _pending or _pending_cells.is_empty() or view == null or camera == null:
+		return false
+	if not camera.input_mode.is_touch() or not _touch_paints():
+		return false
+	return tool == Tool.BULLDOZE or (tool == Tool.PLACE and catalog.get_def(def_id).is_structure())
+
+
+## World points of the pending run's outer edges at mid-row, [left, right].
+func _run_edges_world() -> PackedVector2Array:
+	var xa := _pending_cells[0].x
+	var xb := xa
+	for c in _pending_cells:
+		xa = mini(xa, c.x)
+		xb = maxi(xb, c.x)
+	var top := TowerGrid.cell_to_world(Vector2i(xa, _pending_cells[0].y))
+	var mid_y := top.y + float(TowerGrid.FLOOR_H) * 0.5
+	return PackedVector2Array([Vector2(xa * TowerGrid.CELL_W, mid_y), Vector2((xb + 1) * TowerGrid.CELL_W, mid_y)])
+
+
+func _run_edges_screen() -> PackedVector2Array:
+	var ct := view.get_viewport().get_canvas_transform()
+	var w := _run_edges_world()
+	return PackedVector2Array([ct * w[0], ct * w[1]])
+
+
+func _update_handles() -> void:
+	if view == null:
+		return
+	view.set_run_handles(_run_edges_world() if _handles_active() else PackedVector2Array())
+
+
+## Handle under a screen point, or NONE (also NONE when handles are not showing).
+func _handle_at(screen_pos: Vector2) -> int:
+	if not _handles_active():
+		return RunHandles.Handle.NONE
+	var e := _run_edges_screen()
+	return RunHandles.hit_test(screen_pos, e[0], e[1])
+
+
+## Moves the grabbed run end to the column nearest the finger (edge kept under the thumb), live.
+func _drag_handle_to(pos: Vector2) -> void:
+	if _pending_cells.is_empty():
+		return
+	var inv := view.get_viewport().get_canvas_transform().affine_inverse()
+	var edge_w: Vector2 = inv * (pos + _handle_grab)
+	# Snap the edge to the nearest column boundary: nudge half a cell inward before flooring.
+	var inward := float(TowerGrid.CELL_W) * 0.5 * (1.0 if _handle_drag == RunHandles.Handle.LEFT else -1.0)
+	var col := floori((edge_w.x + inward) / TowerGrid.CELL_W)
+	var xa := _pending_cells[0].x
+	var xb := xa
+	for c in _pending_cells:
+		xa = mini(xa, c.x)
+		xb = maxi(xb, c.x)
+	var r := RunHandles.resize(xa, xb, _handle_drag, col, 0, TowerGrid.LOT_CELLS - 1)
+	if r == Vector2i(xa, xb):
+		return
+	_pending_cells = RunHandles.cells(r.x, r.y, _pending_cells[0].y)
+	_refresh_preview(true)
 
 
 func _report_place(def: FacilityDef, r: TowerModel.Result, count: int) -> void:
