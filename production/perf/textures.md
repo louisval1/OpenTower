@@ -10,7 +10,7 @@ Branch `claude/web-perf`. Look-preserving changes only; no lossy compression app
 | Deleted legacy `assets/sprites/facilities/*_occupied_day_*` and `*_occupied_night_*` (+ `.import`) | 12 PNGs | Zero references: `tower_view.gd:285` only loads `<name>_vacant_{wall,furniture}.png`. Several were byte-identical duplicates. |
 | Deleted `glossy/rooms/stairs_stack_check_384x512.png` (+ `.import`) | 1 PNG | Zero references (only mentioned in design/asset-requests/AR-005 as a delivery check image). |
 
-Before/after: 226 -> 213 PNGs; PNG source on disk about 12.8 MB -> about 12.5 MB (facilities 18 -> 6 files, 3.0 MB RGBA8 -> about 1.0 MB, plus the check image 0.75 MB RGBA8). GPU RGBA8 estimate 48.3 MB -> about 46.5 MB (no mips) and about 64 MB -> about 61 MB with mips. `.godot/imported` was 14.9 MB before this pass (re-measure after a clean import for the exact figure).
+Before/after: 226 -> 213 PNGs; PNG source on disk (du) 12,792 KB -> 12,140 KB (facilities 18 -> 6 files, 3.0 MB RGBA8 -> about 1.0 MB, plus the check image 0.75 MB RGBA8). GPU RGBA8 estimate 48.3 MB -> about 46.5 MB (no mips) and about 64 MB -> about 61 MB with mips. `.godot/imported` was 14.9 MB before this pass (re-measure after a clean import for the exact figure).
 
 Verified: `godot --headless --import` completes; gdUnit4 suite 399/399 passed, 0 failures (CI command from coding-standards.md).
 
