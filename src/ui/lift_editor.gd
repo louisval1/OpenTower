@@ -35,13 +35,10 @@ func setup(model: TowerModel, sim: Simulation) -> void:
 	set_anchors_preset(Control.PRESET_RIGHT_WIDE)
 	offset_left = -300.0  # explicit width: a zero-width right-anchored rect grew off screen to the left
 	offset_right = 0.0
-	offset_top = 44.0  # below the top bar
-	offset_bottom = -150.0  # above the build bar
+	offset_top = 68.0  # below the top bar
+	offset_bottom = -235.0  # above the build bar (cards are 112 px tall)
 	custom_minimum_size = Vector2(300, 0)
-	var bg := StyleBoxFlat.new()  # opaque: the default panel is translucent and the tower shows through the text
-	bg.bg_color = Color("#2B2A28")
-	bg.set_content_margin_all(8.0)
-	add_theme_stylebox_override("panel", bg)
+	theme_type_variation = ThemeBuilder.HUD_WINDOW  # opaque charcoal and brass; the theme comes from the Hud
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(scroll)
@@ -50,7 +47,7 @@ func setup(model: TowerModel, sim: Simulation) -> void:
 	col.add_theme_constant_override("separation", 8)
 	scroll.add_child(col)
 	_title = Label.new()
-	_title.add_theme_color_override("font_color", Color("#F2B33D"))
+	_title.theme_type_variation = ThemeBuilder.VARIATION_TITLE
 	col.add_child(_title)
 	col.add_child(_heading("Cars"))
 	_cars = SpinBox.new()
@@ -86,6 +83,7 @@ func setup(model: TowerModel, sim: Simulation) -> void:
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_message)
 	var close := Button.new()
+	close.theme_type_variation = ThemeBuilder.HUD_GOLD_BUTTON
 	close.text = tr("Close")
 	close.pressed.connect(show_shaft.bind(-1))
 	col.add_child(close)
@@ -114,7 +112,7 @@ func shaft_uid() -> int:
 func _heading(text: String) -> Label:
 	var l := Label.new()
 	l.text = tr(text).to_upper()
-	l.add_theme_color_override("font_color", Color("#9C9A94"))
+	l.theme_type_variation = ThemeBuilder.HUD_HEADING
 	return l
 
 

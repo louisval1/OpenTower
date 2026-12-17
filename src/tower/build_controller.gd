@@ -14,6 +14,12 @@ signal status_changed(text: String)
 signal selection_changed(p: TowerModel.Placement)
 ## Emits the shaft placement uid when a lift is selected, -1 for anything else or no selection.
 signal shaft_selected(shaft_uid: int)
+## A build succeeded: def id, number placed and the def kind ("structure", "facility", "shaft").
+signal placed(def_id: String, count: int, kind: String)
+## Bulldoze removed `count` items.
+signal bulldozed(count: int)
+## A build attempt was refused; `result` is a TowerModel.Result.
+signal build_denied(result: int)
 
 var model: TowerModel
 var view: TowerView
@@ -132,7 +138,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not k.pressed or k.echo:
 			return
 		if k.keycode == KEY_ESCAPE:
-			_cancel_or_exit()
+			# Consume the event so Main (parent) does not also open the pause menu this press.
+			if handle_escape():
+				get_viewport().set_input_as_handled()
 		elif k.keycode == KEY_Z and (k.ctrl_pressed or k.meta_pressed):
 			undo()
 
@@ -187,14 +195,20 @@ func _finish_drag() -> void:
 		_report_place(def, first, n)
 	elif tool == Tool.BULLDOZE:
 		var first := model.bulldoze_many(cells)
+		if first > 0:
+			bulldozed.emit(first)
+		else:
+			build_denied.emit(TowerModel.Result.NOTHING_THERE)
 		status_changed.emit("Removed %d item(s)." % first if first > 0 else TowerModel.result_text(TowerModel.Result.NOTHING_THERE))
 	_refresh_preview()
 
 
 func _report_place(def: FacilityDef, r: TowerModel.Result, count: int) -> void:
 	if count > 0:
+		placed.emit(def.id, count, def.kind)
 		status_changed.emit("Built %s." % def.name if count == 1 else "Built %d x %s." % [count, def.name])
 	else:
+		build_denied.emit(r)
 		status_changed.emit(TowerModel.result_text(r))
 
 
@@ -230,13 +244,31 @@ func shaft_uid_of(p: TowerModel.Placement) -> int:
 	return p.uid if def != null and def.is_shaft() else -1
 
 
-func _cancel_or_exit() -> void:
+## True when Esc has something to clear: a drag, a non-INSPECT tool (placement ghost) or a
+## selection (inspector panel / lift editor).
+func esc_would_consume() -> bool:
+	return _dragging or tool != Tool.INSPECT or _selected != null
+
+
+## Esc step: cancel drag > back to INSPECT tool > clear selection. Returns true if it consumed
+## the press (so the pause menu must not open), false if nothing was left to clear.
+func handle_escape() -> bool:
 	if _dragging:
 		_cancel_drag()
 		status_changed.emit("Cancelled.")
-		return
+		return true
 	if tool != Tool.INSPECT:
 		select_tool(Tool.INSPECT)
+		return true
+	if _selected != null:
+		_set_selected(null)
+		status_changed.emit("Inspect: click a facility.")
+		return true
+	return false
+
+
+func _cancel_or_exit() -> void:
+	handle_escape()
 
 
 func _cancel_drag() -> void:

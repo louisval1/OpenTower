@@ -1,0 +1,42 @@
+{
+	"_comment": "Day/night keyframes. Source: design/quick-specs/day-night-lighting.md section 1. Hours are game hours (0-24, wrap); the last key holds to 24:00 and wraps to the first. Colours are sRGB hex.",
+	"minutes_per_day": 1440,
+	"darkness_steps": 32,
+	"keyframes": [
+		{"hour": 0.0,  "sky_top": "#0F1632", "sky_horizon": "#27386B", "tint": "#55608E", "tint_strength": 0.90, "darkness": 1.00, "star_alpha": 1.0},
+		{"hour": 5.0,  "sky_top": "#1E2A55", "sky_horizon": "#5A6A9E", "tint": "#6970A0", "tint_strength": 0.75, "darkness": 0.85, "star_alpha": 0.6},
+		{"hour": 6.5,  "sky_top": "#5E7DB5", "sky_horizon": "#F2A27A", "tint": "#FFD2B0", "tint_strength": 0.25, "darkness": 0.40, "star_alpha": 0.0},
+		{"hour": 8.5,  "sky_top": "#7FB6E6", "sky_horizon": "#9CC9E8", "tint": "#FFFFFF", "tint_strength": 0.0,  "darkness": 0.00, "star_alpha": 0.0},
+		{"hour": 16.5, "sky_top": "#7FB6E6", "sky_horizon": "#9CC9E8", "tint": "#FFFFFF", "tint_strength": 0.0,  "darkness": 0.00, "star_alpha": 0.0},
+		{"hour": 17.75, "sky_top": "#7FA3D0", "sky_horizon": "#F5C27A", "tint": "#FFC98F", "tint_strength": 0.30, "darkness": 0.15, "star_alpha": 0.0},
+		{"hour": 19.25, "sky_top": "#3A3F7A", "sky_horizon": "#E0805C", "tint": "#756AA5", "tint_strength": 0.65, "darkness": 0.70, "star_alpha": 0.3},
+		{"hour": 21.0, "sky_top": "#0F1632", "sky_horizon": "#27386B", "tint": "#55608E", "tint_strength": 0.90, "darkness": 1.00, "star_alpha": 1.0}
+	],
+	"bodies": {
+		"sun_up_from": 6.0,
+		"sun_up_to": 18.5,
+		"moon_up_from": 18.5,
+		"moon_up_to": 6.0,
+		"x_min": 0.10,
+		"x_max": 0.90,
+		"horizon_y": 0.68,
+		"apex_y": 0.18,
+		"glow_scale_horizon": 1.0,
+		"glow_scale_apex": 0.7,
+		"parallax_y": 0.05
+	},
+	"stars": {
+		"twinkle_period_minutes": 90.0,
+		"twinkle_depth": 0.4
+	},
+	"skyline": {
+		"far":  {"scroll": 0.15, "day": "#A9C4DA", "day_alpha": 0.7, "night": "#1A2447"},
+		"near": {"scroll": 0.30, "day": "#8FA9C2", "day_alpha": 1.0, "night": "#121A38"},
+		"lit_a": {"from": 0.35, "to": 0.75},
+		"lit_b": {"from": 0.60, "to": 0.95},
+		"zoom_factor": 0.5
+	},
+	"redraw": {
+		"sky_minute_step": 5
+	}
+}

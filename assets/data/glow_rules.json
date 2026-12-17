@@ -1,0 +1,23 @@
+{
+	"_doc": "Per-room lamp/window rules for GlowModel (design/quick-specs/day-night-lighting.md section 2). use: occupied | always | bedtime | office. level = peak 0..1. th = fixed dark threshold (omit to spread 0.15..0.70 by hash). tint = fixed hex tint. closing = {minutes, level}: dim lamp after the last person leaves (occupied use). idle = {level, from, to}: steady low lamp when empty (minutes of day; from/to omitted = whole night). bedtime use: bed_shift = minutes added to bedtime and wake; night_lamp = {fraction, level, flicker, flicker_step}: a hash subset keeps a low lamp (flicker > 0 = cool TV flicker, flicker_step game minutes per flicker value) while the room's people are asleep.",
+	"rules": {
+		"office": {"use": "office", "level": 1.0},
+		"apartment": {"use": "bedtime", "level": 1.0, "night_lamp": {"fraction": 0.12, "level": 0.2, "flicker": 0.12, "flicker_step": 3}},
+		"hotel_single": {"use": "bedtime", "level": 1.0, "night_lamp": {"fraction": 0.3, "level": 0.2, "flicker": 0.0, "flicker_step": 3}},
+		"hotel_double": {"use": "bedtime", "level": 1.0, "night_lamp": {"fraction": 0.3, "level": 0.2, "flicker": 0.0, "flicker_step": 3}},
+		"hotel_penthouse": {"use": "bedtime", "level": 1.0, "bed_shift": 90, "night_lamp": {"fraction": 0.5, "level": 0.25, "flicker": 0.0, "flicker_step": 3}},
+		"snack_bar": {"use": "occupied", "level": 1.0, "closing": {"minutes": 30, "level": 0.35}},
+		"bistro": {"use": "occupied", "level": 1.0, "th": 0.1, "closing": {"minutes": 30, "level": 0.35}},
+		"boutique": {"use": "occupied", "level": 1.0, "closing": {"minutes": 30, "level": 0.3}},
+		"event_hall": {"use": "occupied", "level": 1.0, "th": 0.1, "closing": {"minutes": 20, "level": 0.3}},
+		"cinema": {"use": "occupied", "level": 1.0, "th": 0.1, "closing": {"minutes": 20, "level": 0.3}, "idle": {"level": 0.25, "from": 1020, "to": 1380}},
+		"clinic": {"use": "occupied", "level": 1.0, "tint": "#E6F0FF", "idle": {"level": 0.2}},
+		"recycling_plant": {"use": "always", "level": 0.6},
+		"car_park": {"use": "always", "level": 0.6},
+		"cleaning_crew": {"use": "occupied", "level": 1.0},
+		"security_post": {"use": "always", "level": 0.8, "tint": "#E6F0FF"},
+		"sky_lobby": {"use": "always", "level": 0.9, "th": 0.15, "tint": "#FFD08A"},
+		"lobby": {"use": "always", "level": 1.0, "th": 0.15, "tint": "#FFD08A"},
+		"stairs": {"use": "always", "level": 0.7}
+	}
+}
