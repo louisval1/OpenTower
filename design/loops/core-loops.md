@@ -35,6 +35,7 @@ Mapping to the pillars (game-brief): **P1 Movement is the game**, **P2 A tower w
 | Stress | Per person, a float 0 to 100. Bands: **Calm** 0-29 (green), **Uneasy** 30-59 (amber), **Stressed** 60-79 (red), **Furious** 80-100 (red plus icon; never colour alone, per GDD 12). |
 | Evaluation (E) | Per facility, 0 to 100, computed once per quarter: green E >= 60, amber 35-59, red < 35. |
 | Population | Residents + workers (headcount of occupied units) + checked-in hotel guests + distinct visitors per day (rolling 4-day mean). [NEW definition; see open question OQ-1] |
+| Fixed footprint | Each room type has ONE footprint (width in metres x height in floors, `width` and `floors_tall` in `facilities.json`). It is never stretched or resized; only Lobby, Sky Lobby and floor slabs are drag-sized runs. Capacity, density and every per-metre figure in this file assume the fixed data width. More capacity means a bigger or different room type (e.g. Hotel Single / Double / Penthouse, a Large variant), and visual variants share their room's footprint. [GDD section 4, Tsuda's rule] |
 | Game start | Day 1 of quarter 1, 06:00, weekday 1. Start funds, start lobby per `facilities.json`. |
 
 ### 0.2 Data files (new files under `assets/data/`, `snake_case` keys, `[system]_[name].json`)
@@ -296,7 +297,7 @@ No event can reduce funds below -$50,000 on its own; no event destroys more than
 | `lunch_mean/sigma` | 12:20 / 25 min | | feel | `people_schedules.json` |
 | `weekend_office_share` | 0.0 | 0-0.3 | curve | `people_schedules.json` |
 | `weekend_visitor_mult` | 1.3 | 1.0-2.0 | curve | `people_schedules.json` |
-| `capacity_office` / `_apartment` | 8 / 3 | 4-16 / 2-6 | curve | `facilities.json` |
+| `capacity_office` / `_apartment` | 8 / 3 | 4-16 / 2-6 | curve | `facilities.json` (per-type occupants at the fixed width; width is never a knob) |
 | `move_in_base_p` | 0.35 | 0.1-0.8 | curve | `economy_settlement.json` |
 | `move_in_ramp_days` | 2 | 1-4 | gate | `economy_settlement.json` |
 | `rent_demand_low/normal/high` | 1.25 / 1.0 / 0.7 | | curve | `economy_settlement.json` |
@@ -707,7 +708,7 @@ blocks M2. These rows only name what M2 must expose so wishes do not force a rew
 
 | ID | Question | Recommendation |
 |---|---|---|
-| OQ-1 | Population definition and density: should visitors count toward Population? The lot is 120 x 100 cells, about 10,000 usable metres after shafts, lobbies and services (derived from the old 15,000 target at 1.5 per metre). The Landmark needs 11,000 people, about 1.1 per usable metre; an office floor gives about 0.9 (8 workers per 9 m), an apartment about 0.2 (3 per 14 m). The Mix gate makes it tighter: at 11,000 people no role may exceed 50 % (tier V cap), so at most 5,500 workers, which already take about 6,200 m of offices, leaving about 3,800 m that houses only about 800 residents. Most of the other half must be visitors and guests. | Count daily visitors (4-day mean) as proposed; raising Office capacity to 12 and Apartment to 4 helps but does not remove the need for visitors under the Mix cap. Needs a systems-designer density pass (Size 8,500 at tier V and 4,000 at IV need the same check). |
+| OQ-1 | Population definition and density: should visitors count toward Population? The lot is 120 x 100 cells, about 10,000 usable metres after shafts, lobbies and services (derived from the old 15,000 target at 1.5 per metre). The Landmark needs 11,000 people, about 1.1 per usable metre; an office floor gives about 0.9 (8 workers per 9 m), an apartment about 0.2 (3 per 14 m). The Mix gate makes it tighter: at 11,000 people no role may exceed 50 % (tier V cap), so at most 5,500 workers, which already take about 6,200 m of offices, leaving about 3,800 m that houses only about 800 residents. Most of the other half must be visitors and guests. | Count daily visitors (4-day mean) as proposed; raising Office capacity to 12 and Apartment to 4 helps but does not remove the need for visitors under the Mix cap. Needs a systems-designer density pass (Size 8,500 at tier V and 4,000 at IV need the same check). **Constraint (Tsuda's rule):** room widths are fixed per type and cannot be stretched, so capacity comes from per-type occupants (and from bigger or different room types, such as a Large office or Hotel Penthouse), never from width; density tuning moves `occupants` and the type mix, not footprints. |
 | OQ-2 | Start funds $1M (C-1) or keep $2M? | $1M for early tension. |
 | OQ-3 | The GDD does not say whether a tier can be lost (C-2 withdrawn). Ratchet (never lost) or allow demotion? | Ratchet (P3); working assumption in 4.3 and 4.8. |
 | OQ-4 | Foreclosure as soft game over, or never a game over (only overdraft penalties)? | Soft game over with sandbox continuation, after 2 quarters of notice. |

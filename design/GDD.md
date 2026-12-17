@@ -38,25 +38,38 @@ ground and 10 below. Godot 2D nodes, Compatibility renderer.
 
 ## 4. Facilities — draft (names and numbers are ours, tunable)
 
-| Tier | Facility | Width (m) | Notes |
-|---|---|---|---|
-| I | Lobby | any | Ground floor; entry point. Free upkeep at low tiers |
-| I | Stairs / Escalator | 6 | People climb at most 4 floors by stairs, 6 by escalator |
-| I | Lift (standard) | 4 | Shaft up to 30 floors, 1–8 cars |
-| I | Office Suite | 9 | Daily workers, rent per quarter; biggest early income |
-| I | Apartment | 14 | Sold once on move-in; residents live there |
-| I | Snack Bar | 12 | Lunch traffic from offices; small income |
-| II | Hotel Room: Single, Double, Penthouse | 4 / 6 / 10 | Guests check in and out; need cleaning |
-| II | Cleaning Crew | 14 | Cleans hotel rooms; needs a service lift for other floors |
-| II | Service Lift | 4 | Staff only |
-| II | Security Post | 14 | Required for tier III; handles fires and security scares |
-| III | Bistro, Boutique | 20 / 12 | Visitors and residents; income per visit |
-| III | Event Hall, Cinema (2 floors tall) | 24 / 30 | Evening and weekend crowds |
-| III | Sky Lobby | any | Lobby on floors 15, 30, 45 … for lift transfers |
-| III | Express Lift | 6 | Full height; stops only at lobbies and sky lobbies |
-| III | Clinic, Recycling Plant, Car Park | 24 / 24 / 14 | Required services for tier IV |
-| IV | Transit Hub (underground, 3 floors tall) | 30 | Required for tier V; brings commuters |
-| V | **Landmark: Sky Garden** (floor 50 or higher, 4 floors tall) | 28 | Completing it with an Express Lift stop, under the §5 conditions, earns **Landmark** status |
+**Set sizes (Tsuda's rule, 2026-12-17).** Every room type has exactly ONE fixed footprint: a width in
+metres and a height in floors. It is placed with a single click, snaps to the grid, and can never be
+stretched, shrunk or resized. Only the **Lobby, Sky Lobby and floor slabs** are drag-sized runs.
+A room that needs more capacity is a **bigger or different room type** (Hotel Single / Double /
+Penthouse, or a Large variant of a shop), never a stretched one. Visual variants (skins) of a room
+share that room's footprint. Widths and heights below come from `assets/data/facilities.json`
+(`width`, `floors_tall`); rows for tiers not yet in the file use the heights already stated here
+(Cinema 2, Transit Hub 3, Sky Garden 4, otherwise 1).
+
+| Tier | Facility | Width (m) | Height (floors) | Notes |
+|---|---|---|---|---|
+| I | Lobby | any (drag-sized run) | 1 | Ground floor; entry point. Free upkeep at low tiers |
+| I | Stairs / Escalator | 6 | 2 | People climb at most 4 floors by stairs, 6 by escalator |
+| I | Lift (standard) | 4 | 1 per floor served (shaft) | Shaft up to 30 floors, 1–8 cars |
+| I | Office Suite | 9 | 1 | Daily workers, rent per quarter; biggest early income |
+| I | Apartment | 14 | 1 | Sold once on move-in; residents live there |
+| I | Snack Bar | 12 | 1 | Lunch traffic from offices; small income |
+| II | Hotel Room: Single, Double, Penthouse | 4 / 6 / 10 | 1 | Guests check in and out; need cleaning |
+| II | Cleaning Crew | 14 | 1 | Cleans hotel rooms; needs a service lift for other floors |
+| II | Service Lift | 4 | 1 per floor served (shaft) | Staff only |
+| II | Security Post | 14 | 1 | Required for tier III; handles fires and security scares |
+| III | Bistro, Boutique | 20 / 12 | 1 | Visitors and residents; income per visit |
+| III | Event Hall, Cinema | 24 / 30 | 1 / 2 | Evening and weekend crowds |
+| III | Sky Lobby | any (drag-sized run) | 1 | Lobby on floors 15, 30, 45 … for lift transfers |
+| III | Express Lift | 6 | full height (shaft) | Full height; stops only at lobbies and sky lobbies |
+| III | Clinic, Recycling Plant, Car Park | 24 / 24 / 14 | 1 | Required services for tier IV |
+| IV | Transit Hub (underground) | 30 | 3 | Required for tier V; brings commuters |
+| V | **Landmark: Sky Garden** (floor 50 or higher) | 28 | 4 | Completing it with an Express Lift stop, under the §5 conditions, earns **Landmark** status |
+
+Lift and service-lift shafts are built per floor served (a run of 4 m cells), not resized rooms.
+Current code already follows this: the build controller places facilities with one click at the
+data width, and only structures (Lobby, floor slab) drag.
 
 ## 5. Prestige tiers — draft
 
@@ -241,6 +254,9 @@ asking person ever be the calmest rather than the unhappiest tenant, for variety
 - **Top bar:** date and time, speed buttons, funds, population, Prestige tier with progress to the next.
 - **Bottom build bar:** tabs (Structure, Transport, Work, Living, Hotel, Food and Shops, Services,
   Landmark), each a row of icon buttons with cost and size tooltips; locked items show the tier needed.
+  Rooms place with one click at their fixed footprint (§4: width and height are never player-adjustable);
+  only Structure items (Lobby, Sky Lobby, floor slabs) are drag-placed. The ghost preview shows the
+  full footprint and turns red if it does not fit.
 - **Tools:** inspect, bulldoze, move-camera, overlays toggle, undo last placement.
 - **Right dock:** info panel for the selected facility, person or lift (evaluation, rent, likes and dislikes, people inside).
 - **Left dock:** problem feed (tenants leaving, long queues, fires, dirty rooms) with jump-to buttons.
