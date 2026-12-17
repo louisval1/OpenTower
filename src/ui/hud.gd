@@ -54,7 +54,8 @@ const GLOSSY_NAMES := {
 	"cleaning_crew": "cleaning", "security_post": "security", "service_lift": "servicelift",
 }
 const ITEM_ICON_PX := 64
-const CARD_SIZE := Vector2(116, 112)
+const CARD_SIZE := Vector2(BuildCard.CARD_W, BuildCard.CARD_H)
+const HINT_TEXT := "Click place   Right-click cancel   Shift+1-9 tabs   Alt+1-9 cards"
 ## Status colours readable on the cream report paper (the bright set above is for dark plates).
 const PAPER_STATUS_COLORS := {"green": "#2E7D4F", "amber": "#8A6100", "red": "#B03A36"}
 const TOOL_ICON_PX := 24
@@ -78,6 +79,9 @@ var _item_row: HBoxContainer
 var _undo_button: Button
 var _tool_buttons: Dictionary = {}
 var _item_buttons: Dictionary = {}
+var _status_base: String = ""  ## Last set_status text; the footer shows it unless a card is hovered.
+var _hover_def: FacilityDef
+var _preview_label: Label
 var _tab_buttons: Dictionary = {}
 var _top_row: HBoxContainer
 var _sim: Simulation
@@ -140,8 +144,8 @@ func setup(model: TowerModel, catalog: FacilityCatalog) -> void:
 
 ## Shows a short message above the build bar.
 func set_status(text: String) -> void:
-	if _status != null:
-		_status.text = text
+	_status_base = text
+	_update_footer()
 
 
 ## Highlights the active tool and item (and switches to the item's tab).
@@ -153,6 +157,7 @@ func set_active(tool: int, def_id: String) -> void:
 		if def != null and def.tab != _tab:
 			_show_tab(def.tab)
 	_refresh_highlights()
+	_update_footer()
 
 
 func _panel(anchor_bottom: bool) -> PanelContainer:
@@ -243,29 +248,51 @@ func _build_bottom_bar() -> void:
 	_status.clip_text = true
 	_hint_strip = PanelContainer.new()
 	_hint_strip.theme_type_variation = ThemeBuilder.HUD_STRIP
-	_hint_strip.add_child(_status)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 12)
+	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(_status)
+	_preview_label = Label.new()
+	_preview_label.theme_type_variation = ThemeBuilder.VARIATION_INK
+	foot.add_child(_preview_label)
+	var hints := Label.new()
+	hints.text = tr(HINT_TEXT)
+	hints.theme_type_variation = ThemeBuilder.VARIATION_CAPTION
+	hints.add_theme_color_override("font_color", Color("#5A5566"))
+	foot.add_child(hints)
+	_hint_strip.add_child(foot)
 	var top := HBoxContainer.new()
 	col.add_child(top)
 	_tab_row = HBoxContainer.new()
 	_tab_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(_tab_row)
+	_tab_row.add_theme_constant_override("separation", 4)
+	var tab_no := 0
 	for t in _catalog.tabs:
-		var b := Button.new()
-		b.text = tr(String(t["name"]))
-		b.theme_type_variation = ThemeBuilder.HUD_TAB
-		b.toggle_mode = true
+		var b := BuildTab.new()
+		tab_no += 1
 		var id := String(t["id"])
+		var defs := _catalog.defs_in_tab(id)
+		b.setup(tr(String(t["name"])), _item_icon(String(defs[0].id), "normal") if not defs.is_empty() else null, tab_no)
 		b.pressed.connect(_on_tab_pressed.bind(id))
 		_tab_row.add_child(b)
 		_tab_buttons[id] = b
-	var tools := HBoxContainer.new()
+	# Tools live in a vertical rail at the left edge (mockup v8), not in the tab row.
+	var rail := PanelContainer.new()
+	rail.mouse_filter = Control.MOUSE_FILTER_STOP
+	rail.theme = _theme
+	rail.theme_type_variation = ThemeBuilder.HUD_BAR
+	rail.position = Vector2(8, 76)
+	rail.mouse_entered.connect(_pointer_entered)
+	rail.mouse_exited.connect(_pointer_exited)
+	add_child(rail)
+	var tools := VBoxContainer.new()
 	tools.add_theme_constant_override("separation", 6)
-	top.add_child(tools)
+	rail.add_child(tools)
 	_add_tool(tools, "Inspect", BuildController.Tool.INSPECT)
 	_add_tool(tools, "Bulldoze", BuildController.Tool.BULLDOZE)
 	_add_tool(tools, "Move", BuildController.Tool.PAN)
 	_undo_button = Button.new()
-	_undo_button.text = tr("Undo")
 	_undo_button.theme_type_variation = ThemeBuilder.HUD_BUTTON
 	_undo_button.icon = _icon("undo")
 	_undo_button.add_theme_constant_override("icon_max_width", TOOL_ICON_PX)
@@ -286,7 +313,7 @@ func _build_bottom_bar() -> void:
 
 func _add_tool(parent: Control, label: String, tool: int) -> void:
 	var b := Button.new()
-	b.text = tr(label)
+	b.tooltip_text = tr(label)
 	b.theme_type_variation = ThemeBuilder.HUD_BUTTON
 	b.icon = _icon(label.to_lower())
 	b.add_theme_constant_override("icon_max_width", TOOL_ICON_PX)
@@ -358,29 +385,18 @@ func _show_tab(tab_id: String) -> void:
 	for c in _item_row.get_children():
 		c.queue_free()
 	_item_buttons.clear()
+	var index := 0
 	for def in _catalog.defs_in_tab(tab_id):
-		var b := Button.new()
-		b.toggle_mode = true
-		b.theme_type_variation = ThemeBuilder.HUD_CARD
-		b.custom_minimum_size = CARD_SIZE
-		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		b.expand_icon = false
-		var locked := def.tier > _model.tier
-		b.disabled = locked
-		if locked:
-			b.draw.connect(func() -> void: ThemeBuilder.draw_padlock(b, Rect2(b.size.x - 26.0, 6.0, 18.0, 20.0), ThemeBuilder.BRASS_HI))
-		b.icon = _item_icon(def.id, "disabled" if locked else "normal")
-		b.add_theme_constant_override("icon_max_width", ITEM_ICON_PX)
-		if not locked:
-			var item_id: String = def.id
-			b.mouse_entered.connect(func() -> void: b.icon = _item_icon(item_id, "hover"))
-			b.mouse_exited.connect(func() -> void: b.icon = _item_icon(item_id, "normal"))
-		b.text = card_text(tr(def.name), def.cost, def.is_structure(), def.tier, _model.tier, _model.funds)
-		var tip := "%s - %s - %s" % [tr(def.name), HudFormat.money(def.cost), HudFormat.size_text(def.width, def.floors_tall)]
-		if locked:
-			tip += "\n" + tr("Needs tier %d") % def.tier
-		b.tooltip_text = tip
+		index += 1
+		var b := BuildCard.new()
+		b.setup(def, index, [_item_icon(def.id, "normal"), _item_icon(def.id, "hover"), _item_icon(def.id, "disabled")],
+				_theme, tr(_tab_name(tab_id)), _catalog.refund_for(def))
+		b.refresh(_model.funds, _model.tier)
+		var hover_def: FacilityDef = def
+		b.mouse_entered.connect(_on_card_hover.bind(hover_def))
+		b.focus_entered.connect(_on_card_hover.bind(hover_def))
+		b.mouse_exited.connect(_on_card_hover.bind(null))
+		b.focus_exited.connect(_on_card_hover.bind(null))
 		b.pressed.connect(func() -> void:
 			if _allow(&"choose_item", StringName(HudTargets.ITEM_PREFIX + String(def.id))):
 				item_chosen.emit(def.id)
@@ -388,6 +404,7 @@ func _show_tab(tab_id: String) -> void:
 				_refresh_highlights())
 		_item_row.add_child(b)
 		_item_buttons[def.id] = b
+	_hover_def = null
 	_refresh_highlights()
 	_refresh_numbers()
 
@@ -401,15 +418,40 @@ func _refresh_numbers() -> void:
 		_tier_label.text = HudFormat.tier_badge(_model.tier)
 	_undo_button.disabled = not _model.can_undo()
 	for id: String in _item_buttons:
-		var def := _catalog.get_def(id)
-		var b: Button = _item_buttons[id]
-		b.text = card_text(tr(def.name), def.cost, def.is_structure(), def.tier, _model.tier, _model.funds)
-		b.add_theme_color_override("font_color", COST_SHORT_ON_DARK if _model.funds < def.cost and def.tier <= _model.tier else COST_OK)
+		(_item_buttons[id] as BuildCard).refresh(_model.funds, _model.tier)
+	var compact: bool = get_viewport().get_visible_rect().size.x < 1280.0
 	for tid: String in _tab_buttons:
 		var first_tier := 99
 		for d in _catalog.defs_in_tab(tid):
 			first_tier = mini(first_tier, d.tier)
-		(_tab_buttons[tid] as Button).text = tab_text(tr(_tab_name(tid)), first_tier, _model.tier)
+		var tb := _tab_buttons[tid] as BuildTab
+		tb.compact = compact
+		tb.set_lock(BuildTab.lock_reason_for(first_tier, _model.tier))
+	_update_footer()
+
+
+## Footer: description of the hovered (else the selected) card plus the funds-after-purchase
+## preview; falls back to the last status message when nothing is hovered or selected.
+func _update_footer() -> void:
+	if _status == null or _model == null:
+		return
+	var shown: FacilityDef = _hover_def
+	if shown == null and _active_item != "":
+		shown = _catalog.get_def(_active_item)
+	if shown == null:
+		_status.text = _status_base
+		_preview_label.text = ""
+		return
+	if _hover_def == null and _status_base != "":
+		_status.text = _status_base
+	else:
+		_status.text = BuildCard.description_text(shown, tr(shown.name))
+	_preview_label.text = BuildCard.funds_preview(_model.funds, shown, BuildCard.resolve_state(_model.funds, _model.tier, shown))
+
+
+func _on_card_hover(def: FacilityDef) -> void:
+	_hover_def = def
+	_update_footer()
 
 
 func _refresh_highlights() -> void:
@@ -546,6 +588,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_request_help()
 		get_viewport().set_input_as_handled()
 		return
+	if k != null and k.pressed and not k.echo and (k.shift_pressed != k.alt_pressed) and not k.ctrl_pressed \
+			and not k.meta_pressed and k.keycode >= KEY_1 and k.keycode <= KEY_9:
+		if _choose_by_digit(k.keycode - KEY_1, k.alt_pressed):
+			get_viewport().set_input_as_handled()
+			return
 	if k != null and k.pressed and not k.echo and k.keycode == KEY_T and not k.ctrl_pressed \
 			and not k.meta_pressed and not k.alt_pressed and _report_button != null:
 		_report_button.button_pressed = not _report_button.button_pressed
@@ -578,6 +625,22 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+
+## Shift+N opens tab N, Alt+N picks card N of the open tab (same gates as a click). The plain
+## digits stay with the speed keys. True when a tab or card was chosen.
+func _choose_by_digit(idx: int, card: bool) -> bool:
+	if card:
+		var defs := _catalog.defs_in_tab(_tab)
+		if idx >= defs.size() or defs[idx].tier > _model.tier:
+			return false
+		if _allow(&"choose_item", StringName(HudTargets.ITEM_PREFIX + String(defs[idx].id))):
+			item_chosen.emit(defs[idx].id)
+		return true
+	if idx >= _catalog.tabs.size():
+		return false
+	_on_tab_pressed(String(_catalog.tabs[idx]["id"]))
+	return true
 
 
 func _build_toast() -> void:
