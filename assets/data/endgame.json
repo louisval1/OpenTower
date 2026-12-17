@@ -1,0 +1,7 @@
+{
+	"version": 1,
+	"underground": {"min_floor": -10, "cost_slope": 0.004, "allow_residential": false},
+	"transit": {"max_hubs": 2, "hub_share_max": 0.35, "hubs_for_full": 1, "throughput": 20, "hash_slot": 16, "top_floor": -1},
+	"garden": {"hash_slot": 17, "max_counted": 1, "min_floor": 50, "placeholder": "cost, upkeep, spaces, fee and v_day in facilities.json are placeholders until A-last calibrates"},
+	"perf": {"people_target": 10000, "floors": 100, "step_ms_mean": 7.0, "step_ms_p99": 12.0, "rows_ms": 8.0, "session_s": 150, "baseline_people": 1680, "baseline_step_ms": 1.7}
+}

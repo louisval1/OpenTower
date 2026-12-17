@@ -147,6 +147,12 @@ var _pending_grant: int = 0  ## Credited at the next tenant_check_minute (06:00)
 var _last_content: Vector2i = Vector2i.ZERO  ## (green, rated) of the last settled quarter.
 var _visitor_count: int = 0  ## Visitor persons alive (concurrency cap).
 var _visitors_served_day: int = 0  ## Distinct visitors served today (census weight).
+var _hubs_version: int = -1  ## model.version the reached-hub cache was built for
+var _hubs_reached: Array[TowerModel.Placement] = []
+var _gardens_version: int = -1  ## model.version the reached-garden cache was built for
+var _gardens_reached: Array[TowerModel.Placement] = []
+var _hub_minute: int = -1  ## minute the per-hub arrival counters belong to
+var _hub_arrivals: Dictionary = {}  ## hub uid -> arrivals this minute
 var _park_mult: float = 1.0  ## Car park effect, refreshed at each daily roll.
 var _park_fee: int = 0
 var _park_acc: float = 0.0  ## Fractional parking fees not posted yet.
@@ -180,6 +186,7 @@ func _init(p_model: TowerModel, p_config: SimConfig, p_prestige: PrestigeConfig 
 	events.event_phase_changed.connect(func(r: EventRecord, o: int, n: int) -> void: event_phase_changed.emit(r, o, n))
 	events.event_ended.connect(func(r: EventRecord) -> void: event_ended.emit(r))
 	problem_feed.changed.connect(func() -> void: problem_feed_changed.emit())
+	model.basement_floor_built.connect(_on_basement_floor_built)
 	lifts = LiftSystem.new(model, config)
 	lifts.peak_windows = prestige.peak_windows
 	planner = RoutePlanner.new(model, config, lifts)
@@ -187,6 +194,93 @@ func _init(p_model: TowerModel, p_config: SimConfig, p_prestige: PrestigeConfig 
 	crowd = CrowdMap.new(config.crowd_bucket_cells)
 	_now = clock.minute
 	sync_with_model()
+
+
+## Forwards a first-built basement floor to the M6 time capsule hook (spec m7 3.1).
+## Transit Hubs with a public route from the lobby, ascending uid (cached per tower version).
+## Example: `sim.reached_hubs().size()` is the `reached_hubs` of FT1.
+func reached_hubs() -> Array[TowerModel.Placement]:
+	if _hubs_version != model.version:
+		_hubs_version = model.version
+		_hubs_reached = []
+		for pl: TowerModel.Placement in model.placements_cached():
+			var d: FacilityDef = model.catalog.get_def(pl.def_id)
+			if d != null and bool(d.sim.get("hub", false)) and _hub_reached(pl):
+				_hubs_reached.append(pl)
+	return _hubs_reached
+
+
+## FT1 draw for one inbound trip of an office worker or visitor (residents and guests never use a hub):
+## the first reached hub with spare minute throughput when hash_range(seed, uid, day, slot, 1000) < share x 1000,
+## else null (the trip starts at the lobby). Counts the arrival against the hub's minute throughput.
+func _pick_hub(p: Person, day: int, minute: int) -> TowerModel.Placement:
+	if p.role != "office_worker" and p.role != "visitor":
+		return null
+	var hubs: Array[TowerModel.Placement] = reached_hubs()
+	if hubs.is_empty():
+		return null
+	var eg: EndgameConfig = model.endgame
+	var thr: int = roundi(eg.hub_share(hubs.size()) * 1000.0)
+	if SimHash.hash_range(config.rng_seed, p.uid, day, eg.hub_hash_slot, 1000) >= thr:
+		return null
+	if minute != _hub_minute:
+		_hub_minute = minute
+		_hub_arrivals.clear()
+	for h: TowerModel.Placement in hubs:
+		var n: int = int(_hub_arrivals.get(h.uid, 0))
+		if n < eg.hub_throughput:
+			_hub_arrivals[h.uid] = n + 1
+			return h
+	return null
+
+
+## Sky Gardens that count for the Landmark: base floor reachable from the street (M5 reach test, at most
+## `max_lift_legs` legs) AND an enabled express stop on that floor (spec m7 3.3). Ascending uid, cached per version.
+func reached_gardens() -> Array[TowerModel.Placement]:
+	if _gardens_version != model.version:
+		_gardens_version = model.version
+		_gardens_reached = []
+		for pl: TowerModel.Placement in model.placements_cached():
+			if pl.def_id == "sky_garden" and model.garden_has_express_stop(pl) and planner.is_reachable_from_street(pl):
+				_gardens_reached.append(pl)
+	return _gardens_reached
+
+
+## Top floor of a hub (placements anchor at the bottom; the top floor sits under the lobby).
+func hub_top_floor(pl: TowerModel.Placement) -> int:
+	return pl.cell.y + pl.floors_tall - 1
+
+
+## True when the hub's top floor has a public route from the street (the M5 reach test).
+func _hub_reached(pl: TowerModel.Placement) -> bool:
+	var top := TowerModel.Placement.new()
+	top.uid = pl.uid
+	top.def_id = pl.def_id
+	top.cell = Vector2i(pl.cell.x, hub_top_floor(pl))
+	top.width = pl.width
+	return planner.is_reachable_from_street(top)
+
+
+## Raises or clears the "Transit Hub cannot be reached" feed entry (severity 2) of each hub.
+func _update_hub_feed() -> void:
+	for pl: TowerModel.Placement in model.placements_cached():
+		var d: FacilityDef = model.catalog.get_def(pl.def_id)
+		if d == null or not bool(d.sim.get("hub", false)):
+			continue
+		var key: String = "hub_unreached:%d" % pl.uid
+		if _hub_reached(pl):
+			problem_feed.resolve(key)
+		elif not problem_feed.has_key(key):
+			problem_feed.push(key, "hub_unreached", ProblemFeed.WARNING, "Transit Hub cannot be reached", _now,
+					{"floor": hub_top_floor(pl), "x": pl.cell.x + pl.width * 0.5, "uid": pl.uid})
+	for k: String in problem_feed.keys_with_prefix("hub_unreached:"):
+		var uid: int = int(k.get_slice(":", 1))
+		if model.placement(uid) == null:
+			problem_feed.resolve(k)
+
+
+func _on_basement_floor_built(floor_index: int) -> void:
+	TimeCapsuleEvent.basement_first_built(self, events, floor_index, _now)
 
 
 # --- public API ------------------------------------------------------------------------
@@ -911,7 +1005,14 @@ func _street_trip(p: Person, t: float, to_home: bool) -> void:
 	var fs: FacilityState = _begin_event(p, t)
 	var route: RoutePlanner.Route
 	if to_home:
-		route = planner.plan(RoutePlanner.STREET, 0.0, p.home_floor, p.home_x)
+		route = null
+		var hub: TowerModel.Placement = _pick_hub(p, int(t) / config.minutes_per_day, int(t))
+		if hub != null:
+			route = planner.plan(hub_top_floor(hub), hub.cell.x + hub.width * 0.5, p.home_floor, p.home_x)
+			if not route.ok:
+				route = null
+		if route == null:
+			route = planner.plan(RoutePlanner.STREET, 0.0, p.home_floor, p.home_x)
 	else:
 		route = planner.plan(p.home_floor, p.home_x, RoutePlanner.STREET, 0.0)
 	if not route.ok:
@@ -1390,6 +1491,7 @@ func refresh_reachability() -> void:
 		if fs != null:
 			fs.reachable = ok
 	_reach = seen
+	_update_hub_feed()
 	for c: Vector2i in changed:
 		reachability_changed.emit(c.x, c.y == 1)
 
@@ -2148,6 +2250,7 @@ func _roll_visits(day: int) -> void:
 	_park_mult = VisitModel.park_mult(spaces_total, config)
 	_park_fee = fee_weighted / spaces_total if spaces_total > 0 else 0
 	var mpd: int = config.minutes_per_day
+	var garden_slot: int = model.endgame.garden_hash_slot
 	for pl2: TowerModel.Placement in model.placements():
 		var fsim: FacilitySim = _fsim(pl2.def_id)
 		if not fsim.is_visit_facility():
@@ -2164,7 +2267,7 @@ func _roll_visits(day: int) -> void:
 				ev.kind = EvKind.VISIT_ARRIVE
 				ev.fac_uid = pl2.uid
 				_enqueue(day * mpd + from + SimHash.hash_range(config.rng_seed, pl2.uid, day * 1024 + i,
-						config.visit_jitter_slot, span), ev)
+						garden_slot if fsim.group == "sky_garden" else config.visit_jitter_slot, span), ev)
 			fs.wanted += n
 
 
