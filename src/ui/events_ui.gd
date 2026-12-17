@@ -38,6 +38,7 @@ func setup(sim: Simulation, theme: Theme, toast_stack: Control) -> void:
 	_build_log()
 	_build_banner()
 	sim.problem_feed_changed.connect(refresh_feed)
+	sim.minute_ticked.connect(func(_m: int) -> void: refresh_countdowns())
 	sim.event_log.changed.connect(refresh_log)
 	sim.events.event_started.connect(_on_event_started)
 	sim.events.event_phase_changed.connect(func(_r: EventRecord, _a: int, _b: int) -> void: refresh_feed())
@@ -206,6 +207,19 @@ func refresh_feed() -> void:
 	_badge.text = HudFormat.feed_badge(_sim.problem_feed.urgent_count(now), ranked.size())
 
 
+## Re-renders the row text (countdown) in place each game minute. Rows are otherwise rebuilt only when the
+## feed changes, so a deadline such as the outage end would read stale; buttons are kept so clicks are not lost.
+func refresh_countdowns() -> void:
+	if _sim == null or _rows == null:
+		return
+	var now: int = _now()
+	for box: Node in _rows.get_children():
+		var line: Label = box.get_child(0) as Label if box.get_child_count() > 0 else null
+		if line != null and line.has_meta("feed_row"):
+			var row: Dictionary = line.get_meta("feed_row")
+			line.text = HudFormat.feed_row_text(row, now, _headline(row))
+
+
 func _headline(row: Dictionary) -> String:
 	var k: String = str(row["text_key"])
 	if k.begins_with("event_"):
@@ -217,6 +231,7 @@ func _make_row(row: Dictionary, now: int) -> Control:
 	var box := VBoxContainer.new()
 	var line := Label.new()
 	line.text = HudFormat.feed_row_text(row, now, _headline(row))
+	line.set_meta("feed_row", row)
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	line.custom_minimum_size.x = DOCK_W - 24.0
 	box.add_child(line)
