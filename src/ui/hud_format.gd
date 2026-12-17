@@ -476,3 +476,114 @@ static func neighbour_lines(summary: Dictionary, names: Dictionary = {}) -> Pack
 static func _signed_num(v: float) -> String:
 	var s: String = _trim_num(absf(v))
 	return ("-" if v < 0.0 else "+") + s
+
+
+# --- Milestone 6: problem feed, event orders, Events log (pure; callers pass text through tr()) ----
+
+## Event type -> order buttons {id, label, cost_key}. Ids are the sim's ORDER_* constants; costs live in
+## events.json under `cost_key` (0 or missing = free).
+const EVENT_ORDERS: Dictionary = {
+	"fire": [{"id": FireEvent.ORDER_BRIGADE, "label": "Call brigade", "cost_key": "brigade_cost"}],
+	"security_scare": [
+		{"id": ScareEvent.ORDER_POLICE, "label": "Call police", "cost_key": "police_cost"},
+		{"id": ScareEvent.ORDER_EVACUATE, "label": "Evacuate", "cost_key": ""}],
+	"power_cut": [{"id": PowerCutEvent.ORDER_GENERATOR, "label": "Hire generator", "cost_key": "generator_cost"}],
+	"critic": [{"id": CriticEvent.ORDER_RUSH, "label": "Rush clean", "cost_key": "rush_clean_cost"}],
+	"pests": [{"id": PestEvent.ORDER_EXTERMINATOR, "label": "Call exterminator", "cost_key": "exterminator_cost"}],
+}
+const EVENT_TYPE_NAMES: Dictionary = {"fire": "Fire", "security_scare": "Security scare", "power_cut": "Power cut",
+		"pests": "Pests", "critic": "Critic visit", "time_capsule": "Time capsule"}
+const OUTCOME_NAMES: Dictionary = {"handled": "Handled", "lost": "Lost", "found": "Found", "pending": "Pending"}
+## Outcome -> text mark so colour is never the only cue.
+const OUTCOME_MARKS: Dictionary = {"handled": "[OK]", "lost": "[X]", "found": "[+]", "pending": "[...]"}
+
+
+## Severity tag: icon-like mark plus word (never colour alone). 3 urgent, 2 warning, else info.
+static func severity_tag(severity: int) -> String:
+	if severity >= 3:
+		return "[!] URGENT"
+	if severity == 2:
+		return "[~] WARNING"
+	return "[i] INFO"
+
+
+## Name of an event type for display (the raw id when unknown).
+static func event_type_name(type: String) -> String:
+	return str(EVENT_TYPE_NAMES.get(type, type))
+
+
+## "in 1h 05m" until `deadline_min`, "now" when due, "" when there is no deadline (-1).
+static func countdown_text(deadline_min: int, now_min: int) -> String:
+	if deadline_min < 0:
+		return ""
+	var left: int = deadline_min - now_min
+	if left <= 0:
+		return "now"
+	if left < 60:
+		return "in %dm" % left
+	return "in %dh %02dm" % [left / 60, left % 60]
+
+
+## Age of an entry: "now", "12m ago", "3h ago", "2d ago".
+static func age_text(created_min: int, now_min: int) -> String:
+	var a: int = maxi(0, now_min - created_min)
+	if a < 1:
+		return "now"
+	if a < 60:
+		return "%dm ago" % a
+	if a < 1440:
+		return "%dh ago" % (a / 60)
+	return "%dd ago" % (a / 1440)
+
+
+## One feed row (a `ProblemFeed.ranked()` row): "[!] URGENT  <text_key> x6  in 20m". The text key is
+## returned untranslated inside the line; callers may pre-translate it via `headline`.
+static func feed_row_text(row: Dictionary, now_min: int, headline: String = "") -> String:
+	var parts: PackedStringArray = [severity_tag(int(row.get("severity", 1)))]
+	var h: String = headline if headline != "" else str(row.get("text_key", ""))
+	var count: int = int(row.get("count", 1))
+	if count > 1:
+		h += " x%d" % count
+	parts.append(h)
+	var cd: String = countdown_text(int(row.get("deadline_min", -1)), now_min)
+	if cd != "":
+		parts.append(cd)
+	return "  ".join(parts)
+
+
+## Badge text: urgent count when any, else the number of entries.
+static func feed_badge(urgent: int, total: int) -> String:
+	return "%d urgent" % urgent if urgent > 0 else str(total)
+
+
+## Order button label: "Call brigade (20,000)" or just the label when free.
+static func order_button_text(label: String, cost: int) -> String:
+	return "%s (%s)" % [label, money(cost)] if cost > 0 else label
+
+
+## Why an order button is disabled, "" when it can be pressed.
+static func order_disabled_reason(cost: int, funds: int, already_ordered: bool) -> String:
+	if already_ordered:
+		return "Already ordered"
+	if cost > funds:
+		return "Need %s more" % money(cost - funds)
+	return ""
+
+
+## One Events log row: "Q3  Fire  Floor 12  [OK] Handled  cost 20,000".
+static func log_row_text(row: Dictionary, quarter: int) -> String:
+	var outcome: String = str(row.get("outcome", "pending"))
+	var cost: int = int(row.get("cost_charged", 0))
+	return "Q%d  %s  Floor %s  %s %s  cost %s" % [quarter, event_type_name(str(row.get("type", ""))),
+			TowerGrid.floor_label(int(row.get("floor", 0))), str(OUTCOME_MARKS.get(outcome, "[?]")),
+			str(OUTCOME_NAMES.get(outcome, outcome)), money(cost)]
+
+
+## Banner when a major event starts and the sim slowed down; speed_to is the new speed.
+static func event_banner(type: String, speed_to: int) -> String:
+	return "%s! Game slowed to %s." % [event_type_name(type), speed_label(speed_to)]
+
+
+## 0-based quarter index of an absolute game minute (for the Events log "quarter" column).
+static func quarter_of_minute(minute: int, days_per_quarter: int) -> int:
+	return maxi(0, minute) / (1440 * maxi(1, days_per_quarter))

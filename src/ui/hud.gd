@@ -1828,3 +1828,27 @@ func _layout_inspector() -> void:
 			_inspector.desired_height(), _touch)
 	_inspector.position = r.position
 	_inspector.size = r.size
+
+
+# --- Milestone 6: problem feed, event orders, Events log, auto-slow banner --------------------------
+
+## Camera request from the problem feed or Events log; Main connects it to the camera.
+signal problem_jump_requested(floor_index: int, x_cell: int)
+
+var _events_ui: EventsUi
+
+
+## Adds the left problem-feed dock, event order buttons, the Events log (key E) and the auto-slow banner.
+## Needs bind_simulation() first. Idempotent; returns the node (null before a simulation is bound).
+func attach_events_ui() -> EventsUi:
+	if _sim == null:
+		push_warning("Hud.attach_events_ui called before bind_simulation(); ignoring")
+		return null
+	if _events_ui == null:
+		_events_ui = EventsUi.new()
+		add_child(_events_ui)
+		_events_ui.setup(_sim, _theme, _toast_stack)
+		_events_ui.problem_jump_requested.connect(problem_jump_requested.emit)
+		_events_ui.pointer_over_changed.connect(
+				func(over: bool) -> void: if over: _pointer_entered() else: _pointer_exited())
+	return _events_ui
