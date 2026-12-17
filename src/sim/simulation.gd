@@ -215,6 +215,54 @@ func people_views(include_offsite: bool = false) -> Array[PersonView]:
 	return out
 
 
+## Floats per person in people_view_rows output: x, floor_pos, lane, tint, state, uid.
+const VIEW_ROW_STRIDE: int = 6
+
+
+## Culled, allocation-free alternative to people_views() for drawing. Appends one row of VIEW_ROW_STRIDE
+## floats (x cells, floor_pos, lane, tint, state, uid; the last four are ints stored as floats) for every
+## onsite person whose cell position lies inside `rect_cells` (x in cells, y in floors, floor 0 up),
+## and returns the row count. `out` is cleared first so callers can reuse one buffer.
+## Same positions and states as people_views(); lift riders keep their segment position (the view skips them).
+func people_view_rows(rect_cells: Rect2, out: PackedFloat32Array) -> int:
+	out.clear()
+	var t: float = clock.time_minutes()
+	var x0: float = rect_cells.position.x
+	var x1: float = rect_cells.end.x
+	var y0: float = rect_cells.position.y
+	var y1: float = rect_cells.end.y
+	var n: int = 0
+	for uid: int in _persons:
+		var p: Person = _persons[uid] as Person
+		var x: float
+		var fp: float
+		var state: int
+		if p.trip == null:
+			if p.loc != Person.Loc.HOME:
+				continue
+			x = p.home_x
+			fp = float(p.home_floor)
+			state = Person.State.USING
+		else:
+			var s: Person.Seg = p.trip.segment_at(t)
+			var f: float = clampf((t - s.t0) / (s.t1 - s.t0), 0.0, 1.0) if s.t1 > s.t0 else 1.0
+			x = lerpf(s.x0, s.x1, f)
+			fp = s.floor_index + f * (s.floor_to - s.floor_index)
+			state = s.kind
+		if state != Person.State.LIFT_RIDE and (x < x0 or x > x1 or fp < y0 or fp > y1):
+			continue
+		if state == Person.State.LIFT_RIDE:
+			continue  # riders are drawn as a count in the car; not part of the people rows
+		out.append(x)
+		out.append(fp)
+		out.append(float(p.lane))
+		out.append(float(stress.tint(current_stress(p, t))))
+		out.append(float(state))
+		out.append(float(uid))
+		n += 1
+	return n
+
+
 ## Snapshot of one person, or null.
 func person_view(uid: int) -> PersonView:
 	var p: Person = person(uid)

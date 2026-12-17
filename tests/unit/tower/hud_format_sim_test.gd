@@ -80,3 +80,28 @@ func test_vacant_facility_shows_reason() -> void:
 	fs.vacancy = FacilityState.Vacancy.UNREACHABLE
 	assert_str(HudFormat.facility_line("Office Suite", fs, 0.0, {})) \
 			.is_equal("Office Suite: grey, No tenants: unreachable")
+
+
+func test_snack_bar_shows_served_of_visits() -> void:
+	var fs := FacilityState.new()
+	fs.grade = FacilityState.Grade.GREY
+	fs.served = 12
+	fs.turned_away = 2
+	assert_str(HudFormat.facility_line("Snack Bar", fs, 0.0, {}, false)) \
+			.is_equal("Snack Bar: grey, served 12 of 14 visits this quarter")
+
+
+func test_snack_bar_without_visits_shows_no_evaluation() -> void:
+	var fs := FacilityState.new()
+	assert_str(HudFormat.facility_line("Snack Bar", fs, 0.0, {}, false)) \
+			.is_equal("Snack Bar: grey, no evaluation yet")
+
+
+func test_red_failed_trips_leads_with_cause_and_omits_zero_stress() -> void:
+	var fs := _state(FacilityState.Grade.RED, 6)
+	fs.failed_trips = 3
+	var scores := HudFormat.cause_scores(fs, 2.0, 15.0)
+	assert_str(HudFormat.facility_line("Office Suite", fs, 0.0, scores)) \
+			.is_equal("Office Suite: red, 6 tenants, can't reach their floor (failed trips)")
+	assert_str(HudFormat.facility_line("Office Suite", fs, 12.0, scores)) \
+			.is_equal("Office Suite: red, 6 tenants, can't reach their floor (failed trips), avg stress 12")

@@ -1,0 +1,29 @@
+# AR-005: Glossy 3D M1 rooms (office, apartment, snack bar, lobby, empty floor, stairs, build icons)
+
+- **Status:** requested
+- **Intended use:** All M1 room art in the Glossy 3D style (design/art-bible.md). One variant is picked at placement. Must read at 25% zoom by wall hue plus silhouette.
+- **Dimensions:** slot width x 256 px: office 576, apartment 896, snack bar 768, lobby 768, empty floor 512, stairs 384. Lobby end-cap 128x256. Icons 64x64.
+- **Grid footprint:** office 9, apartment 14, snack bar 12, lobby 12, empty floor 8, stairs 6 cells (1 cell = 64 px); each 1 floor (4 m) high. Stairs are stacked by the engine for 2 floors.
+- **Perspective:** straight-on orthographic interior, 64 px/m, key light upper left, interior only (no facade, awning or signs).
+- **Color palette:** bible section 3. Wall per variant below; wainscot = family wainscot, skirting #F4EFE6. Floor wood #B88A5A, snack tile #CBB9A4, lobby #E6DCC8. Slab #3B4250 with cut face #2B303B. No crimson or royal blue walls. #D9534F and signal amber are never art colours.
+- **Delivery format (amends bible section 6 for M1):** ONE flattened, fully opaque PNG per variant (back wall, props, floor and the 32 px slab cut baked together, exact slot size, 6 px cut-wall faces on the left and right edges, no transparent margins). The layer split and `_glow` window masks come in a later request; people are drawn over the flattened room, so the 110 px walking band must stay clear.
+- **File format:** .png (sRGB)
+- **Deliver to:** `assets/sprites/glossy/rooms/` and icons `assets/sprites/glossy/ui/`
+- **Naming:** `env_<room>_<id>_<w>.png`, e.g. `env_office_l1p1_576.png`. Icons `ui_btn_build_<room>_<state>_64.png`, state = normal | hover | disabled (the amber selected ring is drawn by the engine).
+- **Walking-band rule:** floor-standing props over 40 px high may cover at most 35% of the width (office 200 px, apartment 313, 768-wide rooms 268). Anchor x values are px from the left edge. 10-15 props each, one story prop.
+- **Variants:**
+  - **Office (6):** id | wall | layout and anchors | story prop
+    - l1p1 | #B7C3CE | open-plan: cabinet x8-64, desk pair x400-556 | architect's model
+    - l1p2 | #BCC9BA | open-plan, prop set B | toy rocket on cabinet
+    - l2p1 | #C3C0D3 | studio: drafting table x10-140, plan chest x500-566 | paper-lantern mobile
+    - l2p2 | #C5C0B9 | studio, prop set B | bonsai on plan chest
+    - l3p1 | #B3CCCB | executive: desk x380-560, bookcase x8-60 | brass desk globe
+    - l3p2 | #C2BFB3 | executive, prop set B | trophy cup on bookcase
+  - **Apartment (6):** layouts l1 studio (bed x10-170, kitchenette x720-886), l2 family (sofa and TV x10-250, dining table x640-880), l3 loft (mezzanine bed x10-200, desk x700-886). l1p1 #DCC8AC toy rocket | l1p2 #E0C9B4 acoustic guitar | l2p1 #E0D2AC dollhouse | l2p2 #D0CDB0 telescope | l3p1 #DCC3B0 easel with blank canvas | l3p2 #D6CBB6 record player.
+  - **Snack bar (4):** coffee `l1p1` #D8B39A counter x500-740, brass espresso machine | noodle `l1p2` #D5AC94 counter x480-750, steaming pot | bakery `l2p1` #DDBBA0 glass case x470-740 and bread shelf x8-70, bread basket | juice `l2p2` #D3B6A0 counter x500-750, orange pyramid in a glass bowl.
+  - **Lobby (1, id `main`):** wall #DDD2BC, wainscot #B8A682, brass pendants, burgundy #7A2E3A rug, desk x560-740, palm planter x10-70, brass sphere sculpture. Plus `env_lobby_endcap_128.png` (128x256, outer edge 6 px cut face).
+  - **Empty floor (3 tints):** `env_emptyfloor_t1_512.png` wood #B88A5A, t2 +5% L, t3 -5% L. 3-5 props only (planter, rolled rug, stack of boxes).
+  - **Stairs (1, id `main`):** wall #D9D6D0 (never red), brass rail, light-wood treads, dog-leg, one wall lamp. Left and right landings join exactly so two copies stacked at y = 256 connect. Also deliver `stairs_stack_check_384x512.png`.
+  - **Build icons (18 files):** office, apartment, snackbar, lobby, emptyfloor, stairs x 3 states. Glossy miniature of the story prop on a rounded tile in the family hue at S 40%, 4 px margin, one specular, soft shadow lower right; hover +8% L; disabled desaturated.
+- **References (original only):** toy-like glossy miniature, polished wood, brushed brass, ceramic. No other game's art; prompts name no game or brand.
+- **Notes:** Total 22 room images + 18 icons. Acceptance: file size equals the table, wall mean colour within +-4% L of the hex, fully opaque, no text, no people. The style-test samples show saturated navy, green and red walls and an awning; do not copy those, follow the bible. Generate one variant first, look at it, then continue. Use the prompt template in bible section 13 (flattened).
