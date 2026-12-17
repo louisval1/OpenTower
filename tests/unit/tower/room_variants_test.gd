@@ -118,3 +118,22 @@ func test_seat_x_snaps_deterministically_within_room() -> void:
 func test_seat_x_without_anchors_is_unchanged() -> void:
 	assert_float(RoomVariants.seat_x(12.3, 10, 9, PackedFloat32Array(), 7)).is_equal(12.3)
 	assert_int(_variants().seat_anchors("office", 0).size()).is_greater(0)
+
+
+func test_seat_index_gives_distinct_chairs_up_to_anchor_count() -> void:
+	for puid: int in [1, 7, 42, 1000]:
+		for n: int in [1, 2, 3, 5]:
+			var seen: Dictionary = {}
+			for rank: int in n:
+				var i: int = RoomVariants.seat_index(rank, puid, n)
+				assert_int(i).is_between(0, n - 1)
+				seen[i] = true
+			assert_int(seen.size()).is_equal(n)
+			assert_int(RoomVariants.seat_index(n, puid, n)).is_equal(RoomVariants.seat_index(0, puid, n))
+	assert_int(RoomVariants.seat_index(3, 5, 0)).is_equal(0)
+
+
+func test_seat_x_at_maps_anchor_into_room() -> void:
+	var anchors := PackedFloat32Array([64.0, 320.0, 576.0])
+	assert_float(RoomVariants.seat_x_at(10, 9, anchors, 1)).is_equal(15.0)
+	assert_float(RoomVariants.seat_x_at(10, 9, anchors, 4)).is_equal(15.0)
