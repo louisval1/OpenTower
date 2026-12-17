@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>OpenTower HUD - glossy3d (v6, theme: ?theme=lacquer|neutral)</title>
+<html lang="en"><head><meta charset="utf-8"><title>OpenTower HUD - glossy3d (v7, neutral theme only)</title>
 <style>
 :root{
   --jewel:#2D3F9E; --jd:#18215F; --jhi:#4660CC;
@@ -52,7 +52,7 @@ img{image-rendering:auto}
 .car i{display:block;height:100%;border-radius:5px;background:radial-gradient(circle at 50% 30%,#fff4d0,#e9cf9b 60%,#c9a06a)}
 .fnum{position:absolute;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 13px var(--disp);color:#4a2a0a;background:linear-gradient(160deg,#FFF0B8,#E4AE45 55%,#B07A22);box-shadow:inset 0 1px 0 #fff,0 0 0 1.5px #5A3A0F,0 3px 5px rgba(0,0,0,.4)}
 .ghost{position:absolute;border-radius:6px;border:2px dashed #FFE08A;background:repeating-linear-gradient(135deg,rgba(255,224,138,.22) 0 8px,rgba(255,224,138,.08) 8px 16px);box-shadow:0 0 18px rgba(255,200,90,.55),inset 0 0 14px rgba(255,224,138,.3)}
-/* ================= LACQUER PANEL ================= */
+/* ================= PANEL (neutral: charcoal + brass) ================= */
 .lac{position:absolute;border-radius:14px;border:2.5px solid transparent;background-origin:border-box;
   background:
     linear-gradient(180deg,rgba(255,255,255,.2) 0,rgba(255,255,255,0) 34%) padding-box,
@@ -197,7 +197,7 @@ svg.big{width:46px;height:46px;flex:none;overflow:visible;filter:drop-shadow(0 3
 #foot .d{flex:1;color:#4f3324}#foot .d b{color:var(--ink);font-weight:800}
 #foot kbd{font:inherit;font-weight:800;font-size:11px;color:var(--ink);border-radius:4px;padding:0 5px;background:#fffbef;box-shadow:0 0 0 1px #b09770,0 1px 0 #8F5F1C}
 /* ================= THEME: NEUTRAL (cream / charcoal / brass, jewel accents) ================= */
-body.theme-neutral{
+body{
   --lj:#4A5160;--ld:#272C36;
   --rim-a:#EBD79B;--rim-b:#C2A055;--rim-c:#7A5D28;
   --btn:linear-gradient(180deg,#6A7282,#3E4452);--recess:#161A21;
@@ -208,15 +208,39 @@ body.theme-neutral{
   --shaft:linear-gradient(90deg,#1c2028,#363d4b 30%,#2b313d 70%,#1a1d25);
   --ruler:linear-gradient(90deg,#7A5D28 0,#BF9A4E 18%,#EBD9A6 42%,#DCC380 52%,#BF9A4E 78%,#7A5D28 100%);
 }
-body.theme-neutral .card::before{content:'';position:absolute;right:8px;top:8px;width:11px;height:11px;border-radius:50%;z-index:3;
-  background:radial-gradient(circle at 35% 30%,#fff 0,var(--gem,#4C78E0) 42%,rgba(0,0,0,.4) 100%);box-shadow:0 0 0 1.5px #EBD79B,0 0 7px var(--gem,#4C78E0)}
-body.theme-neutral .card.lock::before{display:none}
-body.theme-neutral .card:nth-child(1),body.theme-neutral .card:nth-child(7){--gem:#4C78E0}
-body.theme-neutral .card:nth-child(2),body.theme-neutral .card:nth-child(8){--gem:#FFC93C}
-body.theme-neutral .card:nth-child(3),body.theme-neutral .card:nth-child(6){--gem:#3FBF7F}
-body.theme-neutral .card:nth-child(4),body.theme-neutral .card:nth-child(5){--gem:#E2503C}
-body.theme-neutral #top::after{content:'';position:absolute;left:30px;right:30px;bottom:3px;height:2px;background:linear-gradient(90deg,transparent,rgba(235,215,155,.6),transparent)}
-</style></head><body class="theme-lacquer">
+body #top::after{content:'';position:absolute;left:30px;right:30px;bottom:3px;height:2px;background:linear-gradient(90deg,transparent,rgba(235,215,155,.6),transparent)}
+
+/* ===== v7 polish (neutral only): 8px grid, finer brass bevel, 24px+ icons ===== */
+.lac{border-width:2px;border-radius:16px;background:
+  linear-gradient(180deg,rgba(255,255,255,.09) 0,rgba(255,255,255,0) 30%) padding-box,
+  linear-gradient(180deg,var(--lj) 0%,var(--ld) 100%) padding-box,
+  linear-gradient(180deg,var(--rim-a),var(--rim-b) 40%,var(--rim-c)) border-box;
+  box-shadow:inset 0 0 0 1px rgba(18,10,0,.65),inset 0 1px 0 1px rgba(255,244,205,.5),inset 0 0 0 3px rgba(235,215,155,.09),inset 0 12px 16px -10px rgba(0,0,0,.45),inset 0 -12px 18px -10px rgba(0,0,0,.5),0 1px 0 #3a2a10,0 8px 16px rgba(10,6,0,.4),0 16px 32px rgba(10,6,0,.25)}
+.lac::before{height:2px;opacity:.55;top:2px}
+.iconbtn,.key,.tbtn,#collapse{border-width:1px;border-color:#C2A055;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 0 1px rgba(0,0,0,.25),0 2px 0 #1c1710,0 4px 6px rgba(10,5,0,.4)}
+.key.on,.tbtn.on{border-color:#F3E4B2}
+.iconbtn{width:40px;height:40px}
+.tbtn{width:48px;height:48px;border-radius:12px}
+.rail{gap:8px;padding:8px 0}
+#tools{left:72px;width:64px}#rrail{width:64px}
+.key{width:48px;height:40px}
+.iconbtn svg.ic,.key svg.ic,.tbtn svg.ic,.tab svg.ic,#toast .ti svg.ic{width:24px!important;height:24px!important}
+.tab svg.ic{opacity:.92}
+.tab{font-size:13px;gap:6px;white-space:nowrap;min-width:0;padding:0 4px}
+.tab .tn,.tab .kb{flex:none}
+#tabs{height:48px}.tab.on{height:48px}
+.tab svg,.tbtn svg.ic,.key svg.ic,.iconbtn svg.ic{--is:#2b2111;filter:drop-shadow(0 1px 0 rgba(20,12,0,.8)) drop-shadow(0 0 1px rgba(255,235,170,.35))}
+.tab.on svg{filter:drop-shadow(0 1px 0 rgba(20,12,0,.8)) drop-shadow(0 0 3px rgba(235,215,155,.55))}
+.g{stroke-width:1.1}
+.card{border-width:1.5px;border-color:#C2A055;border-radius:12px;box-shadow:0 0 0 1px #1c1710,0 3px 0 #1c1710,0 6px 8px rgba(10,5,0,.4)}
+.card.sel{border-width:3px;margin:-1px;border-color:#F3E4B2}
+.card .plate{border-top-width:1px;height:44px;gap:3px}
+.card .kn{z-index:3}
+.card .top img.th{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 70%;border-radius:inherit}
+.card .top img.th+*{position:relative}
+.card .top::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.35),inset 0 -14px 16px -10px rgba(0,0,0,.35)}
+.card .plate .cn::before{content:none}
+</style></head><body>
 
 <!-- ============ SHARED GRADIENTS + ICON SET ============ -->
 <svg width="0" height="0" style="position:absolute"><defs>
@@ -395,11 +419,11 @@ body.theme-neutral #top::after{content:'';position:absolute;left:30px;right:30px
   </div>
   <div id="collapse"><svg class="ic s18"><use href="#i-chevd"/></svg></div>
   <div id="cards">
-    <div class="card"><div class="top"><span class="kn">1</span><svg class="big"><use href="#b-lobby"/></svg></div><div class="plate"><span class="cn">Lobby</span><span class="chip">$ 4,000</span></div></div>
-    <div class="card sel"><span class="tag">Placing</span><div class="top"><span class="kn" style="color:#FFE08A">2</span><svg class="big"><use href="#b-floor"/></svg></div><div class="plate"><span class="cn">Floor Slab</span><span class="chip">$ 1,200 / cell</span></div></div>
+    <div class="card"><div class="top"><span class="kn">1</span><img class="th" src="../../../../assets/sprites/glossy/rooms/env_lobby_main_768.png" alt=""></div><div class="plate"><span class="cn">Lobby</span><span class="chip">$ 4,000</span></div></div>
+    <div class="card sel"><span class="tag">Placing</span><div class="top"><span class="kn" style="color:#FFE08A">2</span><img class="th" src="../../../../assets/sprites/glossy/rooms/env_emptyfloor_t1_512.png" alt=""></div><div class="plate"><span class="cn">Floor Slab</span><span class="chip">$ 1,200 / cell</span></div></div>
     <div class="card"><div class="top"><span class="kn">3</span><svg class="big"><use href="#b-dig"/></svg></div><div class="plate"><span class="cn">Dig Down</span><span class="chip">$ 12,000</span></div></div>
     <div class="card poor"><div class="top"><span class="kn">4</span><svg class="big"><use href="#b-found"/></svg><div class="short"><svg class="ic" style="width:13px;height:13px"><use href="#i-coinx"/></svg>short $71,750</div></div><div class="plate"><span class="cn">Deep Foundation</span><span class="chip"><svg class="ic" style="width:13px;height:13px"><use href="#i-coinx"/></svg><s>$ 120,000</s></span></div></div>
-    <div class="card"><div class="top"><span class="kn">5</span><svg class="big"><use href="#b-stairs"/></svg></div><div class="plate"><span class="cn">Stairwell</span><span class="chip">$ 6,500</span></div></div>
+    <div class="card"><div class="top"><span class="kn">5</span><img class="th" src="../../../../assets/sprites/glossy/rooms/env_stairs_main_384.png" alt=""></div><div class="plate"><span class="cn">Stairwell</span><span class="chip">$ 6,500</span></div></div>
     <div class="card"><span class="nw" style="top:5px;left:6px;z-index:3">NEW</span><div class="top"><svg class="big"><use href="#b-atrium"/></svg></div><div class="plate"><span class="cn">Atrium Void</span><span class="chip">$ 24,000</span></div></div>
     <div class="card lock"><span class="lk"><svg class="ic s16" style="width:14px;height:14px"><use href="#i-lock"/></svg></span><div class="top"><svg class="big"><use href="#b-sky"/></svg></div><div class="plate"><span class="cn">Sky Lobby</span><span class="chip">Tier III</span></div></div>
     <div class="card"><div class="top"><span class="kn">8</span><svg class="big"><use href="#b-column"/></svg></div><div class="plate"><span class="cn">Column Bay</span><span class="chip">$ 18,000</span></div></div>
@@ -408,6 +432,8 @@ body.theme-neutral #top::after{content:'';position:absolute;left:30px;right:30px
 </div>
 
 <script>
+const RP='../../../../assets/sprites/glossy/rooms/',RM={"office_openplan": "env_office_l2p1_576", "office_executive": "env_office_l3p1_576", "office_studio": "env_office_l1p1_576", "apartment_studio": "env_apartment_l1p1_896", "apartment_family": "env_apartment_l2p1_896", "apartment_loft": "env_apartment_l3p1_896", "snackbar_coffee": "env_snackbar_l1p1_768", "snackbar_noodle": "env_snackbar_l1p2_768", "snackbar_bakery": "env_snackbar_l2p1_768", "lobby_main": "env_lobby_main_768", "floor_empty": "env_emptyfloor_t1_512", "stairs_main": "env_stairs_main_384"};
+
 function R(s){let x=s;return()=>(x=(x*16807)%2147483647)/2147483647}
 const r=R(11);
 /* ---------- sky / city / ground ---------- */
@@ -470,7 +496,7 @@ function fillSvg(w,h){w=Math.round(w);h=Math.round(h);const fy=h*.84,rail=h*.5,i
   for(let x=9;x<w;x+=14)s+=`<path d="M${x} ${fy+4}V${h}" stroke="rgba(90,50,10,.35)" stroke-width="1"/>`;
   s+=`<rect x="0" y="${fy+4}" width="${w}" height="1.5" fill="rgba(255,255,255,.4)"/></svg>`;return s}
 function mkRow(row){let used=0,h='';
-  row.forEach(k=>{const wpx=Math.min(W[k]*S,RW-used);h+=`<div class="rm" style="width:${wpx}px"><img src="rooms/${F[k]}.png" alt=""></div>`;used+=wpx});
+  row.forEach(k=>{const wpx=Math.min(W[k]*S,RW-used);h+=`<div class="rm" style="width:${wpx}px"><img src="${RP}${RM[F[k]]}.png" alt=""></div>`;used+=wpx});
   if(RW-used>1)h+=`<div class="rm fill" style="width:${RW-used}px">${fillSvg(RW-used,H)}</div>`;
   return `<div class="rooms" style="width:${RW}px">${h}</div>`}
 let w='';
@@ -505,6 +531,5 @@ document.getElementById('world').innerHTML=w;
  t+=`<rect x="18.6" y="${y(2)-6.4}" width="12.8" height="12.8" rx="2" fill="#D93A20" stroke="#6E1119" stroke-width="1.4"/><rect x="24" y="${y(2)-3.6}" width="2" height="4.8" fill="#fff"/><rect x="24" y="${y(2)+2}" width="2" height="2" fill="#fff"/>`;
  t+=`<path d="M25 ${y(3)-8}l8.4 15h-16.8z" fill="#FFC93C" stroke="#7a4608" stroke-width="1.4" stroke-linejoin="round"/><rect x="24.1" y="${y(3)-3}" width="1.8" height="5" fill="#5a3a0f"/><rect x="24.1" y="${y(3)+3}" width="1.8" height="1.8" fill="#5a3a0f"/>`;
  document.getElementById('rsvg').innerHTML=t})();
-document.body.className='theme-'+(new URLSearchParams(location.search).get('theme')||'lacquer');
 </script>
 </body></html>

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>OpenTower screens - glossy3d (?theme=lacquer|neutral&amp;screen=menu|options|build|facility|lift|report|finance)</title>
+<html lang="en"><head><meta charset="utf-8"><title>OpenTower screens - glossy3d (?screen=menu|options|build|facility|lift|report|finance)</title>
 <!-- Generated from /tmp sources; theme variable names match hud.html. Open with query params. Rooms from ./rooms/. -->
 <style>
 :root{
@@ -53,7 +53,7 @@ img{image-rendering:auto}
 .car i{display:block;height:100%;border-radius:5px;background:radial-gradient(circle at 50% 30%,#fff4d0,#e9cf9b 60%,#c9a06a)}
 .fnum{position:absolute;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 13px var(--disp);color:#4a2a0a;background:linear-gradient(160deg,#FFF0B8,#E4AE45 55%,#B07A22);box-shadow:inset 0 1px 0 #fff,0 0 0 1.5px #5A3A0F,0 3px 5px rgba(0,0,0,.4)}
 .ghost{position:absolute;border-radius:6px;border:2px dashed #FFE08A;background:repeating-linear-gradient(135deg,rgba(255,224,138,.22) 0 8px,rgba(255,224,138,.08) 8px 16px);box-shadow:0 0 18px rgba(255,200,90,.55),inset 0 0 14px rgba(255,224,138,.3)}
-/* ================= LACQUER PANEL ================= */
+/* ================= PANEL (neutral: charcoal + brass) ================= */
 .lac{position:absolute;border-radius:14px;border:2.5px solid transparent;background-origin:border-box;
   background:
     linear-gradient(180deg,rgba(255,255,255,.2) 0,rgba(255,255,255,0) 34%) padding-box,
@@ -191,7 +191,7 @@ svg.big{width:46px;height:46px;flex:none;overflow:visible;filter:drop-shadow(0 3
 #foot .d{flex:1;color:#4f3324}#foot .d b{color:var(--ink);font-weight:800}
 #foot kbd{font:inherit;font-weight:800;font-size:11px;color:var(--ink);border-radius:4px;padding:0 5px;background:#fffbef;box-shadow:0 0 0 1px #b09770,0 1px 0 #8F5F1C}
 /* ================= THEME: NEUTRAL (cream / charcoal / brass, jewel accents) ================= */
-body.theme-neutral{
+body{
   --lj:#4A5160;--ld:#272C36;
   --rim-a:#EBD79B;--rim-b:#C2A055;--rim-c:#7A5D28;
   --btn:linear-gradient(180deg,#6A7282,#3E4452);--recess:#161A21;
@@ -202,24 +202,17 @@ body.theme-neutral{
   --shaft:linear-gradient(90deg,#1c2028,#363d4b 30%,#2b313d 70%,#1a1d25);
   --ruler:linear-gradient(90deg,#7A5D28 0,#BF9A4E 18%,#EBD9A6 42%,#DCC380 52%,#BF9A4E 78%,#7A5D28 100%);
 }
-body.theme-neutral .card::before{content:'';position:absolute;right:8px;top:8px;width:11px;height:11px;border-radius:50%;z-index:3;
-  background:radial-gradient(circle at 35% 30%,#fff 0,var(--gem,#4C78E0) 42%,rgba(0,0,0,.4) 100%);box-shadow:0 0 0 1.5px #EBD79B,0 0 7px var(--gem,#4C78E0)}
-body.theme-neutral .card.lock::before{display:none}
-body.theme-neutral .card:nth-child(1),body.theme-neutral .card:nth-child(7){--gem:#4C78E0}
-body.theme-neutral .card:nth-child(2),body.theme-neutral .card:nth-child(8){--gem:#FFC93C}
-body.theme-neutral .card:nth-child(3),body.theme-neutral .card:nth-child(6){--gem:#3FBF7F}
-body.theme-neutral .card:nth-child(4),body.theme-neutral .card:nth-child(5){--gem:#E2503C}
-body.theme-neutral #top::after{content:'';position:absolute;left:30px;right:30px;bottom:3px;height:2px;background:linear-gradient(90deg,transparent,rgba(235,215,155,.6),transparent)}
+body #top::after{content:'';position:absolute;left:30px;right:30px;bottom:3px;height:2px;background:linear-gradient(90deg,transparent,rgba(235,215,155,.6),transparent)}
 
 /* ===== screens.html additions (theme var names reused from hud.html) ===== */
 :root{--btn:linear-gradient(180deg,#3F57C4,#202E85);--btnr:linear-gradient(180deg,#D9473A,#8A1A22);--cw-a:#F6ECDA;--cw-b:#E9DAC0}
-body.theme-neutral{--btnr:linear-gradient(180deg,#9A5C5C,#5A3236)}
-body.theme-neutral .lac.red{--lj:#7A4A4E;--ld:#3E2528}
-body.theme-neutral .lac.green{--lj:#4A6A58;--ld:#243A2E}
-body.theme-neutral .disc{--jhi:#6A7282;--jd:#2E333E}
-body.theme-neutral .disc.red{--jhi:#B55A52;--jd:#5E2A2E}
-body.theme-neutral .disc.green{--jhi:#4F9A74;--jd:#1F4A38}
-body.theme-neutral .tier{filter:none}
+body{--btnr:linear-gradient(180deg,#9A5C5C,#5A3236)}
+body .lac.red{--lj:#7A4A4E;--ld:#3E2528}
+body .lac.green{--lj:#4A6A58;--ld:#243A2E}
+body .disc{--jhi:#6A7282;--jd:#2E333E}
+body .disc.red{--jhi:#B55A52;--jd:#5E2A2E}
+body .disc.green{--jhi:#4F9A74;--jd:#1F4A38}
+body .tier{filter:none}
 #ui{position:absolute;inset:0}
 #dim{position:absolute;inset:0;pointer-events:none}
 .abs{position:absolute}
@@ -336,7 +329,38 @@ table.fin tr.tot td{border-top:2px solid #8F5F1C;font-weight:800;font-size:15px}
 .orow{min-height:72px}
 .abs{position:absolute!important}
 
-</style></head><body class="theme-lacquer">
+
+/* ===== v7 polish (neutral only): 8px grid, finer brass bevel, 24px+ icons ===== */
+.lac{border-width:2px;border-radius:16px;background:
+  linear-gradient(180deg,rgba(255,255,255,.09) 0,rgba(255,255,255,0) 30%) padding-box,
+  linear-gradient(180deg,var(--lj) 0%,var(--ld) 100%) padding-box,
+  linear-gradient(180deg,var(--rim-a),var(--rim-b) 40%,var(--rim-c)) border-box;
+  box-shadow:inset 0 0 0 1px rgba(18,10,0,.65),inset 0 1px 0 1px rgba(255,244,205,.5),inset 0 0 0 3px rgba(235,215,155,.09),inset 0 12px 16px -10px rgba(0,0,0,.45),inset 0 -12px 18px -10px rgba(0,0,0,.5),0 1px 0 #3a2a10,0 8px 16px rgba(10,6,0,.4),0 16px 32px rgba(10,6,0,.25)}
+.lac::before{height:2px;opacity:.55;top:2px}
+.iconbtn,.key,.tbtn,#collapse{border-width:1px;border-color:#C2A055;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 0 1px rgba(0,0,0,.25),0 2px 0 #1c1710,0 4px 6px rgba(10,5,0,.4)}
+.key.on,.tbtn.on{border-color:#F3E4B2}
+.iconbtn{width:40px;height:40px}
+.tbtn{width:48px;height:48px;border-radius:12px}
+.rail{gap:8px;padding:8px 0}
+#tools{left:72px;width:64px}#rrail{width:64px}
+.key{width:48px;height:40px}
+.iconbtn svg.ic,.key svg.ic,.tbtn svg.ic,.tab svg.ic,#toast .ti svg.ic{width:24px!important;height:24px!important}
+.tab svg.ic{opacity:.92}
+.tab{font-size:13px;gap:6px;white-space:nowrap;min-width:0;padding:0 4px}
+.tab .tn,.tab .kb{flex:none}
+#tabs{height:48px}.tab.on{height:48px}
+.tab svg,.tbtn svg.ic,.key svg.ic,.iconbtn svg.ic{--is:#2b2111;filter:drop-shadow(0 1px 0 rgba(20,12,0,.8)) drop-shadow(0 0 1px rgba(255,235,170,.35))}
+.tab.on svg{filter:drop-shadow(0 1px 0 rgba(20,12,0,.8)) drop-shadow(0 0 3px rgba(235,215,155,.55))}
+.g{stroke-width:1.1}
+.card{border-width:1.5px;border-color:#C2A055;border-radius:12px;box-shadow:0 0 0 1px #1c1710,0 3px 0 #1c1710,0 6px 8px rgba(10,5,0,.4)}
+.card.sel{border-width:3px;margin:-1px;border-color:#F3E4B2}
+.card .plate{border-top-width:1px;height:44px;gap:3px}
+.card .kn{z-index:3}
+.card .top img.th{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 70%;border-radius:inherit}
+.card .top img.th+*{position:relative}
+.card .top::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.35),inset 0 -14px 16px -10px rgba(0,0,0,.35)}
+.card .plate .cn::before{content:none}
+</style></head><body>
 <svg width="0" height="0" style="position:absolute"><defs>
 <!-- utility (24 grid, userSpace) -->
 <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#FFF3C4"/><stop offset=".3" stop-color="#FFE08A"/><stop offset=".62" stop-color="#E4AE45"/><stop offset="1" stop-color="#B07A22"/></linearGradient>
@@ -443,10 +467,10 @@ table.fin tr.tot td{border-top:2px solid #8F5F1C;font-weight:800;font-size:15px}
 
 <div id="sky"></div><div id="world" class="tw"></div><div id="ui"></div>
 <script>
+const RP='../../../../assets/sprites/glossy/rooms/',RM={"office_openplan": "env_office_l2p1_576", "office_executive": "env_office_l3p1_576", "office_studio": "env_office_l1p1_576", "apartment_studio": "env_apartment_l1p1_896", "apartment_family": "env_apartment_l2p1_896", "apartment_loft": "env_apartment_l3p1_896", "snackbar_coffee": "env_snackbar_l1p1_768", "snackbar_noodle": "env_snackbar_l1p2_768", "snackbar_bakery": "env_snackbar_l2p1_768", "lobby_main": "env_lobby_main_768", "floor_empty": "env_emptyfloor_t1_512", "stairs_main": "env_stairs_main_384"};
+
 const Q=new URLSearchParams(location.search);
-const THEME=Q.get('theme')==='neutral'?'neutral':'lacquer';
 const SCREEN=Q.get('screen')||'menu';
-document.body.className='theme-'+THEME;
 const $=s=>document.querySelector(s);
 const ic=(n,sz=20,st='')=>`<svg class="ic" style="width:${sz}px;height:${sz}px;${st}"><use href="#${n}"/></svg>`;
 const kb=t=>`<span class="kb">${t}</span>`;
@@ -468,7 +492,7 @@ function tower(o={}){
   const bottom=GROUND-i*PITCH,top=bottom-H;let used=0,h='',of=[];
   row.forEach((k,j)=>{const wpx=Math.min(WID[k]*S,RW-used);of.push(used);
    const c=(o.sel&&o.sel[0]==i&&o.sel[1]==j?' sel':'')+(o.hov&&o.hov[0]==i&&o.hov[1]==j?' hv':'');
-   h+=`<div class="rm${c}" style="width:${wpx}px"><img src="rooms/${FILES[k]}.png" alt=""></div>`;used+=wpx});
+   h+=`<div class="rm${c}" style="width:${wpx}px"><img src="${RP}${RM[FILES[k]]}.png" alt=""></div>`;used+=wpx});
   offs.push(of);
   if(RW-used>1)h+=`<div class="rm fill" style="width:${RW-used}px"><i></i></div>`;
   let sh=`<div class="shaft${o.shaftSel?' sel':''}" style="width:${SH}px"><div class="cable" style="left:50%"></div><div class="door" style="height:${H*.74}px"><i></i></div><div class="ind">${LBL[i]}</div>`;
@@ -480,7 +504,7 @@ function tower(o={}){
   if(o.valid&&o.valid.includes(i))w+=`<div class="vh" style="left:${X0-4}px;top:${top-4}px;width:${RW+8}px;height:${H+8}px"></div>`;
  });
  if(o.ghost){const g=o.ghost,top=GROUND-g.f*PITCH-H,x=X0+offs[g.f][g.i],wd=WID[g.k]*S;
-  w+=`<div style="position:absolute;left:${x}px;top:${top}px;width:${wd}px;height:${H}px;z-index:5;border-radius:6px;overflow:hidden;box-shadow:0 0 0 3px #FFE08A,0 0 26px rgba(255,200,90,.8)"><img src="rooms/${FILES[g.k]}.png" style="height:100%;width:100%;opacity:.72;display:block"><i style="position:absolute;inset:0;background:repeating-linear-gradient(135deg,rgba(255,224,138,.28) 0 8px,rgba(255,224,138,.06) 8px 16px)"></i></div>`;}
+  w+=`<div style="position:absolute;left:${x}px;top:${top}px;width:${wd}px;height:${H}px;z-index:5;border-radius:6px;overflow:hidden;box-shadow:0 0 0 3px #FFE08A,0 0 26px rgba(255,200,90,.8)"><img src="${RP}${RM[FILES[g.k]]}.png" style="height:100%;width:100%;opacity:.72;display:block"><i style="position:absolute;inset:0;background:repeating-linear-gradient(135deg,rgba(255,224,138,.28) 0 8px,rgba(255,224,138,.06) 8px 16px)"></i></div>`;}
  const rect=(f,i)=>({x:X0+offs[f][i],y:GROUND-f*PITCH-H,w:WID[rows[f][i]]*S,h:H});
  return {html:w,X0,TW,RW,SH,H,PITCH,GROUND,TOP,rect,floorTop:f=>GROUND-f*PITCH-H};
 }
@@ -543,7 +567,7 @@ function topbar(){return `<div id="shelf"></div><div id="top" class="lac">
     <div style="display:flex;gap:6px"><div class="pip near">${ic('i-people',16)}</div><div class="pip ok">${ic('i-shield',16)}</div><div class="pip ok">${ic('i-tick',16)}</div></div></div></div>`}
 function tools(on=0){const t=['i-cursor','i-bulldoze','i-pan','i-layers'];
  return `<div id="tools" class="lac rail">${t.map((n,i)=>`<div class="tbtn${i==on?' on':''}">${ic(n)}</div>`).join('')}<div class="sep"></div><div class="tbtn">${ic('i-undo')}<span class="cnt">3</span></div><div class="tbtn dis">${ic('i-redo')}</div></div>`}
-function capCorner(pos){const m={tl:'left:-6px;top:-6px',br:'right:-6px;bottom:-6px;transform:rotate(180deg)',tr:'right:-6px;top:-6px;transform:scaleX(-1)',bl:'left:-6px;bottom:-6px;transform:scaleY(-1)'}[pos];
+function capCorner(pos){return '';const m={tl:'left:-6px;top:-6px',br:'right:-6px;bottom:-6px;transform:rotate(180deg)',tr:'right:-6px;top:-6px;transform:scaleX(-1)',bl:'left:-6px;bottom:-6px;transform:scaleY(-1)'}[pos];
  return `<svg class="cap-c" style="${m}" viewBox="0 0 30 30"><path d="M2 28V10C2 5 5 2 10 2h18v5H12c-3 0-5 2-5 5v16z" fill="url(#gold)" stroke="#5A3A0F" stroke-width="1.2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="#FFF0B8" stroke="#5A3A0F" stroke-width="1"/></svg>`}
 function win(id,x,y,w,h,title,sub,icon,extraTb=''){return `<div id="${id}" class="lac win" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:5">${capCorner('tl')}${capCorner('br')}
  <div class="tb"><div class="disc" style="width:40px;height:40px">${ic(icon,22)}</div><div><div class="gt ttl">${title}</div><div class="ttl-sub">${sub}</div></div><div class="fl1"></div>${extraTb}<div class="iconbtn xbtn">${ic('i-x',18)}</div></div><div class="bd">`}
@@ -612,7 +636,7 @@ function screenOptions(){menuBackdrop();
 /* ================= 4 BUILD MENU ================= */
 function buildBar(){
  const tabs=[['t-structure','Structure'],['i-lift','Transport'],['t-work','Work'],['t-living','Living'],['t-hotel','Hotel','II'],['t-food','Food & Shops'],['i-shield','Services'],['t-landmark','Landmark','V']];
- const card=(img,name,chip,c='',kn='',extra='',art)=>`<div class="card ${c}">${extra}<div class="top">${kn?`<span class="kn">${kn}</span>`:''}${art||`<img src="rooms/${img}.png" alt="">`}</div><div class="plate"><span class="cn">${name}</span><span class="chip">${chip}</span></div></div>`;
+ const card=(img,name,chip,c='',kn='',extra='',art)=>`<div class="card ${c}">${extra}<div class="top">${kn?`<span class="kn">${kn}</span>`:''}${art||`<img class="th" src="${RP}${RM[img]}.png" alt="">`}</div><div class="plate"><span class="cn">${name}</span><span class="chip">${chip}</span></div></div>`;
  return `<div id="build" class="lac" style="left:360px;top:858px;width:1200px;height:214px">
   <div id="tabs" style="right:58px">${tabs.map((t,i)=>`<div class="tab ${i==5?'on':''}">${ic(t[0],20)}${t[1]}${t[2]?ic('i-lock',13):`<span class="tn">${i+1}</span>`}</div>`).join('')}</div>
   <div id="collapse">${ic('i-chevd',18)}</div>
@@ -631,7 +655,7 @@ function screenBuild(){drawSky();
  const r=t.rect(1,1);
  $('#ui').innerHTML=`${topbar()}${tools(1)}
   <div class="plaque" style="left:${r.x+r.w/2-124}px;top:${r.y-62}px;width:248px;padding:7px 12px;border-radius:12px"><div class="fl1" style="text-align:center"><b style="font-size:15px">$22,000</b><span>+ upkeep $300 / quarter</span></div></div>
-  <div class="lac tip" style="left:416px;top:${858-12-318}px;height:318px"><div class="flex ac g12" style="margin-bottom:8px"><div style="width:84px;height:46px;border-radius:8px;overflow:hidden;box-shadow:0 0 0 2px #E4AE45"><img src="rooms/snackbar_coffee.png" style="width:100%;height:100%;object-fit:cover"></div><div><div class="gt" style="font-size:22px">Coffee Bar</div><div class="sub" style="margin:0;font-size:12px">Snack Bar &middot; Food and Shops</div></div></div>
+  <div class="lac tip" style="left:416px;top:${858-12-318}px;height:318px"><div class="flex ac g12" style="margin-bottom:8px"><div style="width:84px;height:46px;border-radius:8px;overflow:hidden;box-shadow:0 0 0 2px #E4AE45"><img src="../../../../assets/sprites/glossy/rooms/env_snackbar_l1p1_768.png" style="width:100%;height:100%;object-fit:cover"></div><div><div class="gt" style="font-size:22px">Coffee Bar</div><div class="sub" style="margin:0;font-size:12px">Snack Bar &middot; Food and Shops</div></div></div>
    <div class="cw" style="padding:4px 12px">
     <div class="tr"><span class="k">Cost</span><span class="v">$18,000 <span class="mut" style="font-weight:600">&middot; refund $9,000</span></span></div>
     <div class="tr"><span class="k">Size</span><span class="v">12 m x 1 floor</span></div>

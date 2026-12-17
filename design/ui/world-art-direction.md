@@ -1,5 +1,7 @@
 # OpenTower World Art Direction (tower, backdrop, people) v0.1
 
+> SUPERSEDED (2026-12-17) by `design/art-bible.md` (world) and `design/ui/ui-glossy3d-alignment.md` (UI). Kept as archive; do not rewrite.
+
 Scope: the WORLD layer only (layer 1 and 2 of ui-visual-direction.md §2.3): sky, city, ground, tower cutaway, rooms, people, lifts. Panels, docks and HUD stay in ui-visual-direction.md §10. Styles covered: gouache (§10.1), ink-wash (§10.4), midcentury print (§10.5). Vector gloss and lit diorama are out of scope.
 
 Source of the problem (world.js, read 2026-12-17): one function draws every skin. The only per-skin differences are a palette swap, one SVG filter (`wob` for gouache), and a grain or halftone overlay. Rooms are rectangles plus rectangles; six of eleven floors repeat `off` with the same desk, same two workers, same window. People are 27 px tall in a 1200 px world that ends up about 850 px on screen. The result is the same clip-art in three colours. The fix below changes **structure and rendering per style**, not just colour.
