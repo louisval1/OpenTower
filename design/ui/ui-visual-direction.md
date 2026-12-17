@@ -1,5 +1,7 @@
 # OpenTower UI Visual Direction (style-neutral, v0.1)
 
+> SUPERSEDED (2026-12-17) by `design/ui/ui-glossy3d-alignment.md` (neutral charcoal-and-brass panel look, Tsuda's decision). Kept as archive; do not rewrite.
+
 > Status: draft by art-director for Tsuda. Source inputs: `design/GDD.md` §11 (Interface), §12 (Art direction), `design/asset-requests/AR-004-build-bar-icons.md`.
 > Art style is NOT chosen. This document defines structure, metrics, roles and states that hold for every style. Section 10 gives the per-style skin deltas. A mockup builder renders the neutral version first (sections 1-9), then applies one skin at a time (section 10).
 > Original IP: no layout, icon, glyph or colour scheme is copied from SimTower or any other game (see section 6).

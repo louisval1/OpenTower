@@ -1,95 +1,91 @@
-# UI Alignment to "Glossy 3D-Rendered" v0.1
+# UI Alignment to "Glossy 3D-Rendered": Neutral Panel Look v0.2
 
-Status: proposal for Tsuda. Reviewed: `/mnt/project-files/art/glossy3d-sheet.png`, `design/ui/premium-look-brief.md`, `/mnt/project-files/ui-mockups/v3/hud-chrome-glass.png`. The art bible (other thread) wins on world rules; this doc covers chrome only. Hexes are eyeballed from the sheet at 50% size; re-sample with an eyedropper on the full-res plates before tokens freeze.
+Status: DECIDED by Tsuda (2026-12-17): the **neutral** look is the single UI direction. Charcoal and brass panels, cream plates, small jewel accents, glossy filled icons with brass rims. The art bible (`design/art-bible.md`) wins on world rules; this doc covers chrome only. Supersedes `ui-visual-direction.md`, `world-art-direction.md`, `premium-look-brief.md`. Hexes marked (AB) come from the art bible; the rest are UI-only and should be eyedropper-checked in-engine before tokens freeze.
 
-## 1. Verdict on current chrome
-Dusk-violet frosted glass was built for a violet golden-hour world. The sheet is the opposite: saturated jewel walls, gold trim, warm polished wood, cream plaster. Violet glass would read as a foreign material and look washed-out and grey next to it. Keep what works (layout, hierarchy, minimal default HUD, tabular numerals, 1px discipline, elevation stacks). Replace the material: **frosted glass becomes deep lacquer with gold trim.** Retire `backdrop-filter` for panels (also cheaper). Superseded from the premium brief: 4.7 glass panel, 1.75px line icons, single sun-gold-only accent.
+## 1. Principle
+The world carries the colour (props, accents, lit rooms). The chrome stays calm so it never competes: dark charcoal frames the cutaway, brass gives it a finished edge, cream holds dense text, and colour appears only as small jewel accents with a meaning. No frosted glass, no saturated panel fills, no `backdrop-filter`. Keep: layout, minimal default HUD, tabular numerals, 1px discipline, elevation stacks.
 
-## 2. Palette (sampled from sheet)
-| Token | Hex | Sheet source |
+## 2. Palette tokens (reconciled with the art bible)
+| Token | Hex | Use / source |
 |---|---|---|
-| lacquer-red / deep | `#A3202B` / `#6E1119` | office_openplan, snackbar_coffee walls |
-| lacquer-blue / deep | `#2D3F9E` / `#18215F` | executive, lobby, noodle walls |
-| lacquer-green / deep | `#1E7A4B` / `#0F4A2D` | studio, bakery, loft walls |
-| gold-hi / gold / gold-lo | `#FFE08A` / `#E4AE45` / `#8F5F1C` | lamps, trim, rails |
-| wood-hi / wood-lo | `#E8A55E` / `#8A4B22` | floors, bar counters |
-| cream / cream-shade | `#F6ECDA` / `#CDBBA0` | floor_empty, lobby marble, fridges |
-| ink (text on cream) | `#3A2418` | warm dark brown, never black |
-| stage (screen bg behind panels) | `#343A47` | sheet backdrop, use for neutral menus |
-| alert | `#FF4A2E`; success `#3FBF7F`; warning `#FFC93C` | state only, never decoration |
+| charcoal-hi / charcoal / charcoal-lo | `#4A5262` / `#3B4250` (AB slab) / `#2B303B` (AB slab cut) | panel body gradient, top to bottom |
+| brass-hi / brass / brass-lo | `#E3C56F` / `#C9A24A` (AB lobby brass) / `#7A5F22` | rims, rails, primary action |
+| cream / cream-shade | `#F4EFE6` (AB skirting) / `#DDD2BC` (AB lobby wainscot) | plates, content wells, toast body |
+| ink | `#2E2A24` | text on cream; never pure black |
+| text-on-charcoal | `#F4EFE6` | headers, numbers, labels |
+| jewel-teal | `#2FA7A0` (AB office accent) | info, neutral status |
+| jewel-green | `#3F9E6B` | success, income |
+| jewel-burgundy | `#7A2E3A` (AB lobby) | secondary category mark |
+| jewel-navy | `#2F4A7A` (AB office chairs) | category mark |
+| signal-amber | `#F2B33D` (AB reserved) | selection only, plus warning glyph fill |
+| alert-red | `#D9534F` (AB reserved) | problems and destructive only |
 
-Default chrome base is **lacquer-blue** (calm, makes gold and the red/green rooms pop, and the lobby is already blue). Red = destructive/alert panels, green = confirm/income panels, applied as a panel "tint class", not mixed within one panel. One panel, one jewel.
+Reconciliation: the art bible reserves amber for selection and red for problems, so both keep exactly those jobs in the UI. Retired from v0.1: lacquer-blue/red/green panel fills, `#FF4A2E`, `#FFC93C`, `#3FBF7F`, `#343A47` stage, warm-brown ink `#3A2418`. Screen background behind panels is charcoal-lo. Jewel accents are never panel fills: they live on badges, gem tags, top-edge category stripes (max 4px) and icon discs. Gold rule: brass only on rims, primary action, display numbers and the selected state.
 
-## 3. Panel material: "lacquered jewel"
-Recipe (blue example; swap the three vars per tint):
+## 3. Panel recipe: "charcoal and brass"
 ```
 background:
-  linear-gradient(180deg, rgba(255,255,255,.28) 0, rgba(255,255,255,0) 38%) top/100% 100% no-repeat, /* gloss sheen */
-  linear-gradient(180deg, var(--jewel) 0%, var(--jewel-deep) 100%);
-border: 2px solid transparent;
-border-image: linear-gradient(180deg,#FFE08A,#E4AE45 45%,#8F5F1C) 1; /* or use border-radius via 2 stacked backgrounds, padding-box/border-box */
+  linear-gradient(180deg, rgba(255,255,255,.14) 0, rgba(255,255,255,0) 34%) top/100% 100% no-repeat, /* soft sheen */
+  linear-gradient(180deg, #4A5262 0%, #3B4250 45%, #2B303B 100%);
+border: 2px solid; border-image via padding-box/border-box stack: linear-gradient(180deg,#E3C56F,#C9A24A 50%,#7A5F22)
 box-shadow:
-  inset 0 1px 0 #FFF0B8,               /* gold lip highlight */
-  inset 0 0 0 1px rgba(60,30,0,.55),   /* inner dark keyline under gold */
-  inset 0 -14px 22px -10px rgba(0,0,20,.55), /* lacquer depth */
-  0 2px 0 #5A3A0F, 0 8px 14px rgba(20,8,0,.45), 0 18px 32px rgba(20,8,0,.30);
+  inset 0 1px 0 #F2DE9C,               /* brass lip highlight */
+  inset 0 0 0 1px rgba(20,14,4,.6),    /* keyline under brass */
+  inset 0 -12px 18px -10px rgba(0,0,0,.45),
+  0 2px 0 #4A3A12, 0 8px 14px rgba(0,0,0,.40);
 ```
-- Rounded corners 10-14px (the rooms are softly modelled; no hard rectangles). Use two stacked backgrounds (`padding-box` jewel, `border-box` gold gradient) so the gold bevel keeps its radius.
-- **Specular strip:** a `::before` 2-3px tall, 80% width, inset 4px from top, `linear-gradient(90deg,transparent,rgba(255,255,255,.7),transparent)`, radius 2px. One per panel, top only.
-- Large panels: add an optional **brass corner cap** (SVG 14px quarter-curve) at top-left and bottom-right only. Skip if scope-tight.
-- Content wells (lists, stat blocks) sit on **cream** inset cards (`#F6ECDA` to `#E9DAC0`, inner shadow `inset 0 2px 4px rgba(90,50,10,.25)`, ink text). This borrows the sheet's cream plaster and keeps dense text at max legibility; light-on-lacquer is for headers, numbers, buttons.
-- Max one soft "light-pool" per panel (`radial-gradient` warm at top, 12% alpha). No grain/noise needed.
-- Top bar: wide lacquer-blue bar with a continuous gold rail along its bottom edge, wood-hi to wood-lo thin strip optional as a "shelf" under it. Tool column: same material, shorter.
+- Radius 10-12px, kept via the two stacked backgrounds. One 2-3px specular strip (`::before`, 80% width, top only, white 45% peak). Max one soft light-pool per panel.
+- Content wells (lists, stats, info bodies) are **cream plates**: `#F4EFE6` to `#DDD2BC`, `inset 0 2px 4px rgba(60,40,10,.25)`, ink text. Light-on-charcoal for headers, numbers and buttons.
+- Top bar: wide charcoal bar with a continuous brass rail on its bottom edge. Tool column: same material, shorter. Floor ruler: brass rail with engraved ticks. Optional brass corner caps on large panels only.
 
-## 4. Buttons, tabs, cards (soft 3D depth)
-All raised elements = jewel gradient + gold rim + a hard "lip" shadow (`0 3px 0 var(--lip)`) that gives the soft-3D key look.
-| State | Look |
+## 4. Buttons, tabs, cards
+All raised elements: charcoal or brass gradient, brass rim, hard lip shadow (`0 3px 0 var(--lip)`).
+| Element / state | Look |
 |---|---|
-| Primary (gold) | `linear-gradient(#FFE08A,#E4AE45 55%,#C48A2C)`, ink text, specular strip, lip `#8F5F1C`, glow `0 0 12px rgba(255,200,90,.35)` |
-| Secondary (jewel) | panel recipe at button scale, gold 1.5px rim, cream text |
-| Hover | translateY(-1px), sheen +10%, lip grows to 4px |
-| Pressed | translateY(2px), lip 1px, `inset 0 3px 6px rgba(0,0,0,.4)`, sheen removed |
-| Focus | 2px cream outer ring + 4px gold glow (only 2px-stroke state, per brief) |
-| Disabled/locked | see section 7 |
-| Tabs | inactive: deep jewel, no gold rim, text 70%. Active: tab fuses with the content tray below (same jewel, gold rim open at the bottom), brighter sheen, gold underline cap. |
-| Build cards | cream "nameplate" bottom third (name + price in ink) under a jewel top with the icon; selected = gold rim thickens to 3px plus warm glow and "PLACING" brass tag; hover lifts 2px. Price chip: recessed dark pill, gold text. |
+| Primary | brass gradient `#E3C56F` to `#C9A24A` to `#A98433`, ink text, specular strip, lip `#7A5F22` |
+| Secondary | panel recipe at button scale, 1.5px brass rim, cream text |
+| Destructive | secondary with an alert-red badge/glyph, not a red fill; label always spells the action |
+| Hover | lift 1px, sheen +10%, lip 4px |
+| Pressed | down 2px, lip 1px, inner shadow, sheen off |
+| Focus | 2px cream ring plus 2px brass outer ring (visible on every surface) |
+| Tabs | inactive: charcoal-lo, no rim, text 70%. Active: fuses with the tray below, brass rim open at the bottom, brass underline cap, brighter sheen |
+| Build cards | charcoal top with the icon, cream nameplate bottom third (name and price in ink); category jewel is a 4px top stripe plus a shape glyph. Price chip: recessed dark pill, brass text |
+| Selected card | brass rim thickens to 3px, amber outer ring (per art bible), "PLACING" brass tag |
 
-## 5. Icons: glossy filled, gold-rimmed (decision)
-**Pick: filled, softly modelled 3D-ish icons with a gold rim.** Justification: the world props (lamps, plants, chairs, appliances) are filled, shaded, outlined-in-darker-tone objects; a thin line icon set would be the single flat/"wireframe" element on screen and would break material consistency. Filled icons also hold small-size legibility better on glossy backgrounds and carry state through colour.
-- Build-card icons (large, 40-48px): the room's own sprite crop or a stylised 3-tone SVG (base, shade, highlight dot), 1.5px dark-tinted outline, soft shadow beneath. Prefer reusing the world prop art, so card and room match for free.
-- Utility icons (tools, top bar, 20-24px): single-colour filled glyph in a gold gradient (`#FFE08A` to `#C48A2C`) with a 1px `#5A3A0F` outline and a 1px top highlight, seated in a round or squircle jewel "button disc".
-- Alerts use fill colour (red/amber discs) plus shape, never colour alone.
-- Cost: needs a rebuilt icon set (about 40 glyphs plus ~25 card icons). Fallback if scope-tight: keep the current line glyphs but render them in solid gold on jewel discs for phase 1, flagged as interim.
+## 5. Icons: glossy filled, brass-rimmed
+Build-bar icons follow art bible section 10: 64px, glossy miniature of the room's story prop on a rounded tile, one specular, soft shadow lower right, clear at 32px. Tile colour is the room family hue at S 40%, so cards match the world for free. Utility icons (20-24px): solid filled glyph in a brass gradient with a 1px `#4A3A12` outline and top highlight, seated in a round charcoal disc with a brass rim. Fallback if scope-tight: current line glyphs filled solid brass on charcoal discs, flagged interim.
 
-## 6. Typography, toasts
-- **Display:** a warm, slightly chunky rounded serif or soft slab for tower name, panel headers, big numbers (candidates: Fraunces SemiBold or Rozha One; confirm licence). Text fill: gold gradient with `text-shadow: 0 2px 0 #5A3A0F`. Matches the brass signs and gilt frames on the sheet.
-- **UI/body:** keep the humanist sans (Lato-like), 500/700, tabular numerals. Cream `#F6ECDA` on lacquer, ink `#3A2418` on cream. No pure white or black. Min 13px body, 11px caps labels with +0.06em tracking.
-- Contrast floor: 4.5:1 body, 3:1 for large/gold display text on jewel; verify per tint.
-- **Toasts:** a "gilt plaque": cream body with a jewel left badge, gold rim, drop shadow, slides in with a small overshoot. Severity = badge jewel (green good, amber warning, red alert) plus icon shape; alert toasts get a 2s pulsing rim glow and stay until dismissed, info toasts 5s. One toast visible at a time (brief section 6). Fire/danger banner: full red-lacquer bar with hazard-gold striping, the only place red fills a wide area.
+## 6. State cues: never colour alone
+Every state carries colour AND at least one of shape, glyph, text, or pattern. No colour-only gem dots: every jewel is a distinct shape.
+| State | Colour | Required non-colour cue |
+|---|---|---|
+| Selected | amber ring | thick 3px rim, "PLACING" or check tag, slight lift |
+| Locked | desaturated, bronze rim `#6E5A3A` | padlock badge, one-line reason text ("Tier III"), 8% diagonal hatch, no sheen |
+| Unaffordable | price chip red fill | warning triangle glyph in chip, "short $X" text; card stays lit |
+| Blocked placement | red rim | prohibition badge and reason line |
+| Success / income | green jewel | check glyph, "+" prefix on numbers |
+| Info | teal jewel | "i" glyph |
+| Warning | amber badge | triangle glyph |
+| Alert | red badge | octagon or "!" glyph, pulsing rim for 2s (static under reduced motion) |
+Jewel shapes: circle = info, diamond = category/neutral, triangle = warning, octagon = alert, check-circle = success. Body text on any disabled state stays at 4.5:1 or better. Acceptance includes a grayscale and colour-blind (deuteran, protan) pass over all states.
 
-## 7. Locked / unaffordable stay readable
-Glossy plus saturated makes "greyed out" ambiguous, so we never rely on opacity alone.
-- **Locked** (tier/requirement): desaturate to 35% (`filter: saturate(.35) brightness(.8)`) but keep text at full contrast; gold rim becomes dull bronze `#6E5A3A`; no sheen strip; a brass **padlock badge** top-right (filled, 16px) plus a one-line reason in the card ("Tier III"). Diagonal hatch overlay at 8% as a texture cue (colour-blind safe).
-- **Unaffordable:** card stays fully saturated and lit (it is buildable later); only the price chip turns alert-red fill with cream text plus a "short $X" tooltip. Red is the single signal; shape cue is the chip's warning glyph.
-- **Blocked placement:** red prohibition badge (as v3), card rim red.
-- Never lower body-text contrast below 4.5:1 on disabled states; the reason text must always be legible.
+## 7. Type and toasts
+- Display: warm rounded serif or soft slab for tower name, headers and big numbers (Fraunces SemiBold or Rozha One; licence check pending). Fill brass gradient, `text-shadow: 0 2px 0 #4A3A12`.
+- Body: humanist sans, 500/700, tabular numerals. Cream on charcoal, ink on cream. Min 13px body, 11px caps labels at +0.06em. Contrast 4.5:1 body, 3:1 large display.
+- Toasts: cream plaque with brass rim and a shaped jewel badge on the left (shape per section 6); one visible at a time; alert stays until dismissed, info 5s. Fire/danger banner: charcoal bar with alert-red badge and hazard striping, the only wide red area.
 
-## 8. Screens follow the system
-- **Main menu:** the hero tower plate is the backdrop, with a vignette in warm brown (not violet). Title in the gold display type on a large lacquer-blue "marquee" panel with brass corner caps; menu entries are stacked jewel buttons (Play = gold primary, others jewel secondary, Quit = red tint, one per jewel colour rule). Optional strip of the sheet's room cutaways as a decorative frieze.
-- **Build menu:** tray = lacquer-blue panel with wood-hi/lo shelf strip as the card ledge (cards "sit" on the wood floor line; echoes room floors). Category tabs as 4. Cards as 4. The helper line sits on a cream strip. Category jewel colour optional later (Work = blue, Living = red, Food = green), as a card top-tint only.
-- **Info panels:** header band in the room's own jewel (office = red/blue per variant, food = green) with gold display title; body on cream content wells with ink text; stat bars are glossy tubes (dark recess, jewel fill with top specular, gold end cap); destructive actions at the bottom as red-tint buttons. Attention list rows = cream rows with jewel icon discs, 2 to 4 words per row (brief section 6).
-- **HUD frame:** keep v3 layout and positions; swap material only. Floor ruler on the right becomes a brass rail with engraved ticks. Speed control = three jewel keys, active = gold.
+## 8. Screens
+- Main menu: hero tower plate backdrop, warm-neutral vignette; title in brass display type on a charcoal marquee panel; Play = brass primary, others secondary, Quit = secondary with a labelled exit glyph.
+- Build menu: charcoal tray, floor-wood strip (`#B88A5A`, AB) as the card ledge; tabs and cards per section 4; helper line on a cream strip.
+- Info panels: charcoal header band with brass display title and a category stripe; cream body wells; stat bars are glossy tubes (dark recess, jewel fill plus numeric value, brass end cap); attention rows are cream rows with shaped icon discs, 2-4 words each.
+- HUD: keep v3 layout and positions, swap material only. Speed control: three charcoal keys, active = brass plus a filled-triangle count.
 
-## 9. Implementation notes and risks
-- All CSS/SVG: gradients, inset shadows, one pseudo-element specular strip per element, SVG icon symbols with shared gradient defs. No filters on panels except `drop-shadow` on icons. `box-shadow` stacks up to 5 layers, cheap when static.
-- Tokens: `--jewel`, `--jewel-deep`, `--gold-hi/-/lo`, `--lip`, `--cream`, `--ink` in the single `ui-tokens` file; the tint classes `.tint-blue|red|green` swap three vars.
-- Risk 1, **gaudiness**: gold everywhere flattens hierarchy. Rule: gold only on rims, primary actions, display numbers and the selected state; never fill large areas with gold.
-- Risk 2, **UI competes with the world**: the world is already maximal-saturation. Mitigate with a calm default (one blue panel colour, cream wells), small panel footprint, and summoned secondary panels.
-- Risk 3, **icon rebuild cost**: see section 5 fallback.
-- Acceptance: retained screenshots (top bar, tool column, build tray, info card, toast, main menu, a locked and an unaffordable card) in `production/qa/evidence/`, plus a grayscale check that states (locked, selected, unaffordable) remain distinguishable.
+## 9. Implementation and acceptance
+- Gradients, inset shadows, one specular element per panel, shared SVG gradient defs. Tokens in the single `ui-tokens` file: `--charcoal(-hi/-lo)`, `--brass(-hi/-lo)`, `--cream`, `--ink`, `--lip`, plus jewel and signal tokens. Godot: StyleBoxFlat/texture styleboxes via a Theme resource; no per-panel blur.
+- Risks: brass everywhere flattens hierarchy (follow the gold rule in section 2); jewel creep (accents stay small); icon rebuild cost (section 5 fallback).
+- Acceptance: retained screenshots in `production/qa/evidence/` (top bar, tool column, build tray, info card, toast, main menu, a locked and an unaffordable card), plus the grayscale and colour-blind pass.
 
-## 10. Decisions for Tsuda
-1. Lacquer-blue as default panel jewel (red/green as tint classes)? Recommended.
-2. Filled glossy icons (recommended) vs interim gold-on-disc line glyphs?
-3. Cream content wells for dense text inside lacquer panels? Recommended for legibility.
-4. Confirm display typeface (needs licence check).
+## 10. Open items
+1. Display typeface: confirm and clear licence.
+2. Eyedropper-verify UI-only hexes against art bible plates; jewel-green and ink are not in the bible.
+3. Whether the art bible should adopt the jewel tokens (art-director to propose; bible edit not made here).

@@ -1,5 +1,7 @@
 # OpenTower Premium Look Brief v0.1
 
+> SUPERSEDED (2026-12-17) by `design/ui/ui-glossy3d-alignment.md` (neutral charcoal-and-brass panel look, Tsuda's decision). Kept as archive; do not rewrite.
+
 Status: proposal for Tsuda. Supersedes the three-style approach in `world-art-direction.md` (gouache, ink-wash, midcentury print) as the target look. Those documents stay as archive; their structural rules (hero rule 0.1, room-kit 0.4, room type table 0.5, time-of-day state machine 0.6) are KEPT and reused here.
 
 Trigger: Tsuda rejected all three v2 HUD mockups (`/mnt/project-files/ui-mockups/v2/03-hud-*.png`) and the original `03-hud.png`: "None of them work. I want polished, crisp graphics. Make this visually stunning."
