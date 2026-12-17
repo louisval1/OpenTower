@@ -116,3 +116,27 @@ static func compute(viewport_size: Vector2, insets: Dictionary, p: Dictionary = 
 		out["card"] = Rect2(Vector2(card_left, free_top), Vector2(w, h))
 	out["world"] = Rect2(safe.position.x, free_top, safe.size.x, maxf(0.0, free_bottom - free_top))
 	return out
+
+
+## Virtual widths under this get the compact top bar (phones; spec: touch layout, narrow widths).
+const COMPACT_W: float = 600.0
+## Top edge of the left tool rail: just below the top bar (never above `RAIL_MIN_TOP`).
+const RAIL_MIN_TOP: float = 76.0
+
+
+## True when the top bar must use its compact form: a virtual width under COMPACT_W, or a touch portrait
+## viewport no wider than the Auto UI scale's narrowest virtual width (AUTO_MIN_W), where the full bar overflows.
+static func is_compact(vp: Vector2, touch: bool) -> bool:
+	if vp.x <= 0.0:
+		return false
+	return vp.x < COMPACT_W or (touch and vp.y > vp.x and vp.x <= AUTO_MIN_W)
+
+
+## Y of the left tool rail: GAP below the top bar's bottom edge, at least RAIL_MIN_TOP.
+static func rail_top(top_bar_bottom: float) -> float:
+	return maxf(RAIL_MIN_TOP, top_bar_bottom + GAP)
+
+
+## Funds plate minimum width: narrower in the compact bar (the value label ellipsizes).
+static func funds_plate_w(compact: bool) -> float:
+	return 88.0 if compact else 128.0
