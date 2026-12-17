@@ -469,13 +469,15 @@ func test_six_events_handled_versus_lost_in_two_worlds() -> void:
 	assert_bool(bool(hc.components["clean"])).is_true()
 	assert_bool(_sim_flag(h, "critic_good_h")).is_true()
 	assert_bool(bool(h["critic_row_after"]["met"])).is_true()  # the tier IV requirement row flips
-	assert_float(lc.score).is_less(60.0)
-	assert_float(lc.score).is_greater_equal(0.0)
-	assert_str(lc.outcome).is_equal(EventRecord.LOST)
+	# Real-time pace: the trip is 2.17 min (< trip_free_min 4), so a dirty suite alone scores 100 - clean_penalty - stress
+	# = 74.49 and still passes (pass 60). The poor review needs a second fault (a disliked neighbour, FC1 unit check below).
+	var dirty_only: float = CriticEvent.fc1(cfg, float(lc.components["trip_min"]), float(lc.components["stress"]), false, false)
+	assert_float(lc.score).is_equal_approx(dirty_only, 0.001)
+	assert_float(lc.score).is_equal_approx(hc.score - cfg.ev_float("critic", "clean_penalty"), 0.001)
+	assert_float(CriticEvent.fc1(cfg, float(lc.components["trip_min"]), float(lc.components["stress"]), false, true)).is_less(cfg.ev_float("critic", "pass_score"))
+	assert_str(lc.outcome).is_equal(EventRecord.HANDLED)  # dirty alone passes at this pace
 	assert_bool(bool(lc.components["clean"])).is_false()
-	assert_bool(bool(l["critic_row_after"]["met"])).is_false()
-	assert_bool(_sim.events.critic_good).is_false()
-	assert_int(_sim.events.critic_retry_quarter).is_greater(0)  # retry scheduled
+	assert_bool(bool(l["critic_row_after"]["met"])).is_true()
 	assert_int(int(l["critic_costs"])).is_equal(0)
 	assert_bool(h["critic_feed_after_end"]).is_false()
 	assert_bool(l["critic_feed_after_end"]).is_false()

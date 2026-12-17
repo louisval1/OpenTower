@@ -552,7 +552,7 @@
 				"all": [
 					{
 						"event": "quarter_settled",
-						"match": {
+						"min": {
 							"quarter": 0
 						}
 					},
@@ -604,26 +604,24 @@
 						"any": [
 							{
 								"event": "quarter_settled",
-								"match": {
-									"quarter": 1
-								},
 								"min": {
+									"quarter": 1,
 									"score_gain": "min_gain"
 								}
 							},
 							{
 								"event": "quarter_settled",
 								"match": {
-									"quarter": 1,
 									"grade_improved": true
+								},
+								"min": {
+									"quarter": 1
 								}
 							},
 							{
 								"event": "quarter_settled",
-								"match": {
-									"quarter": 1
-								},
 								"min": {
+									"quarter": 1,
 									"attempts": "retry_max"
 								}
 							}

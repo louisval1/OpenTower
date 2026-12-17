@@ -43,6 +43,10 @@ var _failed_by_q: Array[int] = []
 var _served: Dictionary = {}
 var _stress_sum: float = 0.0
 var _stress_n: int = 0
+## 20:00 weekday stress sums of the neighbour pair (floor 58 x34 quiet, floor 59 x72 under the plant) and sample count.
+var _s58_sum: float = 0.0
+var _s59_sum: float = 0.0
+var _s_pair_n: int = 0
 var _stress_from_day: int = 0
 var _shaft_waits: Array[String] = []
 
@@ -173,7 +177,9 @@ func _run_sampled(total: int, offset: int = 0) -> void:
 	for i: int in range(total):
 		if (i + offset) % mpd == mpd - 1:
 			_sample((i + offset) / mpd)
-		if (i + offset) % mpd == 17 * 60:
+		if (i + offset) % mpd == 20 * 60:
+			_sample_pair((i + offset) / mpd)
+		if (i + offset) % mpd == 8 * 60:
 			_sample_stress((i + offset) / mpd)
 		_sim.step_minute()
 
@@ -193,7 +199,7 @@ func _sample(day: int) -> void:
 		_shaft_waits.append("d%d " % day + ", ".join(line))
 
 
-## Defined stress sample: mean tenant stress (recovery included) of offices on floors 1-10 at 17:00 on a
+## Defined stress sample: mean tenant stress (recovery included) of offices on floors 1-10 at 08:00 on a
 ## weekday from `_stress_from_day`. The start-of-day rent stress mostly recovers at home overnight, so a
 ## 23:59 or weekend sample would hide it.
 func _sample_stress(day: int) -> void:
@@ -203,6 +209,20 @@ func _sample_stress(day: int) -> void:
 		if po.def_id == "office" and po.cell.y >= 1 and po.cell.y <= 10:
 			_stress_sum += _mean_stress(po)
 			_stress_n += 1
+
+
+## Neighbour pair sample at 20:00 on a weekday. Measured (r7): the neighbour nuisance (2.0 dislike weight) shows
+## as 8.4 stress at 59/x72 at 20:00 and 0.0 at 58/x34; at 17:00 and 06:00 both read 0.0 (recovered) and at
+## 08:00 both read ~4.3 (commute), so those hours cannot show it at the real-time pace.
+func _sample_pair(day: int) -> void:
+	if _sim.config.is_weekend(day):
+		return
+	var p58: TowerModel.Placement = _first_at("office", 58, 34)
+	var p59: TowerModel.Placement = _first_at("office", 59, 72)
+	if p58 != null and p59 != null and _sim.facility_state(p58.uid) != null and _sim.facility_state(p59.uid) != null:
+		_s58_sum += _mean_stress(p58)
+		_s59_sum += _mean_stress(p59)
+		_s_pair_n += 1
 
 
 func _run_quarters(quarters: int) -> void:
@@ -294,7 +314,9 @@ func test_sky_tower_five_quarters_meets_the_session_assertions() -> void:
 	var o59: TowerModel.Placement = _first_at("office", 59, 72)
 	assert_float(_sim.neighbour_dl(o59.uid).x).is_greater_equal(2.0)
 	assert_float(_sim.rent_mult_n(o59.uid)).is_less(1.0)
-	assert_float(_mean_stress(o59)).is_greater(_mean_stress(o58))
+	## Compared at the 20:00 weekday sample (the 06:00 end-of-run state has recovered overnight, both 0.0).
+	assert_int(_s_pair_n).is_greater(0)
+	assert_float(_s59_sum / float(_s_pair_n)).is_greater(_s58_sum / float(_s_pair_n))
 	# (g) funds and tier
 	for row: Dictionary in _trace:
 		assert_int(int(row["funds"])).is_greater_equal(0)

@@ -366,7 +366,6 @@ func _play_until(target: String) -> void:
 	var guard: int = 0
 	while _step() != target and _step() != "" and guard < 40:
 		var before: String = _step()
-		print("DBG start %s min=%d" % [before, _minute()])
 		_do(before)
 		assert_str(_step()).override_failure_message("step %s did not advance" % before).is_not_equal(before)
 		guard += 1
@@ -689,10 +688,15 @@ func test_bug_reports_opened_before_t11_count_when_it_starts() -> void:
 	_hud.finance_report_toggled.emit(true)
 	_hud.tower_report_toggled.emit(true)
 	_do("t09")
-	_do("t16")
-	_expect_step("t11")
-	_host.stager.fast_forward()  # quarter 0 settles; no further report toggles
+	# t16 by hand (not _do_t16): its trailing expectation is t11, which here completes on the spot.
+	_place("snack_bar", Vector2i(X0 + 12, 0))
+	_synth("t16")
+	_emit("lunch_served", {"uid": 1})
+	# Real-time pace (quarter = 2 days): quarter 0 has already settled during the earlier steps, and the probe
+	# replays it with the two early report toggles when T11 starts, so T11 completes at once without any
+	# further report toggle. If the early toggles were forgotten the guide would still sit on t11.
 	assert_str(_step()).override_failure_message("reports opened earlier were forgotten").is_not_equal("t11")
+	assert_array(_completed()).contains(["t11"])
 
 
 func test_bug_t04_completes_when_floor_2_office_is_reachable_by_any_route() -> void:
