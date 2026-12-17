@@ -294,9 +294,24 @@ func toggle_log() -> void:
 
 
 func set_log_open(on: bool) -> void:
+	if on:
+		_fit_log_to_viewport()
 	_log_win.visible = on
 	if on:
 		refresh_log()
+
+
+## Size the log window never exceeds: LOG_SIZE shrunk to fit inside the viewport with a margin.
+static func log_size_for(vp: Vector2) -> Vector2:
+	return Vector2(minf(LOG_SIZE.x, maxf(vp.x - 16.0, 0.0)), minf(LOG_SIZE.y, maxf(vp.y - 16.0, 0.0)))
+
+
+func _fit_log_to_viewport() -> void:
+	var vp := Vector2(1280.0, 720.0)
+	if is_inside_tree():
+		vp = get_viewport().get_visible_rect().size
+	_log_win.custom_minimum_size = log_size_for(vp)
+	_log_win.size = _log_win.custom_minimum_size
 
 
 ## Hides the auto-slow banner.
@@ -312,10 +327,29 @@ func is_banner_visible() -> bool:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
+	if k != null and k.pressed and not k.echo and k.keycode == KEY_ESCAPE and is_log_open():
+		set_log_open(false)  # Esc closes the log before the pause menu or tray see it
+		get_viewport().set_input_as_handled()
+		return
 	if k != null and k.pressed and not k.echo and k.keycode == KEY_E and not k.ctrl_pressed \
 			and not k.alt_pressed and not k.shift_pressed and not k.meta_pressed:
 		toggle_log()
 		get_viewport().set_input_as_handled()
+
+
+## A press outside the open log window closes it (mouse or touch). Presses the HUD consumed never arrive.
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_log_open():
+		return
+	var pos := Vector2.ZERO
+	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+		pos = (event as InputEventMouseButton).position
+	elif event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
+		pos = (event as InputEventScreenTouch).position
+	else:
+		return
+	if not _log_win.get_global_rect().has_point(pos):
+		set_log_open(false)
 
 
 func _on_event_started(rec: EventRecord) -> void:

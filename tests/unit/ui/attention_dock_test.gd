@@ -115,3 +115,74 @@ func test_hud_default_folded_in_real_layout() -> void:
 	await get_tree().process_frame
 	assert_bool(ui.is_user_collapsed()).is_true()
 	assert_bool(ui._icon.visible).is_true()
+
+
+func _esc() -> InputEventKey:
+	var e := InputEventKey.new()
+	e.keycode = KEY_ESCAPE
+	e.pressed = true
+	return e
+
+
+func test_icon_expands_dock_when_user_folded_and_layout_fits() -> void:
+	var ui: EventsUi = _ui_with_sim()[0]
+	ui._icon.pressed.emit()
+	assert_bool(ui.is_log_open()).is_false()
+	assert_bool(ui._dock.visible).is_true()
+
+
+func test_icon_opens_log_only_when_layout_forces_collapse() -> void:
+	var ui: EventsUi = _ui_with_sim()[0]
+	ui.set_dock_rect(Rect2(76.0, 68.0, 48.0, 48.0), true)
+	ui._icon.pressed.emit()
+	assert_bool(ui.is_log_open()).is_true()
+	assert_bool(ui.is_user_collapsed()).is_true()
+
+
+func test_esc_closes_log() -> void:
+	var ui: EventsUi = _ui_with_sim()[0]
+	ui.set_log_open(true)
+	ui._unhandled_key_input(_esc())
+	assert_bool(ui.is_log_open()).is_false()
+
+
+func test_press_outside_closes_log_and_inside_keeps_it() -> void:
+	var ui: EventsUi = _ui_with_sim()[0]
+	ui.set_log_open(true)
+	var inside := InputEventMouseButton.new()
+	inside.pressed = true
+	inside.button_index = MOUSE_BUTTON_LEFT
+	inside.position = ui._log_win.get_global_rect().get_center()
+	ui._unhandled_input(inside)
+	assert_bool(ui.is_log_open()).is_true()
+	var outside := inside.duplicate() as InputEventMouseButton
+	outside.position = Vector2(-50.0, -50.0)
+	ui._unhandled_input(outside)
+	assert_bool(ui.is_log_open()).is_false()
+
+
+func test_log_size_fits_small_viewport() -> void:
+	var s := EventsUi.log_size_for(Vector2(800.0, 600.0))
+	assert_float(s.x).is_less_equal(800.0)
+	assert_float(s.y).is_less_equal(600.0)
+	assert_vector(EventsUi.log_size_for(Vector2(1920.0, 1080.0))).is_equal(EventsUi.LOG_SIZE)
+
+
+func test_expanded_empty_dock_shows_all_quiet() -> void:
+	var ui: EventsUi = _ui_with_sim()[0]
+	ui.set_user_collapsed(false)
+	assert_bool(ui._empty.visible).is_true()
+	assert_str(ui._empty.text).is_not_empty()
+
+
+func test_esc_closing_tray_releases_tab_focus() -> void:
+	var pair := _hud()
+	var hud: Hud = pair[0]
+	hud.open_tray("structure")
+	var tab: Control = null
+	for id: String in hud._tab_buttons:
+		tab = hud._tab_buttons[id]
+		break
+	tab.grab_focus()
+	hud._unhandled_key_input(_esc())
+	assert_bool(tab.has_focus()).is_false()
