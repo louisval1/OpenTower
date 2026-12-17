@@ -14,7 +14,7 @@
 		72,
 		96
 	],
-	"service_lift_x": 112,
+	"service_lift_x": 110,
 	"h_max": 29,
 	"wait_add_car_frac": 0.5,
 	"max_cars_per_day": 3,
@@ -54,8 +54,8 @@
 	"max_quarters": 80,
 	"wall_limit_run_s": 1500,
 	"bankrupt_negative_quarters": 2,
-	"tier_cap": 3,
-	"not_implemented_from_tier": 4,
+	"tier_cap": 5,
+	"not_implemented_from_tier": 6,
 	"peak_sample_minutes": [
 		570,
 		1110
@@ -98,9 +98,39 @@
 	],
 	"stairs_reserved_width": 12,
 	"apartment_office_ratio": 3,
+	"apartment_office_ratio_pre_t3": 0.1,
+	"hotel_floor_frac_pre_t3": 0.1,
 	"residential_food_mult": 1.25,
 	"hotel_floor_frac": 0.6,
 	"rooms_per_crew": 20,
 	"penthouse_min_floor": 20,
-	"max_hotel_rooms_per_floor": 20
+	"max_hotel_rooms_per_floor": 20,
+	"h_max_sky": 99,
+	"sky_every": 30,
+	"express_x": 114,
+	"express_w": 6,
+	"upper_gaps": [
+		[
+			0,
+			25
+		],
+		[
+			29,
+			20
+		],
+		[
+			53,
+			20
+		],
+		[
+			77,
+			20
+		],
+		[
+			101,
+			19
+		]
+	],
+	"condo_res_share": 0.56,
+	"condo_mix_margin": 0.04
 }

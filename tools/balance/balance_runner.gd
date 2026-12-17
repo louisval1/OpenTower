@@ -218,6 +218,15 @@ func _finish_summary(summary: Dictionary, s: BalanceSession, strategy: BalanceSt
 	summary["working_floor"] = s.working_floor
 	summary["lifts_state_hash"] = s.sim.lifts.state_hash()
 	summary["strategy_name"] = strategy.id()
+	summary["final_tier"] = s.sim.tier()
+	summary["express_top"] = s.express_top
+	summary["sky_note"] = s.sky_note
+	summary["missing_build_ids"] = s.missing_ids
+	var unmet: Array[String] = []
+	for r: Dictionary in (s.sim.tier_progress()["rows"] as Array):
+		if not bool(r["met"]):
+			unmet.append(str(r["id"]))
+	summary["unmet_final"] = unmet
 	if end_reason == "stuck":
 		summary["stuck_cause"] = stuck_cause(s)
 
