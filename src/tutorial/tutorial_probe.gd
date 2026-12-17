@@ -124,18 +124,20 @@ func sample_wait_baseline() -> float:
 
 
 ## Samples the wait again after a re-run of the peak window and emits `wait_improved` with
-## {gain_pct, tries, baseline_s, wait_s}; gain_pct is percent lower than the baseline (negative = worse).
-## A 0.0 sample on either side (no boardings) gives no verdict: nothing is emitted, tries do not count,
-## and false is returned.
+## {gain_pct, tries, baseline_s, wait_s, reason}; gain_pct is percent lower than the baseline (negative =
+## worse), reason is "verdict". A 0.0 sample on either side (no boardings, or no baseline) is a try with
+## reason "no_data" and gain_pct 0.0, so `retry_max` is still reached and the step never gets stuck
+## (spec 10). Returns false only without a sim (nothing is emitted).
 func sample_wait_rerun() -> bool:
-	if _sim == null or _wait_baseline_s <= 0.0:
+	if _sim == null:
 		return false
 	var now_s: float = _sim.lift_avg_wait_tower_s()
-	if now_s <= 0.0:
-		return false
 	_wait_tries += 1
+	if now_s <= 0.0 or _wait_baseline_s <= 0.0:
+		return emit_event("wait_improved", {"gain_pct": 0.0, "tries": _wait_tries,
+				"baseline_s": _wait_baseline_s, "wait_s": maxf(now_s, 0.0), "reason": "no_data"})
 	return emit_event("wait_improved", {"gain_pct": (_wait_baseline_s - now_s) / _wait_baseline_s * 100.0,
-			"tries": _wait_tries, "baseline_s": _wait_baseline_s, "wait_s": now_s})
+			"tries": _wait_tries, "baseline_s": _wait_baseline_s, "wait_s": now_s, "reason": "verdict"})
 
 
 func _on_reachability_changed(uid: int, reachable: bool) -> void:

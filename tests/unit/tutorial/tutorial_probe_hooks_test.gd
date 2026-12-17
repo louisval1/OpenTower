@@ -103,18 +103,31 @@ func test_unbind_stops_reachability_events() -> void:
 
 # --- wait_improved -------------------------------------------------------------------------------------
 
-func test_zero_wait_gives_no_verdict() -> void:
+func test_zero_wait_counts_a_no_data_try() -> void:
 	var s: WaitSim = _wait_sim()
 	s.wait_s = 0.0
 	assert_float(_probe.sample_wait_baseline()).is_equal(0.0)
 	s.wait_s = 10.0
-	assert_bool(_probe.sample_wait_rerun()).is_false()  # no baseline
-	assert_array(_named("wait_improved")).is_empty()
+	assert_bool(_probe.sample_wait_rerun()).is_true()  # no baseline: a try, not a verdict
 	s.wait_s = 20.0
 	assert_float(_probe.sample_wait_baseline()).is_equal(20.0)
 	s.wait_s = 0.0
-	assert_bool(_probe.sample_wait_rerun()).is_false()  # nobody boarded in the re-run
-	assert_array(_named("wait_improved")).is_empty()
+	assert_bool(_probe.sample_wait_rerun()).is_true()  # nobody boarded in the re-run
+	var got: Array[Dictionary] = _named("wait_improved")
+	assert_int(got.size()).is_equal(2)
+	assert_str(str(got[0]["reason"])).is_equal("no_data")
+	assert_str(str(got[1]["reason"])).is_equal("no_data")
+	assert_float(float(got[1]["gain_pct"])).is_equal(0.0)
+	assert_int(int(got[1]["tries"])).is_equal(1)
+
+
+func test_no_data_tries_accumulate_to_retry_max() -> void:
+	var s: WaitSim = _wait_sim()
+	s.wait_s = 0.0
+	_probe.sample_wait_baseline()
+	_probe.sample_wait_rerun()
+	_probe.sample_wait_rerun()
+	assert_int(int(_named("wait_improved")[1]["tries"])).is_equal(2)
 
 
 func test_improvement_reports_gain_pct_and_try_count() -> void:
@@ -129,6 +142,7 @@ func test_improvement_reports_gain_pct_and_try_count() -> void:
 	assert_int(int(got[0]["tries"])).is_equal(1)
 	assert_float(float(got[0]["baseline_s"])).is_equal(20.0)
 	assert_float(float(got[0]["wait_s"])).is_equal(15.0)
+	assert_str(str(got[0]["reason"])).is_equal("verdict")
 
 
 func test_worse_wait_is_a_negative_gain_and_tries_accumulate() -> void:

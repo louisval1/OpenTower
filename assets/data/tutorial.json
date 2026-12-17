@@ -376,6 +376,7 @@
 			],
 			"stop_day": 1,
 			"stop_minute": 570,
+			"on_end_sample": "wait_baseline",
 			"min_queued": 4,
 			"extra_offices_key": "tutorial_extra_floor_offices",
 			"target_id": "hud.lift.button"
@@ -387,7 +388,7 @@
 			"needs": [
 				"lift_shaft"
 			],
-			"pause": "paused",
+			"pause": "run_until",
 			"trigger": {
 				"all": [
 					{
@@ -426,6 +427,8 @@
 			],
 			"gain_pct": 15,
 			"retry_max": 2,
+			"rerun_start_minute": 480,
+			"rerun_end_minute": 570,
 			"target_id": "hud.window.lift_editor"
 		},
 		"t09": {

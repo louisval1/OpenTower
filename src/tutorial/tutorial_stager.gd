@@ -38,6 +38,10 @@ var _seeded: bool = false
 var _saved_speed: int = -1  ## Speed the player had before the first paused step (-1 none).
 var _target: Dictionary = {}  ## {step, minute, quarter, pause, hit}; empty when the step has no stop.
 var _last_step_id: String = ""
+var _window_armed: bool = false  ## A T08 re-run window start was seen; its end takes the wait sample.
+
+## Tutorial probe that takes the lift wait samples (`on_end_sample`, `rerun_*_minute`). Unset = no sampling.
+var probe: TutorialProbe = null
 
 
 ## Wires the stager to the controller (pause policy, funds floor, needs gate). Call before start().
@@ -114,6 +118,7 @@ func _is_pristine() -> bool:
 
 func _on_step_started(id: String) -> void:
 	_target = {}
+	_window_armed = false
 	var s: Dictionary = _cfg.step(id)
 	var policy: String = str(s.get("pause", "free"))
 	if _sim != null:
@@ -144,6 +149,7 @@ func _arm_target(id: String, s: Dictionary, pause: bool) -> void:
 
 
 func _on_minute(minute: int) -> void:
+	_tick_rerun_window(minute)
 	if _target.is_empty() or bool(_target["hit"]):
 		return
 	if int(_target["minute"]) >= 0 and minute >= int(_target["minute"]):
@@ -162,6 +168,28 @@ func _reach_target() -> void:
 	if bool(_target["pause"]):
 		_sim.set_speed(0)  # once; the player may unpause and the tutorial does not fight it
 		auto_paused.emit(str(_target["step"]))
+
+
+## Spec T08 / 10: a step with `rerun_start_minute` and `rerun_end_minute` (minute of day) is a re-run of the
+## peak window. Crossing the start arms it; crossing the end takes one wait sample through the probe, which
+## emits `wait_improved` (a real verdict, or `no_data` when nobody boarded, so retry_max always ends it).
+func _tick_rerun_window(minute: int) -> void:
+	if probe == null or _controller == null:
+		return
+	var id: String = _controller.current_step()
+	var s: Dictionary = _cfg.step(id)
+	if id.is_empty() or not s.has("rerun_start_minute") or not s.has("rerun_end_minute"):
+		return
+	var tod: int = minute % int(_sim.config.minutes_per_day)
+	if tod == int(s["rerun_start_minute"]):
+		_window_armed = true
+	elif tod == int(s["rerun_end_minute"]) and _window_armed:
+		_window_armed = false
+		probe.sample_wait_rerun()
+		# run_until step: the re-run window is the stop. Pause once at its end (the player may resume).
+		if str(s.get("pause", "")) == "run_until":
+			_sim.set_speed(0)
+			auto_paused.emit(id)
 
 
 ## True when the current step has a stop (minute or quarter) that was reached.
@@ -205,6 +233,9 @@ func fast_forward() -> int:
 
 func _on_step_left(id: String, _reason: String = "") -> void:
 	_target = {}
+	_window_armed = false
+	if probe != null and str(_cfg.step(id).get("on_end_sample", "")) == "wait_baseline":
+		probe.sample_wait_baseline()  # T07's peak window is measured: the T08 comparison base
 	if id != _last_step_id:  # the hand-over card is not a build step
 		check_funds_floor(id)
 
