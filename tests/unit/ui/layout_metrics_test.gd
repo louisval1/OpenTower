@@ -94,3 +94,48 @@ func test_cluster_and_card_clear_ruler_and_minimap() -> void:
 		for r in [m["cluster"], m["card"]]:
 			assert_bool((r as Rect2).intersects(ruler)).is_false()
 			assert_bool((r as Rect2).intersects(mini)).is_false()
+
+
+const TABLETS: Array[Vector2] = [Vector2(1024, 768), Vector2(1180, 820), Vector2(1194, 834),
+		Vector2(820, 1180), Vector2(768, 1024)]
+
+
+func test_tablet_hud_rects_do_not_overlap() -> void:
+	for vp in TABLETS:
+		var portrait := vp.y > vp.x
+		var ins := LayoutMetrics.insets_from(Rect2i(), Vector2i.ZERO, false)
+		var bottom_h := 124.0 if portrait else 208.0
+		var top_h := 56.0
+		var p := {"top_h": top_h, "bottom_h": bottom_h, "cluster": Vector2(380, 200), "rail_w": 60.0,
+				"card": Vector2(320, 900)}
+		var bar_top := vp.y - float(ins["bottom"]) - bottom_h
+		var top_bottom := float(ins["top"]) + top_h
+		var ruler := FloorRuler.layout_rect(vp, LayoutMetrics.ruler_top(top_bottom), vp.y - (bar_top - 8.0 - Minimap.control_size(false).y) + 8.0, 8.0)
+		var msize := Minimap.control_size(false)
+		var mini := Minimap.dock_rect(vp, msize, bar_top, 8.0)
+		p["reserved"] = [ruler, mini]
+		var m := LayoutMetrics.compute(vp, ins, p)
+		var rail := Rect2(8.0, LayoutMetrics.rail_top(top_bottom), 60.0, 300.0)
+		var att := LayoutMetrics.attention_rect(vp, ins, top_bottom, 60.0, [ruler, mini, m["cluster"]])
+		var sheet := FacilityInspector.layout_mode(vp, true) == FacilityInspector.Mode.SHEET
+		var reserve := bottom_h + (200.0 + 8.0 if sheet else msize.y + 8.0 + 200.0 + 8.0)
+		var insp := FacilityInspector.panel_rect(vp, ins, top_bottom, reserve, 4000.0, true, 68.0,
+				vp.x - ruler.position.x - float(ins["right"]) + LayoutMetrics.GAP)
+		var named := {"top": m["top_bar"], "bottom": m["bottom_bar"], "rail": rail, "attention": att["rect"],
+				"ruler": ruler, "minimap": mini, "cluster": m["cluster"], "inspector": insp}
+		var keys: Array = named.keys()
+		for i in keys.size():
+			for j in range(i + 1, keys.size()):
+				var a: Rect2 = named[keys[i]]
+				var b: Rect2 = named[keys[j]]
+				# The inspector card sits left of the ruler by design only when it is not the right-edge dock.
+				assert_bool(a.intersects(b)).override_failure_message(
+						"%s overlaps %s at %s" % [keys[i], keys[j], vp]).is_false()
+		assert_float((att["rect"] as Rect2).size.x).is_greater_equal(48.0)
+
+
+func test_run_handle_clamped_left_of_limit() -> void:
+	var c := RunHandles.center_for(Vector2(390, 100), RunHandles.Handle.RIGHT, 400.0)
+	assert_float(c.x + RunHandles.HANDLE_PX * 0.5).is_less_equal(400.0)
+	assert_float(RunHandles.center_for(Vector2(100, 100), RunHandles.Handle.RIGHT, 400.0).x).is_equal(124.0)
+	assert_int(RunHandles.hit_test(c, Vector2(300, 100), Vector2(390, 100), 400.0)).is_equal(RunHandles.Handle.RIGHT)

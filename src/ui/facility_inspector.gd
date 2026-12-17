@@ -96,9 +96,9 @@ static func layout_mode(viewport: Vector2, touch: bool) -> Mode:
 ## panel must not cover, `want_h` the content height. DOCKED hugs the content, SHEET is at most 60% of the
 ## free height, SIDE fills the free height. Always inside the safe area.
 static func panel_rect(viewport: Vector2, insets: Dictionary, top_y: float, bottom_reserve: float,
-		want_h: float, touch: bool) -> Rect2:
-	var left: float = float(insets["left"])
-	var right: float = viewport.x - float(insets["right"])
+		want_h: float, touch: bool, left_reserve: float = 0.0, right_reserve: float = 0.0) -> Rect2:
+	var left: float = float(insets["left"]) + left_reserve
+	var right: float = viewport.x - float(insets["right"]) - right_reserve
 	var free_top: float = top_y + GAP
 	var free_bottom: float = viewport.y - float(insets["bottom"]) - bottom_reserve
 	var free_h: float = maxf(0.0, free_bottom - free_top)
