@@ -5,6 +5,7 @@ extends RefCounted
 
 signal changed
 signal funds_changed(funds: int)
+signal rent_level_changed(uid: int, level: String)  ## A placement's rent level was set (no re-plan, `version` is untouched).
 
 enum Result {
 	OK, UNKNOWN_ITEM, LOCKED, NO_FUNDS, OUT_OF_LOT, WRONG_FLOOR, NO_SUPPORT,
@@ -42,6 +43,8 @@ var catalog: FacilityCatalog
 var version: int = 0
 var funds: int = 0
 var tier: int = 1
+## Incremented when only economy settings change (rent levels); route caches do not key on it.
+var econ_version: int = 0
 ## Money spent on building and money refunded (bulldoze, undo, car removal) since the last take_construction_totals().
 var construction_spent: int = 0
 var construction_refunded: int = 0
@@ -299,6 +302,51 @@ func undo() -> bool:
 ## True when there is something to undo.
 func can_undo() -> bool:
 	return not _undo_stack.is_empty()
+
+
+## Placement by uid, or null.
+func placement(uid: int) -> Placement:
+	return _placements.get(uid, null) as Placement
+
+
+## True when the placement earns money from its price (rent, sale, night, visit or fee), so a rent level applies.
+func rent_level_applies(uid: int) -> bool:
+	var pl: Placement = placement(uid)
+	if pl == null:
+		return false
+	var def: FacilityDef = catalog.get_def(pl.def_id)
+	if def == null:
+		return false
+	for key: String in ["rent_per_quarter", "sale_price", "price_per_night", "price_per_visit", "fee_per_visit"]:
+		if int(def.sim.get(key, 0)) > 0:
+			return true
+	return false
+
+
+## Rent level of a placement ("normal" when unset or unknown uid).
+func rent_level(uid: int) -> String:
+	var pl: Placement = placement(uid)
+	if pl == null:
+		return RentLevels.NORMAL
+	return str(pl.config.get("rent_level", RentLevels.NORMAL))
+
+
+## Sets the rent level (low, normal, high). False for an unknown uid, an invalid level or a facility
+## that earns nothing. Bumps `econ_version` (not `version`: no re-plan), clears undo and emits `rent_level_changed`.
+func set_rent_level(uid: int, level: String) -> bool:
+	if not RentLevels.is_valid(level) or not rent_level_applies(uid):
+		return false
+	var pl: Placement = placement(uid)
+	if rent_level(uid) == level:
+		return true
+	if level == RentLevels.NORMAL:
+		pl.config.erase("rent_level")
+	else:
+		pl.config["rent_level"] = level
+	econ_version += 1
+	_undo_stack.clear()
+	rent_level_changed.emit(uid, level)
+	return true
 
 
 ## Structure id at a cell ("" none, else "lobby"/"floor").

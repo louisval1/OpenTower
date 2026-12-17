@@ -90,6 +90,8 @@ var crowd: CrowdMap
 var settlement: Settlement = Settlement.new()
 var prestige: PrestigeConfig  ## Tier data; a config without rows disables the tier check.
 var tier_state: TierState = TierState.new()
+var neighbours: NeighbourModel = NeighbourModel.new()  ## Matrix and FN1/FN2 (spec m5 3.8); tests may replace it.
+var rent_levels: RentLevels = RentLevels.new()  ## Level table (spec m5 3.9).
 
 var _persons: Dictionary = {}  ## uid -> Person (insertion order = ascending uid)
 var _states: Dictionary = {}  ## placement uid -> FacilityState
@@ -110,6 +112,8 @@ var _visitors_served_day: int = 0  ## Distinct visitors served today (census wei
 var _park_mult: float = 1.0  ## Car park effect, refreshed at each daily roll.
 var _park_fee: int = 0
 var _park_acc: float = 0.0  ## Fractional parking fees not posted yet.
+var _nb_cache: Dictionary = {}  ## placement uid -> Vector2(D, L); rebuilt when the model version changes
+var _nb_version: int = -1
 var _enq_floor: int = 0  ## Earliest minute _enqueue may use (now + 1 while lift events are handled).
 
 
@@ -120,6 +124,8 @@ func _init(p_model: TowerModel, p_config: SimConfig, p_prestige: PrestigeConfig 
 	if prestige.loaded:
 		settlement.max_history = prestige.finance_history_quarters
 	clock = SimClock.new(config)
+	neighbours = NeighbourModel.load_default()
+	rent_levels = RentLevels.load_default()
 	lifts = LiftSystem.new(model, config)
 	lifts.peak_windows = prestige.peak_windows
 	planner = RoutePlanner.new(model, config, lifts)
@@ -338,6 +344,7 @@ func _on_midnight(day: int) -> void:
 			fs2.occupied_days += 1
 	for uid: int in _persons:
 		_schedule_day_events(_persons[uid] as Person, day, _now - 1)
+	_apply_neighbour_stress_tenants()
 	_roll_visits(day)
 
 
@@ -368,6 +375,7 @@ func _run_tenancy(day: int) -> void:
 			fs.vacancy = FacilityState.Vacancy.UNREACHABLE
 			continue
 		_move_in(pl, fs, fsim)
+	_apply_rent_start_stress()
 	model.set_population(_persons.size())
 
 
@@ -376,8 +384,9 @@ func _move_in(pl: TowerModel.Placement, fs: FacilityState, fsim: FacilitySim) ->
 	fs.vacancy = FacilityState.Vacancy.NONE
 	if fsim.sale_price > 0 and not fs.sold:
 		fs.sold = true
-		model.credit(fsim.sale_price)
-		settlement.record_apartment_sale(fsim.sale_price)
+		var sale: int = roundi(float(fsim.sale_price) * rent_income(pl.uid) * rent_mult_n(pl.uid))
+		model.credit(sale)
+		settlement.record_apartment_sale(sale)
 	for i: int in range(fsim.occupants):
 		var p := Person.new()
 		p.uid = _next_person_uid
@@ -432,7 +441,8 @@ func _settle_quarter(day: int) -> void:
 			grade = Evaluation.evaluate(fs, fsim.is_snack_bar(), config)
 		var leaves: bool = Evaluation.apply_streak(fs, grade, config)
 		if fsim.has_tenants():
-			rent_total += Settlement.rent_for(fsim.rent_per_quarter, fs.occupied_days, config.days_per_quarter)
+			rent_total += Settlement.rent_for(roundi(float(fsim.rent_per_quarter) * rent_income(uid) * rent_mult_n(uid)),
+					fs.occupied_days, config.days_per_quarter)
 			if leaves and fs.occupied:
 				leavers.append(fs)
 		fs.grade = grade
@@ -710,9 +720,11 @@ func _on_schedule(p: Person, label: String) -> void:
 				_visit_end(p, t)
 		"checkin":
 			if p.guest_phase == 1:
+				_apply_rent_start(p)
 				_guest_trip(p, t, true)
 		"checkout":
 			if p.guest_phase == 2:
+				_apply_neighbour_stress(p, config.minutes_per_day)
 				_guest_trip(p, t, false)
 
 
@@ -963,7 +975,7 @@ func _on_served(p: Person, ev: Ev) -> void:
 	bar_fs.served += 1
 	bar_fs.visit_stress_sum += p.stress  # stress at the end of the visit, before relief
 	p.stress = stress.clamp_stress(p.stress - config.lunch_relief)
-	settlement.record_snack_sale(_fsim(bar.def_id).price_per_visit)
+	settlement.record_snack_sale(roundi(float(_fsim(bar.def_id).price_per_visit) * rent_income(bar.uid)))
 
 
 func _apply_trip_stress(p: Person, fs: FacilityState, wait: float, trip_min: float,
@@ -1421,7 +1433,7 @@ func _run_bookings(day: int) -> void:
 		fs.unreachable = not planner.is_reachable_from_street(pl)
 		if fs.unreachable:
 			continue
-		var pct: int = config.booking_percent(int(fs.grade), weekend)
+		var pct: int = mini(100, roundi(float(config.booking_percent(int(fs.grade), weekend)) * rent_demand(pl.uid)))
 		if SimHash.hash_range(config.rng_seed, pl.uid, day, config.booking_slot, 100) >= pct:
 			continue
 		fs.rolls_ok += 1
@@ -1490,7 +1502,7 @@ func _guest_done(p: Person, failed: bool) -> void:
 			fs.room = FacilityState.Room.OCCUPIED
 	elif p.guest_phase == 3:
 		if fs != null and fs.room == FacilityState.Room.OCCUPIED:
-			var price: int = _fsim(fs.def_id).price_per_night
+			var price: int = roundi(float(_fsim(fs.def_id).price_per_night) * rent_income(fs.uid) * rent_mult_n(fs.uid))
 			settlement.record_hotel_stay(price)
 			fs.completed_stays += 1
 			fs.room = FacilityState.Room.DIRTY
@@ -1688,7 +1700,7 @@ func _roll_visits(day: int) -> void:
 		var cs: FacilitySim = _fsim(pl.def_id)
 		if cs.spaces > 0 and planner.is_reachable_from_street(pl):
 			spaces_total += cs.spaces
-			fee_weighted += cs.spaces * cs.fee_per_visit
+			fee_weighted += roundi(float(cs.spaces * cs.fee_per_visit) * rent_income(pl.uid))
 	_park_mult = VisitModel.park_mult(spaces_total, config)
 	_park_fee = fee_weighted / spaces_total if spaces_total > 0 else 0
 	var mpd: int = config.minutes_per_day
@@ -1697,7 +1709,8 @@ func _roll_visits(day: int) -> void:
 		if not fsim.is_visit_facility():
 			continue
 		var fs: FacilityState = _state_for(pl2)
-		var vday: int = VisitModel.v_day(fsim, size, weekend, int(fs.grade), _park_mult, config)
+		var vday: int = VisitModel.v_day(fsim, size, weekend, int(fs.grade), _park_mult, config,
+				visit_mult_n(pl2.uid), rent_demand(pl2.uid))
 		for w: Dictionary in fsim.windows_for(weekend):
 			var n: int = VisitModel.window_visits(fsim, vday, w)
 			var from: int = int(w["from"])
@@ -1742,6 +1755,7 @@ func _on_visit_arrive(ev: Ev) -> void:
 	_persons[p.uid] = p
 	_visitor_count += 1
 	person_spawned.emit(p.uid)
+	_apply_rent_start(p)
 	_street_trip(p, float(_now), true)
 	if p.trip == null:
 		_visitor_done(p, true)
@@ -1777,7 +1791,8 @@ func _visit_end(p: Person, t: float) -> void:
 	var fsim: FacilitySim = _fsim(fs.def_id)
 	fs.visits_served += 1
 	_visitors_served_day += 1
-	settlement.record_visit_sale(fsim.price_per_visit)  # rent_level_mult 1.0 until A4
+	settlement.record_visit_sale(roundi(float(fsim.price_per_visit) * rent_income(fs.uid)))
+	_apply_neighbour_stress(p, fsim.dwell_min)
 	_park_acc += (1.0 - 1.0 / _park_mult) * float(_park_fee)
 	if _park_acc >= 1.0:
 		var whole: int = floori(_park_acc)
@@ -1796,3 +1811,202 @@ func _visitor_leave(p: Person, fs: FacilityState) -> void:
 		fs.peak_sum += p.day_peak
 	_remove_person(p.uid)
 	model.set_population(_persons.size())
+
+
+# --- neighbours and rent levels (spec m5 3.8, 3.9) --------------------------------------
+
+## Hook: the one stress-change function. Recovers the person to now (unless travelling), adds `amount`,
+## clamps to 0-100. `tag` is "neighbour", "rent", "service" or "crowd" (informational; wishes read the tag).
+func apply_stress_delta(p: Person, amount: float, _tag: String) -> void:
+	var t: float = float(_now)
+	if p.trip == null:
+		p.stress = stress.recover(p.stress, p.rest_rate_per_hour, t - p.rest_since)
+		p.rest_since = t
+	p.stress = stress.clamp_stress(p.stress + amount)
+	p.day_peak = maxf(p.day_peak, p.stress)
+
+
+## True when neighbour effects apply (tier III or above).
+func neighbours_active() -> bool:
+	return model.tier >= neighbours.active_from_tier
+
+
+## FN1 (D, L) of a placement as a Vector2 (zero while inactive or unknown).
+func neighbour_dl(uid: int) -> Vector2:
+	if not neighbours_active():
+		return Vector2.ZERO
+	_refresh_neighbours()
+	return _nb_cache.get(uid, Vector2.ZERO) as Vector2
+
+
+func rent_mult_n(uid: int) -> float:
+	var dl: Vector2 = neighbour_dl(uid)
+	return neighbours.rent_mult(dl.x, dl.y) if neighbours_active() else 1.0
+
+
+func visit_mult_n(uid: int) -> float:
+	var dl: Vector2 = neighbour_dl(uid)
+	return neighbours.visit_mult(dl.x, dl.y) if neighbours_active() else 1.0
+
+
+func rent_level(uid: int) -> String:
+	return model.rent_level(uid)
+
+
+func set_rent_level(uid: int, level: String) -> bool:
+	return model.set_rent_level(uid, level)
+
+
+func rent_income(uid: int) -> float:
+	return rent_levels.income(model.rent_level(uid))
+
+
+func rent_demand(uid: int) -> float:
+	return rent_levels.demand(model.rent_level(uid))
+
+
+## Sorted uids of placements the owner dislikes (strength below 0, weight above 0). Empty before tier III.
+func neighbour_dislikes(uid: int) -> Array[int]:
+	return _neighbour_uids(uid, true)
+
+
+## Sorted uids of placements the owner likes. Empty before tier III.
+func neighbour_likes(uid: int) -> Array[int]:
+	return _neighbour_uids(uid, false)
+
+
+## Info panel summary: {active, d, l, stress_per_day (480 min), rent_mult, visit_mult,
+## dislikes: [{uid, def_id, strength, weight, effect}], likes: [...]} with effect = |strength| * weight
+## (positive numbers in both lists). Sorted by uid.
+func neighbour_summary(uid: int) -> Dictionary:
+	var out: Dictionary = {"active": neighbours_active(), "d": 0.0, "l": 0.0, "stress_per_day": 0.0,
+			"rent_mult": 1.0, "visit_mult": 1.0, "dislikes": [], "likes": []}
+	var owner: TowerModel.Placement = model.placement(uid)
+	if owner == null or not neighbours_active():
+		return out
+	var dl: Vector2 = neighbour_dl(uid)
+	out["d"] = dl.x
+	out["l"] = dl.y
+	out["stress_per_day"] = neighbours.stress_day(dl.x, dl.y, neighbours.exposure_cap_min)
+	out["rent_mult"] = neighbours.rent_mult(dl.x, dl.y)
+	out["visit_mult"] = neighbours.visit_mult(dl.x, dl.y)
+	var og: String = _group(owner)
+	for other: TowerModel.Placement in model.placements():
+		if other.uid == uid:
+			continue
+		var s: int = neighbours.strength(og, _group(other))
+		var w: float = _nb_weight(owner, other)
+		if s == 0 or w <= 0.0:
+			continue
+		var row: Dictionary = {"uid": other.uid, "def_id": other.def_id, "strength": s, "weight": w,
+				"effect": absf(float(s)) * w}
+		(out["dislikes"] if s < 0 else out["likes"]).append(row)
+	return out
+
+
+## Read-only: sorted uids of placements within `floors` rows and `cells` columns (edge to edge) of `uid`,
+## optionally only those of neighbour group `group`.
+func facilities_within(uid: int, floors: int, cells: int, group: String = "") -> Array[int]:
+	var out: Array[int] = []
+	var a: TowerModel.Placement = model.placement(uid)
+	if a == null:
+		return out
+	for b: TowerModel.Placement in model.placements():
+		if b.uid == uid or (group != "" and _group(b) != group):
+			continue
+		var row_dist: int = maxi(0, maxi(a.cell.y - (b.cell.y + b.floors_tall - 1), b.cell.y - (a.cell.y + a.floors_tall - 1)))
+		var gap: int = maxi(0, maxi(a.cell.x - (b.cell.x + b.width), b.cell.x - (a.cell.x + a.width)))
+		if row_dist <= floors and gap <= cells:
+			out.append(b.uid)
+	return out
+
+
+## Read-only index: tenant/guest/visitor person uids of a facility (visitors only while present).
+func facility_occupants(uid: int) -> Array[int]:
+	var out: Array[int] = []
+	for puid: int in _persons:
+		if (_persons[puid] as Person).home_uid == uid:
+			out.append(puid)
+	return out
+
+
+func _group(pl: TowerModel.Placement) -> String:
+	return neighbours.group_of(pl.def_id, _fsim(pl.def_id).group)
+
+
+func _nb_weight(a: TowerModel.Placement, b: TowerModel.Placement) -> float:
+	return neighbours.weight(a.cell.x, a.width, a.cell.y, a.cell.y + a.floors_tall - 1,
+			b.cell.x, b.width, b.cell.y, b.cell.y + b.floors_tall - 1)
+
+
+func _neighbour_uids(uid: int, dislikes: bool) -> Array[int]:
+	var out: Array[int] = []
+	var owner: TowerModel.Placement = model.placement(uid)
+	if owner == null or not neighbours_active():
+		return out
+	var og: String = _group(owner)
+	for other: TowerModel.Placement in model.placements():
+		if other.uid == uid:
+			continue
+		var s: int = neighbours.strength(og, _group(other))
+		if (s < 0) == dislikes and s != 0 and _nb_weight(owner, other) > 0.0:
+			out.append(other.uid)
+	return out
+
+
+## Rebuilds every (D, L) when the model version changed (edits only, never per minute).
+func _refresh_neighbours() -> void:
+	if _nb_version == model.version:
+		return
+	_nb_version = model.version
+	_nb_cache.clear()
+	var all: Array[TowerModel.Placement] = model.placements()
+	for a: TowerModel.Placement in all:
+		var ag: String = _group(a)
+		var d: float = 0.0
+		var l: float = 0.0
+		for b: TowerModel.Placement in all:
+			if a.uid == b.uid:
+				continue
+			var s: int = neighbours.strength(ag, _group(b))
+			if s == 0:
+				continue
+			var w: float = _nb_weight(a, b)
+			if s < 0:
+				d += float(-s) * w
+			else:
+				l += float(s) * w
+		_nb_cache[a.uid] = Vector2(minf(d, neighbours.dislike_cap), minf(l, neighbours.like_cap))
+
+
+## FN2 daily stress for a person leaving their unit (no-op before tier III).
+func _apply_neighbour_stress(p: Person, exposure_min: int) -> void:
+	if not neighbours_active():
+		return
+	var dl: Vector2 = neighbour_dl(p.home_uid)
+	var amount: float = neighbours.stress_day(dl.x, dl.y, exposure_min)
+	if amount != 0.0:
+		apply_stress_delta(p, amount, "neighbour")
+
+
+func _apply_neighbour_stress_tenants() -> void:
+	if not neighbours_active():
+		return
+	for uid: int in _persons:
+		var p: Person = _persons[uid] as Person
+		if p.role == "office_worker" or p.role == "resident":
+			_apply_neighbour_stress(p, neighbours.exposure_cap_min)
+
+
+## Start-of-stay or start-of-day stress of the home placement's rent level (0 for normal).
+func _apply_rent_start(p: Person) -> void:
+	var delta: float = rent_levels.start_stress(model.rent_level(p.home_uid))
+	if delta != 0.0:
+		apply_stress_delta(p, delta, "rent")
+
+
+func _apply_rent_start_stress() -> void:
+	for uid: int in _persons:
+		var p: Person = _persons[uid] as Person
+		if p.role == "office_worker" or p.role == "resident":
+			_apply_rent_start(p)

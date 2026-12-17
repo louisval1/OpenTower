@@ -1,0 +1,29 @@
+{
+  "active_from_tier": 3,
+  "dislike_cap": 3,
+  "like_cap": 2,
+  "nuisance_rate": 0.015,
+  "like_rate": 0.008,
+  "rent_dislike_step": 0.04,
+  "rent_like_step": 0.03,
+  "rent_mult_min": 0.88,
+  "rent_mult_max": 1.06,
+  "visit_like_step": 0.08,
+  "visit_dislike_step": 0.10,
+  "visit_mult_min": 0.70,
+  "visit_mult_max": 1.16,
+  "exposure_cap_min": 480,
+  "weights": {"same_floor_near": [12, 1.0], "same_floor_far": [30, 0.5], "adjacent_overlap": 0.75, "adjacent_near": [12, 0.35], "two_floors_overlap": 0.25},
+  "groups": {"office": "office", "apartment": "apartment", "hotel_single": "hotel", "hotel_double": "hotel", "hotel_penthouse": "hotel"},
+  "matrix": {
+    "office": {"apartment": -1, "hotel": -1, "snack_bar": -1, "bistro": -2, "boutique": -1, "event_hall": -2, "cinema": -2, "clinic": 1, "recycling_plant": -2, "car_park": -1, "security_post": 1},
+    "apartment": {"office": -1, "hotel": -1, "snack_bar": -1, "bistro": -2, "boutique": -1, "event_hall": -2, "cinema": -2, "clinic": 1, "recycling_plant": -2, "car_park": -1, "security_post": 1},
+    "hotel": {"office": -1, "apartment": -1, "snack_bar": -1, "bistro": -1, "boutique": -1, "event_hall": -2, "cinema": -1, "clinic": 1, "recycling_plant": -2, "car_park": -1, "security_post": 1, "cleaning_crew": 1},
+    "snack_bar": {"office": 1, "apartment": 1, "hotel": 1, "recycling_plant": -1, "car_park": 1},
+    "bistro": {"office": 1, "apartment": 1, "hotel": 1, "boutique": 1, "event_hall": 1, "cinema": 1, "recycling_plant": -2, "car_park": 1},
+    "boutique": {"office": 1, "apartment": 1, "hotel": 1, "bistro": 1, "event_hall": 1, "cinema": 1, "recycling_plant": -2, "car_park": 1},
+    "event_hall": {"apartment": -1, "bistro": 1, "boutique": 1, "cinema": 1, "recycling_plant": -1, "car_park": 2},
+    "cinema": {"bistro": 1, "boutique": 1, "event_hall": 1, "recycling_plant": -1, "car_park": 1},
+    "clinic": {"office": 1, "apartment": 1, "hotel": 1, "event_hall": -1, "cinema": -1, "recycling_plant": -1}
+  }
+}
