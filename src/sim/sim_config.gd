@@ -17,6 +17,8 @@ var weekend_day_index: int = 0
 var start_minute_of_day: int = 0
 var speeds: Array[int] = []
 var max_steps_per_frame: int = 0
+## Wall-clock budget (ms) for the minute steps of one frame; 0 = unlimited. Optional key; the view applies it.
+var frame_budget_ms: float = 0.0
 # movement
 var walk_speed: float = 0.0
 var climb_minutes_per_floor: float = 0.0
@@ -150,6 +152,7 @@ static func from_dict(d: Dictionary) -> SimConfig:
 	c.weekend_day_index = int(t.get("weekend_day_index", 0))
 	c.start_minute_of_day = int(t.get("start_minute_of_day", 0))
 	c.max_steps_per_frame = int(t.get("max_steps_per_frame", 0))
+	c.frame_budget_ms = maxf(0.0, float(t.get("frame_budget_ms", 0.0)))
 	for s: Variant in t.get("speeds", []):
 		c.speeds.append(int(s))
 	var m: Dictionary = _sec(d, "movement")
