@@ -174,6 +174,7 @@ func _do_t01() -> void:
 	assert_int(_model.funds).is_equal(int(_host.config.globals["tutorial_start_funds"]))
 	assert_int(_minute()).is_equal(int(_host.config.globals["tutorial_start_minute"]))
 	assert_int(_sim.speed()).is_equal(0)
+	_host.camera_tick(1.0)  # past the camera settle window (the gate ignores layout settling)
 	_hud.camera_moved.emit(Rect2(0, 0, 100, 100))  # real HUD signal
 	_expect_step("t01")  # needs the numbers too
 	_synth("t01")  # hud_numbers_inspected has no emitter yet
@@ -523,7 +524,9 @@ func test_help_after_end_guide_replays_from_t01_on_the_same_tower() -> void:
 	_help()
 	_expect_step("t01")
 	# And the replayed guide really plays: t01..t05 again complete on the existing tower events.
-	_hud.camera_moved.emit(Rect2())
+	_host.layer._process(10.0)  # let the coach's Done hold from the earlier run end so it shows t01
+	_host.camera_tick(1.0)
+	_hud.camera_moved.emit(Rect2(300, 0, 100, 100))  # a real pan away from the rect settled at replay start
 	_emit("hud_numbers_inspected", {"distinct": 2})
 	_expect_step("t02")
 
