@@ -1,0 +1,912 @@
+{
+ "version": 1,
+ "comment": "Audio event table for src/audio. Built from design/audio/audio-direction.md sections 2-4, 6. Files: res://assets/audio/<group>/<id>.ogg or <id>_01.ogg ... <id>_NN.ogg (variants). Missing files are skipped silently.",
+ "global": {
+  "max_voices": 24,
+  "pitch_jitter": 0.03,
+  "gain_jitter_db": 1.5,
+  "audio_root": "res://assets/audio",
+  "crossfade_ambience_s": 6.0,
+  "crossfade_music_s": 4.0,
+  "stinger_skip_fade_s": 0.15,
+  "max_speed": 10
+ },
+ "buses": {
+  "master": {
+   "bus": "Master",
+   "default_db": 0.0,
+   "default_volume": 1.0,
+   "setting": "audio.master"
+  },
+  "music": {
+   "bus": "Music",
+   "default_db": -8.0,
+   "default_volume": 0.8,
+   "setting": "audio.music"
+  },
+  "ambience": {
+   "bus": "Ambience",
+   "default_db": -10.0,
+   "default_volume": 0.8,
+   "setting": "audio.ambience"
+  },
+  "sfx": {
+   "bus": "SFX",
+   "default_db": -6.0,
+   "default_volume": 0.9,
+   "setting": "audio.sfx"
+  },
+  "ui": {
+   "bus": "UI",
+   "default_db": -8.0,
+   "default_volume": 0.8,
+   "setting": "audio.ui"
+  }
+ },
+ "settings_defaults": {
+  "audio.mute": false,
+  "audio.mute_unfocused": true
+ },
+ "pause_lowpass_hz": 4000.0,
+ "ducks": {
+  "ritual": {
+   "targets": {
+    "ambience": -8.0,
+    "sfx": -4.0
+   },
+   "attack_s": 0.3,
+   "release_s": 1.0
+  },
+  "stinger": {
+   "targets": {
+    "music_bed": -6.0
+   },
+   "attack_s": 0.1,
+   "release_s": 1.5
+  },
+  "pause": {
+   "targets": {
+    "ambience": -6.0,
+    "music_bed": -4.0
+   },
+   "attack_s": 0.4,
+   "release_s": 0.4
+  },
+  "urgent": {
+   "targets": {
+    "music_bed": -6.0,
+    "ambience": -4.0
+   },
+   "attack_s": 0.2,
+   "release_s": 2.0
+  }
+ },
+ "speed_gain_db": {
+  "crowd": {
+   "3": 2.0
+  },
+  "weekend_crowd": -3.0
+ },
+ "ambience": {
+  "hum": "amb_tower_hum_loop",
+  "city": [
+   {
+    "id": "amb_city_day_loop",
+    "from": 7,
+    "to": 18
+   },
+   {
+    "id": "amb_city_evening_loop",
+    "from": 18,
+    "to": 22
+   },
+   {
+    "id": "amb_city_night_loop",
+    "from": 22,
+    "to": 7
+   }
+  ],
+  "crowd": [
+   {
+    "id": "amb_crowd_morning_loop",
+    "from": 6,
+    "to": 10
+   },
+   {
+    "id": "amb_crowd_midday_loop",
+    "from": 10,
+    "to": 15
+   },
+   {
+    "id": "amb_crowd_evening_loop",
+    "from": 15,
+    "to": 22
+   },
+   {
+    "id": "amb_crowd_night_loop",
+    "from": 22,
+    "to": 6
+   }
+  ],
+  "crowd_10x": "amb_crowd_busy_10x_loop",
+  "hum_floors_min_db": -12.0,
+  "hum_floors_full": 30
+ },
+ "music": {
+  "slots": [
+   {
+    "id": "mus_day_calm_loop",
+    "from": 5,
+    "to": 10
+   },
+   {
+    "id": "mus_day_busy_loop",
+    "from": 10,
+    "to": 16,
+    "weekend": "mus_day_calm_loop"
+   },
+   {
+    "id": "mus_evening_loop",
+    "from": 16,
+    "to": 22
+   },
+   {
+    "id": "mus_night_loop",
+    "from": 22,
+    "to": 5
+   }
+  ]
+ },
+ "events": {
+  "sfx_lift_ding_std": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 3,
+   "priority": 2,
+   "voices": 3,
+   "cooldown": 0.4,
+   "max_speed": 3,
+   "sim_cue": true
+  },
+  "sfx_lift_ding_service": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 2,
+   "priority": 1,
+   "voices": 2,
+   "cooldown": 0.6,
+   "max_speed": 3,
+   "sim_cue": true
+  },
+  "sfx_lift_ding_express": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 2,
+   "priority": 2,
+   "voices": 2,
+   "cooldown": 0.6,
+   "max_speed": 3,
+   "sim_cue": true
+  },
+  "sfx_lift_door_open": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 3,
+   "priority": 1,
+   "voices": 3,
+   "cooldown": 0.2,
+   "max_speed": 3,
+   "sim_cue": true
+  },
+  "sfx_lift_door_close": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 3,
+   "priority": 1,
+   "voices": 3,
+   "cooldown": 0.2,
+   "max_speed": 3,
+   "sim_cue": true
+  },
+  "sfx_lift_motor_loop": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "loop",
+   "variants": 2,
+   "priority": 1,
+   "voices": 4,
+   "cooldown": 0.0,
+   "max_speed": 3,
+   "sim_cue": true
+  },
+  "sfx_people_steps_wood_loop": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "loop",
+   "variants": 2,
+   "priority": 0,
+   "voices": 2,
+   "cooldown": 0.0,
+   "max_speed": 1,
+   "sim_cue": true
+  },
+  "sfx_motif_welcome": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 2,
+   "priority": 1,
+   "voices": 1,
+   "cooldown": 20,
+   "max_speed": 1,
+   "sim_cue": true
+  },
+  "sfx_motif_depart": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 2,
+   "priority": 1,
+   "voices": 1,
+   "cooldown": 20,
+   "max_speed": 1,
+   "sim_cue": true
+  },
+  "sfx_ui_button_click": {
+   "group": "ui",
+   "bus": "ui",
+   "kind": "one_shot",
+   "variants": 3,
+   "priority": 1,
+   "voices": 2,
+   "cooldown": 0.05,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "sfx_ui_button_hover": {
+   "group": "ui",
+   "bus": "ui",
+   "kind": "one_shot",
+   "variants": 2,
+   "priority": 0,
+   "voices": 1,
+   "cooldown": 0.08,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "sfx_ui_confirm": {
+   "group": "ui",
+   "bus": "ui",
+   "kind": "one_shot",
+   "variants": 2,
+   "priority": 1,
+   "voices": 1,
+   "cooldown": 0.15,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "sfx_ui_deny": {
+   "group": "ui",
+   "bus": "ui",
+   "kind": "one_shot",
+   "variants": 2,
+   "priority": 1,
+   "voices": 1,
+   "cooldown": 0.25,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "sfx_ui_panel_open": {
+   "group": "ui",
+   "bus": "ui",
+   "kind": "one_shot",
+   "variants": 2,
+   "priority": 1,
+   "voices": 1,
+   "cooldown": 0.1,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "sfx_ui_panel_close": {
+   "group": "ui",
+   "bus": "ui",
+   "kind": "one_shot",
+   "variants": 2,
+   "priority": 1,
+   "voices": 1,
+   "cooldown": 0.1,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "sfx_ui_toast_soft": {
+   "group": "ui",
+   "bus": "ui",
+   "kind": "one_shot",
+   "variants": 2,
+   "priority": 2,
+   "voices": 1,
+   "cooldown": 4,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "sfx_ui_tick_note": {
+   "group": "ui",
+   "bus": "ui",
+   "kind": "one_shot",
+   "variants": 2,
+   "priority": 0,
+   "voices": 1,
+   "cooldown": 5,
+   "max_speed": 10,
+   "sim_cue": false,
+   "optional": "feed_tick"
+  },
+  "sfx_build_place": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 4,
+   "priority": 1,
+   "voices": 2,
+   "cooldown": 0.1,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "sfx_build_place_structure": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 2,
+   "priority": 1,
+   "voices": 1,
+   "cooldown": 0.2,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "sfx_build_bulldoze": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 3,
+   "priority": 1,
+   "voices": 2,
+   "cooldown": 0.15,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "sfx_build_error": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 3,
+   "priority": 2,
+   "voices": 1,
+   "cooldown": 0.3,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "sfx_build_drag_tick": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 1,
+   "priority": 0,
+   "voices": 1,
+   "cooldown": 0.06,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "sfx_build_lift_shaft": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 2,
+   "priority": 1,
+   "voices": 1,
+   "cooldown": 0.1,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "sfx_money_in": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 3,
+   "priority": 1,
+   "voices": 2,
+   "cooldown": 1.5,
+   "max_speed": 3,
+   "sim_cue": true
+  },
+  "sfx_money_out": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 2,
+   "priority": 1,
+   "voices": 1,
+   "cooldown": 1.5,
+   "max_speed": 3,
+   "sim_cue": true
+  },
+  "sfx_eval_badge_flip": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 3,
+   "priority": 1,
+   "voices": 3,
+   "cooldown": 0.08,
+   "max_speed": 3,
+   "sim_cue": true
+  },
+  "stg_eval_close_pos": {
+   "group": "music",
+   "bus": "music",
+   "kind": "stinger",
+   "variants": 1,
+   "priority": 4,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false,
+   "ducks": [
+    "stinger",
+    "ritual"
+   ],
+   "hold_s": 4.0
+  },
+  "stg_eval_close_neg": {
+   "group": "music",
+   "bus": "music",
+   "kind": "stinger",
+   "variants": 1,
+   "priority": 4,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false,
+   "ducks": [
+    "stinger",
+    "ritual"
+   ],
+   "hold_s": 4.0
+  },
+  "stg_milestone": {
+   "group": "music",
+   "bus": "music",
+   "kind": "stinger",
+   "variants": 1,
+   "priority": 4,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false,
+   "ducks": [
+    "stinger"
+   ],
+   "hold_s": 2.0
+  },
+  "stg_tier_motif_I": {
+   "group": "music",
+   "bus": "music",
+   "kind": "stinger",
+   "variants": 1,
+   "priority": 4,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false,
+   "ducks": [
+    "stinger",
+    "ritual"
+   ],
+   "hold_s": 8.0
+  },
+  "stg_tier_motif_II": {
+   "group": "music",
+   "bus": "music",
+   "kind": "stinger",
+   "variants": 1,
+   "priority": 4,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false,
+   "ducks": [
+    "stinger",
+    "ritual"
+   ],
+   "hold_s": 8.0
+  },
+  "stg_tier_motif_III": {
+   "group": "music",
+   "bus": "music",
+   "kind": "stinger",
+   "variants": 1,
+   "priority": 4,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false,
+   "ducks": [
+    "stinger",
+    "ritual"
+   ],
+   "hold_s": 8.0
+  },
+  "stg_tier_motif_IV": {
+   "group": "music",
+   "bus": "music",
+   "kind": "stinger",
+   "variants": 1,
+   "priority": 4,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false,
+   "ducks": [
+    "stinger",
+    "ritual"
+   ],
+   "hold_s": 8.0
+  },
+  "stg_tier_motif_V": {
+   "group": "music",
+   "bus": "music",
+   "kind": "stinger",
+   "variants": 1,
+   "priority": 4,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false,
+   "ducks": [
+    "stinger",
+    "ritual"
+   ],
+   "hold_s": 8.0
+  },
+  "stg_landmark_full": {
+   "group": "music",
+   "bus": "music",
+   "kind": "stinger",
+   "variants": 1,
+   "priority": 4,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false,
+   "ducks": [
+    "stinger",
+    "ritual"
+   ],
+   "hold_s": 8.0
+  },
+  "sfx_eval_critic_arrive": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 1,
+   "priority": 2,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 3,
+   "sim_cue": true
+  },
+  "sfx_eval_good_review": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 1,
+   "priority": 2,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 3,
+   "sim_cue": true
+  },
+  "sfx_hotel_checkin_bell": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 2,
+   "priority": 1,
+   "voices": 1,
+   "cooldown": 6,
+   "max_speed": 1,
+   "sim_cue": true
+  },
+  "sfx_hotel_checkout": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 2,
+   "priority": 1,
+   "voices": 1,
+   "cooldown": 6,
+   "max_speed": 1,
+   "sim_cue": true
+  },
+  "sfx_hotel_cleaning": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 2,
+   "priority": 0,
+   "voices": 2,
+   "cooldown": 8,
+   "max_speed": 1,
+   "sim_cue": true
+  },
+  "sfx_phone_ring_soft": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 3,
+   "priority": 0,
+   "voices": 2,
+   "cooldown": 8,
+   "max_speed": 1,
+   "sim_cue": true
+  },
+  "sfx_office_typing_loop": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "loop",
+   "variants": 1,
+   "priority": 0,
+   "voices": 2,
+   "cooldown": 0.0,
+   "max_speed": 1,
+   "sim_cue": true
+  },
+  "sfx_snackbar_clink": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 3,
+   "priority": 0,
+   "voices": 2,
+   "cooldown": 6,
+   "max_speed": 1,
+   "sim_cue": true
+  },
+  "sfx_apartment_door": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 3,
+   "priority": 0,
+   "voices": 2,
+   "cooldown": 6,
+   "max_speed": 1,
+   "sim_cue": true
+  },
+  "sfx_cinema_swell": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 1,
+   "priority": 1,
+   "voices": 1,
+   "cooldown": 60,
+   "max_speed": 1,
+   "sim_cue": true
+  },
+  "sfx_security_beep": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 1,
+   "priority": 2,
+   "voices": 1,
+   "cooldown": 10,
+   "max_speed": 3,
+   "sim_cue": true
+  },
+  "sfx_event_urgent": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 3,
+   "priority": 3,
+   "voices": 1,
+   "cooldown": 20,
+   "max_speed": 10,
+   "sim_cue": true,
+   "ducks": [
+    "urgent"
+   ],
+   "hold_s": 2.0
+  },
+  "sfx_power_cut_down": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 1,
+   "priority": 3,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": true,
+   "ducks": [
+    "urgent"
+   ],
+   "hold_s": 2.0
+  },
+  "sfx_power_cut_up": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 1,
+   "priority": 3,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": true,
+   "ducks": [
+    "urgent"
+   ],
+   "hold_s": 2.0
+  },
+  "sfx_event_capsule": {
+   "group": "sfx",
+   "bus": "sfx",
+   "kind": "one_shot",
+   "variants": 1,
+   "priority": 2,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 3,
+   "sim_cue": true
+  },
+  "amb_tower_hum_loop": {
+   "group": "ambience",
+   "bus": "ambience",
+   "kind": "loop",
+   "variants": 1,
+   "priority": 0,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "amb_city_day_loop": {
+   "group": "ambience",
+   "bus": "ambience",
+   "kind": "loop",
+   "variants": 1,
+   "priority": 0,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "amb_city_evening_loop": {
+   "group": "ambience",
+   "bus": "ambience",
+   "kind": "loop",
+   "variants": 1,
+   "priority": 0,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "amb_city_night_loop": {
+   "group": "ambience",
+   "bus": "ambience",
+   "kind": "loop",
+   "variants": 1,
+   "priority": 0,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "amb_crowd_morning_loop": {
+   "group": "ambience",
+   "bus": "ambience",
+   "kind": "loop",
+   "variants": 1,
+   "priority": 0,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "amb_crowd_midday_loop": {
+   "group": "ambience",
+   "bus": "ambience",
+   "kind": "loop",
+   "variants": 1,
+   "priority": 0,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "amb_crowd_evening_loop": {
+   "group": "ambience",
+   "bus": "ambience",
+   "kind": "loop",
+   "variants": 1,
+   "priority": 0,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "amb_crowd_night_loop": {
+   "group": "ambience",
+   "bus": "ambience",
+   "kind": "loop",
+   "variants": 1,
+   "priority": 0,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "amb_crowd_busy_10x_loop": {
+   "group": "ambience",
+   "bus": "ambience",
+   "kind": "loop",
+   "variants": 1,
+   "priority": 0,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "mus_day_calm_loop": {
+   "group": "music",
+   "bus": "music",
+   "kind": "loop",
+   "variants": 1,
+   "priority": 0,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "mus_day_busy_loop": {
+   "group": "music",
+   "bus": "music",
+   "kind": "loop",
+   "variants": 1,
+   "priority": 0,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "mus_evening_loop": {
+   "group": "music",
+   "bus": "music",
+   "kind": "loop",
+   "variants": 1,
+   "priority": 0,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false
+  },
+  "mus_night_loop": {
+   "group": "music",
+   "bus": "music",
+   "kind": "loop",
+   "variants": 1,
+   "priority": 0,
+   "voices": 1,
+   "cooldown": 0.0,
+   "max_speed": 10,
+   "sim_cue": false
+  }
+ }
+}
