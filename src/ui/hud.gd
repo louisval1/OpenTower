@@ -1403,6 +1403,9 @@ func _refresh_report(prog: Dictionary) -> void:
 			line = "> " + line
 		t += "[url=row:%s][color=%s]%s[/color][/url]\n" % [String(r["id"]),
 				PAPER_STATUS_COLORS.get(String(r["status"]), "#2E2A24"), line]
+	if _sim.tier() >= 4:
+		t += "\n[b]%s[/b]\n" % tr("Landmark")
+		t += LandmarkUi.report_bbcode(LandmarkUi.rows_for(_sim), PAPER_STATUS_COLORS["green"], PAPER_STATUS_COLORS["red"])
 	t += "%s\n" % tr(HudFormat.tier_tooltip(prog))
 	var hint := HudFormat.nearest_unmet_text(prog)
 	if hint != "":

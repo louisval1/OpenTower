@@ -119,6 +119,10 @@ func _ready() -> void:
 	sim.frame_budget_ms = sim.config.frame_budget_ms
 	save_session = SaveSession.new(model, sim, settings)
 	save_session.deferred_autosave = true
+	var ceremony := LandmarkCeremony.new()  # B2: Landmark card, auto-pause and autosave
+	ceremony.name = "LandmarkCeremony"
+	add_child(ceremony)
+	ceremony.setup(sim, save_session)
 	save_session.finished.connect(_on_save_finished)
 	_setup_day_night()
 	_controller.shaft_selected.connect(_hud.show_shaft)
