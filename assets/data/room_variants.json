@@ -87,6 +87,10 @@
 			"env_condo_l3p3",
 			"env_condo_l3p4"
 		],
+		"sky_garden": [
+			"env_skygarden_l5p1",
+			"env_skygarden_l5p2"
+		],
 		"plant_room": [
 			"env_plant_room_l3p1",
 			"env_plant_room_l3p2"
@@ -103,6 +107,7 @@
 	},
 	"size_suffix": {
 		"cinema": "1920x512",
+		"sky_garden": "1792x1024",
 		"transit_hub": "1920x768",
 		"escalator": "384x512"
 	},

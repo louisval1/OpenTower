@@ -159,7 +159,7 @@ func _ready() -> void:
 		overlay.setup(sim)
 		add_child(overlay)
 		print("[evidence] bigtower, %s, population %d, speed %d" % [sim.clock.time_text(), sim.population(), sim.speed()])
-	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit"):
+	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_fast_forward_to_rush(_evidence_daynight_minute(args))
@@ -346,6 +346,15 @@ func _ready() -> void:
 		for pl in model.placements():
 			m5ids[pl.def_id] = int(m5ids.get(pl.def_id, 0)) + 1
 		print("[evidence] m5 rooms, placements %s, sky lobby cells %d" % [m5ids, _count_structure("sky_lobby")])
+	elif args.has("--evidence-skygarden"):
+		# Two Sky Gardens (landmark, floor 50+) on a bare floor-50 slab.
+		_camera.edge_scroll_enabled = false
+		_build_evidence_skygarden_tower()
+		sim.set_speed(0)
+		if _evidence_daynight_minute(args) >= 0:
+			_fast_forward_to_rush(_evidence_daynight_minute(args))
+		_camera.set_zoom_index(0)
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + 28) * TowerGrid.CELL_W), -52.0 * TowerGrid.FLOOR_H))
 	elif args.has("--evidence-critic-transit"):
 		# Critic Suites (clean + one dirty) and a Transit Hub, from the glossy art.
 		_camera.edge_scroll_enabled = false
@@ -882,6 +891,26 @@ func _build_evidence_m5_rooms_tower() -> void:
 	for e: Array in plan:
 		results[e[0]] = TowerModel.result_text(model.place(e[0] as String, e[1] as Vector2i))
 	print("[evidence] m5 place results %s" % results)
+	model.funds = saved_funds
+	model.funds_changed.emit(model.funds)
+
+
+## Tier V evidence tower: two Sky Gardens side by side starting on floor 50.
+func _build_evidence_skygarden_tower() -> void:
+	sim.tier_state.current = 5
+	model.tier = 5
+	var saved_funds := model.funds
+	model.funds = saved_funds * 1000
+	var x_lo := catalog.start_lobby_x
+	for f in range(1, 55):
+		var cells: Array[Vector2i] = []
+		for x in range(x_lo, x_lo + 60):
+			cells.append(Vector2i(x, f))
+		model.place_many("floor", cells)
+	var results := {}
+	for i in range(2):
+		results["garden%d" % i] = TowerModel.result_text(model.place("sky_garden", Vector2i(x_lo + i * 30, 50)))
+	print("[evidence] sky garden place results %s" % results)
 	model.funds = saved_funds
 	model.funds_changed.emit(model.funds)
 
