@@ -208,8 +208,9 @@ func _ready() -> void:
 	elif args.has("--evidence-anim"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
-		_fast_forward_to_rush()
-		_people_view.debug_force_sheet = 0  # pilot character char_body1_cw1 (AR-018)
+		_fast_forward_to_rush(maxi(_evidence_daynight_minute(args), 510) if _evidence_daynight_minute(args) < 0 else _evidence_daynight_minute(args))
+		if args.has("--evidence-anim-pilot"):
+			_people_view.debug_force_sheet = 0  # pilot character char_body1_cw1 (AR-018)
 		var acx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
 		_camera.set_zoom_index(1)
 		_camera.center_on(Vector2(acx, -2.5 * TowerGrid.FLOOR_H))
