@@ -469,7 +469,7 @@ ceremony waits until it is resolved (the top bar shows "Prestige II reached" mea
 This is the end of the main arc and the single biggest moment in the game. It should feel like
 a **topping-out**: the building is complete and the city celebrates it.
 
-1. **The trigger** (the Landmark check passes at quarter close: tier V held, 11,000 people and
+1. **The trigger** (the Landmark check passes at quarter close: tier V held, 9,500 people and
    80 % content for 4 quarters, 3 Sky Lobbies, and a Sky Garden on floor 50 or higher with an
    Express Lift stop; conditions in GDD §5 and core-loops.md 4.3). The ceremony plays at the next
    06:00 and the sim pauses.
