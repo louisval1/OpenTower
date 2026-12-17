@@ -1,0 +1,36 @@
+extends GdUnitTestSuite
+## Behaviour-preservation guard for hot-path optimisations: the end state of a fixed tower after a
+## fixed number of game days must hash to the value recorded before the optimisation pass
+## (milestone 5 tablet pass, production/perf/tablet-m5.md). A mismatch means sim results changed.
+## Story type: Logic (BLOCKING).
+
+const FLOORS: int = 40
+const POPULATION: int = 1500
+const DAYS: int = 3
+## Hashes of the saved sim state and the lift state at the end of DAYS days, recorded on the
+## pre-optimisation code. Update only for an intended, reviewed change of sim behaviour.
+const GOLDEN_SIM_HASH: int = 3830265357
+const GOLDEN_LIFT_HASH: int = 382755185
+
+
+func _run() -> Array[int]:
+	var probe: Dictionary = BigTower.build(FLOORS, BigTower.catalog_dict(6, 2))
+	var occ: Vector2i = BigTower.scaled_occupants(int(probe["offices"]), int(probe["apts"]), POPULATION)
+	var b: Dictionary = BigTower.build(FLOORS, BigTower.catalog_dict(occ.x, occ.y))
+	var cfg: SimConfig = SimConfig.load_from_file("res://assets/data/simulation.json")
+	var sim := Simulation.new(b["model"] as TowerModel, cfg, PrestigeConfig.load_from_file())
+	var steps: int = DAYS * cfg.minutes_per_day - cfg.start_minute_of_day
+	for i: int in steps:
+		sim.step_minute()
+	return [JSON.stringify(sim.to_dict()).hash(), sim.lifts.state_hash()]
+
+
+func test_end_state_matches_recorded_hash() -> void:
+	var h: Array[int] = _run()
+	print("EQUIV sim=%d lift=%d" % [h[0], h[1]])
+	assert_int(h[0]).is_equal(GOLDEN_SIM_HASH)
+	assert_int(h[1]).is_equal(GOLDEN_LIFT_HASH)
+
+
+func test_run_is_repeatable() -> void:
+	assert_array(_run()).is_equal(_run())

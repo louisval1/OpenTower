@@ -18,6 +18,7 @@ var car_capacity: int = 0  ## Riders per car of the shaft type.
 var default_depart_wait_s: int = 0
 var staff_only: bool = false  ## Service lift: staff only, never feeds the Wait figure.
 var peak_block: bool = false  ## Current time block counts as a peak block for statistics.
+const _DIRS: Array[int] = [UP, DOWN]  ## shared direction list (avoids a literal allocation per call)
 var cars: Array[LiftCar] = []
 var up_q: Dictionary = {}  ## floor -> LiftQueue (only non-empty queues exist = hall calls)
 var down_q: Dictionary = {}
@@ -381,9 +382,10 @@ func fold_hash(h: int) -> int:
 
 ## Runs one 5-second step: give-ups, dispatch, then every car in index order.
 func tick(step: int) -> void:
-	_expire(step)
-	_dispatch()
-	for car: LiftCar in cars.duplicate():
+	if not up_q.is_empty() or not down_q.is_empty():
+		_expire(step)
+		_dispatch()
+	for car: LiftCar in cars:  # _tick_car never adds or removes cars (only _remove_done_cars below does)
 		_tick_car(car, step)
 	wake = false
 	_remove_done_cars()
@@ -391,7 +393,9 @@ func tick(step: int) -> void:
 
 func _expire(step: int) -> void:
 	var limit: int = _cfg.lift_giveup_minutes * _cfg.steps_per_minute()
-	for dir: int in [UP, DOWN]:
+	if not _any_expired(up_q, step, limit) and not _any_expired(down_q, step, limit):
+		return  # nothing has waited past the give-up limit: skip the sorted pass below
+	for dir: int in _DIRS:
 		var qd: Dictionary = _queues(dir)
 		for f: int in _sorted(qd.keys()):
 			var q: LiftQueue = qd[f] as LiftQueue
@@ -407,9 +411,25 @@ func _expire(step: int) -> void:
 				qd.erase(f)
 
 
+## True when a queue in `qd` is empty or its front entry has waited longer than `limit` steps (allocation free).
+func _any_expired(qd: Dictionary, step: int, limit: int) -> bool:
+	for f: int in qd:
+		var e: LiftQueue.Entry = (qd[f] as LiftQueue).front()
+		if e == null or step - e.join_step > limit:  # an empty queue is purged by the full pass
+			return true
+	return false
+
+
 # Dispatch -----------------------------------------------------------------------------
 
 func _dispatch() -> void:
+	var free_car: bool = false
+	for c0: LiftCar in cars:
+		if c0.state == LiftCar.State.IDLE and c0.target < 0 and not c0.retiring:
+			free_car = true
+			break
+	if not free_car:
+		return  # no car can take a hall call this step, so no assignment can happen
 	var floors: Array[int] = []
 	for f: Variant in up_q.keys():
 		floors.append(int(f))
@@ -418,7 +438,7 @@ func _dispatch() -> void:
 			floors.append(int(f2))
 	floors.sort()
 	for f3: int in floors:
-		for dir: int in [UP, DOWN]:
+		for dir: int in _DIRS:
 			if not _queues(dir).has(f3) or _committed(f3, dir, null):
 				continue
 			var best: LiftCar = null
@@ -756,15 +776,15 @@ func _work_beyond(car: LiftCar, f: int, dir: int) -> bool:
 	var m: String = _car_mode(car)
 	if m == LiftConfig.MODE_UP_PEAK:
 		return false
-	var lists: Array[Dictionary] = [up_q, down_q]
-	if m == LiftConfig.MODE_DOWN_PEAK:
-		if dir != DOWN:
-			return false
-		lists = [down_q]
-	for qd: Dictionary in lists:
-		for cf: Variant in qd.keys():
-			if (int(cf) - f) * dir > 0:
+	if m == LiftConfig.MODE_DOWN_PEAK and dir != DOWN:
+		return false
+	if m != LiftConfig.MODE_DOWN_PEAK:
+		for cu: int in up_q:
+			if (cu - f) * dir > 0:
 				return true
+	for cd: int in down_q:
+		if (cd - f) * dir > 0:
+			return true
 	return false
 
 
