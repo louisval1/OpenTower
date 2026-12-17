@@ -28,3 +28,24 @@ static func zone_stops(index: int, n: int, top: int) -> Array[int]:
 	for f: int in range(lo, hi + 1):
 		out.append(f)
 	return out
+
+
+## Zone stops of shaft `index` of `n` in a stack that starts at sky floor `base` and reaches `top`: the base
+## itself plus floors [base + 1 + i*h/n .. base + (i+1)*h/n] with h = top - base.
+static func stack_stops(index: int, n: int, base: int, top: int) -> Array[int]:
+	var out: Array[int] = [base]
+	var h: int = top - base
+	for f: int in range(base + 1 + index * h / n, base + (index + 1) * h / n + 1):
+		out.append(f)
+	return out
+
+
+## True for the sky-lobby floors `every`, 2 x every, ... when sky building is on.
+static func is_concourse(f: int, every: int, sky_on: bool) -> bool:
+	return sky_on and f >= every and f % every == 0
+
+
+## Condo rule of S2: another condo keeps the resident share of (residents + workers) at or under `max_share`.
+static func condo_fits(residents: int, workers: int, condo_occupants: int, max_share: float) -> bool:
+	var total: int = residents + workers + condo_occupants
+	return float(residents + condo_occupants) <= max_share * float(total)
