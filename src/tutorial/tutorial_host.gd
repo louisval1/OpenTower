@@ -96,6 +96,7 @@ func on_help_requested() -> void:
 	_bind_sources()
 	if stager == null:
 		stager = TutorialStager.new(config, controller, _model, _sim)
+		stager.probe = probe
 	match controller.state.status:
 		TutorialState.ACTIVE:
 			return

@@ -62,6 +62,20 @@ class GradeHolder extends RefCounted:
 	var grade: int = 0
 
 
+## Probe that only counts the wait samples (no sim needed).
+class CountingProbe extends TutorialProbe:
+	var baselines: int = 0
+	var reruns: int = 0
+
+	func sample_wait_baseline() -> float:
+		baselines += 1
+		return 0.0
+
+	func sample_wait_rerun() -> bool:
+		reruns += 1
+		return true
+
+
 var _cfg: TutorialConfig
 var _probe: TutorialProbe
 var _model: TowerModel
@@ -453,3 +467,109 @@ func test_staging_and_preconditions_are_consistent_in_the_data() -> void:
 	for id: String in _cfg.staging:
 		assert_bool(_cfg.preconditions.has(id)).is_true()
 	assert_array(_cfg.validate(TutorialProbe.EVENTS)).is_empty()
+
+
+# --- T07 baseline and T08 re-run wait samples ---------------------------------------------------
+
+## A usable lift so T07 and T08 are not skipped by their `needs`.
+func _give_lift() -> void:
+	_model.place_many("floor", [Vector2i(30, 1), Vector2i(31, 1), Vector2i(32, 1), Vector2i(33, 1)] as Array[Vector2i])
+	assert_int(_model.place_shaft("lift", Vector2i(30, 0), 2)).is_equal(TowerModel.Result.OK)
+
+
+func _counting() -> CountingProbe:
+	_give_lift()
+	_probe = CountingProbe.new()
+	_make(ALL_CAPS)
+	_stager.probe = _probe as CountingProbe
+	return _probe as CountingProbe
+
+
+func _tick_day(from_minute: int, to_minute: int, day: int = 1) -> void:
+	for m: int in range(from_minute, to_minute + 1):
+		_sim.minute_ticked.emit(day * MPD + m)
+
+
+func test_baseline_is_sampled_when_t07_ends() -> void:
+	var p: CountingProbe = _counting()
+	_advance_to("t07")
+	assert_int(p.baselines).is_equal(0)
+	_complete_current()
+	assert_int(p.baselines).is_equal(1)
+	assert_int(p.reruns).is_equal(0)
+
+
+func test_baseline_is_sampled_when_t07_is_skipped() -> void:
+	var p: CountingProbe = _counting()
+	_advance_to("t07")
+	_controller._skip_current("player")
+	assert_int(p.baselines).is_equal(1)
+
+
+func test_rerun_sample_is_taken_once_at_each_window_end() -> void:
+	var p: CountingProbe = _counting()
+	_advance_to("t07")
+	_complete_current()
+	assert_str(_controller.current_step()).is_equal("t08")
+	var a: int = int(_cfg.param("t08", "rerun_start_minute"))
+	var b: int = int(_cfg.param("t08", "rerun_end_minute"))
+	_tick_day(a, b - 1)
+	assert_int(p.reruns).is_equal(0)
+	_tick_day(b, b)
+	assert_int(p.reruns).is_equal(1)
+	_tick_day(b, b)  # the end again without a new start is not a second window
+	assert_int(p.reruns).is_equal(1)
+	_tick_day(a, b, 2)  # next day's window
+	assert_int(p.reruns).is_equal(2)
+
+
+func test_window_end_without_a_start_takes_no_sample() -> void:
+	var p: CountingProbe = _counting()
+	_advance_to("t08")
+	_tick_day(int(_cfg.param("t08", "rerun_end_minute")), int(_cfg.param("t08", "rerun_end_minute")))
+	assert_int(p.reruns).is_equal(0)
+
+
+func test_no_sample_on_steps_without_a_window() -> void:
+	var p: CountingProbe = _counting()
+	_advance_to("t05")
+	_tick_day(0, MPD - 1)
+	assert_int(p.reruns).is_equal(0)
+
+
+func test_no_probe_is_inert() -> void:
+	_give_lift()
+	_advance_to("t08")
+	_tick_day(0, MPD - 1)  # no probe set: nothing to call, nothing breaks
+	assert_str(_controller.current_step()).is_equal("t08")
+
+
+## Real probe and a sim with no boardings: the windows alone drive T08 to the t08.nogain fallback.
+func test_empty_windows_end_t08_after_retry_max() -> void:
+	_give_lift()
+	var stub := NoBoardProbe.new()
+	_probe = stub
+	_make(ALL_CAPS)
+	_stager.probe = stub
+	_advance_to("t07")
+	_complete_current()
+	_probe.emit_event("lift_config_changed", {"cars_increased": true})
+	var a: int = int(_cfg.param("t08", "rerun_start_minute"))
+	var b: int = int(_cfg.param("t08", "rerun_end_minute"))
+	_tick_day(a, b, 1)
+	assert_str(_controller.current_step()).is_equal("t08")  # one try of retry_max
+	_tick_day(a, b, 2)
+	assert_str(_controller.current_step()).is_not_equal("t08")
+
+
+## Real emit path with no boardings (0.0 samples), without a Simulation.
+class NoBoardProbe extends TutorialProbe:
+	var _tries: int = 0
+
+	func sample_wait_baseline() -> float:
+		_tries = 0
+		return 0.0
+
+	func sample_wait_rerun() -> bool:
+		_tries += 1
+		return emit_event("wait_improved", {"gain_pct": 0.0, "tries": _tries, "reason": "no_data"})
