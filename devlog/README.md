@@ -10,6 +10,12 @@ Public, friendly blog served at `/devlog/` next to the web build (see `.github/w
 
 ## Checklist for every milestone or notable PR
 
+Rule and ownership: `CLAUDE.md` § Devlog (producer owns; writer and community-manager draft).
+Notable = a milestone, feature, art wave, notable fix or reversal, or a perf or balance result.
+Each PR records the call in the Devlog box of `.github/PULL_REQUEST_TEMPLATE.md`.
+`python3 tools/devlog/stale_check.py` prints days and commits since the newest post (CI prints
+it as a warning; it never fails the build).
+
 - [ ] A devlog post for the milestone: what changed, why, one or two pictures, in plain words for non-developers.
 - [ ] At least one real screenshot (reuse `production/qa/evidence/`), plus any new art that landed.
 - [ ] Public-safe: no secrets, no personal details, no costs or token counts, no internal tooling chatter.
