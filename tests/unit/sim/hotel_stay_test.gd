@@ -154,3 +154,17 @@ func test_red_hotel_does_not_vacate_and_has_no_tenants() -> void:
 	assert_bool(fsim.is_hotel()).is_true()
 	var fs: FacilityState = _eval_state(4, 0, 4, 0, 4, 400.0)
 	assert_int(Evaluation.evaluate_hotel(fs, cfg)).is_equal(FacilityState.Grade.RED)
+
+
+func test_room_dirty_changed_signal_on_checkout_and_cleaned() -> void:
+	var m: TowerModel = _room_tower()
+	assert(m.place("cleaning_crew", Vector2i(24, 1)) == TowerModel.Result.OK)
+	var sim: Simulation = HotelFixtures.make_sim(m)
+	var uid: int = HotelFixtures.uid_at(m, HotelFixtures.ROOM_X, 2)
+	var seen: Array = []
+	sim.room_dirty_changed.connect(func(room_uid: int, dirty: bool) -> void: seen.append([room_uid, dirty]))
+	SimFixtures.run_to(sim, 1, 539)
+	assert_array(seen).is_empty()  # booked and occupied: neither event yet
+	SimFixtures.run_to(sim, 1, 800)  # check-out, then the crew cleans it
+	assert_array(seen).is_equal([[uid, true], [uid, false]])  # cleaned
+	assert_int(sim.room_state(uid)).is_equal(FacilityState.Room.CLEAN)

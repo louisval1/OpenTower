@@ -21,6 +21,8 @@ var preconditions: Dictionary = {}  ## precondition name -> description
 var budget: Dictionary = {}
 var globals: Dictionary = {}  ## every top-level scalar (tutorial_start_funds, skip_after_s, ...)
 var _arrays: Dictionary = {}  ## top-level arrays (hint_ladder_multipliers)
+## True while the game is in touch input mode (InputModeService is the single source; the host mirrors it).
+var touch_mode: bool = false
 
 
 ## Loads from a JSON file; returns an empty config (validate() reports why) on failure.
@@ -87,8 +89,10 @@ func globals_array(name: String, fallback: Array) -> Array:
 
 
 ## Looks up a copy string; returns the key itself when missing so gaps are visible.
+## In touch mode `<key>.touch` wins when present (see TutorialText); otherwise the base key is used.
 func text(key: String) -> String:
-	return str(copy.get(key, key))
+	var k: String = TutorialText.resolve_key(key, touch_mode, func(c: String) -> bool: return copy.has(c))
+	return str(copy.get(k, key))
 
 
 ## Problems found in the data (empty when valid). `known_events` is TutorialProbe.EVENTS.

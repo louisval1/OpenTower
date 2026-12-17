@@ -156,7 +156,11 @@ func confirm() -> bool:
 	var applied := false
 	if tool == Tool.PLACE:
 		var def := catalog.get_def(def_id)
-		if def.is_structure():
+		if _is_sky_run(def):
+			var rs: TowerModel.Result = model.place_sky_run(def_id, _pending_cells)
+			_report_place(def, rs, _pending_cells.size() if rs == TowerModel.Result.OK else 0)
+			applied = rs == TowerModel.Result.OK
+		elif def.is_structure():
 			var n := model.place_many(def_id, _pending_cells)
 			var first := model.check_place(def_id, _pending_cells[0]) if n == 0 and not _pending_cells.is_empty() else TowerModel.Result.OK
 			_report_place(def, first, n, _pending_cells[0] if not _pending_cells.is_empty() else _hover)
@@ -465,12 +469,22 @@ func _finish_drag() -> void:
 		return
 	if tool == Tool.PLACE:
 		var def := catalog.get_def(def_id)
+		if _is_sky_run(def):
+			var rs: TowerModel.Result = model.place_sky_run(def_id, cells)
+			_report_place(def, rs, cells.size() if rs == TowerModel.Result.OK else 0)
+			_refresh_preview()
+			return
 		var n := model.place_many(def_id, cells)
 		var first := model.check_place(def_id, cells[0]) if n == 0 and not cells.is_empty() else TowerModel.Result.OK
 		_report_place(def, first, n, cells[0] if not cells.is_empty() else _hover)
 	elif tool == Tool.BULLDOZE:
 		_apply_bulldoze(cells)
 	_refresh_preview()
+
+
+## True for drag-sized sky lobby runs (placed all-or-nothing via `TowerModel.place_sky_run`).
+func _is_sky_run(def: FacilityDef) -> bool:
+	return def != null and def.is_structure() and def.floors == "sky"
 
 
 func _apply_bulldoze(cells: Array[Vector2i]) -> void:
@@ -621,9 +635,13 @@ func _refresh_preview(report: bool = false) -> void:
 				cells = _drag_cells()
 			elif _pending and not _pending_cells.is_empty():
 				cells = _pending_cells
+			var run_ok: bool = true
+			if _is_sky_run(def) and (_dragging or _pending):
+				run_ok = model.check_place_sky_run(def_id, cells) == TowerModel.Result.OK
 			for c in cells:
 				var r := model.check_place(def_id, c)
-				rects.append({"cell": c, "size": Vector2i(1, 1), "valid": r == TowerModel.Result.OK, "label": ""})
+				var ok: bool = r == TowerModel.Result.OK and run_ok
+				rects.append({"cell": c, "size": Vector2i(1, 1), "valid": ok, "label": ""})
 			if not cells.is_empty():
 				var first := model.check_place(def_id, _hover)
 				if report:

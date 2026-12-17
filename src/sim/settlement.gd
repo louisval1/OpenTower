@@ -21,6 +21,14 @@ func record_hotel_stay(amount: int) -> void:
 	current.hotel_stays += amount
 
 
+func record_visit_sale(amount: int) -> void:
+	current.visit_sales += amount
+
+
+func record_parking_fee(amount: int) -> void:
+	current.parking_fees += amount
+
+
 func record_snack_sale(amount: int) -> void:
 	current.snack_sales += amount
 
