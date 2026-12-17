@@ -12,14 +12,14 @@ Status: draft for director approval. Owner: art-director. Implementation: techni
 
 | Key | Hour | Sky top | Sky horizon | Ambient tint / strength | d | Sun / moon | Stars |
 |---|---|---|---|---|---|---|---|
-| Night | 00:00 | #0F1632 | #27386B | #5B6A9A / 55% | 1.00 | moon high-left of centre, full | 100% |
-| Pre-dawn | 05:00 | #1E2A55 | #5A6A9E | #6C78A8 / 45% | 0.85 | moon sets right, sun not up | 60% |
+| Night | 00:00 | #0F1632 | #27386B | #55608E / 90% | 1.00 | moon high-left of centre, full | 100% |
+| Pre-dawn | 05:00 | #1E2A55 | #5A6A9E | #6970A0 / 75% | 0.85 | moon sets right, sun not up | 60% |
 | Dawn | 06:30 | #5E7DB5 | #F2A27A | #FFD2B0 / 25% | 0.40 | sun disc at horizon left, glow warm | 0% |
 | Day | 08:30 | #7FB6E6 | #9CC9E8 | white / 0% | 0.00 | sun high | 0% |
 | Day (end) | 16:30 | #7FB6E6 | #9CC9E8 | white / 0% | 0.00 | sun high right | 0% |
 | Golden hour | 17:45 | #7FA3D0 | #F5C27A | #FFC98F / 30% | 0.15 | sun low right, large warm glow | 0% |
-| Dusk | 19:15 | #3A3F7A | #E0805C | #7A6FA8 / 45% | 0.70 | sun gone, moon rising left | 30% |
-| Night | 21:00 | #0F1632 | #27386B | #5B6A9A / 55% | 1.00 | moon | 100% |
+| Dusk | 19:15 | #3A3F7A | #E0805C | #756AA5 / 65% | 0.70 | sun gone, moon rising left | 30% |
+| Night | 21:00 | #0F1632 | #27386B | #55608E / 90% | 1.00 | moon | 100% |
 
 Between 21:00 and 24:00 and 00:00 the night key holds. Day hold 08:30-16:30 gives about 40 real s of clean baked art per day at 1x. `SKY` const #9CC9E8 in `src/main.gd` equals the day horizon colour; keep it as the clear-colour fallback and update it to the current horizon colour on each quantised step.
 
@@ -39,19 +39,24 @@ One `_glow` mask per room sprite variant (see AR-011): additive, black = nothing
 - Determinism: `h1`, `h2`, `h3` are three hashes in [0,1) of `(placement uid, cell.x, cell.y)`, with no RNG state and no per-frame random, and they are the same after load. `h2` picks the glow tint, `h3` jitters bedtime. The variant seed in the save is not reused, so the mapping stays stable when variants change.
 - Tint pick (multiply on the baked mask colour, then clamp): `h2 < 0.45` neutral warm (white), `< 0.80` softer #FFD9A0, else deeper #FFB066 at 90%. Offices also get 20% cool screen colour already baked in the mask.
 
-| Room | gate_use | Notes |
-|---|---|---|
-| Office | Occupied (at least one worker present) | Lit during the 08:00-18:00 shift once dark enough, which in practice is the 17:00-19:00 leave window, so offices glow briefly at golden hour and empty out by dusk. 15% of placements (`h3 < 0.15`) keep lights on until 23:00 (stragglers). Vacant rooms never lit. |
-| Apartment | Occupied (residents home) | Off from `bedtime = 22:30 + 150 * h3` min (22:30-01:00). Back on at pre-dawn only for occupied rooms, 05:30 + 60 * h3 min. |
-| Hotel single / double | Guest checked in and present | Same bedtime rule as apartment. Dirty variants and vacant rooms: off. |
-| Snack bar | Open and staffed | Lit when staffed and d above threshold; lamp-only mask, so it stays warm even when no customers. |
-| Cleaning | Staffed | Lit while staff present (schedule-driven, tends to be after the office shift). |
-| Security | Always (24h post) | Level 0.8 at night, constant once d above th. Steady, cool-white. |
-| Lobby | Always | No threshold spread: `th = 0.15` fixed so the tower's front door lights first; brass #FFD08A; level 1.0. |
-| Stairs | Always | Single wall lamp, level 0.7. |
-| Empty floor | Never | No glow mask. |
-| Vacant / under construction | Never | Per art bible: window glow off. |
-| M5 rooms (after AR-010) | Occupied or event running | Bistro, boutique, event hall, cinema, clinic: use the occupancy rule; evening-driven ones (event hall, cinema, bistro) get `th = 0.1` so they are the brightest at dusk. Car park, recycling plant: lamps always at night, level 0.6. Sky lobby: always, windows show the city. |
+Rules are data: `assets/data/glow_rules.json` (schema in its `_doc`), evaluated by `GlowModel`. Inputs: `present` (people inside this game minute; hotel rooms count 1 while the guest is checked in, 0 when vacant or dirty; apartment residents count while asleep at home, 0 when out), `leased`, minute of day, `empty_minutes` (game minutes since the last person left, tracked by `GlowLayer`; unknown after load = no closing lamp). A room lights while someone is inside and goes dark when the last person leaves (after `off_delay`). The fade smooths flicker to a gentle shimmer.
+
+| Room | Rule |
+|---|---|
+| Office | Lit while a worker is inside. Empty: 10% keep a desk lamp (level 0.35, leased, 18:00-23:00), 8% a cleaner light (0.3, 19:00-21:00). Vacant never lit. |
+| Apartment | Lit while a resident is home and awake. Bedtime `22:30 + 150 * h3` min, wake `05:30 + 60 * h3`. After bedtime 12% (`h4`) keep a dim cool TV-flicker level (0.2 +/- 0.06, steps every 3 game min). Residents out: dark. |
+| Hotel single / double | Lit while the guest is checked in and awake (same bedtime). After bedtime 30% keep a bedside lamp (0.2). Vacant or dirty: dark. |
+| Hotel penthouse | Same, bedtime and wake 90 min later, 50% bedside lamp (0.25). |
+| Snack bar, bistro, boutique | Lit while a customer or staff is inside. After the last leaves, a dim "closing-up" lamp (0.35; boutique 0.3) for 30 game min, then dark. Bistro `th = 0.1`. |
+| Event hall, cinema | Like the above with `th = 0.1` (brightest at dusk), closing lamp 20 min at 0.3. Cinema also keeps a marquee lamp (0.25) 17:00-23:00 when empty. |
+| Clinic | Lit while someone is inside; empty keeps a cool night-light (0.2) all night. |
+| Car park, recycling plant | Steady lamps, level 0.6, whenever dark enough. |
+| Cleaning crew | Lit while staff are inside. |
+| Security | Always (24h post), level 0.8, cool-white. |
+| Lobby | Always, `th = 0.15` fixed (lights first), brass #FFD08A, level 1.0. |
+| Sky lobby | Always, level 0.9, `th = 0.15`, brass. |
+| Stairs | Always, single wall lamp, level 0.7. |
+| Empty floor / vacant / under construction | Never. |
 
 Status stays readable without colour: glow never carries state (art bible: icons and overlays do that). Alert red and signal amber are never used in glow tints.
 

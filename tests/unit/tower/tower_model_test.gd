@@ -387,3 +387,22 @@ func test_evidence_style_tower_layout_is_feasible() -> void:
 		assert_int(m.place("stairs", Vector2i(stairs_x, f))).is_equal(R.OK)
 	assert_int(m.top_floor()).is_equal(top)
 	assert_int(m.check_place("floor", Vector2i(x_lo, top + 1))).is_equal(R.OK)
+
+
+# --- placements cache ----------------------------------------------------------------------
+
+func test_placements_cached_is_shared_until_model_changes_and_sorted() -> void:
+	var m: TowerModel = TowerFixtures.make_tower(2)
+	var cell := Vector2i(LX, 1)
+	var a: Array[TowerModel.Placement] = m.placements_cached()
+	assert_bool(m.placements_cached() == a).is_true()  # same cached array, no rebuild
+	assert_int(m.place("office", cell)).is_equal(R.OK)
+	var b: Array[TowerModel.Placement] = m.placements_cached()
+	assert_int(b.size()).is_equal(a.size() + 1)  # invalidated by place
+	for i in range(1, b.size()):
+		assert_bool(b[i - 1].uid < b[i].uid).is_true()
+	var copy: Array[TowerModel.Placement] = m.placements()
+	copy.clear()  # callers of placements() own their copy
+	assert_int(m.placements_cached().size()).is_equal(b.size())
+	assert_int(m.bulldoze(cell)).is_equal(R.OK)
+	assert_int(m.placements_cached().size()).is_equal(a.size())  # invalidated by removal

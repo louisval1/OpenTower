@@ -149,7 +149,8 @@
 				"tutorial.t01.hint2",
 				"tutorial.t01.hint3"
 			],
-			"min_numbers": 2
+			"min_numbers": 2,
+			"target_id": "hud.top.funds"
 		},
 		"t02": {
 			"chapter": "a_ground",
@@ -181,7 +182,8 @@
 				"tutorial.t02.hint2",
 				"tutorial.t02.hint3"
 			],
-			"min_cells": 30
+			"min_cells": 30,
+			"target_id": "hud.build.item.floor"
 		},
 		"t03": {
 			"chapter": "a_ground",
@@ -211,7 +213,8 @@
 				"tutorial.t03.hint1",
 				"tutorial.t03.hint2",
 				"tutorial.t03.hint3"
-			]
+			],
+			"target_id": "hud.build.item.office"
 		},
 		"t04": {
 			"chapter": "a_ground",
@@ -247,7 +250,8 @@
 				"tutorial.t04.hint1",
 				"tutorial.t04.hint2",
 				"tutorial.t04.hint3"
-			]
+			],
+			"target_id": "hud.build.item.stairs"
 		},
 		"t05": {
 			"chapter": "a_ground",
@@ -280,7 +284,8 @@
 				"tutorial.t05.hint3"
 			],
 			"stop_day": 1,
-			"stop_minute": 540
+			"stop_minute": 540,
+			"target_id": "hud.top.speed.x10"
 		},
 		"t06": {
 			"chapter": "b_vertical",
@@ -324,7 +329,8 @@
 				"tutorial.t06.hint3"
 			],
 			"t06_target_floor": 6,
-			"t06_min_floor": 5
+			"t06_min_floor": 5,
+			"target_id": "hud.build.item.lift"
 		},
 		"t07": {
 			"chapter": "b_vertical",
@@ -363,7 +369,8 @@
 			"stop_day": 1,
 			"stop_minute": 570,
 			"min_queued": 4,
-			"extra_offices_key": "tutorial_extra_floor_offices"
+			"extra_offices_key": "tutorial_extra_floor_offices",
+			"target_id": "hud.lift.button"
 		},
 		"t08": {
 			"chapter": "b_vertical",
@@ -410,7 +417,8 @@
 				"tutorial.t08.hint3"
 			],
 			"gain_pct": 15,
-			"retry_max": 2
+			"retry_max": 2,
+			"target_id": "hud.window.lift_editor"
 		},
 		"t09": {
 			"chapter": "c_reading",
@@ -458,7 +466,8 @@
 						}
 					]
 				}
-			]
+			],
+			"target_id": "hud.dock.right"
 		},
 		"t16": {
 			"chapter": "optional",
@@ -485,7 +494,8 @@
 				"tutorial.t16.hint3"
 			],
 			"optional": true,
-			"min_served": 1
+			"min_served": 1,
+			"target_id": "hud.build.item.snack_bar"
 		},
 		"t10": {
 			"chapter": "c_reading",
@@ -511,7 +521,8 @@
 				"tutorial.t10.hint1",
 				"tutorial.t10.hint2",
 				"tutorial.t10.hint3"
-			]
+			],
+			"target_id": "hud.dock.left"
 		},
 		"t11": {
 			"chapter": "d_rating",
@@ -553,7 +564,8 @@
 			],
 			"ff_wait_s": 10,
 			"ff_max_minutes": 6000,
-			"quarter": 0
+			"quarter": 0,
+			"target_id": "hud.top.finance"
 		},
 		"t12": {
 			"chapter": "d_rating",
@@ -610,7 +622,8 @@
 			"retry_max": 1,
 			"ff_wait_s": 10,
 			"ff_max_minutes": 6000,
-			"quarter": 1
+			"quarter": 1,
+			"target_id": "hud.top.report"
 		},
 		"t13": {
 			"chapter": "e_growth",
@@ -644,7 +657,8 @@
 			],
 			"min_rows": 2,
 			"t13_demo": true,
-			"demo_seed": "s_tier2_ready"
+			"demo_seed": "s_tier2_ready",
+			"target_id": "hud.window.tower_report"
 		},
 		"t14": {
 			"chapter": "e_growth",
@@ -675,7 +689,8 @@
 				"tutorial.t14.hint3"
 			],
 			"lifetime_frozen": true,
-			"give_up_s": 60
+			"give_up_s": 60,
+			"target_id": "hud.dock.right"
 		},
 		"t15": {
 			"chapter": "f_handoff",
@@ -700,7 +715,8 @@
 				"tutorial.t15.hint2",
 				"tutorial.t15.hint3"
 			],
-			"grant_ledger_line": "tutorial_grant"
+			"grant_ledger_line": "tutorial_grant",
+			"target_id": ""
 		}
 	},
 	"copy": {
@@ -823,6 +839,31 @@
 		"tutorial.t15.hint2": "Press Continue when ready.",
 		"tutorial.t15.hint3": "Press Continue.",
 		"tutorial.t15.done": "Welcome to the sandbox.",
-		"tutorial.t05.stop": "Paused at the stop minute."
-	}
+		"tutorial.t05.stop": "Paused at the stop minute.",
+		"tutorial.ui.step_counter": "STEP {n} OF {total}",
+		"tutorial.ui.region": "Guide, step {n} of {total}",
+		"tutorial.ui.next": "Next",
+		"tutorial.ui.waiting": "Waiting for you...",
+		"tutorial.ui.done": "Done",
+		"tutorial.ui.back": "Back",
+		"tutorial.ui.skip": "Skip",
+		"tutorial.ui.hide": "Hide",
+		"tutorial.ui.show": "Show guide",
+		"tutorial.ui.skip_step": "Skip this step",
+		"tutorial.ui.end_guide": "End guide",
+		"tutorial.ui.end_confirm": "End the guide? You can restart it from Help.",
+		"tutorial.ui.end_confirm_yes": "End guide",
+		"tutorial.ui.keep_going": "Keep going",
+		"tutorial.ui.skip_locked": "Skip unlocks in a moment",
+		"tutorial.ui.look_here": "Look here",
+		"tutorial.ui.review": "Reviewing an earlier step",
+		"tutorial.ui.return": "Back to current step",
+		"tutorial.ui.a11y_next": "Next step",
+		"tutorial.ui.a11y_back": "Previous step",
+		"tutorial.ui.a11y_skip": "Skip guide options",
+		"tutorial.ui.a11y_hide": "Hide guide",
+		"tutorial.ui.a11y_highlight": "Highlighted by the guide",
+		"tutorial.ui.why": "Why?"
+	},
+	"coach_done_hold_s": 1.2
 }

@@ -29,6 +29,11 @@ const EN := {
 	"MODAL_LICENCES_TITLE": "Licences and third-party notices",
 	"MODAL_LICENCES_BODY": "Fraunces typeface, SIL Open Font License 1.1.\nGodot Engine, MIT licence.\nFull notices: docs/THIRD_PARTY.md.",
 	"MODAL_OK": "OK",
+	"PAUSE_TITLE": "Paused",
+	"PAUSE_RESUME": "Resume",
+	"PAUSE_SAVE": "Save tower",
+	"PAUSE_LOAD": "Load tower",
+	"PAUSE_QUIT": "Quit to menu",
 }
 
 static var _installed: Translation

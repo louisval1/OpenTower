@@ -16,6 +16,15 @@ const SAMPLE_SAVE := {"name": "Meridian Tower", "tier": 1, "population": 126, "f
 
 ## Emitted when New tower is chosen; the default handler changes to GAME_SCENE.
 signal new_tower_requested
+## Emitted when a save slot is chosen to load (Continue or the Load list). The default handler
+## stores it in LoadRequest.slot_id and changes to GAME_SCENE.
+signal load_slot_requested(slot_id: String)
+
+## Save store the menu reads (list for Continue and the card, Load list). Defaults to the
+## player's save folder; tests inject one with a temporary base_dir before add_child.
+var save_system: SaveSystem
+## Settings store for the Options screen; null means SettingsStore.shared().
+var settings_store: SettingsStore
 
 var model := MenuModel.new()
 var buttons: Dictionary = {}  ## entry id (StringName) -> PlateButton
@@ -28,14 +37,20 @@ var _card: PanelContainer
 var _footer: HBoxContainer
 var _build_label: Label
 var _modal: Control
+var _overlay: Control  ## Options or Load screen currently open over the backdrop
+var _continue_slot: String = ""
 
 
 func _ready() -> void:
 	MenuStrings.install()
 	theme = ThemeBuilder.build()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	if save_system == null:
+		save_system = SaveSystem.new()
 	if OS.get_cmdline_user_args().has("--evidence-sample-save"):
 		model.save = SAMPLE_SAVE.duplicate()
+	else:
+		_read_newest_save()
 	_backdrop = MenuBackdrop.new()
 	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_backdrop)
@@ -55,6 +70,31 @@ func _ready() -> void:
 func _version() -> String:
 	var v := String(ProjectSettings.get_setting("application/config/version", VERSION_FALLBACK))
 	return VERSION_FALLBACK if v == "" else v
+
+
+## Fills `model.save` and `_continue_slot` from the newest readable save (list_saves()[0]).
+func _read_newest_save() -> void:
+	model.save = {}
+	_continue_slot = ""
+	var rows := save_system.list_saves()
+	if rows.is_empty() or int(rows[0].get("status", -1)) != SaveSystem.Result.OK:
+		return
+	var r: Dictionary = rows[0]
+	var sum: Dictionary = r.get("summary", {})
+	_continue_slot = String(r["slot_id"])
+	model.save = {"name": String(r.get("name", _continue_slot)), "tier": int(sum.get("tier", 1)),
+			"population": int(sum.get("population", 0)), "funds": int(sum.get("funds", 0)),
+			"in_game": String(sum.get("date", "")), "saved_ago": MenuModel.saved_ago(
+			int(Time.get_unix_time_from_system()), int(r.get("saved_at", 0)))}
+
+
+## Re-reads saves after the Load list closed (a slot may have been deleted) and rebuilds the card.
+func _refresh_save() -> void:
+	_read_newest_save()
+	(buttons[MenuModel.CONTINUE] as Button).disabled = not model.is_enabled(MenuModel.CONTINUE)
+	_card.queue_free()
+	_build_card()
+	_layout()
 
 
 func _build_logo() -> void:
@@ -251,6 +291,8 @@ func _focus_first() -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
+	if _overlay != null:
+		return
 	if _modal != null:
 		if event.keycode == KEY_ESCAPE or event.keycode == KEY_ENTER:
 			_close_modal()
@@ -262,9 +304,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Runs a menu entry. Continue is only reachable when a save exists (no save system yet).
+## Runs a menu entry. Continue is only reachable when a readable save exists.
 func activate(id: StringName) -> void:
-	if _modal != null or not model.is_enabled(id):
+	if _modal != null or _overlay != null or not model.is_enabled(id):
 		return
 	match id:
 		MenuModel.NEW_TOWER:
@@ -274,10 +316,44 @@ func activate(id: StringName) -> void:
 		MenuModel.QUIT:
 			get_tree().quit()
 		MenuModel.CONTINUE:
-			pass  # TODO when a save system exists
+			_request_load(_continue_slot)
+		MenuModel.LOAD_TOWER:
+			_open_load_list()
+		MenuModel.OPTIONS:
+			_open_options()
 		_:
 			var label := tr(MenuModel.ENTRIES.filter(func(e: Dictionary) -> bool: return e["id"] == id)[0]["key"])
 			show_modal(tr("MODAL_SOON_TITLE"), tr("MODAL_SOON_BODY") % label)
+
+
+func _request_load(slot_id: String) -> void:
+	load_slot_requested.emit(slot_id)
+	if load_slot_requested.get_connections().is_empty() and is_inside_tree():
+		LoadRequest.slot_id = slot_id
+		get_tree().change_scene_to_file(GAME_SCENE)
+
+
+func _open_load_list() -> void:
+	var m := SaveLoadMenu.new()
+	m.setup(save_system, SaveLoadMenu.Mode.LOAD)
+	m.load_requested.connect(_request_load)
+	_show_overlay(m, m.closed)
+
+
+func _open_options() -> void:
+	var m := OptionsMenu.new()
+	if settings_store != null:
+		m.setup(settings_store)
+	_show_overlay(m, m.closed)
+
+
+func _show_overlay(m: Control, closed_signal: Signal) -> void:
+	_overlay = m
+	closed_signal.connect(func() -> void:
+		_overlay = null
+		_refresh_save()
+		_focus_first())
+	add_child(m)
 
 
 ## Shows a centred modal with a title, body and OK button; Esc or Enter closes it.
