@@ -11,10 +11,10 @@ extends RefCounted
 ## `wait_improved` through sample_wait_baseline() / sample_wait_rerun().
 ##
 ## Still missing signals (source "new", no emitter exists yet; the owning UI must call emit_event):
-## undone, person_selected, facility_panel_opened, tower_report_tab, requirement_row_inspected,
-## feed_row_jumped, wish_opened/granted/dismissed/expired (wish UI), lunch_served (no sim signal),
+## person_selected, facility_panel_opened, tower_report_tab, requirement_row_inspected,
+## feed_row_jumped, wish_opened/granted/dismissed/expired (wish UI),
 ## camera_moved, hud_numbers_inspected, continue_pressed, stress_overlay_toggled (overlay not built).
-## No longer missing: reachability (was a per-poll planner call) and the tower-wide lift wait sample.
+## No longer missing: undone (TowerModel.undone), lunch_served (Simulation.lunch_served), reachability (was a per-poll planner call) and the tower-wide lift wait sample.
 ##
 ## Signal `event_emitted(event, payload)` is the only output. Tests inject a probe and call emit_event().
 
@@ -23,14 +23,14 @@ signal event_emitted(event: String, payload: Dictionary)
 ## Every legal event name -> where it comes from. "existing": mapped here from a signal or model diff;
 ## "derived": computed by the staging scripts, fed through emit_event(); "new": needs a UI or sim signal.
 const EVENTS: Dictionary = {
-	"placed": "existing", "bulldozed": "existing", "undone": "new", "funds_changed": "existing",
+	"placed": "existing", "bulldozed": "existing", "undone": "existing", "funds_changed": "existing",
 	"facility_reachable": "existing", "shaft_usable": "existing", "lift_config_changed": "existing",
 	"lift_overlay_toggled": "existing", "queue_seen": "existing", "clock_reached": "existing",
 	"person_selected": "new", "facility_panel_opened": "new", "quarter_settled": "existing",
 	"tower_report_toggled": "existing", "finance_report_toggled": "existing",
 	"tower_report_tab": "new", "requirement_row_inspected": "new", "tier_changed": "existing",
 	"feed_row_jumped": "new", "wish_opened": "new", "wish_granted": "new", "wish_dismissed": "new",
-	"wish_expired": "new", "lunch_served": "new", "camera_moved": "new", "hud_numbers_inspected": "new",
+	"wish_expired": "new", "lunch_served": "existing", "camera_moved": "new", "hud_numbers_inspected": "new",
 	"continue_pressed": "new", "stress_overlay_toggled": "new", "wait_improved": "derived",
 }
 
@@ -67,6 +67,7 @@ func bind_tower(model: TowerModel) -> void:
 		_reachable.erase(p.uid)
 	model.changed.connect(_on_model_changed)
 	model.funds_changed.connect(_on_funds_changed)
+	model.undone.connect(_on_undone)
 
 
 ## Starts watching a simulation (clock, quarters, tiers, lift events, reachability).
@@ -82,6 +83,7 @@ func bind_simulation(sim: Simulation) -> void:
 	sim.quarter_settled.connect(_on_quarter)
 	sim.tier_changed.connect(_on_tier)
 	sim.lift_event.connect(_on_lift_event)
+	sim.lunch_served.connect(_on_lunch_served)
 
 
 ## Connects the HUD's overlay/report toggles and inspection signals. `hud` is any object with those signals.
@@ -121,11 +123,15 @@ func unbind() -> void:
 	if _model != null and _model.changed.is_connected(_on_model_changed):
 		_model.changed.disconnect(_on_model_changed)
 		_model.funds_changed.disconnect(_on_funds_changed)
+	if _model != null and _model.undone.is_connected(_on_undone):
+		_model.undone.disconnect(_on_undone)
 	if _sim != null and _sim.minute_ticked.is_connected(_on_minute):
 		_sim.minute_ticked.disconnect(_on_minute)
 		_sim.quarter_settled.disconnect(_on_quarter)
 		_sim.tier_changed.disconnect(_on_tier)
 		_sim.lift_event.disconnect(_on_lift_event)
+	if _sim != null and _sim.lunch_served.is_connected(_on_lunch_served):
+		_sim.lunch_served.disconnect(_on_lunch_served)
 	if _sim != null and _sim.reachability_changed.is_connected(_on_reachability_changed):
 		_sim.reachability_changed.disconnect(_on_reachability_changed)
 	_model = null
@@ -198,6 +204,14 @@ func _snap(p: TowerModel.Placement) -> Dictionary:
 
 func _on_funds_changed(funds: int) -> void:
 	emit_event("funds_changed", {"funds": funds})
+
+
+func _on_undone() -> void:
+	emit_event("undone", {})
+
+
+func _on_lunch_served(uid: int, def_id: String) -> void:
+	emit_event("lunch_served", {"uid": uid, "def_id": def_id})
 
 
 func _on_model_changed() -> void:
