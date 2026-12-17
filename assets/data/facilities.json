@@ -12,7 +12,7 @@
 	],
 	"facilities": [
 		{"id": "lobby", "name": "Lobby", "kind": "structure", "tab": "structure", "tier": 1, "width": 1, "floors_tall": 1, "cost": 300, "floors": "ground", "color": "#E9E1D3"},
-		{"id": "floor", "name": "Floor", "kind": "structure", "tab": "structure", "tier": 1, "width": 1, "floors_tall": 1, "cost": 150, "floors": "above", "color": "#3B4250"},
+		{"id": "floor", "name": "Floor", "kind": "structure", "tab": "structure", "tier": 1, "width": 1, "floors_tall": 1, "cost": 150, "floors": "any", "color": "#3B4250"},
 		{"id": "office", "name": "Office Suite", "kind": "facility", "tab": "work", "tier": 1, "width": 9, "floors_tall": 1, "cost": 18000, "floors": "above", "color": "#9CC9E8", "sim": {"role": "office_worker", "occupants": 6, "rent_per_quarter": 5000, "upkeep_per_quarter": 600}},
 		{"id": "apartment", "name": "Apartment", "kind": "facility", "tab": "living", "tier": 1, "width": 14, "floors_tall": 1, "cost": 30000, "floors": "above", "color": "#B5654A", "sim": {"role": "resident", "occupants": 2, "sale_price": 42000, "upkeep_per_quarter": 300}},
 		{"id": "condo", "name": "Condo", "kind": "facility", "tab": "living", "tier": 3, "width": 8, "floors_tall": 1, "cost": 32000, "floors": "above", "color": "#7A8F5C", "sim": {"role": "resident", "occupants": 8, "sale_price": 45000, "upkeep_per_quarter": 450}},
@@ -37,6 +37,6 @@
 	{"id": "car_park", "name": "Car Park", "kind": "facility", "tab": "visitors", "tier": 3, "width": 14, "floors_tall": 1, "cost": 40000, "floors": "any", "color": "#7D8597", "sim": {"group": "car_park", "spaces": 60, "fee_per_visit": 12, "upkeep_per_quarter": 800}},
 	{"id": "recycling_plant", "name": "Recycling Plant", "kind": "facility", "tab": "visitors", "tier": 3, "width": 24, "floors_tall": 1, "cost": 70000, "floors": "any", "color": "#588157", "sim": {"group": "recycling_plant", "upkeep_per_quarter": 3000}},
 	{"id": "penthouse_critic", "name": "Critic Suite", "kind": "facility", "tab": "hotel", "tier": 3, "width": 12, "floors_tall": 1, "cost": 60000, "floors": "above", "color": "#D4AF37", "sim": {"role": "guest", "occupants": 2, "price_per_night": 4500, "clean_minutes": 60, "upkeep_per_quarter": 900}},
-	{"id": "transit_hub", "name": "Transit Hub", "kind": "facility", "tab": "visitors", "tier": 4, "width": 30, "floors_tall": 3, "cost": 250000, "floors": "any", "color": "#3E8E9B", "sim": {"group": "transit_hub", "spaces": 120, "fee_per_visit": 8, "upkeep_per_quarter": 6000}}
+	{"id": "transit_hub", "name": "Transit Hub", "kind": "facility", "tab": "visitors", "tier": 4, "width": 30, "floors_tall": 3, "cost": 250000, "floors": "below", "color": "#3E8E9B", "sim": {"group": "transit_hub", "hub": true, "top_floor": -1, "spaces": 120, "fee_per_visit": 8, "upkeep_per_quarter": 6000}}
 	]
 }

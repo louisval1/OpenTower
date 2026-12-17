@@ -180,6 +180,7 @@ func _init(p_model: TowerModel, p_config: SimConfig, p_prestige: PrestigeConfig 
 	events.event_phase_changed.connect(func(r: EventRecord, o: int, n: int) -> void: event_phase_changed.emit(r, o, n))
 	events.event_ended.connect(func(r: EventRecord) -> void: event_ended.emit(r))
 	problem_feed.changed.connect(func() -> void: problem_feed_changed.emit())
+	model.basement_floor_built.connect(_on_basement_floor_built)
 	lifts = LiftSystem.new(model, config)
 	lifts.peak_windows = prestige.peak_windows
 	planner = RoutePlanner.new(model, config, lifts)
@@ -187,6 +188,11 @@ func _init(p_model: TowerModel, p_config: SimConfig, p_prestige: PrestigeConfig 
 	crowd = CrowdMap.new(config.crowd_bucket_cells)
 	_now = clock.minute
 	sync_with_model()
+
+
+## Forwards a first-built basement floor to the M6 time capsule hook (spec m7 3.1).
+func _on_basement_floor_built(floor_index: int) -> void:
+	TimeCapsuleEvent.basement_first_built(self, events, floor_index, _now)
 
 
 # --- public API ------------------------------------------------------------------------

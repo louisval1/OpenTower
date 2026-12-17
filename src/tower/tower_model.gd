@@ -6,6 +6,9 @@ extends RefCounted
 signal changed
 signal funds_changed(funds: int)
 signal undone  ## A successful undo() finished (after changed and funds_changed).
+## A basement floor (`floor_index` < 0) received its first structure or facility; the Simulation forwards it to
+## the M6 time capsule hook. Emitted after the operation's state is complete, before `changed`.
+signal basement_floor_built(floor_index: int)
 signal rent_level_changed(uid: int, level: String)  ## A placement's rent level was set (no re-plan, `version` is untouched).
 
 enum Result {
@@ -49,7 +52,11 @@ var econ_version: int = 0
 ## Money spent on building and money refunded (bulldoze, undo, car removal) since the last take_construction_totals().
 var construction_spent: int = 0
 var construction_refunded: int = 0
-var min_build_floor: int = 0  ## underground unlocks in M7
+## Saved lower bound kept from M6 (0). The effective lowest floor is `lowest_build_floor()`, which also honours
+## the underground rule from endgame.json, so old saves (min_build_floor 0) still allow basements.
+var min_build_floor: int = 0
+## Underground rules (endgame.json "underground"); tests may replace it.
+var endgame: EndgameConfig = EndgameConfig.load_default()
 ## Valid time-block ids for set_shaft_mode (the Simulation fills it from SimConfig); empty = not checked.
 var lift_block_ids: Array[String] = []
 ## Sky lobby rules (sim config "sky" section; the Simulation overwrites these from SimConfig).
@@ -64,6 +71,7 @@ var _placements_sorted: Array[Placement] = []  ## cache of placements() order; r
 var _placements_dirty: bool = true
 var _owner: Dictionary = {}  ## Vector2i -> uid (facility footprint cells)
 var _next_uid: int = 1
+var _pending_basements: Array[int] = []  ## floors first built in the current operation
 var _population: int = 0
 var _undo_stack: Array[Dictionary] = []  ## {structs: Array[Vector2i], uids: Array[int], spent: int}
 
@@ -108,7 +116,7 @@ func check_place(def_id: String, cell: Vector2i) -> Result:
 		return Result.LOCKED
 	var w: int = 1 if def.is_structure() else def.width
 	var h: int = 1 if def.is_structure() else def.floors_tall
-	var cost: int = def.cost
+	var cost: int = cost_at(def, cell.y)
 	var nb: Dictionary = {}
 	if def.is_shaft():
 		nb = _shaft_neighbors(def_id, cell)
@@ -117,8 +125,9 @@ func check_place(def_id: String, cell: Vector2i) -> Result:
 			return Result.TOO_TALL
 		if nb["below"] == null and nb["above"] == null:
 			cost += FacilitySim.from_def(def).car_cost
-	if cell.x < 0 or cell.x + w > TowerGrid.LOT_CELLS or cell.y < min_build_floor \
-			or cell.y + h - 1 > TowerGrid.MAX_FLOOR:
+	var bottom: int = footprint_bottom(def, cell)
+	if cell.x < 0 or cell.x + w > TowerGrid.LOT_CELLS or bottom < lowest_build_floor() \
+			or bottom + h - 1 > TowerGrid.MAX_FLOOR:
 		return Result.OUT_OF_LOT
 	match def.floors:
 		"ground":
@@ -127,11 +136,15 @@ func check_place(def_id: String, cell: Vector2i) -> Result:
 		"above":
 			if cell.y < 1:
 				return Result.WRONG_FLOOR
+		"below":
+			if cell.y > -1:
+				return Result.WRONG_FLOOR
 		"sky":
 			if not is_sky_floor(cell.y):
 				return Result.BAD_FLOOR
 		_:
-			if cell.y < 0:
+			# "any": every floor, but ground holds the lobby only (a slab or shaft cell is not a lobby).
+			if def.is_structure() and cell.y == 0:
 				return Result.WRONG_FLOOR
 	if def.is_structure():
 		if _structures.has(cell):
@@ -146,16 +159,37 @@ func check_place(def_id: String, cell: Vector2i) -> Result:
 			return Result.NO_SUPPORT
 	else:
 		for x: int in range(cell.x, cell.x + w):
-			for f: int in range(cell.y, cell.y + h):
+			for f: int in range(bottom, bottom + h):
 				if not _structures.has(Vector2i(x, f)):
 					return Result.NO_FLOOR
 		for x: int in range(cell.x, cell.x + w):
-			for f: int in range(cell.y, cell.y + h):
+			for f: int in range(bottom, bottom + h):
 				if _owner.has(Vector2i(x, f)):
 					return Result.OCCUPIED
 	if funds < cost:
 		return Result.NO_FUNDS
 	return Result.OK
+
+
+## Lowest buildable floor index: the lower of the saved `min_build_floor` and the underground rule.
+func lowest_build_floor() -> int:
+	return mini(min_build_floor, endgame.min_floor)
+
+
+## Bottom floor a placement of `def` at `cell` occupies. `below` facilities are anchored at their TOP floor
+## (`cell.y`) and extend downward; everything else anchors at its bottom floor (spec m7 3.1).
+func footprint_bottom(def: FacilityDef, cell: Vector2i) -> int:
+	if def.floors == "below" and not def.is_structure() and not def.is_shaft():
+		return cell.y - def.floors_tall + 1
+	return cell.y
+
+
+## Price of `def` anchored at floor `floor_index`: base cost times `endgame.cost_mult` for basements (floor < 0).
+## Above-ground floors keep the base price in A1 (the height slope there is not applied yet; see report).
+func cost_at(def: FacilityDef, floor_index: int) -> int:
+	if floor_index >= 0:
+		return def.cost
+	return roundi(def.cost * endgame.cost_mult(floor_index))
 
 
 ## Places `floors` lift segments bottom-up from `cell` (one undo entry, all or nothing). Convenience for
@@ -167,12 +201,14 @@ func place_shaft(def_id: String, cell: Vector2i, floors: int) -> Result:
 		var r: Result = check_place(def_id, c)
 		if r != Result.OK:
 			_revert_entry(entry)
+			_pending_basements.clear()
 			return r
 		_apply_place(def_id, c, entry)
 	if floors <= 0:
 		return Result.TOO_SHORT
 	_undo_stack.append(entry)
 	version += 1
+	_flush_basements()
 	changed.emit()
 	funds_changed.emit(funds)
 	return Result.OK
@@ -187,6 +223,7 @@ func place(def_id: String, cell: Vector2i) -> Result:
 	_apply_place(def_id, cell, entry)
 	_undo_stack.append(entry)
 	version += 1
+	_flush_basements()
 	changed.emit()
 	funds_changed.emit(funds)
 	return Result.OK
@@ -206,6 +243,7 @@ func place_many(def_id: String, cells: Array[Vector2i]) -> int:
 	if count > 0:
 		_undo_stack.append(entry)
 		version += 1
+		_flush_basements()
 		changed.emit()
 		funds_changed.emit(funds)
 	return count
@@ -286,6 +324,7 @@ func place_sky_run(def_id: String, cells: Array[Vector2i]) -> Result:
 		_apply_place(def_id, c, entry)
 	_undo_stack.append(entry)
 	version += 1
+	_flush_basements()
 	changed.emit()
 	funds_changed.emit(funds)
 	return Result.OK
@@ -503,6 +542,23 @@ func load_dict(d: Dictionary) -> bool:
 	return true
 
 
+## Queues a basement floor for `basement_floor_built` when it has no structure yet.
+func _note_basement(floor_index: int) -> void:
+	if floor_index >= 0 or _pending_basements.has(floor_index):
+		return
+	for c: Vector2i in _structures:
+		if c.y == floor_index:
+			return
+	_pending_basements.append(floor_index)
+
+
+func _flush_basements() -> void:
+	var pending: Array[int] = _pending_basements.duplicate()
+	_pending_basements.clear()
+	for f: int in pending:
+		basement_floor_built.emit(f)
+
+
 func _new_entry() -> Dictionary:
 	var structs: Array[Vector2i] = []
 	var uids: Array[int] = []
@@ -523,9 +579,11 @@ func _apply_place(def_id: String, cell: Vector2i, entry: Dictionary) -> void:
 		_structures[cell] = def_id
 		(entry["converted"] as Array[Vector2i]).append(cell)
 		return
-	_spend(def.cost)
-	entry["spent"] = int(entry["spent"]) + def.cost
+	var price: int = cost_at(def, cell.y)
+	_spend(price)
+	entry["spent"] = int(entry["spent"]) + price
 	if def.is_structure():
+		_note_basement(cell.y)
 		_structures[cell] = def_id
 		(entry["structs"] as Array[Vector2i]).append(cell)
 		return
@@ -533,7 +591,7 @@ func _apply_place(def_id: String, cell: Vector2i, entry: Dictionary) -> void:
 	p.uid = _next_uid
 	_next_uid += 1
 	p.def_id = def_id
-	p.cell = cell
+	p.cell = Vector2i(cell.x, footprint_bottom(def, cell))
 	p.width = def.width
 	p.floors_tall = def.floors_tall
 	p.variant = _choose_variant(p)
@@ -594,8 +652,9 @@ func _apply_shaft_segment(def: FacilityDef, cell: Vector2i, entry: Dictionary) -
 	var fs: FacilitySim = FacilitySim.from_def(def)
 	var below: Placement = _shaft_neighbors(def.id, cell)["below"] as Placement
 	var above: Placement = _shaft_neighbors(def.id, cell)["above"] as Placement
-	var spent: int = def.cost
-	_spend(def.cost)
+	var spent: int = cost_at(def, cell.y)
+	_spend(spent)
+	_note_basement(cell.y)
 	if below == null and above == null:
 		_spend(fs.car_cost)
 		spent += fs.car_cost
@@ -689,7 +748,8 @@ func _bulldoze_raw(cell: Vector2i) -> Result:
 	if sid == "":
 		return Result.NOTHING_THERE
 	var above: Vector2i = Vector2i(cell.x, cell.y + 1) if cell.y >= 0 else Vector2i(cell.x, cell.y - 1)
-	if _structures.has(above) or _owner.has(cell):
+	# The ground slab also carries the basement cell right under it (spec m7 3.1 support).
+	if _structures.has(above) or _owner.has(cell) or (cell.y == 0 and _structures.has(Vector2i(cell.x, -1))):
 		return Result.SUPPORTS_BUILDING
 	_refund(catalog.refund_for(catalog.get_def(sid)))
 	_structures.erase(cell)
