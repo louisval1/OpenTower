@@ -8,6 +8,8 @@ extends Node2D
 const SLAB := Color("#3B4250")
 const WALL := Color("#8C8F96")
 const LOBBY_WALL := Color("#B9B3A5")
+const SKY_SLAB := Color("#C9A24A")
+const SKY_TRIM := Color("#E8D9A8")
 const GROUND := Color("#4A3F36")
 const LOT_LINE := Color("#F2B33D", 0.5)
 const GRID_LINE := Color(1, 1, 1, 0.07)
@@ -203,6 +205,9 @@ func _draw_structure(x0: int, x1: int, f_lo: int, f_hi: int) -> void:
 
 
 func _draw_run(xa: int, xb: int, f: int, kind: String) -> void:
+	if kind == "sky_lobby":
+		_draw_sky_lobby_run(xa, xb, f)
+		return
 	var prefix := "structure/lobby_" if kind == "lobby" else "structure/empty_floor_"
 	if _draw_tiled_strip(xa, xb, f, kind):
 		return
@@ -229,6 +234,18 @@ func _draw_run(xa: int, xb: int, f: int, kind: String) -> void:
 
 ## Draws the glossy lobby / empty-floor strip tiled across cells xa..xb-1 of floor `f`. The tile pattern is
 ## anchored to absolute columns so neighbouring runs line up. False when the art is missing.
+## Sky lobby floor strip: warm wall, gold slab and a thin trim line, so it reads apart from lobby and empty floor.
+func _draw_sky_lobby_run(xa: int, xb: int, f: int) -> void:
+	var def := model.catalog.get_def("sky_lobby")
+	var base: Color = def.color if def != null else Color("#F4EBD8")
+	var p := TowerGrid.cell_to_world(Vector2i(xa, f))
+	var w := float((xb - xa) * TowerGrid.CELL_W)
+	var wall_h := float(TowerGrid.FLOOR_H - TowerGrid.SLAB_H)
+	draw_rect(Rect2(p, Vector2(w, wall_h)), base.darkened(0.2))
+	draw_rect(Rect2(p + Vector2(0.0, wall_h * 0.62), Vector2(w, 4.0)), SKY_TRIM)
+	draw_rect(Rect2(p + Vector2(0.0, wall_h), Vector2(w, TowerGrid.SLAB_H)), SKY_SLAB)
+
+
 func _draw_tiled_strip(xa: int, xb: int, f: int, kind: String) -> bool:
 	var info: Dictionary = model.variants.tile_info(kind)
 	if info.is_empty():
@@ -273,7 +290,7 @@ func _draw_facilities(vis: Rect2, font: Font, fsize: int, zoom_f: float) -> void
 		var inner := rect.grow(-2.0)
 		draw_rect(inner, col)
 		draw_rect(inner, col.darkened(0.45), false, 2.0 / zoom_f)
-		if p.def_id == "stairs":
+		if p.def_id == "stairs" or p.def_id == "escalator":
 			_draw_stairs(inner, p.floors_tall, col.darkened(0.5), zoom_f)
 		var name_text := def.name if def != null else p.def_id
 		var tc := TEXT if col.get_luminance() > 0.45 else Color.WHITE
@@ -298,6 +315,8 @@ func _draw_facility_sprites(p: TowerModel.Placement) -> bool:
 			draw_texture_rect(stairs, Rect2(TowerGrid.cell_to_world(Vector2i(p.cell.x, p.cell.y + i)).round(),
 					stairs.get_size() * TowerGrid.LEGACY_SCALE), false)
 		return true
+	if p.def_id == "escalator":
+		return _draw_escalator_sprite(p)
 	if not FACILITY_SPRITES.has(p.def_id):
 		return false
 	var base: String = "facilities/%s_vacant_" % FACILITY_SPRITES[p.def_id]
@@ -307,6 +326,19 @@ func _draw_facility_sprites(p: TowerModel.Placement) -> bool:
 		return false
 	draw_texture_rect(wall, Rect2(origin.round(), wall.get_size() * TowerGrid.LEGACY_SCALE), false)
 	draw_texture_rect(furniture, Rect2(origin.round(), furniture.get_size() * TowerGrid.LEGACY_SCALE), false)
+	return true
+
+
+## Escalator art: one 768x128 (legacy 32 px) sprite is a 6-wide, 2-floor piece, repeated per two floors.
+## False when the file is missing (placeholder rect with arrows is drawn instead).
+func _draw_escalator_sprite(p: TowerModel.Placement) -> bool:
+	var tex := _sprite("transport/escalator.png")
+	if tex == null:
+		return false
+	var h := float(TowerGrid.FLOOR_H)
+	for i in p.floors_tall:
+		var pos := TowerGrid.cell_to_world(Vector2i(p.cell.x, p.cell.y + i)).round()
+		draw_texture_rect(tex, Rect2(pos, Vector2(p.width * TowerGrid.CELL_W, h)), false)
 	return true
 
 
