@@ -32,7 +32,7 @@ func setup(sim: Simulation, theme: Theme, toast_stack: Control) -> void:
 	_theme_ref = theme
 	_toast_stack = toast_stack
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	z_index = 40  # urgent feed rows stay above other windows
 	_build_dock()
 	_build_log()
@@ -54,11 +54,11 @@ func _build_dock() -> void:
 	_dock = PanelContainer.new()
 	_dock.theme = _theme_ref
 	_dock.theme_type_variation = ThemeBuilder.HUD_WINDOW
-	_dock.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	_dock.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_dock.offset_left = 8.0
 	_dock.offset_right = 8.0 + DOCK_W
 	_dock.offset_top = 68.0
-	_dock.offset_bottom = -200.0
+	_dock.offset_bottom = 68.0 + 190.0
 	_dock.mouse_entered.connect(func() -> void: pointer_over_changed.emit(true))
 	_dock.mouse_exited.connect(func() -> void: pointer_over_changed.emit(false))
 	add_child(_dock)
@@ -206,10 +206,17 @@ func refresh_feed() -> void:
 	_badge.text = HudFormat.feed_badge(_sim.problem_feed.urgent_count(now), ranked.size())
 
 
+func _headline(row: Dictionary) -> String:
+	var k: String = str(row["text_key"])
+	if k.begins_with("event_"):
+		return tr(HudFormat.event_type_name(k.substr(6)))
+	return tr(k)
+
+
 func _make_row(row: Dictionary, now: int) -> Control:
 	var box := VBoxContainer.new()
 	var line := Label.new()
-	line.text = HudFormat.feed_row_text(row, now, tr(str(row["text_key"])))
+	line.text = HudFormat.feed_row_text(row, now, _headline(row))
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	line.custom_minimum_size.x = DOCK_W - 24.0
 	box.add_child(line)
@@ -226,7 +233,10 @@ func _make_row(row: Dictionary, now: int) -> Control:
 		var key: String = str(row["key"])
 		snooze.pressed.connect(func() -> void: _sim.problem_feed.snooze(key, _now()))
 		btns.add_child(snooze)
-	var rec: EventRecord = _sim.events.event_by_uid(int(src["uid"]))
+	var rec: EventRecord = null
+	for r: EventRecord in _sim.events.active():  # the feed source uid is the target facility, so match by feed key
+		if r.feed_key() == str(row["key"]):
+			rec = r
 	if rec != null and rec.is_active():
 		for b: Button in make_order_buttons(rec):
 			btns.add_child(b)

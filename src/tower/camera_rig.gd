@@ -57,6 +57,11 @@ func center_on(p: Vector2) -> void:
 	_set_center(p)
 
 
+## Centres on the middle of a grid cell (problem feed Jump, Events log Jump).
+func focus_cell(cell: Vector2i) -> void:
+	_set_center(TowerGrid.cell_to_world(cell) + Vector2(TowerGrid.CELL_W, TowerGrid.FLOOR_H) * 0.5)
+
+
 ## Sets zoom by index into ZOOM_STEPS (clamped).
 func set_zoom_index(i: int) -> void:
 	_zoom_index = clampi(i, 0, ZOOM_STEPS.size() - 1)
