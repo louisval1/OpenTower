@@ -10,6 +10,9 @@
 		"crowd_comfort": 12, "crowd_bucket_cells": 8, "unreachable_stress": 60,
 		"home_recovery_per_hour": 3.0, "idle_decay_per_hour": 0.5,
 		"lunch_relief": 12, "no_lunch_stress": 5, "tint_uneasy": 30, "tint_angry": 60},
+	"activity": {"office": 1, "clinic": 1, "cleaning_crew": 1, "security_post": 1, "plant_room": 1,
+		"recycling_plant": 1, "snack_bar": 2, "bistro": 2, "event_hall": 2, "apartment": 3, "condo": 3,
+		"hotel_single": 3, "hotel_double": 3, "hotel_penthouse": 3, "penthouse_critic": 3, "cinema": 3},
 	"evaluation": {"w_stress": 0.6, "w_service": 0.4, "green_min": 65, "amber_min": 40,
 		"min_samples": 3, "red_quarters_to_leave": 2, "relet_days": 4},
 	"schedules": {
