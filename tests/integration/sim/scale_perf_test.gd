@@ -6,7 +6,6 @@ extends GdUnitTestSuite
 ## Story type: Integration (BLOCKING).
 
 const ENDGAME_PATH: String = "res://assets/data/endgame.json"
-const WARM_DAYS: int = 3
 const MEASURE_MINUTES: int = 1440
 const CI_SLACK: float = 3.0
 const CAMERA := Rect2(30.0, 40.0, 60.0, 10.0)
@@ -27,7 +26,7 @@ func before() -> void:
 	_sim = Simulation.new(model, SimConfig.load_from_file(ScaleFixture.SIM_PATH),
 			PrestigeConfig.load_from_file(ScaleFixture.PRESTIGE_PATH))
 	_bad = ScaleFixture.build(model, _sim)
-	for i: int in range(WARM_DAYS * _sim.config.minutes_per_day):
+	for i: int in range((_sim.config.days_per_quarter - 1) * _sim.config.minutes_per_day):  # stay inside quarter 0: the first settlement evicts the fixture
 		_sim.step_minute()  # residents move in at the first tenant check; routes are cached by then
 	for j: int in range(MEASURE_MINUTES):
 		var t0: int = Time.get_ticks_usec()

@@ -214,7 +214,7 @@ func _do_t04() -> void:
 func _do_t05() -> void:
 	# Player presses 10x; the stager pauses once at day 1 09:00 and the clock trigger completes the step.
 	var stop: int = MPD + int(_host.config.param("t05", "stop_minute"))
-	var used: int = _run_at(10, 2000)
+	var used: int = _run_at(60, 2000)
 	assert_int(_minute()).is_equal(stop)
 	assert_int(used).is_equal(stop - int(_host.config.globals["tutorial_start_minute"]))
 	assert_int(_sim.speed()).is_equal(0)
@@ -246,14 +246,14 @@ func _do_t07() -> void:
 	_hud.lift_overlay_toggled.emit(true)
 	_expect_step("t07")  # overlay on, no queue yet
 	var stop: int = MPD + int(_host.config.param("t07", "stop_minute"))
-	_run_at(10, 2000)
+	_run_at(60, 2000)
 	assert_int(_minute()).override_failure_message("T07 must auto-pause at its stop minute").is_equal(stop)
 	assert_int(_sim.speed()).is_equal(0)
 	assert_array(_autopauses).contains(["t07"])
 	if _rich and _step() == "t07":
 		# New offices fill on the next 06:00; the player resumes and watches mornings until a queue of 4 forms.
 		var t0: int = _minute()
-		_sim.set_speed(10)
+		_sim.set_speed(60)
 		_step_until_leaves("t07", 12 * MPD)
 		_sim.set_speed(0)
 		_log.append("note:t07_queue_after_%d_game_minutes_resumed" % (_minute() - t0))
@@ -274,7 +274,7 @@ func _do_t08() -> void:
 			waits.append(p))
 	assert_int(_model.set_shaft_cars(_shaft_uid(), 2)).is_equal(TowerModel.Result.OK)
 	_expect_step("t08")  # the car alone is not enough: wait_improved or retry_max is also required
-	_sim.set_speed(10)
+	_sim.set_speed(60)
 	var guard: int = 0
 	while _step() == "t08" and guard < 5 * MPD:
 		_sim.step_minute()
@@ -312,7 +312,7 @@ func _do_t11() -> void:
 	_host.probe.event_emitted.connect(func(e: String, p: Dictionary) -> void:
 		if e == "quarter_settled":
 			settled.append(int(p["quarter"])))
-	var q0_pending: bool = _minute() < 4 * MPD  # quarter 0 settles at the day-4 midnight
+	var q0_pending: bool = _minute() < _sim.config.days_per_quarter * MPD  # quarter 0 settles at the quarter-end midnight
 	var stepped: int = _host.stager.fast_forward()  # the "Skip ahead" button
 	assert_int(stepped).is_greater(0)
 	assert_int(stepped).is_less_equal(int(_host.config.param("t11", "ff_max_minutes")))
@@ -492,7 +492,7 @@ func test_end_guide_mid_run_keeps_the_tower_and_stops_listening() -> void:
 	_play_until("t06")
 	var funds: int = _model.funds
 	var count: int = _model.placements().size()
-	_sim.set_speed(3)
+	_sim.set_speed(5)
 	_host.controller.end_guide()
 	assert_str(_host.controller.state.status).is_equal(TutorialState.LEFT)
 	assert_array(_finished).contains_exactly([TutorialState.LEFT])
@@ -506,7 +506,7 @@ func test_end_guide_mid_run_keeps_the_tower_and_stops_listening() -> void:
 	_emit("shaft_usable", {})
 	assert_int(_completed().size()).is_equal(done_before)
 	assert_str(_step()).is_equal("")
-	assert_int(_sim.speed()).override_failure_message("the player's speed is kept after End guide").is_equal(3)
+	assert_int(_sim.speed()).override_failure_message("the player's speed is kept after End guide").is_equal(5)
 
 
 func test_help_after_end_guide_replays_from_t01_on_the_same_tower() -> void:
@@ -641,7 +641,7 @@ func test_bug_t07_completes_at_its_stop_minute_when_no_queue_formed() -> void:
 	_place("office", Vector2i(X0 + 9, TOP))
 	_place("office", Vector2i(X0 + 18, TOP))
 	_hud.lift_overlay_toggled.emit(true)
-	_run_at(10, 2000)
+	_run_at(60, 2000)
 	assert_int(_sim.speed()).is_equal(0)
 	assert_str(_step()).override_failure_message("T07 sits on its stop minute with no way forward but Skip") \
 			.is_not_equal("t07")
@@ -664,7 +664,7 @@ func test_bug_t11_completes_when_quarter_0_settled_before_the_step_began() -> vo
 	_make_host()
 	_help()
 	_play_until("t09")
-	_sim.set_speed(10)
+	_sim.set_speed(60)
 	var n: int = 0
 	while int(_sim.clock.minute) < 4 * MPD + 60 and n < 5 * MPD:
 		_sim.step_minute()
