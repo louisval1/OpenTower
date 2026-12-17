@@ -14,6 +14,12 @@ signal status_changed(text: String)
 signal selection_changed(p: TowerModel.Placement)
 ## Emits the shaft placement uid when a lift is selected, -1 for anything else or no selection.
 signal shaft_selected(shaft_uid: int)
+## A build succeeded: def id, number placed and the def kind ("structure", "facility", "shaft").
+signal placed(def_id: String, count: int, kind: String)
+## Bulldoze removed `count` items.
+signal bulldozed(count: int)
+## A build attempt was refused; `result` is a TowerModel.Result.
+signal build_denied(result: int)
 
 var model: TowerModel
 var view: TowerView
@@ -187,14 +193,20 @@ func _finish_drag() -> void:
 		_report_place(def, first, n)
 	elif tool == Tool.BULLDOZE:
 		var first := model.bulldoze_many(cells)
+		if first > 0:
+			bulldozed.emit(first)
+		else:
+			build_denied.emit(TowerModel.Result.NOTHING_THERE)
 		status_changed.emit("Removed %d item(s)." % first if first > 0 else TowerModel.result_text(TowerModel.Result.NOTHING_THERE))
 	_refresh_preview()
 
 
 func _report_place(def: FacilityDef, r: TowerModel.Result, count: int) -> void:
 	if count > 0:
+		placed.emit(def.id, count, def.kind)
 		status_changed.emit("Built %s." % def.name if count == 1 else "Built %d x %s." % [count, def.name])
 	else:
+		build_denied.emit(r)
 		status_changed.emit(TowerModel.result_text(r))
 
 

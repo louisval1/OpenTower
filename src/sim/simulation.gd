@@ -18,6 +18,7 @@ signal tier_checked(quarter: int, qualified: bool, hold_count: int)  ## After ev
 signal census_taken(day: int, census: Dictionary)  ## Daily 22:00 census: {day, total, worker, resident, guest, visitor}.
 signal person_spawned(uid: int)
 signal person_removed(uid: int)
+signal speed_changed(speed: int)  ## The clock speed changed (0 = paused).
 signal lift_event(event: LiftEvent)  ## Every lift event, after the Simulation handled it (stats, tests, view effects).
 
 enum EvKind { SCHEDULE, LEG_START, LEG_END, PHASE_END, SERVED, CLEANED }
@@ -195,7 +196,10 @@ func sync_with_model() -> void:
 
 
 func set_speed(value: int) -> bool:
-	return clock.set_speed(value)
+	var ok: bool = clock.set_speed(value)
+	if ok:
+		speed_changed.emit(value)
+	return ok
 
 
 func speed() -> int:
