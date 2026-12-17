@@ -28,6 +28,13 @@ ground and 10 below. Godot 2D nodes, Compatibility renderer.
 - **Long term:** climb Prestige tiers I to V, then build the Landmark.
 - Speed: pause, 1×, 3×, 10×. One in-game day at 1× ≈ 2 real minutes (tunable).
 
+**Detailed loop design (draft, proposals awaiting director decisions):**
+- Mechanics, numbers, failure states, how the loops feed each other and Milestone 2 impact:
+  [loops/core-loops.md](loops/core-loops.md).
+- Feel, feedback, pacing, rituals and failure tone: [loops/loop-feel-and-feedback.md](loops/loop-feel-and-feedback.md).
+- Candidate extra loops, not adopted until chosen: [loops/candidate-loops.md](loops/candidate-loops.md).
+- Proposed GDD changes C-1 to C-8 in core-loops.md section 0 are NOT applied here until approved.
+
 ## 4. Facilities — draft (names and numbers are ours, tunable)
 
 | Tier | Facility | Width (m) | Notes |
