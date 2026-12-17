@@ -54,6 +54,7 @@ const HEAD_TOP: PackedInt32Array = [12, 33, 14, 17, 13, 11, 18, 39]
 const WALK_CYCLE_PX := 96.0
 ## Stress tint that maps to AR-006 "stress 3" (slump + overlay 3) and "stress 4" (overlay 4).
 const STRESS3_TINT := StressModel.Tint.UNEASY
+const DOT_CROWD_MIN := 300  ## dots are only a perf fallback: used only when more than this many people are visible
 const DOT_MAX_PX := 32.0  ## below this on-screen height a person is drawn as a dot (person is 112 px tall: dots only at zoom 0.25, full figures at 0.5x and above)
 const STRESS4_TINT := StressModel.Tint.ANGRY
 
@@ -306,7 +307,7 @@ func _draw() -> void:
 		_lane_of[i] = int(_rows[i * Simulation.VIEW_ROW_STRIDE + 2]) % lc
 		_sheet_of[i] = _index_for_uid(int(_rows[i * Simulation.VIEW_ROW_STRIDE + 5]))
 	group_order(_lane_of, _sheet_of, n, lc, ROLE_SHEET_TOTAL, _order, _lane_start)
-	var dots := use_dots(_screen_scale())
+	var dots := use_dots(_screen_scale(), n)
 	_draw_calls = 0
 	for k in n:
 		var o := _order[k] * Simulation.VIEW_ROW_STRIDE
@@ -369,9 +370,10 @@ func _screen_scale() -> float:
 	return get_viewport().get_canvas_transform().get_scale().x
 
 
-## True when a person is drawn under DOT_MAX_PX tall on screen (zoom is the screen px per world px).
-static func use_dots(zoom: float) -> bool:
-	return float(TowerGrid.PERSON_H) * zoom < DOT_MAX_PX
+## True when a person is drawn under DOT_MAX_PX tall on screen (zoom is the screen px per world px)
+## AND the crowd is big (visible_count > DOT_CROWD_MIN). Small crowds keep real sprites at any zoom.
+static func use_dots(zoom: float, visible_count: int) -> bool:
+	return float(TowerGrid.PERSON_H) * zoom < DOT_MAX_PX and visible_count > DOT_CROWD_MIN
 
 
 ## Cell-space query rect (x cells, y floors up) for a visible world rect, with one floor and one cell of margin.
