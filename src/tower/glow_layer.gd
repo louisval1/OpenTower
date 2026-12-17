@@ -268,7 +268,14 @@ static func structure_runs(cells: Dictionary) -> Array[Dictionary]:
 ## absolute columns (TowerView._draw_tiled_strip). Sky lobby: RoomVariants.sky_segments.
 static func structure_mask_segments(variants: RoomVariants, kind: String, xa: int, xb: int, f: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	if kind == "lobby":
+	if kind == "lobby" and variants.lobby_run_listed():
+		var lrc: int = variants.lobby_run_endcap_cells()
+		var lcells: int = variants.lobby_run_tile_cells()
+		for seg: Dictionary in RoomVariants.lobby_run_segments(xa, xb, f, lcells, lrc, variants.lobby_run_tile_count(), variants.lobby_run_entrance_tile()):
+			var k: String = str(seg["kind"])
+			var src: String = variants.lobby_run_endcap_path(k == "endcap_r") if k != "tile" else variants.lobby_run_tile_path(int(seg["tile"]))
+			out.append({"path": src.get_basename() + "_glow.png", "x": int(seg["x"]), "n": int(seg["n"]), "mirror": false, "src_x": 0})
+	elif kind == "lobby":
 		var info: Dictionary = variants.tile_info("lobby")
 		var tile_cells: int = int(info.get("width_px", 0)) / TowerGrid.CELL_W
 		if info.is_empty() or tile_cells <= 0:

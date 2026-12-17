@@ -312,6 +312,8 @@ func _draw_run(xa: int, xb: int, f: int, kind: String) -> void:
 		if not _draw_sky_lobby_run(xa, xb, f):
 			_draw_sky_lobby_fallback(xa, xb, f)
 		return
+	if kind == "lobby" and _draw_lobby_run(xa, xb, f):
+		return
 	var prefix := "structure/lobby_" if kind == "lobby" else "structure/empty_floor_"
 	if _draw_tiled_strip(xa, xb, f, kind):
 		return
@@ -392,6 +394,34 @@ func _draw_sky_lobby_run(xa: int, xb: int, f: int) -> bool:
 				draw_texture_rect(cap, Rect2(dst.position, Vector2(-dst.size.x, dst.size.y)), false)  # negative width mirrors, rect stays at dst
 			_:
 				draw_texture_rect_region(tile, dst, Rect2(0, 0, n * TowerGrid.CELL_W, TowerGrid.FLOOR_H))
+	return true
+
+
+## Glossy ground lobby run: left cap, 512 px tiles (picked by RoomVariants.lobby_run_segments, entrance near
+## the middle), a distinct right cap. False when the art is missing, so the old single-tile strip is used.
+func _draw_lobby_run(xa: int, xb: int, f: int) -> bool:
+	var rv: RoomVariants = model.variants
+	if not rv.lobby_run_listed():
+		return false
+	var tiles: Array[Texture2D] = []
+	for i: int in rv.lobby_run_tile_count():
+		var t := _abs_sprite(rv.lobby_run_tile_path(i))
+		if t == null:
+			return false
+		tiles.append(t)
+	var cap_l := _abs_sprite(rv.lobby_run_endcap_path(false))
+	var cap_r := _abs_sprite(rv.lobby_run_endcap_path(true))
+	var cap_cells: int = rv.lobby_run_endcap_cells() if (cap_l != null and cap_r != null) else 0
+	for seg: Dictionary in RoomVariants.lobby_run_segments(xa, xb, f, rv.lobby_run_tile_cells(), cap_cells, tiles.size(), rv.lobby_run_entrance_tile()):
+		var n: int = int(seg["n"])
+		var dst := Rect2(TowerGrid.cell_to_world(Vector2i(int(seg["x"]), f)).round(), Vector2(n * TowerGrid.CELL_W, TowerGrid.FLOOR_H))
+		match seg["kind"]:
+			"endcap_l":
+				draw_texture_rect(cap_l, dst, false)
+			"endcap_r":
+				draw_texture_rect(cap_r, dst, false)
+			_:
+				draw_texture_rect_region(tiles[int(seg["tile"])], dst, Rect2(0, 0, n * TowerGrid.CELL_W, TowerGrid.FLOOR_H))
 	return true
 
 
