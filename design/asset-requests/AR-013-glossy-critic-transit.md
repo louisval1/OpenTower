@@ -1,6 +1,6 @@
 # AR-013: Glossy 3D Critic Suite (tier III hotel) and Transit Hub (tier IV)
 
-- **Status:** in progress
+- **Status:** delivered
 - **Intended use:** facilities `penthouse_critic` (Critic Suite, 12 cells x 1 floor, hotel guest room, tier III) and `transit_hub` (30 cells x 3 floors, visitor facility, tier IV) from design/quick-specs/tier-iv-v-rooms.md. Glossy 3D style (design/art-bible.md), same rules as AR-005 and AR-009: interior cutaway, straight-on orthographic, 64 px/m, key light upper left, one flattened fully opaque PNG per variant at exact slot size, 110 px walking band clear, no text, no people, no crimson or royal blue walls. These are the most prestigious rooms: richer than anything so far.
 - **Dimensions:** Critic Suite 768 x 256. Transit Hub 1920 x 768 (3 floors high; draw it as one tall hall with a mezzanine and a gallery, the floor of its lowest storey sits at the bottom, with the slab bands of the upper floors at 256 px and 512 px intervals like other multi-floor art).
 - **Critic Suite variants (3, with dirty twins):** `env_critic_l3p1/p2/p3_768.png` plus `env_critic_l3p1/p2/p3_dirty_768.png` (same room, unmade bed, glasses, open luggage, towels; same layout and walls). Luxury suite for a restaurant critic: tasting table with a cloche, wine fridge, writing desk with a typewriter, panoramic window, king bed with a velvet headboard, gold accents (#D4AF37 trim). Story props: a copper-and-gold gourmet scale, a framed star rating without text, a grand dessert trolley. Distinct wall hue each (champagne, deep olive, dusty rose-grey).
