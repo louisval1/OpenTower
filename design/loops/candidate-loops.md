@@ -1,6 +1,10 @@
 # OpenTower candidate loops (5 additional)
 
-Status: proposal, draft for director decision. Nothing here is approved. Written 2026-12-17.
+**ADOPTED (2026-12-17, Tsuda): Loop 1, Tenant Wishes.** The adopted, detailed rules live in GDD section 8b
+(`design/GDD.md`); the text of loop 1 below is the original proposal and is superseded where they differ (for
+example dismissing now costs stress). Loops 2 to 5 remain undecided.
+
+Status: proposal, draft for director decision. Nothing here is approved except loop 1 (above). Written 2026-12-17.
 
 Existing loops in GDD v0.2 that these must NOT duplicate: lifts (section 7), stress (section 6),
 quarterly evaluation (sections 3 and 6), prestige tiers (section 5), events (section 10), cleaning (section 8).

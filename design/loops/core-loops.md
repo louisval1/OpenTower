@@ -687,6 +687,20 @@ M2 is built in parallel. Rows tagged **must know** change people, clock, stress 
 | M2-22 | Auto-pause on report, auto-slow on events, day summary chip. | clock, UI | later |
 | M2-23 | C-1 start funds change ($1M) and C-8 population definition: touch only data and the census, not M2 logic. | data | later (decision pending) |
 
+**Tenant Wishes (adopted 2026-12-17, GDD 8b).** Wishes build **after** M2's stress model works; nothing here
+blocks M2. These rows only name what M2 must expose so wishes do not force a rewrite.
+
+| # | Change | Affects | Priority |
+|---|---|---|---|
+| M2-24 | Single entry point for stress changes by other systems: `apply_stress_delta(person, amount, source_tag)`, clamped 0-100, counted in the person's daily `peak` (M2-9) unless the event flag is set. Source tag lets the report attribute stress. | stress, evaluation | **must know** |
+| M2-25 | Facility to occupants index (who is homed in facility `f`, with current stress), so "highest-stressed occupant" is a cheap query. | people | **must know** |
+| M2-26 | Expose rolling average lift wait per floor route (the stress model already measures waits, M2-8/M2-16), and the per-person disliked-neighbour count, and a "facility of type X within N floors" query. | people, stress | **must know** (read-only accessors) |
+| M2-27 | A separate wish RNG stream derived from the main seed, so adding wishes never changes M2 simulation results. | clock, determinism | **must know** (cheap; avoids reseeding replays) |
+| M2-28 | Save: reserve a versioned `wishes` array (id, facility, person, days left) and wish RNG state. | save | later (save is versioned, can be added) |
+| M2-29 | Wish roll on the existing 06:00 `day_started` signal and condition checks on `hour_changed`; pause wish lifetimes while the event flag (M2-17) is set. No new clock signal. | clock | later |
+| M2-30 | `assets/data/tenant_wishes.json`; unlock at tier II award (M2-18); bubble icon, feed line, info-panel entry, jump-to. | data, tier, UI | later |
+| M2-31 | Wish stress changes are not event-flagged and use the existing evaluation formulas unchanged (`D`, `S`, `Q`, `E`, thresholds 60 / 35). | evaluation | later (confirm only; no code change) |
+
 ---
 
 ## 7. Open design questions (for the director)
