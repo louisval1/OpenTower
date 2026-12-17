@@ -249,10 +249,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo or save_session == null:
 		return
-	# Esc first cancels the active build tool (BuildController); only from the plain inspect
-	# tool does it open the pause menu. While the menu is open it closes itself.
+	# Esc first cancels the build tool / selection (BuildController.handle_escape, which marks the
+	# event handled); only with nothing left to clear does it open the pause menu. While the menu is open it closes itself.
 	if key.keycode == KEY_ESCAPE and _pause != null and not _pause.is_open() \
-			and _controller.tool == BuildController.Tool.INSPECT:
+			and not _controller.esc_would_consume():
 		_pause.open_menu()
 		get_viewport().set_input_as_handled()
 		return
