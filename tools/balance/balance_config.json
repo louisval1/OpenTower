@@ -104,6 +104,8 @@
 	"hotel_floor_frac": 0.6,
 	"rooms_per_crew": 20,
 	"penthouse_min_floor": 20,
+	"critic_max_floor": 20,
+	"critic_size_frac": 0.85,
 	"max_hotel_rooms_per_floor": 20,
 	"h_max_sky": 99,
 	"sky_every": 30,
@@ -133,5 +135,27 @@
 	],
 	"condo_res_share": 0.56,
 	"condo_mix_margin": 0.04,
-	"mixed_resident_target": 0.45
+	"mixed_resident_target": 0.45,
+	"variants": {
+		"L1": {
+			"sky_first": 30,
+			"sky_every": 15,
+			"early_shafts": 4,
+			"early_shafts_floor": 20,
+			"stack_shafts_initial": 2
+		},
+		"L2": {
+			"sky_first": 30,
+			"sky_every": 15,
+			"early_shafts": 4,
+			"early_shafts_floor": 20,
+			"stack_shafts_initial": 4,
+			"express_extra_xs": [
+				0
+			],
+			"express_cars_min": 3,
+			"wait_add_car_frac": 0.35,
+			"max_cars_per_day": 4
+		}
+	}
 }

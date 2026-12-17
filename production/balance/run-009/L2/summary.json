@@ -1,0 +1,65 @@
+{
+	"awards": {
+		"2": 3,
+		"3": 12
+	},
+	"data_hash": "c15a6b0b",
+	"end_reason": "complete",
+	"express_top": 90,
+	"final_tier": 3,
+	"first_size_met_q": {
+		"2": 2,
+		"3": 11,
+		"4": 18
+	},
+	"lifts_state_hash": 358483727,
+	"max_negative_streak": 0,
+	"min_funds": 0,
+	"missing_build_ids": {},
+	"peak_population": 4666,
+	"quarters_run": 21,
+	"run_id": "S4_s20261217_c15a6b0b",
+	"seed": 20261217,
+	"sky_note": "",
+	"strategy": "S4",
+	"strategy_name": "S4",
+	"unmet_final": [
+		"content",
+		"wait",
+		"build:penthouse_critic",
+		"build:clinic",
+		"build:recycling_plant"
+	],
+	"verdicts": {
+		"2": "on_target",
+		"3": "on_target",
+		"4": "incomplete",
+		"5": "incomplete",
+		"6": "not_implemented"
+	},
+	"wall_ms_per_quarter": [
+		1097,
+		1520,
+		1895,
+		2205,
+		3259,
+		4097,
+		7426,
+		10719,
+		17824,
+		24105,
+		18004,
+		21376,
+		9929,
+		36115,
+		70000,
+		100416,
+		119690,
+		156312,
+		200703,
+		197961,
+		214879
+	],
+	"wall_seconds": 1219.76,
+	"working_floor": 99
+}

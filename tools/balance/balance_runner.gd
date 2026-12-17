@@ -39,6 +39,20 @@ static func load_config(path: String = CONFIG_PATH) -> Dictionary:
 	return parsed as Dictionary if parsed is Dictionary else {}
 
 
+## Name of the `variants` entry of the config merged over the base keys by run() ("" = none); set by run_balance.gd.
+static var variant: String = ""
+
+
+## Returns `p_cfg` with the keys of `p_cfg["variants"][name]` laid over it (run-009 lift variants).
+static func apply_variant(p_cfg: Dictionary, name: String) -> Dictionary:
+	var out: Dictionary = p_cfg.duplicate()
+	if name != "" and p_cfg.has("variants") and (p_cfg["variants"] as Dictionary).has(name):
+		out.merge(((p_cfg["variants"] as Dictionary)[name]) as Dictionary, true)
+	elif name != "":
+		push_error("BalanceRunner: unknown variant %s" % name)
+	return out
+
+
 ## First 8 hex chars of SHA-1 over the three data files plus the seed override.
 static func data_hash(p_cfg: Dictionary, seed_value: int) -> String:
 	var ctx := HashingContext.new()
@@ -72,6 +86,7 @@ func run(strategy: BalanceStrategy, seed_value: int, quarters: int, out_dir: Str
 		push_error("BalanceRunner: refusing output path inside the project: %s" % out_dir)
 		return {"end_reason": "output_refused", "quarters_run": 0, "out_dir": out_dir}
 	cfg = load_config()
+	cfg = apply_variant(cfg, variant)
 	bands = BalanceBands.from_config(cfg["bands"] as Dictionary)
 	var t0: int = Time.get_ticks_msec()
 	var hash8: String = data_hash(cfg, seed_value)

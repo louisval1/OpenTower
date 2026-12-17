@@ -40,9 +40,10 @@ static func stack_stops(index: int, n: int, base: int, top: int) -> Array[int]:
 	return out
 
 
-## True for the sky-lobby floors `every`, 2 x every, ... when sky building is on.
-static func is_concourse(f: int, every: int, sky_on: bool) -> bool:
-	return sky_on and f >= every and f % every == 0
+## True for the sky-lobby floors `first`, `first` + every, ... when sky building is on (`first` <= 0: `every`).
+static func is_concourse(f: int, every: int, sky_on: bool, first: int = -1) -> bool:
+	var f0: int = first if first > 0 else every
+	return sky_on and f >= f0 and (f - f0) % every == 0
 
 
 ## Condo rule of S2: another condo keeps the resident share of (residents + workers) at or under `max_share`.
