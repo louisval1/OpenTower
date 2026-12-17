@@ -66,9 +66,13 @@ const GLOSSY_NAMES := {
 const ITEM_ICON_PX := 64
 const CARD_SIZE := Vector2(BuildCard.CARD_W, BuildCard.CARD_H)
 const HINT_TEXT := "Click place   Right-click cancel   Shift+1-9 tabs   Alt+1-9 cards"
+const HINT_TEXT_TOUCH := "Tap place | Drag paint | Two fingers pan and zoom | Hold inspect"
 ## Status colours readable on the cream report paper (the bright set above is for dark plates).
 const PAPER_STATUS_COLORS := {"green": "#2E7D4F", "amber": "#8A6100", "red": "#B03A36"}
 const TOOL_ICON_PX := 24
+const CARD_WIDTH := 320.0
+const TOOL_RAIL_W := 60.0
+const HANDLE_H := 48.0
 
 var _theme: Theme
 var _touch: bool = false
@@ -76,6 +80,9 @@ var _cluster: TouchCluster
 var _card: InspectCard
 var _bottom_bar: PanelContainer
 var _brand: Label
+var _bar_handle: Button
+var _item_scroll: ScrollContainer
+var _bar_collapsed: bool = true
 ## Left-handed setting: mirrors the floating cluster to the bottom-left (Options UI not built yet).
 var left_handed: bool = false:
 	set(v):
@@ -94,6 +101,9 @@ var _funds_label: Label
 var _pop_label: Label
 var _tier_label: Label
 var _status: Label
+var _bar_state_key: String = ""
+var _hint_label: Label
+var _touch_px: float = TouchCluster.MIN_TARGET  ## Virtual min size giving >= 48 screen px.
 var _tab_row: HBoxContainer
 var _item_row: HBoxContainer
 var _undo_button: Button
@@ -103,6 +113,7 @@ var _status_base: String = ""  ## Last set_status text; the footer shows it unle
 var _hover_def: FacilityDef
 var _preview_label: Label
 var _tab_buttons: Dictionary = {}
+var _tab_digits: Dictionary = {}  ## tab id -> hotkey digit, restored when touch mode ends
 var _top_row: HBoxContainer
 var _sim: Simulation
 var _clock_label: Label
@@ -218,7 +229,8 @@ func _blocks(c: Control, pos: Vector2) -> bool:
 func set_touch_mode(on: bool) -> void:
 	_touch = on
 	_cluster.visible = on
-	var floor_px := TouchCluster.MIN_TARGET if on else 0.0
+	_refresh_touch_px()
+	var floor_px := _touch_px if on else 0.0
 	var sized: Array[Control] = [_undo_button, _report_button, _fin_button, _lift_button, _fin_prev, _fin_next]
 	sized.append_array(_speed_buttons.values())
 	sized.append_array(_tool_buttons.values())
@@ -227,7 +239,35 @@ func set_touch_mode(on: bool) -> void:
 			c.custom_minimum_size = Vector2(floor_px, floor_px)
 	if not on:
 		_card.close()
+	if _lift_editor != null:
+		_lift_editor.set_touch_mode(on)
+	_apply_touch_hints(on)
+	_fit_top_bar()
 	_layout_touch()
+
+
+## Recomputes the virtual min size that renders >= 48 px on screen under the canvas_items stretch.
+func _refresh_touch_px() -> void:
+	var win := get_window()
+	var scale := LayoutMetrics.stretch_scale(Vector2(win.size) if win != null else Vector2.ZERO,
+			get_viewport().get_visible_rect().size if is_inside_tree() else Vector2.ZERO)
+	_touch_px = LayoutMetrics.min_touch_size(scale)
+	_cluster.set_target_px(_touch_px)
+	_card.set_target_px(_touch_px)
+	if _lift_editor != null:
+		_lift_editor.set_target_px(_touch_px)
+
+
+## Touch wording on the hint strip, and no Shift/Alt hotkey digits on the tabs.
+func _apply_touch_hints(on: bool) -> void:
+	if _hint_label != null:
+		_hint_label.text = tr(HINT_TEXT_TOUCH) if on else tr(HINT_TEXT)
+		_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if on else TextServer.AUTOWRAP_OFF
+		_hint_label.custom_minimum_size.x = 220.0 if on else 0.0
+	for id in _tab_buttons:
+		var t := _tab_buttons[id] as BuildTab
+		t.digit = 0 if on else _tab_digits.get(id, 0)
+		t.set_lock(t.lock_reason)  # refits and refreshes the tooltip without the Shift hint
 
 
 ## Mirrors BuildController.pending_changed into the Confirm bar.
@@ -296,9 +336,9 @@ func _build_touch_ui() -> void:
 	get_viewport().size_changed.connect(_layout_touch)
 
 
-## Positions the floating cluster above the build bar (mirrored when left-handed) and the card under the
-## top bar. Portrait (h > w) hides the brand title to keep the top row on one line. 16 px margins, 24 px
-## bottom; real display insets are not read yet (spec section 6, task 11).
+## Applies LayoutMetrics: cluster above the bottom bar, card sized to content above the cluster, all inside
+## the safe area (16 px, 24 px bottom, or real display insets). Portrait (h > w) hides the brand title and
+## collapses the build bar to a drag handle plus tabs (spec section 6).
 func _layout_touch() -> void:
 	if _cluster == null or not is_inside_tree():
 		return
@@ -306,17 +346,60 @@ func _layout_touch() -> void:
 	var portrait := vp.y > vp.x
 	if _brand != null:
 		_brand.visible = not (_touch and portrait)
+	_apply_bar_state(_touch and portrait)
 	if not _touch:
+		if _bottom_bar != null:
+			_bottom_bar.offset_left = 0.0
+			_bottom_bar.offset_right = 0.0
 		return
+	_refresh_touch_px()
 	_cluster.reset_size()
 	var cs := _cluster.get_combined_minimum_size()
 	_cluster.size = cs
-	var bar_top := _bottom_bar.get_global_rect().position.y if _bottom_bar != null else vp.y - 24.0
-	var x := 16.0 if left_handed else vp.x - 16.0 - cs.x
-	_cluster.position = Vector2(x, minf(bar_top, vp.y - 24.0) - 8.0 - cs.y)
+	var bar_h := _bottom_bar.size.y if _bottom_bar != null else 0.0
+	var top_h := maxf(_top_bar_height(), LayoutMetrics.TOP_BAR_MIN)
+	var m := LayoutMetrics.compute(vp, LayoutMetrics.display_insets(), {"top_h": top_h, "bottom_h": bar_h,
+			"cluster": cs, "left_handed": left_handed, "card": Vector2(CARD_WIDTH, 4000.0), "rail_w": TOOL_RAIL_W})
+	_cluster.position = (m["cluster"] as Rect2).position
+	if _bottom_bar != null:  # span the safe rect, not the anchor rect (no gap on the right)
+		var off := LayoutMetrics.bar_offsets(LayoutMetrics.display_insets())
+		_bottom_bar.offset_left = off["left"]
+		_bottom_bar.offset_right = off["right"]
 	if _card.visible:
-		_card.reset_size()
-		_card.position = Vector2(vp.x - 16.0 - _card.size.x if not left_handed else 16.0, 72.0)
+		var r: Rect2 = m["card"]
+		var x := r.position.x if not left_handed else (m["safe"] as Rect2).end.x - r.size.x
+		_card.fit(r.size.x, r.size.y)
+		_card.position = Vector2(x, r.position.y)
+
+
+## Top bar height (the first full-width top panel), or 0 when not built.
+func _top_bar_height() -> float:
+	return _top_row.get_parent().size.y if _top_row != null and _top_row.get_parent() is Control else 0.0
+
+
+## Portrait touch: handle visible, hint strip hidden, card row only when expanded.
+func _apply_bar_state(portrait_touch: bool) -> void:
+	if _bar_handle == null:
+		return
+	_bar_handle.visible = portrait_touch
+	_hint_strip.visible = not portrait_touch
+	_item_scroll.visible = not (portrait_touch and _bar_collapsed)
+	_bar_handle.text = tr("Show cards") if (_bar_collapsed and portrait_touch) else tr("Hide cards")
+	var key := "%s|%s" % [portrait_touch, _bar_collapsed]
+	if _bottom_bar != null and key != _bar_state_key:  # only on a real change: reset_size re-fires resized
+		_bar_state_key = key
+		_bottom_bar.reset_size.call_deferred()
+
+
+## Collapses or expands the portrait build bar (also driven by the handle; auto-collapses on card select).
+func set_bar_collapsed(on: bool) -> void:
+	_bar_collapsed = on
+	_layout_touch()
+
+
+## True when the portrait build bar is collapsed.
+func is_bar_collapsed() -> bool:
+	return _bar_collapsed
 
 
 func _pointer_entered() -> void:
@@ -393,7 +476,11 @@ func _build_bottom_bar() -> void:
 	_status = Label.new()
 	_status.text = ""
 	_status.theme_type_variation = ThemeBuilder.VARIATION_INK
-	_status.clip_text = true
+	_status.clip_text = false
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.max_lines_visible = 2
+	_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_status.custom_minimum_size.x = 240.0
 	_hint_strip = PanelContainer.new()
 	_hint_strip.theme_type_variation = ThemeBuilder.HUD_STRIP
 	var foot := HBoxContainer.new()
@@ -404,11 +491,18 @@ func _build_bottom_bar() -> void:
 	_preview_label.theme_type_variation = ThemeBuilder.VARIATION_INK
 	foot.add_child(_preview_label)
 	var hints := Label.new()
+	_hint_label = hints
 	hints.text = tr(HINT_TEXT)
 	hints.theme_type_variation = ThemeBuilder.VARIATION_CAPTION
 	hints.add_theme_color_override("font_color", Color("#5A5566"))
 	foot.add_child(hints)
 	_hint_strip.add_child(foot)
+	_bar_handle = Button.new()
+	_bar_handle.focus_mode = Control.FOCUS_NONE
+	_bar_handle.custom_minimum_size = Vector2(0.0, HANDLE_H)
+	_bar_handle.visible = false
+	_bar_handle.pressed.connect(func() -> void: set_bar_collapsed(not _bar_collapsed))
+	col.add_child(_bar_handle)
 	var top := HBoxContainer.new()
 	col.add_child(top)
 	_tab_row = HBoxContainer.new()
@@ -425,6 +519,7 @@ func _build_bottom_bar() -> void:
 		b.pressed.connect(_on_tab_pressed.bind(id))
 		_tab_row.add_child(b)
 		_tab_buttons[id] = b
+		_tab_digits[id] = tab_no
 	# Tools live in a vertical rail at the left edge (mockup v8), not in the tab row.
 	var rail := PanelContainer.new()
 	rail.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -452,6 +547,7 @@ func _build_bottom_bar() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(0, CARD_SIZE.y + 8.0)
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_item_scroll = scroll
 	col.add_child(scroll)
 	col.add_child(_hint_strip)
 	_item_row = HBoxContainer.new()
@@ -548,6 +644,8 @@ func _show_tab(tab_id: String) -> void:
 		b.pressed.connect(func() -> void:
 			if _allow(&"choose_item", StringName(HudTargets.ITEM_PREFIX + String(def.id))):
 				item_chosen.emit(def.id)
+				if _touch:
+					set_bar_collapsed(true)  # ghost must be visible (spec section 6)
 			else:
 				_refresh_highlights())
 		_item_row.add_child(b)
@@ -858,6 +956,8 @@ func show_shaft(shaft_uid: int) -> void:
 				_pointer_exited())
 		add_child(_lift_editor)
 		_lift_editor.setup(_model, _sim)
+		_lift_editor.set_target_px(_touch_px)
+		_lift_editor.set_touch_mode(_touch)
 	if not _shaft_editor_hooked:
 		_shaft_editor_hooked = true
 		_lift_editor.visibility_changed.connect(func() -> void:
@@ -1110,7 +1210,8 @@ func _set_report_buttons_compact(compact: bool) -> void:
 		var b := p[0] as Button
 		b.text = tr(p[2]) if compact else tr(p[1])
 		b.theme_type_variation = ThemeBuilder.HUD_ICON_BUTTON if compact else ThemeBuilder.HUD_BUTTON
-		b.custom_minimum_size = Vector2(24, 24) if compact else Vector2.ZERO
+		var floor_px := _touch_px if _touch else 24.0
+		b.custom_minimum_size = Vector2(floor_px, floor_px) if compact else (Vector2(0.0, floor_px) if _touch else Vector2.ZERO)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER if compact else Control.SIZE_FILL
 
 

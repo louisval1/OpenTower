@@ -21,20 +21,30 @@ const BAR_GAP: int = 16
 const NAV_GAP: int = 8
 
 var _info_label: Label
+var _info_plate: PanelContainer
 var _confirm_row: HBoxContainer
 var _confirm: Button
 var _hand: Button
 var _quick: Button
+var _buttons: Array[Button] = []
+var _target_px: float = MIN_TARGET
 
 
 func _init() -> void:
 	alignment = BoxContainer.ALIGNMENT_END
-	add_theme_constant_override("separation", NAV_GAP)
+	add_theme_constant_override("separation", BAR_GAP)  # clear gap between plate, Confirm bar and nav row
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Backing plate keeps the cost / reason text readable over the world.
+	_info_plate = PanelContainer.new()
+	_info_plate.theme_type_variation = ThemeBuilder.HUD_PLATE
+	_info_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_info_plate.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_info_plate.visible = false
+	add_child(_info_plate)
 	_info_label = Label.new()
 	_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_info_label.visible = false
-	add_child(_info_label)
+	_info_label.add_theme_font_size_override("font_size", 18)
+	_info_plate.add_child(_info_label)
 	_confirm_row = HBoxContainer.new()
 	_confirm_row.add_theme_constant_override("separation", BAR_GAP)
 	_confirm_row.alignment = BoxContainer.ALIGNMENT_END
@@ -56,7 +66,7 @@ func _init() -> void:
 ## Shows or hides the Confirm bar. `info` is BuildController.pending_info(); `active` false hides it.
 func set_pending(active: bool, info: Dictionary) -> void:
 	_confirm_row.visible = active
-	_info_label.visible = active
+	_info_plate.visible = active
 	if not active:
 		return
 	var valid: bool = bool(info.get("valid", false))
@@ -95,7 +105,22 @@ func _add_button(parent: Control, label: String, on_pressed: Callable, height: f
 	b.text = tr(label)
 	b.toggle_mode = toggle
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(MIN_TARGET, height)
+	b.custom_minimum_size = Vector2(_target_px, maxf(height, _target_px))
+	b.set_meta(&"base_h", height)
+	_buttons.append(b)
 	b.pressed.connect(on_pressed)
 	parent.add_child(b)
 	return b
+
+
+## Sets the minimum virtual size of every button so it is at least `px` on screen after stretch scaling
+## (LayoutMetrics.min_touch_size). Confirm-bar buttons stay at least PRIMARY_HEIGHT high.
+func set_target_px(px: float) -> void:
+	_target_px = maxf(px, 1.0)
+	for b in _buttons:
+		b.custom_minimum_size = Vector2(_target_px, maxf(float(b.get_meta(&"base_h", MIN_TARGET)), _target_px))
+
+
+## Minimum button size currently applied (tests).
+func target_px() -> float:
+	return _target_px

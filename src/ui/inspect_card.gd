@@ -9,6 +9,7 @@ signal closed
 
 var _title: Label
 var _body: Label
+var _close_button: Button
 
 
 func _init() -> void:
@@ -27,10 +28,25 @@ func _init() -> void:
 	x.focus_mode = Control.FOCUS_NONE
 	x.custom_minimum_size = Vector2(48.0, 48.0)
 	x.pressed.connect(close)
+	_close_button = x
 	head.add_child(x)
 	_body = Label.new()
+	_body.custom_minimum_size.x = 200.0
 	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_body)
+
+
+## Close button minimum size so it renders at least 48 px on screen after stretch scaling.
+func set_target_px(px: float) -> void:
+	_close_button.custom_minimum_size = Vector2(px, px)
+
+
+## Fits the card to its content inside `max_size` (width fixed to `width`); returns the final size.
+func fit(width: float, max_height: float) -> Vector2:
+	size = Vector2(width, 0.0)  # container grows to the minimum height of the wrapped text
+	var h := minf(get_combined_minimum_size().y, max_height)
+	size = Vector2(width, h)
+	return size
 
 
 ## Shows the card with a title and body lines.

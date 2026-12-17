@@ -26,6 +26,8 @@ signal pending_changed(active: bool, info: Dictionary)
 
 ## Long-press on the world (touch): the HUD opens its detail card for this cell.
 signal inspect_card_requested(cell: Vector2i)
+## Touch tap landed on empty world (no facility, not HUD): the HUD closes its detail card.
+signal inspect_card_dismissed
 
 const TOUCH_CONFIG_PATH := "res://assets/data/touch_input.json"
 
@@ -52,6 +54,10 @@ var _selected: TowerModel.Placement
 var quick_build: bool = false
 ## Screen px the ghost floats above a finger that is dragging a facility (data: touch_input.json ghost_offset_px).
 var ghost_offset_px: float = 64.0
+## Edge-pan while a touch paint drag is active (data: touch_input.json edge_pan_band_px / edge_pan_speed).
+var edge_pan_band: float = 48.0
+var edge_pan_speed: float = 600.0
+var _drag_pointer: Vector2 = Vector2.ZERO
 var _pending: bool = false  ## A ghost is waiting for Confirm / Cancel (touch, quick build off).
 var _pending_cells: Array[Vector2i] = []  ## Structure / bulldoze run awaiting Confirm.
 var _finger_ghosting: bool = false  ## A finger is moving a facility ghost right now.
@@ -76,6 +82,7 @@ func setup(m: TowerModel, v: TowerView, cam: CameraRig, cat: FacilityCatalog) ->
 	r.drag_moved.connect(_on_touch_drag_moved)
 	r.drag_ended.connect(_on_touch_drag_ended)
 	r.paint_cancelled.connect(_on_touch_paint_cancelled)
+	_load_edge_pan_config()
 	_sync_touch_mode()
 	var f := FileAccess.open(TOUCH_CONFIG_PATH, FileAccess.READ)
 	if f != null:
@@ -85,6 +92,11 @@ func setup(m: TowerModel, v: TowerView, cam: CameraRig, cat: FacilityCatalog) ->
 
 
 ## Chooses the active tool; `id` is the facility id when `t` is Tool.PLACE.
+## True when the last input came from touch (status/hint text then says "tap").
+func _touch() -> bool:
+	return camera != null and camera.input_mode != null and camera.input_mode.is_touch()
+
+
 func select_tool(t: int, id: String = "") -> void:
 	if t == Tool.PLACE and (catalog == null or catalog.get_def(id) == null):
 		t = Tool.INSPECT
@@ -98,13 +110,13 @@ func select_tool(t: int, id: String = "") -> void:
 	tool_changed.emit(tool, def_id)
 	match tool:
 		Tool.PLACE:
-			status_changed.emit("Placing %s. Click to build, right click to stop." % catalog.get_def(def_id).name)
+			status_changed.emit(("Placing %s. Tap to build, Cancel to stop." if _touch() else "Placing %s. Click to build, right click to stop.") % catalog.get_def(def_id).name)
 		Tool.BULLDOZE:
-			status_changed.emit("Bulldoze: click or drag along a floor.")
+			status_changed.emit("Bulldoze: tap or drag along a floor." if _touch() else "Bulldoze: click or drag along a floor.")
 		Tool.PAN:
 			status_changed.emit("Drag to pan the view.")
 		_:
-			status_changed.emit("Inspect: click a facility.")
+			status_changed.emit("Inspect: tap a facility." if _touch() else "Inspect: click a facility.")
 	_refresh_preview()
 
 
@@ -215,7 +227,8 @@ func undo() -> void:
 		status_changed.emit("Nothing to undo.")
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_edge_pan_step(delta)
 	if _hover_pinned or _over_ui or view == null:
 		return
 	if camera.input_mode.is_touch():
@@ -295,6 +308,32 @@ func _sync_touch_mode() -> void:
 		else TouchGestureRouter.OneFingerMode.PAN
 
 
+func _load_edge_pan_config() -> void:
+	var f := FileAccess.open(TOUCH_CONFIG_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var data: Variant = JSON.parse_string(f.get_as_text())
+	if data is Dictionary:
+		edge_pan_band = float((data as Dictionary).get("edge_pan_band_px", edge_pan_band))
+		edge_pan_speed = float((data as Dictionary).get("edge_pan_speed", edge_pan_speed))
+
+
+## While a finger paints (structure/bulldoze run or ghost drag) near the viewport edge, pan the camera.
+func _edge_pan_step(delta: float) -> void:
+	if camera == null or view == null or not camera.input_mode.is_touch():
+		return
+	if not (_dragging or _finger_ghosting):
+		return
+	var v := EdgePan.velocity(_drag_pointer, camera.get_viewport_rect(), edge_pan_band, edge_pan_speed)
+	if v == Vector2.ZERO:
+		return
+	camera.pan_by_screen(v * delta)
+	var prev := _hover
+	_touch_world_pos(_drag_pointer if _dragging else _touch_ghost_pos(_drag_pointer))
+	if _hover != prev:
+		_refresh_preview(true)
+
+
 func _touch_world_pos(screen_pos: Vector2) -> void:
 	_hover_pinned = false
 	_update_hover_from_mouse(screen_pos)
@@ -306,6 +345,8 @@ func _on_touch_tap(pos: Vector2) -> void:
 	_touch_world_pos(pos)
 	if _over_ui:
 		return
+	if model.placement_at(_hover) == null and model.structure_at(_hover) == "":
+		inspect_card_dismissed.emit()
 	if _wants_pending():
 		# Ghost first, Confirm builds (spec section 3). A tap moves an existing ghost.
 		_pending_cells = [_hover]
@@ -340,6 +381,7 @@ func _on_touch_long_press(pos: Vector2) -> void:
 
 
 func _on_touch_drag_started(start: Vector2) -> void:
+	_drag_pointer = start
 	_finger_ghosting = false
 	var def := catalog.get_def(def_id) if tool == Tool.PLACE else null
 	if tool == Tool.BULLDOZE or (def != null and def.is_structure()):
@@ -356,6 +398,7 @@ func _on_touch_drag_started(start: Vector2) -> void:
 
 
 func _on_touch_drag_moved(pos: Vector2) -> void:
+	_drag_pointer = pos
 	var prev := _hover
 	_touch_world_pos(pos if _dragging else _touch_ghost_pos(pos))
 	if _hover != prev:
@@ -514,7 +557,7 @@ func handle_escape() -> bool:
 		return true
 	if _selected != null:
 		_set_selected(null)
-		status_changed.emit("Inspect: click a facility.")
+		status_changed.emit("Inspect: tap a facility." if _touch() else "Inspect: click a facility.")
 		return true
 	return false
 

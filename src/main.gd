@@ -51,6 +51,7 @@ func _wire_touch_ui() -> void:
 	_hud.quick_build_toggled.connect(func(on: bool) -> void: _controller.quick_build = on)
 	_controller.pending_changed.connect(_hud.set_pending)
 	_controller.inspect_card_requested.connect(_hud.show_cell_card)
+	_controller.inspect_card_dismissed.connect(_hud.close_card)
 	_controller.tool_changed.connect(func(_t: int, _id: String) -> void:
 		_hud.set_touch_toggles(_controller.hand_mode, _controller.quick_build)
 		_hud.close_card())

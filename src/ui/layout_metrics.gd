@@ -1,0 +1,95 @@
+class_name LayoutMetrics
+extends RefCounted
+## Pure touch layout maths: safe area insets and the non-overlapping rects of bars, card and cluster.
+##
+## Implements: design/ui/touch-controls-spec.md section 6 (safe areas, landscape and portrait).
+## No node access: Hud feeds it measured sizes and applies the returned rects, tests feed it numbers.
+
+const MARGIN: float = 16.0
+const BOTTOM_MARGIN: float = 24.0
+const GAP: float = 8.0
+const TOP_BAR_MIN: float = 56.0
+## World-space area the inspect card may never shrink below.
+const CARD_MIN_H: float = 96.0
+
+
+## Physical touch target the spec wants (px on screen).
+const TOUCH_TARGET_PX: float = 48.0
+
+
+## Stretch scale of a canvas_items / expand window: window px per virtual px (the smaller axis wins).
+## Unknown (zero) sizes give 1.0.
+static func stretch_scale(window_size: Vector2, virtual_size: Vector2) -> float:
+	if window_size.x <= 0.0 or window_size.y <= 0.0 or virtual_size.x <= 0.0 or virtual_size.y <= 0.0:
+		return 1.0
+	return minf(window_size.x / virtual_size.x, window_size.y / virtual_size.y)
+
+
+## Virtual-px minimum size that renders as at least `target_px` on screen under `scale`.
+static func min_touch_size(scale: float, target_px: float = TOUCH_TARGET_PX) -> float:
+	return target_px / maxf(scale, 0.01)
+
+
+## Bar rect offsets for a full-width bar: {left, right} offsets from anchors 0 and 1 (right is negative).
+static func bar_offsets(insets: Dictionary) -> Dictionary:
+	return {"left": float(insets["left"]), "right": -float(insets["right"])}
+
+
+## Insets {left, top, right, bottom} in px. `screen_safe` is DisplayServer.get_display_safe_area() and
+## `screen_size` the screen size; an empty rect or size means unknown. Real insets are only trusted when
+## `trust_real` (fullscreen or a mobile/web build), because on a desktop window the rect only excludes
+## taskbars. Result is never below the 16 px (24 px bottom) defaults.
+static func insets_from(screen_safe: Rect2i, screen_size: Vector2i, trust_real: bool) -> Dictionary:
+	var ins := {"left": MARGIN, "top": MARGIN, "right": MARGIN, "bottom": BOTTOM_MARGIN}
+	if not trust_real or screen_safe.size.x <= 0 or screen_safe.size.y <= 0 or screen_size.x <= 0 or screen_size.y <= 0:
+		return ins
+	ins["left"] = maxf(MARGIN, float(screen_safe.position.x))
+	ins["top"] = maxf(MARGIN, float(screen_safe.position.y))
+	ins["right"] = maxf(MARGIN, float(screen_size.x - screen_safe.end.x))
+	ins["bottom"] = maxf(BOTTOM_MARGIN, float(screen_size.y - screen_safe.end.y))
+	return ins
+
+
+## Insets for the running display (fallback 16/24 px when the platform reports nothing).
+static func display_insets() -> Dictionary:
+	var trust := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN \
+			or OS.has_feature("mobile") or OS.has_feature("web")
+	return insets_from(DisplayServer.get_display_safe_area(), DisplayServer.screen_get_size(), trust)
+
+
+## Computes rects. `p` keys (all optional): top_h (bar height), bottom_h (bar height), cluster (Vector2 size),
+## card (Vector2 wanted size), left_handed (bool), rail_w (left tool rail width, card never sits there).
+## Returns {safe, top_bar, bottom_bar, cluster, card, world}; card is an empty Rect2 when `card` is absent.
+## Bars span the safe rect horizontally. Cluster sits just above the bottom bar on its corner side, the card
+## on the opposite side of the screen's right edge above the cluster when they share a side, so the three
+## never overlap and all lie inside the safe rect.
+static func compute(viewport_size: Vector2, insets: Dictionary, p: Dictionary = {}) -> Dictionary:
+	var safe := Rect2(Vector2(float(insets["left"]), float(insets["top"])), Vector2.ZERO)
+	safe.end = viewport_size - Vector2(float(insets["right"]), float(insets["bottom"]))
+	var top_h: float = maxf(float(p.get("top_h", TOP_BAR_MIN)), TOP_BAR_MIN)
+	var bottom_h: float = float(p.get("bottom_h", 0.0))
+	var left_handed: bool = bool(p.get("left_handed", false))
+	var top_bar := Rect2(safe.position, Vector2(safe.size.x, top_h))
+	var bottom_bar := Rect2(Vector2(safe.position.x, safe.end.y - bottom_h), Vector2(safe.size.x, bottom_h))
+	var free_top := top_bar.end.y + GAP
+	var free_bottom := bottom_bar.position.y - GAP
+	var out := {"safe": safe, "top_bar": top_bar, "bottom_bar": bottom_bar, "cluster": Rect2(), "card": Rect2()}
+	var cs: Vector2 = p.get("cluster", Vector2.ZERO)
+	cs.x = minf(cs.x, safe.size.x)
+	cs.y = minf(cs.y, maxf(0.0, free_bottom - free_top))
+	var cluster_x := safe.position.x if left_handed else safe.end.x - cs.x
+	var cluster := Rect2(Vector2(cluster_x, free_bottom - cs.y), cs)
+	out["cluster"] = cluster
+	var want: Vector2 = p.get("card", Vector2.ZERO)
+	if want != Vector2.ZERO:
+		var rail_w: float = float(p.get("rail_w", 0.0))
+		var w := minf(want.x, safe.size.x - rail_w - GAP)
+		var card_left := safe.end.x - w
+		var limit := free_bottom
+		# The cluster owns the right corner unless left-handed; stack the card above it then.
+		if not left_handed and cs.y > 0.0:
+			limit = cluster.position.y - GAP
+		var h := clampf(want.y, 0.0, maxf(0.0, limit - free_top))
+		out["card"] = Rect2(Vector2(card_left, free_top), Vector2(w, h))
+	out["world"] = Rect2(safe.position.x, free_top, safe.size.x, maxf(0.0, free_bottom - free_top))
+	return out

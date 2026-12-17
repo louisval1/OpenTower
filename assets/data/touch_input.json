@@ -6,5 +6,7 @@
 	"long_press_ring_show_ms": 150,
 	"pinch_zoom_in_ratio": 1.30,
 	"pinch_zoom_out_ratio": 0.77,
-	"ghost_offset_px": 64.0
+	"ghost_offset_px": 64.0,
+	"edge_pan_band_px": 48.0,
+	"edge_pan_speed": 600.0
 }
