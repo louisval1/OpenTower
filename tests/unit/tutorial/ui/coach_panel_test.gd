@@ -75,3 +75,60 @@ func test_hide_collapses_to_tab_and_emits() -> void:
 	assert_vector(p.custom_minimum_size).is_equal(Vector2(56, 56))
 	p.set_hidden(false)
 	assert_array(seen).contains_exactly([true, false])
+
+
+# --- choose_rect_avoiding: region-aware placement (pure rect math) ---
+
+const VP_720 := Vector2(1280, 720)
+const BAR_720 := Rect2(8, 512, 1264, 200)  ## Build bar at 1280x720, as captured in the HUD.
+
+
+func test_avoiding_rests_above_the_build_bar() -> void:
+	var size := Vector2(360, 240)
+	var r: Rect2 = TutorialCoachPanel.choose_rect_avoiding(VP_720, size, Rect2(), [BAR_720], 60.0)
+	assert_bool(r.intersects(BAR_720)).is_false()
+	assert_float(r.end.y).is_equal(BAR_720.position.y - TutorialCoachPanel.MARGIN)
+	assert_float(r.position.x).is_equal(TutorialCoachPanel.MARGIN)
+
+
+func test_avoiding_without_blocked_uses_bottom_left() -> void:
+	var r: Rect2 = TutorialCoachPanel.choose_rect_avoiding(VP_720, Vector2(360, 240), Rect2(), [], 60.0)
+	assert_vector(r.position).is_equal(Vector2(16, 720 - 240 - 16))
+
+
+func test_avoiding_moves_right_when_target_is_in_left_spot() -> void:
+	var size := Vector2(360, 240)
+	var target := Rect2(40, 300, 100, 60)
+	var r: Rect2 = TutorialCoachPanel.choose_rect_avoiding(VP_720, size, target, [BAR_720], 60.0)
+	assert_bool(r.intersects(target)).is_false()
+	assert_bool(r.intersects(BAR_720)).is_false()
+	assert_float(r.position.x).is_equal(1280.0 - 360.0 - 16.0)
+
+
+func test_avoiding_skips_a_blocked_minimap_on_the_right() -> void:
+	var size := Vector2(360, 240)
+	var target := Rect2(40, 300, 100, 60)
+	var minimap := Rect2(900, 250, 360, 250)
+	var r: Rect2 = TutorialCoachPanel.choose_rect_avoiding(VP_720, size, target, [BAR_720, minimap], 60.0)
+	for b: Rect2 in [BAR_720, minimap, target]:
+		assert_bool(r.intersects(b)).is_false()
+
+
+func test_avoiding_never_covers_target_inside_the_build_bar() -> void:
+	var tab := Rect2(30, 520, 90, 40)
+	var r: Rect2 = TutorialCoachPanel.choose_rect_avoiding(VP_720, Vector2(360, 240), tab, [BAR_720], 60.0)
+	assert_bool(r.intersects(tab.grow(8.0))).is_false()
+	assert_bool(r.intersects(BAR_720)).is_false()
+
+
+func test_avoiding_falls_back_to_least_overlap() -> void:
+	var everything := Rect2(0, 60, 1280, 660)
+	var r: Rect2 = TutorialCoachPanel.choose_rect_avoiding(VP_720, Vector2(360, 240), Rect2(), [everything], 60.0)
+	assert_bool(r.size == Vector2(360, 240)).is_true()
+	assert_bool(everything.encloses(r)).is_true()
+
+
+func test_avoiding_compact_viewport_uses_top_strip() -> void:
+	var r: Rect2 = TutorialCoachPanel.choose_rect_avoiding(Vector2(1024, 600), Vector2(1024, 96), Rect2(), [Rect2(0, 420, 1024, 180)], 56.0)
+	assert_vector(r.position).is_equal(Vector2(0, 56))
+	assert_float(r.size.x).is_equal(1024.0)
