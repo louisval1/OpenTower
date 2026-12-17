@@ -15,6 +15,7 @@ const CARD_H := 126.0
 const INFO_HIT := Vector2(48.0, 48.0)  ## The (i) button hit rect; the drawn disc is smaller.
 const HOVER_DELAY_S := 0.3  ## Mouse hover time before the detail popup opens.
 const LONG_PRESS_MOVE_PX := 12.0  ## Finger drift that cancels a long-press (a scroll drag).
+const HOLD_MAX_STEP_S := 0.05  ## Per-frame cap on the long-press clock (stall tolerance).
 const TAG_ROOM := 12.0
 const TILE_H := 60.0
 const LIP := 3.0
@@ -45,7 +46,7 @@ var hud_theme: Theme  ## Theme for the custom tooltip (a tooltip window does not
 var _icon_normal: Texture2D
 var _icon_hover: Texture2D
 var _icon_disabled: Texture2D
-var _long_timer: Timer
+var _hold_s: float = 0.0  ## Stall-clamped seconds the pointer has been held; < 0 when not holding.
 var _hover_timer: Timer
 var _info: Button
 var _press_pos: Vector2 = Vector2.ZERO
@@ -248,11 +249,7 @@ func setup(item: FacilityDef, index: int, icons: Array, theme_ref: Theme, tab_la
 	mouse_exited.connect(queue_redraw)
 	focus_entered.connect(queue_redraw)
 	focus_exited.connect(queue_redraw)
-	_long_timer = Timer.new()
-	_long_timer.one_shot = true
-	_long_timer.wait_time = CardDetailPopup.LONG_PRESS_S
-	_long_timer.timeout.connect(_on_long_press)
-	add_child(_long_timer)
+	_hold_s = -1.0
 	_hover_timer = Timer.new()
 	_hover_timer.one_shot = true
 	_hover_timer.wait_time = HOVER_DELAY_S
@@ -336,16 +333,32 @@ func _on_gui_input(event: InputEvent) -> void:
 				_press_pos = mb.position
 				_hover_timer.stop()
 				detail_hide_requested.emit(self)
-				_long_timer.start()
+				_hold_s = 0.0
 			else:
-				_long_timer.stop()
+				_hold_s = -1.0
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 			_hover_timer.stop()
 			detail_requested.emit(self, CardDetailPopup.Mode.PINNED)
 			accept_event()
-	elif event is InputEventMouseMotion and not _long_timer.is_stopped():
+	elif event is InputEventMouseMotion and _hold_s >= 0.0:
 		if (event as InputEventMouseMotion).position.distance_to(_press_pos) > LONG_PRESS_MOVE_PX:
-			_long_timer.stop()
+			_hold_s = -1.0
+
+
+func _process(delta: float) -> void:
+	_hold_s = advance_hold(_hold_s, delta)
+	if _hold_s >= CardDetailPopup.LONG_PRESS_S:
+		_hold_s = -1.0
+		_on_long_press()
+
+
+## Pure: advances the hold clock. A single frame never counts for more than HOLD_MAX_STEP_S, so a
+## slow web frame between a quick tap's press and release cannot read as a long-press (which
+## would show the info popup and swallow the select). `hold < 0` means not holding.
+static func advance_hold(hold: float, delta: float) -> float:
+	if hold < 0.0:
+		return hold
+	return hold + minf(delta, HOLD_MAX_STEP_S)
 
 
 func _on_long_press() -> void:
