@@ -22,6 +22,7 @@ var actions_q: int = 0
 var service_x: int = -1  ## Service lift column x once planned (kept free of rooms from `service_from` up), -1 none.
 var service_from: int = 0
 var service_top: int = -1  ## Top floor of the service lift, -1 = none placed.
+var lift_hold: bool = false  ## Lift growth is wanted but unaffordable: room purchases wait (spec 2.1 rule 4).
 var lift_pressure: bool = false  ## A red facility sits on a floor with a long wait: force lift growth.
 
 var _pending: Array[Dictionary] = []  ## {def_id, floor, uid} rebuild queue from the last settlement
@@ -143,6 +144,8 @@ func place(def_id: String, cell: Vector2i) -> bool:
 	var def: FacilityDef = model.catalog.get_def(def_id)
 	if def == null or not _afford(def.cost):
 		return false
+	if lift_hold and def_id != "security_post":
+		return false
 	if model.place(def_id, cell) != TowerModel.Result.OK:
 		return false
 	actions_today += 1
@@ -212,7 +215,7 @@ func ensure_slab(f: int, x0: int, w: int) -> bool:
 ## Starts the next floor: lifts first when it is above the stairs, then slab, then the stairs flight.
 func advance_floor() -> bool:
 	var f: int = working_floor + 1
-	if f > h_max():
+	if f > h_max() or lift_hold:
 		return false
 	var stairs_top: int = int(cfg["stairs_top_floor"])
 	if f > stairs_top and not ensure_lift_to(f):
@@ -383,6 +386,7 @@ func lift_step() -> void:
 	if open_shaft_xs.is_empty():
 		return
 	var thr: float = wait_trigger_s()
+	lift_hold = false
 	var fired: bool = false
 	var any_over: bool = false
 	var cars_max: int = sim_of("lift").cars_max
@@ -390,17 +394,27 @@ func lift_step() -> void:
 		var worst: float = float(_shaft_peak.get(x, 0.0))
 		if worst > thr or (lift_pressure and not fired):
 			any_over = true
-			if _cars(x) < cars_max and _afford(sim_of("lift").car_cost):
-				if model.set_shaft_cars(_shaft_uid(x), _cars(x) + 1) == TowerModel.Result.OK:
-					fired = true
-					actions_total += 1
-					actions_q += 1
+			# A quarter has only a few decisions (days_per_quarter), so one car per day cannot keep pace:
+			# add one car per full threshold of overshoot (1..max_cars_per_day), each under the reserve rule.
+			var want: int = clampi(int(ceilf(worst / maxf(thr, 1.0))), 1, int(cfg["max_cars_per_day"]))
+			for _i: int in range(want):
+				if _cars(x) >= cars_max:
+					break
+				if not _afford(sim_of("lift").car_cost):
+					lift_hold = true  # lifts take precedence over rooms (spec 2.1 rule 4): save for the car
+					break
+				if model.set_shaft_cars(_shaft_uid(x), _cars(x) + 1) != TowerModel.Result.OK:
+					break
+				fired = true
+				actions_total += 1
+				actions_q += 1
 	if any_over and not fired and open_shaft_xs.size() < (cfg["shaft_xs"] as Array).size():
 		var all_full: bool = true
 		for x2: int in open_shaft_xs:
 			all_full = all_full and _cars(x2) >= cars_max
 		if all_full:
-			_open_shaft(int((cfg["shaft_xs"] as Array)[open_shaft_xs.size()]), shaft_top)
+			if not _open_shaft(int((cfg["shaft_xs"] as Array)[open_shaft_xs.size()]), shaft_top):
+				lift_hold = true
 	lift_pressure = false
 
 
