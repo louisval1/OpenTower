@@ -99,6 +99,8 @@ var plant_pop: float = 4000.0
 var recycling_cut_max: float = 0.5
 var shift_from: int = 480
 var shift_to: int = 1020
+## Activity code per facility def id for the people view rows (0 none, 1 work, 2 eat, 3 rest); optional "activity" section.
+var activity_codes: Dictionary = {}
 var _schedules: Dictionary = {}  ## role -> {"weekday": Array[ScheduleEntry], "weekend": Array[ScheduleEntry]}
 var _problems: Array[String] = []
 
@@ -114,6 +116,11 @@ const _REQUIRED: Dictionary = {
 			"red_quarters_to_leave", "relet_days"],
 	"schedules": ["rng_seed", "tenant_check_minute", "lunch_minutes", "seat_wait_max"],
 }
+
+
+## Activity code (0 none, 1 work, 2 eat, 3 rest) for a facility def id; 0 for unknown ids.
+func activity_for(def_id: String) -> int:
+	return int(activity_codes.get(def_id, 0))
 
 
 ## Loads from a JSON file; returns an empty (invalid) config and logs on failure.
@@ -178,6 +185,8 @@ static func from_dict(d: Dictionary) -> SimConfig:
 	c.no_lunch_stress = float(s.get("no_lunch_stress", 0.0))
 	c.tint_uneasy = float(s.get("tint_uneasy", 0.0))
 	c.tint_angry = float(s.get("tint_angry", 0.0))
+	for aid: Variant in _sec(d, "activity"):
+		c.activity_codes[str(aid)] = int(_sec(d, "activity")[aid])
 	var e: Dictionary = _sec(d, "evaluation")
 	c.w_stress = float(e.get("w_stress", 0.0))
 	c.w_service = float(e.get("w_service", 0.0))

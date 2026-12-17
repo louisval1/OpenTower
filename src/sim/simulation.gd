@@ -459,12 +459,12 @@ func people_views(include_offsite: bool = false) -> Array[PersonView]:
 	return out
 
 
-## Floats per person in people_view_rows output: x, floor_pos, lane, tint, state, uid.
-const VIEW_ROW_STRIDE: int = 6
+## Floats per person in people_view_rows output: x, floor_pos, lane, tint, state, uid, activity (index 6).
+const VIEW_ROW_STRIDE: int = 7
 
 
 ## Culled, allocation-free alternative to people_views() for drawing. Appends one row of VIEW_ROW_STRIDE
-## floats (x cells, floor_pos, lane, tint, state, uid; the last four are ints stored as floats) for every
+## floats (x cells, floor_pos, lane, tint, state, uid, activity; the last five are ints stored as floats) for every
 ## onsite person whose cell position lies inside `rect_cells` (x in cells, y in floors, floor 0 up),
 ## and returns the row count. `out` is cleared first so callers can reuse one buffer.
 ## Same positions and states as people_views(); lift riders keep their segment position (the view skips them).
@@ -534,9 +534,11 @@ func _append_view_row(p: Person, t: float, rect_cells: Rect2, out: PackedFloat32
 	var x: float
 	var fp: float
 	var state: int
+	var fac_uid: int = 0
 	if p.trip == null:
 		if p.loc != Person.Loc.HOME:
 			return 0
+		fac_uid = p.home_uid
 		x = p.home_x
 		fp = float(p.home_floor)
 		state = Person.State.USING
@@ -546,6 +548,7 @@ func _append_view_row(p: Person, t: float, rect_cells: Rect2, out: PackedFloat32
 		x = lerpf(s.x0, s.x1, f)
 		fp = s.floor_index + f * (s.floor_to - s.floor_index)
 		state = s.kind
+		fac_uid = s.fac_uid
 	if state == Person.State.LIFT_RIDE:
 		return 0  # riders are drawn as a count in the car; not part of the people rows
 	if x < rect_cells.position.x or x > rect_cells.end.x or fp < rect_cells.position.y or fp > rect_cells.end.y:
@@ -556,6 +559,12 @@ func _append_view_row(p: Person, t: float, rect_cells: Rect2, out: PackedFloat32
 	out.append(float(stress.tint(current_stress(p, t))))
 	out.append(float(state))
 	out.append(float(p.uid))
+	var activity: int = 0  # only while USING a facility (spec: assets/data/simulation.json "activity")
+	if state == Person.State.USING:
+		var pl: TowerModel.Placement = model.placement(fac_uid)
+		if pl != null:
+			activity = config.activity_for(pl.def_id)
+	out.append(float(activity))
 	return 1
 
 
