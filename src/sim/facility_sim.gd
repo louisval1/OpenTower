@@ -10,6 +10,11 @@ var sale_price: int = 0
 var price_per_visit: int = 0
 var upkeep_per_quarter: int = 0
 var seats: int = 0
+var cars_min: int = 0  ## shafts
+var cars_max: int = 0
+var car_cost: int = 0
+var upkeep_per_floor_per_quarter: int = 0
+var upkeep_per_car_per_quarter: int = 0
 
 
 ## Builds from the parsed "sim" dictionary (empty dictionary gives the all-zero defaults).
@@ -22,6 +27,11 @@ static func from_dict(d: Dictionary) -> FacilitySim:
 	s.price_per_visit = int(d.get("price_per_visit", 0))
 	s.upkeep_per_quarter = int(d.get("upkeep_per_quarter", 0))
 	s.seats = int(d.get("seats", 0))
+	s.cars_min = int(d.get("cars_min", 0))
+	s.cars_max = int(d.get("cars_max", 0))
+	s.car_cost = int(d.get("car_cost", 0))
+	s.upkeep_per_floor_per_quarter = int(d.get("upkeep_per_floor_per_quarter", 0))
+	s.upkeep_per_car_per_quarter = int(d.get("upkeep_per_car_per_quarter", 0))
 	return s
 
 

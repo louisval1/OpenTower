@@ -31,5 +31,19 @@
 				{"event": "come_home", "base": 1020, "span": 240}
 			]
 		}
+	},
+	"lifts": {
+		"step_seconds": 5, "floor_steps": 1, "door_steps": 1, "board_per_step": 2, "alight_per_step": 3,
+		"car_capacity": 10, "default_depart_wait_s": 10, "peak_depart_wait_s": 20, "stop_prob": 0.5,
+		"max_lift_legs": 2, "route_alternatives": 2, "lift_giveup_minutes": 30,
+		"stress": {"lift_wait_rate": 2.0, "ride_rate": 0.3, "car_comfort": 0.75, "ride_crowd_mult": 1.0},
+		"overlay": {"bin_minutes": 5, "bins": 12, "wait_s": [30, 60, 120], "queue_draw_max": 12},
+		"blocks": [
+			{"id": "weekday_morning", "day": "weekday", "from": 360, "to": 600, "mode": "up_peak", "peak": true},
+			{"id": "weekday_midday", "day": "weekday", "from": 600, "to": 960, "mode": "normal"},
+			{"id": "weekday_evening", "day": "weekday", "from": 960, "to": 1140, "mode": "down_peak", "peak": true},
+			{"id": "weekday_night", "day": "weekday", "from": 1140, "to": 360, "mode": "normal"},
+			{"id": "weekend", "day": "weekend", "from": 0, "to": 1440, "mode": "normal"}
+		]
 	}
 }

@@ -1,0 +1,323 @@
+class_name LiftSystem
+extends RefCounted
+## All lift shafts of a tower: syncs them with the TowerModel, runs the 5-second sub-steps nested
+## inside the Simulation's minute step, and is the API the route planner and Person layer use.
+##
+## Per-minute call order (Simulation does this): sync() -> request_ride() for events due this
+## minute -> run_minute(minute) -> drain_events(). Results depend only on the step counter and uids.
+
+enum Level { GREY, GREEN, YELLOW, ORANGE, RED }
+
+var model: TowerModel
+var config: SimConfig
+var cfg: LiftConfig
+
+var _shafts: Dictionary = {}  ## placement uid -> LiftShaft (iterated in ascending uid)
+var _events: Array[LiftEvent] = []
+var _pending: Dictionary = {}  ## join step -> Array of [person uid, shaft uid, from, to]
+var _ride_shaft: Dictionary = {}  ## person uid -> shaft uid (pending, waiting or riding)
+var _next_step: int = 0
+var _seen_version: int = -1
+var _mode_minute: int = -1
+
+
+func _init(p_model: TowerModel, p_config: SimConfig) -> void:
+	model = p_model
+	config = p_config
+	cfg = p_config.lifts
+	for b: LiftConfig.Block in cfg.blocks:
+		if not model.lift_block_ids.has(b.id):
+			model.lift_block_ids.append(b.id)
+	sync()
+
+
+# --- sync with the tower ---------------------------------------------------------------
+
+## Picks up tower edits (new, removed or reconfigured shafts). Cheap when nothing changed.
+func sync() -> void:
+	if not cfg.loaded or _seen_version == model.version:
+		return
+	_seen_version = model.version
+	var live: Dictionary = {}
+	for p: TowerModel.Placement in model.placements():
+		if model.shaft(p.uid) == null or p.floors_tall < 2:
+			continue  # a lone segment is not usable until a second one joins
+		live[p.uid] = p
+		var sh: LiftShaft = _shafts.get(p.uid, null) as LiftShaft
+		if sh != null and (sh.bottom != p.cell.y or sh.top != p.cell.y + p.floors_tall - 1):
+			sh.abort_all(_next_step)  # merged or split: the shaft is rebuilt
+			_shafts.erase(p.uid)
+			_abort_pending_for(p.uid)
+			sh = null
+		if sh == null:
+			sh = LiftShaft.new(p.uid, p.cell.y, p.floors_tall, float(p.cell.x) + 2.0, cfg, _events, _release)
+			_shafts[p.uid] = sh
+			_mode_minute = -1
+		sh.apply_config(p.config)
+	for uid: int in _sorted_keys(_shafts):
+		if not live.has(uid):
+			(_shafts[uid] as LiftShaft).abort_all(_next_step)
+			_shafts.erase(uid)
+			_abort_pending_for(uid)
+	_shafts = _sorted_dict(_shafts)
+
+
+func _abort_pending_for(shaft_uid: int) -> void:
+	for step: int in _pending.keys():
+		var rest: Array = []
+		for entry: Array in _pending[step] as Array:
+			if int(entry[1]) == shaft_uid:
+				var ev: LiftEvent = LiftEvent.make(LiftEvent.Kind.ABORTED, int(entry[0]), shaft_uid,
+						int(entry[2]), int(entry[3]), _next_step)
+				ev.reason = "shaft_removed"
+				_events.append(ev)
+				_ride_shaft.erase(int(entry[0]))
+			else:
+				rest.append(entry)
+		if rest.is_empty():
+			_pending.erase(step)
+		else:
+			_pending[step] = rest
+
+
+func _release(person_uid: int) -> void:
+	_ride_shaft.erase(person_uid)
+
+
+# --- public API for Part B ---------------------------------------------------------------
+
+## Asks to ride shaft `shaft_uid` from stop `from_floor` to stop `to_floor`. The person joins the
+## hall queue at `join_step` (absolute step = minute*steps_per_minute + k; -1 or a past step = the next step to run; joins
+## at the same step are queued in ascending person uid, so call order never matters).
+## Returns false (and does nothing) for an unknown shaft, non-stop floors, equal floors, or a
+## person who already has a ride. Outcomes arrive through drain_events().
+func request_ride(person_uid: int, shaft_uid: int, from_floor: int, to_floor: int, join_step: int = -1) -> bool:
+	sync()
+	var sh: LiftShaft = _shafts.get(shaft_uid, null) as LiftShaft
+	if sh == null or _ride_shaft.has(person_uid) or from_floor == to_floor \
+			or not sh.is_stop(from_floor) or not sh.is_stop(to_floor):
+		return false
+	_ride_shaft[person_uid] = shaft_uid
+	join_step = maxi(join_step, _next_step)
+	if not _pending.has(join_step):
+		_pending[join_step] = []
+	(_pending[join_step] as Array).append([person_uid, shaft_uid, from_floor, to_floor])
+	return true
+
+
+## Withdraws a person (removed, or the trip was aborted elsewhere). No event is produced.
+func cancel_ride(person_uid: int) -> bool:
+	var shaft_uid: int = _ride_shaft.get(person_uid, 0)
+	if shaft_uid == 0:
+		return false
+	_ride_shaft.erase(person_uid)
+	for step: int in _pending.keys():
+		var arr: Array = _pending[step] as Array
+		for i: int in range(arr.size()):
+			if int((arr[i] as Array)[0]) == person_uid:
+				arr.remove_at(i)
+				if arr.is_empty():
+					_pending.erase(step)
+				return true
+	var sh: LiftShaft = _shafts.get(shaft_uid, null) as LiftShaft
+	return sh != null and sh.cancel(person_uid)
+
+
+## True while the person is pending, waiting or riding.
+func has_ride(person_uid: int) -> bool:
+	return _ride_shaft.has(person_uid)
+
+
+## Number of people pending, waiting or riding (for conservation checks).
+func rides_in_flight() -> int:
+	return _ride_shaft.size()
+
+
+## Returns and clears the events produced since the last call, in processing order.
+func drain_events() -> Array[LiftEvent]:
+	var out: Array[LiftEvent] = _events.duplicate()
+	_events.clear()
+	return out
+
+
+## Shaft by placement uid, or null.
+func shaft(uid: int) -> LiftShaft:
+	return _shafts.get(uid, null) as LiftShaft
+
+
+## Usable shaft (2+ floors) whose column covers `cell` (x in cells, y = floor), or null.
+func shaft_at(cell: Vector2i) -> LiftShaft:
+	var p: TowerModel.Placement = model.shaft_at(cell)
+	return null if p == null else shaft(p.uid)
+
+
+## Shaft uids ascending.
+func shaft_uids() -> Array[int]:
+	return _sorted_keys(_shafts)
+
+
+## Next step number that will run.
+func next_step() -> int:
+	return _next_step
+
+
+## Moves the step counter to the start of `minute` (tests and save-load).
+func seek_minute(minute: int) -> void:
+	_next_step = minute * cfg.steps_per_minute()
+	_mode_minute = -1
+
+
+## Runs the 12 sub-steps of one game minute.
+func run_minute(minute: int) -> void:
+	if not cfg.loaded:
+		return
+	var spm: int = cfg.steps_per_minute()
+	if _next_step < minute * spm:
+		_next_step = minute * spm
+	sync()
+	for k: int in range(spm):
+		step_once()
+
+
+## Runs exactly one sub-step.
+func step_once() -> void:
+	sync()
+	var spm: int = cfg.steps_per_minute()
+	var minute: int = _next_step / spm
+	if minute != _mode_minute:
+		_mode_minute = minute
+		_refresh_modes(minute)
+	var due: Array = _pending.get(_next_step, []) as Array
+	if not due.is_empty():
+		_pending.erase(_next_step)
+		due.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) < int(b[0]))
+		for entry: Array in due:
+			var sh: LiftShaft = _shafts.get(int(entry[1]), null) as LiftShaft
+			if sh == null or not sh.join(int(entry[0]), int(entry[2]), int(entry[3]), _next_step):
+				var ev: LiftEvent = LiftEvent.make(LiftEvent.Kind.ABORTED, int(entry[0]), int(entry[1]),
+						int(entry[2]), int(entry[3]), _next_step)
+				ev.reason = "replan"
+				_events.append(ev)
+				_ride_shaft.erase(int(entry[0]))
+	for uid: int in _shafts:
+		var s: LiftShaft = _shafts[uid] as LiftShaft
+		if s.is_active():
+			s.tick(_next_step)
+	_next_step += 1
+
+
+func _refresh_modes(minute: int) -> void:
+	var mod: int = minute % config.minutes_per_day
+	var block: LiftConfig.Block = cfg.block_for(mod, config.is_weekend(minute / config.minutes_per_day))
+	for uid: int in _shafts:
+		var sh: LiftShaft = _shafts[uid] as LiftShaft
+		sh.set_mode(_mode_in(uid, block), block != null and block.peak)
+
+
+func _mode_in(uid: int, block: LiftConfig.Block) -> String:
+	if block == null:
+		return LiftConfig.MODE_NORMAL
+	var modes: Dictionary = model.shaft_config(uid).get("modes", {}) as Dictionary
+	return str(modes.get(block.id, block.mode))
+
+
+## Mode a shaft runs in at an absolute minute (per-shaft overrides applied).
+func mode_at(shaft_uid: int, minute: int) -> String:
+	var block: LiftConfig.Block = cfg.block_for(minute % config.minutes_per_day,
+			config.is_weekend(minute / config.minutes_per_day))
+	return _mode_in(shaft_uid, block)
+
+
+## Car a person is riding in, or null.
+func rider_car(person_uid: int) -> LiftCar:
+	var sh: LiftShaft = shaft(_ride_shaft.get(person_uid, 0))
+	if sh == null:
+		return null
+	for car: LiftCar in sh.cars:
+		for r: LiftCar.Rider in car.riders:
+			if r.uid == person_uid:
+				return car
+	return null
+
+
+## Floor of a car as a float (fractional while moving between floors).
+func car_floor_pos(car: LiftCar) -> float:
+	if car.state == LiftCar.State.MOVING and car.dir != 0:
+		return float(car.floor) + car.dir * float(car.timer) / float(cfg.floor_steps)
+	return float(car.floor)
+
+
+# --- statistics for the overlay and the editor ---------------------------------------------
+
+## People waiting at a stop of a shaft (dir 0 = both buttons).
+func queue_length(shaft_uid: int, floor_index: int, dir: int = 0) -> int:
+	var sh: LiftShaft = shaft(shaft_uid)
+	return 0 if sh == null else sh.queue_length(floor_index, dir)
+
+
+## Count-weighted mean wait in seconds at a floor over all shafts within the last hour, or -1.0
+## when nobody boarded there (FL4).
+func floor_avg_wait_s(floor_index: int, minute: int) -> float:
+	var sum_steps: int = 0
+	var count: int = 0
+	for uid: int in _shafts:
+		var v: Vector2i = (_shafts[uid] as LiftShaft).window_stats(floor_index, minute)
+		sum_steps += v.x
+		count += v.y
+	if count == 0:
+		return -1.0
+	return float(sum_steps * cfg.step_seconds) / float(count)
+
+
+## Overlay colour step for a floor from the wait thresholds in data.
+func overlay_level(floor_index: int, minute: int) -> Level:
+	var w: float = floor_avg_wait_s(floor_index, minute)
+	if w < 0.0:
+		return Level.GREY
+	if w < cfg.wait_s[0]:
+		return Level.GREEN
+	if w < cfg.wait_s[1]:
+		return Level.YELLOW
+	if w < cfg.wait_s[2]:
+		return Level.ORANGE
+	return Level.RED
+
+
+## Mean wait in seconds of boardings during peak blocks this quarter (-1.0 when none).
+func lift_wait_peak_avg_s() -> float:
+	var steps: int = 0
+	var n: int = 0
+	for uid: int in _shafts:
+		var sh: LiftShaft = _shafts[uid] as LiftShaft
+		steps += sh.peak_wait_steps
+		n += sh.peak_boardings
+	return -1.0 if n == 0 else float(steps * cfg.step_seconds) / float(n)
+
+
+## Starts a new quarter for the peak statistics.
+func reset_quarter_stats() -> void:
+	for uid: int in _shafts:
+		(_shafts[uid] as LiftShaft).reset_peak_stats()
+
+
+## Deterministic hash of every shaft (cars, queues, riders) for determinism tests.
+func state_hash() -> int:
+	var h: int = SimHash.mix32(_next_step)
+	for uid: int in _shafts:
+		h = (_shafts[uid] as LiftShaft).fold_hash(h)
+	return h
+
+
+func _sorted_keys(d: Dictionary) -> Array[int]:
+	var out: Array[int] = []
+	for k: Variant in d.keys():
+		out.append(int(k))
+	out.sort()
+	return out
+
+
+func _sorted_dict(d: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for k: int in _sorted_keys(d):
+		out[k] = d[k]
+	return out

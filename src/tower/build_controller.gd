@@ -12,6 +12,8 @@ enum Tool { INSPECT, PLACE, BULLDOZE, PAN }
 signal tool_changed(tool: int, def_id: String)
 signal status_changed(text: String)
 signal selection_changed(p: TowerModel.Placement)
+## Emits the shaft placement uid when a lift is selected, -1 for anything else or no selection.
+signal shaft_selected(shaft_uid: int)
 
 var model: TowerModel
 var view: TowerView
@@ -217,6 +219,15 @@ func _set_selected(p: TowerModel.Placement) -> void:
 	_selected = p
 	view.set_selected(p)
 	selection_changed.emit(p)
+	shaft_selected.emit(shaft_uid_of(p))
+
+
+## Shaft uid of a placement, -1 when null or not a shaft.
+func shaft_uid_of(p: TowerModel.Placement) -> int:
+	if p == null or catalog == null:
+		return -1
+	var def := catalog.get_def(p.def_id)
+	return p.uid if def != null and def.is_shaft() else -1
 
 
 func _cancel_or_exit() -> void:
