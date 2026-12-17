@@ -113,3 +113,54 @@ func test_not_reached_without_stop_even_if_walkable() -> void:
 	assert_int(m.place("sky_garden", Vector2i(GARDEN_X, 52))).is_equal(R.OK)
 	var sim: Simulation = SimFixtures.make_sim(m)
 	assert_int(sim.reached_gardens().size()).is_equal(0)  # control: no express stop, no street route
+
+
+func _shaft_uid(m: TowerModel) -> int:
+	for p: TowerModel.Placement in m.placements():
+		if p.def_id == "express_lift":
+			return p.uid
+	return -1
+
+
+func test_stop_on_when_garden_built_before_express() -> void:
+	var m: TowerModel = _model()
+	assert_int(m.place("sky_garden", Vector2i(GARDEN_X, 52))).is_equal(R.OK)
+	_build_express(m)
+	assert_bool(m.garden_has_express_stop(m.garden_base_at(52))).is_true()
+	assert_bool((m.shaft(_shaft_uid(m)).config["stops"] as Array).has(52)).is_true()
+
+
+func test_stop_on_when_garden_built_after_express() -> void:
+	var m: TowerModel = _model()
+	_build_express(m)
+	assert_int(m.place("sky_garden", Vector2i(GARDEN_X, 52))).is_equal(R.OK)
+	assert_bool(m.garden_has_express_stop(m.garden_base_at(52))).is_true()
+
+
+## Real catalog; express 0..60 from the street lobby with sky lobbies; garden at floor 52 beside the shaft.
+func _reached_world(garden_first: bool) -> TowerModel:
+	var m: TowerModel = _model()
+	for f: int in [15, 30, 45, 60]:
+		assert_int(m.place_sky_run("sky_lobby", TowerFixtures.row(60, f, 20))).is_equal(R.OK)
+	if garden_first:
+		assert_int(m.place("sky_garden", Vector2i(GARDEN_X, 52))).is_equal(R.OK)
+	assert_int(m.place_shaft("express_lift", Vector2i(EXPRESS_X, 0), 61)).is_equal(R.OK)
+	if not garden_first:
+		assert_int(m.place("sky_garden", Vector2i(GARDEN_X, 52))).is_equal(R.OK)
+	return m
+
+
+func test_garden_reached_with_stop_and_street_route_both_build_orders() -> void:
+	for garden_first: bool in [true, false]:
+		var m: TowerModel = _reached_world(garden_first)
+		assert_bool(m.garden_has_express_stop(m.garden_base_at(52))).is_true()
+		var sim := Simulation.new(m, SkyFixtures.config())
+		assert_int(sim.reached_gardens().size()).is_equal(1)
+
+
+func test_garden_not_reached_when_stop_toggled_off() -> void:
+	var m: TowerModel = _reached_world(false)
+	var uid: int = m.placement_at(Vector2i(EXPRESS_X, 0)).uid
+	assert_int(m.set_shaft_stops(uid, [0, 15, 30, 45, 60] as Array[int])).is_equal(R.OK)
+	var sim := Simulation.new(m, SkyFixtures.config())
+	assert_int(sim.reached_gardens().size()).is_equal(0)
