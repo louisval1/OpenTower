@@ -1,6 +1,7 @@
 extends Control
 ## Standalone capture harness for TutorialLayer: a stub Control stands in for the build-bar Office card
 ## and is registered under step t03's target_id. Not shipped; used for production/qa/evidence/tutorial-coach.png.
+## User arg `-- --touch` switches to touch copy (tutorial-coach-touch.png).
 
 func _ready() -> void:
 	var bg := ColorRect.new()
@@ -26,3 +27,5 @@ func _ready() -> void:
 	add_child(layer)
 	layer.bind(ctrl, cfg, reg)
 	ctrl.resume()
+	if OS.get_cmdline_user_args().has("--touch"):
+		layer.set_touch_mode(true)
