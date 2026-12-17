@@ -1,15 +1,119 @@
 {
-	"_comment": "dirty_infix: facilities with a dirty twin, file <basename>_<infix>_<widthpx>.png (env_hotel_single_l1p1_dirty_256.png). Sprite basenames per facility id, in variant order (the variant stored on a placement is an index into the list). File = res://assets/sprites/glossy/rooms/<basename>_<widthpx>.png. Names from design/asset-requests/AR-005-glossy-m1-rooms.md.",
+	"_comment": "size_suffix: facilities whose single image covers the whole footprint (file <basename>_<WxH>.png, drawn once). animation: looping frame sets (<basename>_<WxH>.png at fps). sky_lobby: per-run tile/endcap variants. dirty_infix: facilities with a dirty twin, file <basename>_<infix>_<widthpx>.png (env_hotel_single_l1p1_dirty_256.png). Sprite basenames per facility id, in variant order (the variant stored on a placement is an index into the list). File = res://assets/sprites/glossy/rooms/<basename>_<widthpx>.png. Names from design/asset-requests/AR-005-glossy-m1-rooms.md.",
 	"variants": {
-		"office": ["env_office_l1p1", "env_office_l1p2", "env_office_l2p1", "env_office_l2p2", "env_office_l3p1", "env_office_l3p2"],
-		"apartment": ["env_apartment_l1p1", "env_apartment_l1p2", "env_apartment_l2p1", "env_apartment_l2p2", "env_apartment_l3p1", "env_apartment_l3p2"],
-		"snack_bar": ["env_snackbar_l1p1", "env_snackbar_l1p2", "env_snackbar_l2p1", "env_snackbar_l2p2"],
-		"stairs": ["env_stairs_main"],
-		"hotel_single": ["env_hotel_single_l1p1", "env_hotel_single_l1p2", "env_hotel_single_l1p3"],
-		"hotel_double": ["env_hotel_double_l2p1", "env_hotel_double_l2p2", "env_hotel_double_l2p3"],
-		"hotel_penthouse": ["env_penthouse_l3p1", "env_penthouse_l3p2"],
-		"cleaning_crew": ["env_cleaning_l1p1", "env_cleaning_l1p2"],
-		"security_post": ["env_security_l1p1", "env_security_l1p2"]
+		"office": [
+			"env_office_l1p1",
+			"env_office_l1p2",
+			"env_office_l2p1",
+			"env_office_l2p2",
+			"env_office_l3p1",
+			"env_office_l3p2"
+		],
+		"apartment": [
+			"env_apartment_l1p1",
+			"env_apartment_l1p2",
+			"env_apartment_l2p1",
+			"env_apartment_l2p2",
+			"env_apartment_l3p1",
+			"env_apartment_l3p2"
+		],
+		"snack_bar": [
+			"env_snackbar_l1p1",
+			"env_snackbar_l1p2",
+			"env_snackbar_l2p1",
+			"env_snackbar_l2p2"
+		],
+		"stairs": [
+			"env_stairs_main"
+		],
+		"hotel_single": [
+			"env_hotel_single_l1p1",
+			"env_hotel_single_l1p2",
+			"env_hotel_single_l1p3"
+		],
+		"hotel_double": [
+			"env_hotel_double_l2p1",
+			"env_hotel_double_l2p2",
+			"env_hotel_double_l2p3"
+		],
+		"hotel_penthouse": [
+			"env_penthouse_l3p1",
+			"env_penthouse_l3p2"
+		],
+		"cleaning_crew": [
+			"env_cleaning_l1p1",
+			"env_cleaning_l1p2"
+		],
+		"security_post": [
+			"env_security_l1p1",
+			"env_security_l1p2"
+		],
+		"bistro": [
+			"env_bistro_l3p1",
+			"env_bistro_l3p2",
+			"env_bistro_l3p3"
+		],
+		"boutique": [
+			"env_boutique_l3p1",
+			"env_boutique_l3p2",
+			"env_boutique_l3p3"
+		],
+		"event_hall": [
+			"env_eventhall_l3p1",
+			"env_eventhall_l3p2"
+		],
+		"cinema": [
+			"env_cinema_l3p1",
+			"env_cinema_l3p2"
+		],
+		"clinic": [
+			"env_clinic_l3p1",
+			"env_clinic_l3p2"
+		],
+		"car_park": [
+			"env_carpark_l3p1",
+			"env_carpark_l3p2"
+		],
+		"recycling_plant": [
+			"env_recycling_l3p1",
+			"env_recycling_l3p2"
+		],
+		"escalator": [
+			"env_escalator_main"
+		],
+		"condo": [
+			"env_condo_l3p1",
+			"env_condo_l3p2",
+			"env_condo_l3p3",
+			"env_condo_l3p4"
+		]
+	},
+	"size_suffix": {
+		"cinema": "1920x512",
+		"escalator": "384x512"
+	},
+	"animation": {
+		"escalator": {
+			"fps": 6.0,
+			"frames": [
+				"env_escalator_step_01",
+				"env_escalator_step_02",
+				"env_escalator_step_03",
+				"env_escalator_step_04"
+			]
+		}
+	},
+	"sky_lobby": {
+		"tiles": [
+			"env_skylobby_tile_t1",
+			"env_skylobby_tile_t2"
+		],
+		"tile_px": 512,
+		"endcaps": [
+			"env_skylobby_endcap_t1",
+			"env_skylobby_endcap_t2"
+		],
+		"endcap_px": 128
 	},
 	"dirty_infix": {
 		"hotel_single": "dirty",
@@ -17,7 +121,13 @@
 		"hotel_penthouse": "dirty"
 	},
 	"tiles": {
-		"lobby": {"sprite": "env_lobby_main", "width_px": 768},
-		"floor": {"sprite": "env_emptyfloor_t1", "width_px": 512}
+		"lobby": {
+			"sprite": "env_lobby_main",
+			"width_px": 768
+		},
+		"floor": {
+			"sprite": "env_emptyfloor_t1",
+			"width_px": 512
+		}
 	}
 }

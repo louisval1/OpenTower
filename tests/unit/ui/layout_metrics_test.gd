@@ -57,3 +57,23 @@ func test_bar_offsets_follow_insets() -> void:
 	var off := LayoutMetrics.bar_offsets({"left": 16.0, "top": 16.0, "right": 40.0, "bottom": 24.0})
 	assert_float(off["left"]).is_equal(16.0)
 	assert_float(off["right"]).is_equal(-40.0)
+
+
+func test_web_auto_factor_ignores_dpr_double_count() -> void:
+	# iPad landscape 1194 CSS px at dpr 2: physical 2388 -> virtual width 1194 -> 1280/1194.
+	assert_float(LayoutMetrics.web_auto_factor(Vector2(2388, 1668), 2.0)).is_equal_approx(1280.0 / 1194.0, 0.001)
+	# Same CSS size at dpr 1 gives the same factor (independent of dpr).
+	assert_float(LayoutMetrics.web_auto_factor(Vector2(1194, 834), 1.0)).is_equal_approx(1280.0 / 1194.0, 0.001)
+	# Wide desktop clamps to 1280 wide -> 1.0; narrow portrait clamps to 960 -> 4/3.
+	assert_float(LayoutMetrics.web_auto_factor(Vector2(3840, 2160), 1.0)).is_equal_approx(1.0, 0.001)
+	assert_float(LayoutMetrics.web_auto_factor(Vector2(820, 1180), 1.0)).is_equal_approx(1280.0 / 960.0, 0.001)
+	# Unknown input.
+	assert_float(LayoutMetrics.web_auto_factor(Vector2.ZERO, 2.0)).is_equal(1.0)
+	assert_float(LayoutMetrics.web_auto_factor(Vector2(800, 600), 0.0)).is_equal(1.0)
+
+
+func test_target_px_for_scales_by_dpr_and_floors_at_one() -> void:
+	assert_float(LayoutMetrics.target_px_for(48.0, 2.0)).is_equal(96.0)
+	assert_float(LayoutMetrics.target_px_for(48.0, 1.0)).is_equal(48.0)
+	assert_float(LayoutMetrics.target_px_for(48.0, 0.5)).is_equal(48.0)
+	assert_float(LayoutMetrics.target_px_for(48.0, 0.0)).is_equal(48.0)

@@ -28,7 +28,12 @@ const ROLE_SHEET_PATH := "res://assets/sprites/glossy/people/char_%s_sheet_96x12
 const ROLE_SHEETS := {"staff": ["staff_cleaner1", "staff_cleaner2"], "guard": ["staff_guard1", "staff_guard2"],
 		"guest": ["guest_luggage1", "guest_luggage2"]}
 const ROLE_SHEET_FIRST := 24  ## index of the first role sheet; roles in ROLE_SHEETS order, 2 sheets each
-const ROLE_SHEET_TOTAL := 30
+const ROLE_SHEET_STAFF_END := 30  ## one past the last staff/guard/guest role sheet
+## Visitor sheets (M5, role "visitor"): a pool of 10 appended after the role sheets, indices 30..39, picked by uid.
+const VISITOR_PATH := "res://assets/sprites/glossy/people/char_visitor%02d_sheet_96x128.png"
+const VISITOR_SHEET_COUNT := 10
+const VISITOR_SHEET_FIRST := ROLE_SHEET_STAFF_END
+const ROLE_SHEET_TOTAL := ROLE_SHEET_STAFF_END + VISITOR_SHEET_COUNT  ## all sheet indices are below this
 const CELL_SIZE := Vector2(96.0, 128.0)
 const FEET_Y := 124.0  ## baseline inside a cell; the sheet's 112 px figure equals TowerGrid.PERSON_H at scale 1
 const OVERLAY_SIZE := Vector2(64.0, 48.0)
@@ -142,16 +147,20 @@ static func sheet_index(uid: int) -> int:
 	return (absi(uid) * SHEET_STRIDE) % SHEET_COUNT
 
 
-## Sheet index for a person: a role sheet (24..29, 2 per role, picked by uid) for staff/guard/guest,
+## Sheet index for a person: a role sheet (24..29, 2 per role, picked by uid) for staff/guard/guest, a visitor sheet (30..39) for visitors,
 ## else the pool index. Deterministic per uid and role.
 static func sheet_index_for(role: String, uid: int) -> int:
+	if role == "visitor":
+		return VISITOR_SHEET_FIRST + absi(uid) % VISITOR_SHEET_COUNT
 	if not ROLE_SHEETS.has(role):
 		return sheet_index(uid)
 	return ROLE_SHEET_FIRST + (ROLE_SHEETS.keys().find(role) * 2) + absi(uid) % 2
 
 
-## Resource path of the sheet with the given index (0..29; 0..23 pool, 24..29 role sheets).
+## Resource path of the sheet with the given index (0..39; 0..23 pool, 24..29 role sheets, 30..39 visitors).
 static func sheet_path_for_index(index: int) -> String:
+	if index >= VISITOR_SHEET_FIRST:
+		return VISITOR_PATH % (index - VISITOR_SHEET_FIRST + 1)
 	if index >= ROLE_SHEET_FIRST:
 		var k := index - ROLE_SHEET_FIRST
 		return ROLE_SHEET_PATH % (ROLE_SHEETS.values()[k / 2] as Array)[k % 2]

@@ -7,8 +7,8 @@ extends Node
 ## Presentation and event plumbing only: it never writes to the model or the sim. The HUD, model, sim
 ## and build controller are passed in as plain objects so tests inject fakes.
 ##
-## Not done here (needs the staging scripts of spec section 8): seeding funds and the start minute,
-## pause policy per step, precondition checks.
+## Staging (seed funds and clock, pause policy, funds floor, `needs`) lives in TutorialStager, created on
+## the first Help so that flag-off stays inert. The host only calls it; it never stages anything itself.
 
 ## Project setting that starts the guide on launch. Default false: Help starts it.
 const AUTO_START_SETTING: String = "tutorial/auto_start"
@@ -19,6 +19,7 @@ var probe: TutorialProbe
 var capabilities: TutorialCapabilities
 var controller: TutorialController
 var registry: TutorialTargetRegistry
+var stager: TutorialStager
 var layer: TutorialLayer
 
 var _hud: Object
@@ -93,12 +94,18 @@ func on_help_requested() -> void:
 	if controller == null:
 		return
 	_bind_sources()
+	if stager == null:
+		stager = TutorialStager.new(config, controller, _model, _sim)
+		stager.probe = probe
 	match controller.state.status:
 		TutorialState.ACTIVE:
 			return
 		TutorialState.COMPLETED, TutorialState.LEFT, TutorialState.SKIPPED:
+			stager.forget_seed()
+			stager.seed_start()
 			controller.replay()
 		_:
+			stager.seed_start()
 			controller.start()
 
 
