@@ -214,3 +214,49 @@ Live build mapped by Last-Modified (15:01:33 UTC) to the Pages deployment of `67
 | wasm-function[552] | 1.2% |
 
 `wasm-function[2172]` calls itself several levels deep and accounts for 97.3% of inclusive time. That pattern fits the GDScript interpreter running nested script calls, but this is an inference. To name the script functions, use Godot's profiler or timers in the sim code.
+
+## After route-search fix (PR #90)
+
+Build `4442586` ("share street route search trees, heap-based route search"), live on Pages with `index.pck` Last-Modified 15:55:12 UTC; every run below loaded that file in a new browser profile. 9,650 people. Same machine and browser as above.
+
+**The big tower is playable on the desktop again.** At 3x the mean frame fell from 2,125 ms (`fe97a7c`) to 23 ms. Those are different builds with other changes between them.
+
+Window: at least 30 s, starting 3 s after the first tower frame. Times in ms.
+
+| Run | Frames | Frame mean / p95 / max | CPU mean / p95 / max | Over 50 ms | Draw calls mean / max | JS heap (MiB) |
+|---|---|---|---|---|---|---|
+| Desktop 1x | 1487 | 20 / 45 / 70 | 19 / 41 / 62 | 26 | 356 / 458 | 16.8 |
+| Desktop 3x | 1310 | 23 / 52 / 319 | 22 / 50 / 301 | 69 | 331 / 529 | 14.0 |
+| Desktop 10x | 1114 | 27 / 38 / 870 | 26 / 37 / 854 | 43 | 329 / 2005 | 12.0 |
+| iPad emulation 3x | 1192 | 25 / 62 / 359 | 24 / 59 / 351 | 78 | 316 / 510 | 9.5 |
+| Android emulation 3x | 1192 | 25 / 61 / 330 | 24 / 58 / 324 | 84 | 323 / 527 | 9.2 |
+| 4x throttle 1x | 79 | 380 / 461 / 485 | 304 / 388 / 410 | 79 | 400 / 458 | 16.2 |
+| 4x throttle 3x | 43 | 699 / 862 / 923 | 596 / 755 / 824 | 43 | 363 / 450 | 11.8 |
+| 4x throttle 10x | 22 | 1433 / 5230 / 5471 | 1331 / 5117 / 5364 | 22 | 379 / 532 | 13.7 |
+
+Game clock and load:
+
+| Run | Clock at start and end screenshot | Game minutes per real second | Nominal | New tower to first tower frame (s) |
+|---|---|---|---|---|
+| Desktop 1x | day 2 09:09 to 15:13 | 12.0 | 12 | 2.8 |
+| Desktop 3x | day 2 10:33 to day 3 02:38 | 31.8 | 36 | 2.8 |
+| Desktop 10x | day 2 13:15 to day 4 13:03 | 94 | 120 | 2.7 |
+| iPad emulation 3x | day 2 10:28 to day 3 02:39 | 31.7 | 36 | 2.9 |
+| Android emulation 3x | day 2 10:35 to day 3 02:42 | 31.7 | 36 | 3.0 |
+| 4x throttle 1x | day 2 08:50 to 11:03 | about 4 | 12 | 17.4 |
+| 4x throttle 3x | day 2 09:12 to 14:24 | about 7 | 36 | 17.2 |
+| 4x throttle 10x | day 2 10:04 to 22:52 | about 8 | 120 | 17.6 |
+
+Seen on the tablet emulation screenshots (layout only; touch gestures were not repeated):
+
+- The top bar now fits the screen.
+- The "Attention" panel covers most of the left tool rail.
+- The minimap covers part of the Hand and Quick build buttons.
+
+Caveats:
+
+- Unthrottled frame times are bimodal: the median is about 15 ms, with regular slower frames. 1x stays under 70 ms; 3x and 10x have hitches of 0.3 to 0.9 s. They were not profiled.
+- Windows at different speeds cover different times of day. The 3x and 10x windows include night, which probably lowers their averages compared with the morning rush.
+- Clock rates come from two screenshots and the time between them. Under throttle the screenshots are slow to return, so those rates are rough.
+- One run per cell. 6x throttle and the small towers were not re-run. GPU memory, wasm memory and load time to the menu were not re-measured.
+- CPU throttle does not slow the GPU, and tablet emulation is not real hardware.
