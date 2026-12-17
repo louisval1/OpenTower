@@ -13,6 +13,13 @@ class TimedSim extends Simulation:
 		settle_usec = Time.get_ticks_usec() - t0
 
 
+class Section extends RefCounted:
+	var obj: Object
+
+	func to_dict() -> Dictionary:
+		return obj.call("to_dict")
+
+
 func _bytes(v: Variant) -> int:
 	return JSON.stringify(v).length()
 
@@ -29,6 +36,15 @@ func _init() -> void:
 	var model: TowerModel = b["model"]
 	var cfg := SimConfig.load_from_file("res://assets/data/simulation.json")
 	var sim := TimedSim.new(model, cfg, PrestigeConfig.load_from_file())
+	var save := SaveSystem.new()
+	save.base_dir = "user://quarter_bench_saves"
+	save.autosave_slots = 3
+	var s1 := Section.new()
+	s1.obj = model
+	var s2 := Section.new()
+	s2.obj = sim
+	save.register_section("tower", s1)
+	save.register_section("sim", s2)
 	var mpd := cfg.minutes_per_day
 	var qmin := cfg.days_per_quarter * mpd
 	print("pop=%d days_per_quarter=%d" % [sim.population(), cfg.days_per_quarter])
@@ -49,6 +65,15 @@ func _init() -> void:
 			if ms > worst:
 				worst = ms
 				worst_m = sim.clock.minute
+		var tp0 := Time.get_ticks_usec()
+		save._pick_autosave_slot()
+		var pick_ms := float(Time.get_ticks_usec() - tp0) / 1000.0
+		var tj0 := Time.get_ticks_usec()
+		var job := save.begin_autosave_job()
+		var begin_ms := float(Time.get_ticks_usec() - tj0) / 1000.0
+		while not job.step(1 << 30):
+			pass
+		print("   AUTOSAVE slot-pick=%.1f ms begin_autosave_job(total capture)=%.1f ms" % [pick_ms, begin_ms])
 		var t1 := Time.get_ticks_usec()
 		var td: Dictionary = model.to_dict()
 		var t2 := Time.get_ticks_usec()

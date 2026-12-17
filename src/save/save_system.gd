@@ -36,6 +36,8 @@ const DEFAULT_DIR := "user://saves"
 const EXT := ".json"
 const AUTO_PREFIX := "auto_"
 const MAX_AUTOSLOTS := 5
+const HEADER_BYTES := 2048  ## Prefix scanned for `saved_at` when rotating autosave slots.
+static var _SAVED_AT_RE: RegEx = _compile_saved_at()
 const MIN_AUTOSLOTS := 1
 const MAX_NAME_LEN := 40
 const THUMB_MAX_WIDTH := 160
@@ -98,14 +100,38 @@ func _pick_autosave_slot() -> String:
 	var oldest: int = 1 << 62
 	for i: int in range(1, autosave_slots + 1):
 		var id: String = AUTO_PREFIX + str(i)
-		var meta: Dictionary = _read_meta(id)
-		if meta.is_empty():
+		var t: int = _saved_at_of(id)
+		if t < 0:
 			return id
-		var t: int = int(meta.get("saved_at", 0))
 		if t < oldest:
 			oldest = t
 			pick = id
 	return pick
+
+
+static func _compile_saved_at() -> RegEx:
+	var re := RegEx.new()
+	re.compile("\"saved_at\":\\s*(-?\\d+)")
+	return re
+
+
+## `saved_at` of a slot for autosave rotation, or -1 when the slot is missing or unreadable.
+## Reads only the file header (keys are written sorted, so `saved_at` precedes the large "state" and
+## "thumbnail" values) instead of parsing the whole multi-megabyte save; falls back to the full parse
+## when the header does not carry it.
+func _saved_at_of(id: String) -> int:
+	var path: String = _path(id)
+	if not FileAccess.file_exists(path):
+		return -1
+	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if f != null:
+		var head: String = f.get_buffer(HEADER_BYTES).get_string_from_utf8()
+		f.close()
+		var m: RegExMatch = _SAVED_AT_RE.search(head)
+		if m != null:
+			return int(m.get_string(1))
+	var meta: Dictionary = _read_meta(id)
+	return int(meta.get("saved_at", 0)) if not meta.is_empty() else -1
 
 
 ## Call when a quarterly settlement completes with its running quarter number (1-based);
