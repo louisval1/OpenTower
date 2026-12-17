@@ -114,6 +114,9 @@ var _model: TowerModel
 var _catalog: FacilityCatalog
 var _tab: String = ""
 var _active_item: String = ""
+var _focus_floor: int = 0  ## floor in focus (hover or camera); `below` cards show only when < 0 (spec m7 11 B1)
+var _last_cam_floor: int = 0
+var _endgame_card: EndgameCard  ## Transit Hub / Sky Garden info card
 var _active_tool: int = BuildController.Tool.INSPECT
 var _over_count: int = 0
 
@@ -202,6 +205,16 @@ func setup(model: TowerModel, catalog: FacilityCatalog) -> void:
 	_build_navigation()
 	_popup = CardDetailPopup.new()
 	add_child(_popup)
+	_endgame_card = EndgameCard.new()
+	_endgame_card.setup(model, null)
+	_endgame_card.theme_type_variation = ThemeBuilder.HUD_BAR
+	_endgame_card.custom_minimum_size = Vector2(300.0, 0.0)
+	_endgame_card.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_endgame_card.offset_left = -380.0  # Fixed 300 px wide, clear of the floor ruler at the right edge.
+	_endgame_card.offset_right = -80.0
+	_endgame_card.offset_top = 90.0
+	_endgame_card.grow_vertical = Control.GROW_DIRECTION_END
+	add_child(_endgame_card)
 	_apply_evidence_popup_args(OS.get_cmdline_user_args())
 	model.funds_changed.connect(func(_f: int) -> void: _refresh_numbers())
 	model.changed.connect(_refresh_numbers)
@@ -766,6 +779,8 @@ func _show_tab(tab_id: String) -> void:
 	_item_buttons.clear()
 	var index := 0
 	for def in _catalog.defs_in_tab(tab_id):
+		if not EndgameUi.offers_item(def, _focus_floor) and def.id != _active_item:
+			continue
 		index += 1
 		var b := BuildCard.new()
 		b.setup(def, index, [_item_icon(def.id, "normal"), _item_icon(def.id, "hover"), _item_icon(def.id, "disabled")],
@@ -826,6 +841,8 @@ func _update_footer() -> void:
 	var shown: FacilityDef = _hover_def
 	if shown == null and _active_item != "":
 		shown = _catalog.get_def(_active_item)
+	if _endgame_card != null:
+		_endgame_card.show_for(shown.id if shown != null else "", _focus_floor)
 	if shown == null:
 		_status.text = _status_base
 		_preview_label.text = ""
@@ -847,6 +864,7 @@ func _card_tier() -> int:
 
 func _on_card_detail(card: BuildCard, mode: int) -> void:
 	if _popup != null and _model != null:
+		_popup.right_limit = _ruler.position.x - LayoutMetrics.GAP if _ruler != null and _ruler.visible else INF
 		_popup.show_for(card, mode, _card_tier(), _theme, _tab_row.get_global_rect().position.y)
 
 
@@ -903,6 +921,10 @@ func bind_simulation(sim: Simulation) -> void:
 		push_warning("Hud.bind_simulation called before setup(); ignoring")
 		return
 	_sim = sim
+	if _minimap != null:
+		_minimap.bind_sim(sim)
+	if _endgame_card != null:
+		_endgame_card.setup_sim(sim)
 	_last_speed = sim.speed()
 	_refresh_legend()
 	_clock_label = Label.new()
@@ -1381,15 +1403,22 @@ func _refresh_report(prog: Dictionary) -> void:
 		t += l + "\n"
 	t += HudFormat.hotel_line(int(_sim.last_census().get("guest", 0)), _sim.dirty_count(),
 			_sim.unservable_rooms().size()) + "\n"
-	t += "\n[url=tab:requirements][b]%s -> %s[/b][/url]\n" % [tr(HudFormat.tier_badge(int(prog["tier"]))),
-			tr(HudFormat.tier_badge(int(prog["next_tier"]))) if int(prog["next_tier"]) > 0 else tr("max")]
+	if int(prog["next_tier"]) > 0:
+		t += "\n[url=tab:requirements][b]%s -> %s[/b][/url]\n" % [tr(HudFormat.tier_badge(int(prog["tier"]))),
+				tr(HudFormat.tier_badge(int(prog["next_tier"])))]
+	else:  # Top tier: no "-> max" header, the status line follows directly.
+		t += "\n[url=tab:requirements][b]%s[/b][/url]\n" % (tr(HudFormat.tier_badge(int(prog["tier"]))) + " - " + tr("Top tier reached"))
 	for r: Dictionary in prog["rows"]:
 		var line := tr(HudFormat.requirement_line(r))
 		if String(r["id"]) == String(prog["nearest_unmet"]):
 			line = "> " + line
 		t += "[url=row:%s][color=%s]%s[/color][/url]\n" % [String(r["id"]),
 				PAPER_STATUS_COLORS.get(String(r["status"]), "#2E2A24"), line]
-	t += "%s\n" % tr(HudFormat.tier_tooltip(prog))
+	if int(prog["next_tier"]) > 0:
+		t += "%s\n" % tr(HudFormat.tier_tooltip(prog))
+	if _sim.tier() >= 4:
+		t += "\n[b]%s[/b]\n" % tr("Landmark")
+		t += LandmarkUi.report_bbcode(LandmarkUi.rows_for(_sim), PAPER_STATUS_COLORS["green"], PAPER_STATUS_COLORS["red"])
 	var hint := HudFormat.nearest_unmet_text(prog)
 	if hint != "":
 		t += tr(hint) + "\n"
@@ -1881,6 +1910,10 @@ func poll_camera() -> void:
 	if not rect.is_equal_approx(_last_camera_rect):
 		_last_camera_rect = rect
 		camera_moved.emit(rect)
+		var cam_floor: int = FloorRuler.centre_floor(rect)
+		if cam_floor != _last_cam_floor:
+			_last_cam_floor = cam_floor
+			set_focus_floor(cam_floor)
 
 
 ## Call after the build controller placed a facility (main.gd owns that event; it is not visible to the HUD).
@@ -1955,7 +1988,17 @@ func attach_rent_panel() -> RentPanel:
 
 ## Connects a controller's long-press request to the inspector (idempotent). Needs no controller edits:
 ## main.gd also routes the signal to show_cell_card, which defers to the inspector.
+## Sets the floor in focus. The build bar re-lists its tab when that changes whether `below` items show.
+func set_focus_floor(f: int) -> void:
+	var was_below: bool = _focus_floor < 0
+	_focus_floor = f
+	if was_below != (f < 0) and _catalog != null and _tab != "" and _item_row != null:
+		_show_tab(_tab)
+
+
 func bind_build_controller(controller: BuildController) -> void:
+	if not controller.hover_floor_changed.is_connected(set_focus_floor):
+		controller.hover_floor_changed.connect(set_focus_floor)
 	if not controller.inspect_card_requested.is_connected(show_inspector_at):
 		controller.inspect_card_requested.connect(show_inspector_at)
 	_controller_bound = true
