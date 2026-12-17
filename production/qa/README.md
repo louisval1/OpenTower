@@ -1,0 +1,18 @@
+# QA evidence and cloud screenshots
+
+Real rendered screenshots work in the cloud container with no GPU (lavapipe software Vulkan
+under xvfb, a few seconds to about 2 minutes per still). After `godot --headless --import`:
+
+```bash
+VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json xvfb-run -a -s "-screen 0 1280x720x24" \
+  godot --path . --windowed --resolution 1280x720 --rendering-driver vulkan \
+  --write-movie /tmp/shots/x/f.png --quit-after 120 res://src/main.tscn -- --evidence-title
+```
+
+Then read the last frame PNG. `--evidence-*` user args (after `--`) are handled in `src/main.gd` and put
+the game into a known state deterministically; add one per state a capture needs. Keep the retained
+screenshot here in `production/qa/evidence/`.
+
+The cloud browser has no WebGL, so the Web build cannot be screenshotted there.
+
+- `evidence/boot-title-cloud-capture.png`: first cloud capture of the boot scene (2026-12-17).

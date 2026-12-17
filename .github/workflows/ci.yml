@@ -1,0 +1,129 @@
+name: CI and web playtest build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.8"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot and export templates
+        run: |
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+          curl -fsSL -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          curl -fsSL -o templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q godot.zip
+          sudo mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
+          mkdir -p ~/.local/share/godot/export_templates
+          unzip -q templates.tpz -d /tmp/tpl
+          mv /tmp/tpl/templates ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+      - name: Import project
+        run: godot --headless --import 2>&1 | tail -n 5 || true
+      - name: Run gdUnit4 tests
+        run: |
+          set +e
+          godot --headless -s -d --remote-debug tcp://127.0.0.1:0 res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode 2>&1 | tee test.log
+          code=${PIPESTATUS[0]}
+          # 101 = all passed but nodes leaked (warning only)
+          if [ "$code" -ne 0 ] && [ "$code" -ne 101 ]; then
+            # Annotations are the only CI output cloud sessions can read.
+            fails=$(sed 's/\x1b\[[0-9;]*m//g' test.log | grep -E "FAILED|ERROR|SCRIPT ERROR|Parse Error" | head -n 20 | sed ':a;N;$!ba;s/\n/%0A/g')
+            echo "::error title=gdUnit4 tests failed (exit $code)::${fails}"
+            exit 1
+          fi
+
+  export-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot and export templates
+        run: |
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+          curl -fsSL -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          curl -fsSL -o templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q godot.zip
+          sudo mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
+          mkdir -p ~/.local/share/godot/export_templates
+          unzip -q templates.tpz -d /tmp/tpl
+          mv /tmp/tpl/templates ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+      - name: Import project
+        run: godot --headless --import 2>&1 | tail -n 5 || true
+      - name: Export Web build
+        run: |
+          mkdir -p build/web
+          godot --headless --export-release "Web" build/web/index.html 2>&1 | tee export.log || true
+          if [ ! -f build/web/index.html ]; then
+            echo "::error title=Web export failed::$(tail -n 25 export.log | sed ':a;N;$!ba;s/\n/%0A/g')"
+            exit 1
+          fi
+          touch build/web/.nojekyll
+      - name: Build devlog (static blog under /devlog/)
+        run: |
+          python3 tools/devlog/build.py build/web/devlog
+          # small link from the game page to the devlog
+          sed -i 's#</body>#<a href="devlog/" style="position:fixed;right:8px;bottom:8px;z-index:9;font:13px sans-serif;color:\#e0a944;background:\#14110fcc;padding:4px 8px;border-radius:4px;text-decoration:none">Devlog</a></body>#' build/web/index.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opentower-web
+          path: build/web
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: build/web
+
+  # A playable Windows build for local play (artifact opentower-windows). Never blocks the site.
+  export-windows:
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot and export templates
+        run: |
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+          curl -fsSL -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          curl -fsSL -o templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q godot.zip
+          sudo mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
+          mkdir -p ~/.local/share/godot/export_templates
+          unzip -q templates.tpz -d /tmp/tpl
+          mv /tmp/tpl/templates ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+      - name: Import project
+        run: godot --headless --import 2>&1 | tail -n 5 || true
+      - name: Export Windows build
+        run: |
+          mkdir -p build/windows
+          godot --headless --export-release "Windows Desktop" build/windows/OpenTower.exe 2>&1 | tee export.log || true
+          if [ ! -f build/windows/OpenTower.exe ]; then
+            echo "::error title=Windows export failed::$(tail -n 25 export.log | sed ':a;N;$!ba;s/\n/%0A/g')"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opentower-windows
+          path: build/windows
+
+  deploy-pages:
+    # Needs Settings > Pages > Source: GitHub Actions. Until then this job fails harmlessly.
+    continue-on-error: true
+    needs: [test, export-web]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
