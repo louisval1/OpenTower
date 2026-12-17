@@ -1,6 +1,7 @@
 # AR-010: Glossy 3D M5 art (sky lobby, express lift, escalator, six visitor facilities, car park, recycling plant, visitors)
 
-- **Status:** requested
+- **Status:** in progress
+- **Bistro l3p1–l3p3:** delivered 2026-12-17. Copper pot wall, vineyard mural and grand chandelier. Four candlelit dining groups per room, floor at y=179. Opaque 1280x256 sRGB PNGs with 6 px sides and 32 px slab. Each uses one continuous render resized in sections without repeated tiles. Rendered wood runs warmer than #B88A5A.
 - **Intended use:** Milestone 5 (design/quick-specs/m5-tier3-facilities.md) in the Glossy 3D style (design/art-bible.md). Same rules as AR-005 and AR-009: interior cutaway only, straight-on orthographic, 64 px/m, key light upper left, calm wall ramps (no crimson, no royal blue), shared wood floor #B88A5A where there is a floor, slab #3B4250, one flattened fully opaque PNG per variant at exact slot size, 110 px walking band clear, 10-15 props per room with one story prop, no text, no people. Tier III reads as more luxurious than tier I and II: brass, marble, glass, richer props.
 - **Dimensions** (slot width x height, 1 cell = 64 px): bistro 20 cells = 1280x256; boutique 12 = 768x256; event hall 24 = 1536x256; cinema 30 x 2 floors = 1920x512; clinic 24 = 1536x256; recycling plant 24 = 1536x256; car park 14 = 896x256; escalator 6 x 2 floors = 384x512 (stacks); express lift 6 cells = 384 wide shaft slot; sky lobby is drag-sized (see below).
 - **File format:** .png (sRGB). **Deliver to:** `assets/sprites/glossy/rooms/`, `assets/sprites/glossy/lift/`, `assets/sprites/glossy/people/`, icons `assets/sprites/glossy/ui/`.
