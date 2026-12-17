@@ -28,3 +28,17 @@ func test_can_afford_requires_reserve_left_after_purchase() -> void:
 func test_zone_stops_split_height_between_shafts() -> void:
 	assert_array(BalanceRules.zone_stops(0, 2, 12)).is_equal([0, 1, 2, 3, 4, 5, 6] as Array[int])
 	assert_array(BalanceRules.zone_stops(1, 2, 12)).is_equal([0, 7, 8, 9, 10, 11, 12] as Array[int])
+
+
+func test_crews_wanted_none_without_critic_suite() -> void:
+	assert_int(BalanceRules.crews_wanted(0, 50, 20)).is_equal(0)
+
+
+func test_crews_wanted_one_for_first_critic_suite() -> void:
+	assert_int(BalanceRules.crews_wanted(1, 0, 20)).is_equal(1)
+	assert_int(BalanceRules.crews_wanted(1, 18, 20)).is_equal(1)
+
+
+func test_crews_wanted_one_more_per_twenty_rooms() -> void:
+	assert_int(BalanceRules.crews_wanted(1, 19, 20)).is_equal(2)
+	assert_int(BalanceRules.crews_wanted(2, 38, 20)).is_equal(3)

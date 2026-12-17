@@ -8,7 +8,6 @@ extends StrategyOffice
 const SINGLE: String = "hotel_single"
 const DOUBLE: String = "hotel_double"
 const PENTHOUSE: String = "hotel_penthouse"
-const CREW: String = "cleaning_crew"
 
 var _floor_kind: Dictionary = {}  ## floor -> "hotel" | "office"
 var _hotel_floors: int = 0
@@ -110,6 +109,10 @@ func _step(s: BalanceSession) -> bool:
 
 
 ## Crew / service lift / bar upkeep of the hotel side; true when an action fired.
+func crew_rule_enabled() -> bool:
+	return false
+
+
 func _hotel_support(s: BalanceSession, f: int) -> bool:
 	if s.count(CREW) == 0 or s.service_top < 0:
 		_start_hotel_floor(s, f)
