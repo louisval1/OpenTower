@@ -138,7 +138,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not k.pressed or k.echo:
 			return
 		if k.keycode == KEY_ESCAPE:
-			_cancel_or_exit()
+			# Consume the event so Main (parent) does not also open the pause menu this press.
+			if handle_escape():
+				get_viewport().set_input_as_handled()
 		elif k.keycode == KEY_Z and (k.ctrl_pressed or k.meta_pressed):
 			undo()
 
@@ -242,13 +244,31 @@ func shaft_uid_of(p: TowerModel.Placement) -> int:
 	return p.uid if def != null and def.is_shaft() else -1
 
 
-func _cancel_or_exit() -> void:
+## True when Esc has something to clear: a drag, a non-INSPECT tool (placement ghost) or a
+## selection (inspector panel / lift editor).
+func esc_would_consume() -> bool:
+	return _dragging or tool != Tool.INSPECT or _selected != null
+
+
+## Esc step: cancel drag > back to INSPECT tool > clear selection. Returns true if it consumed
+## the press (so the pause menu must not open), false if nothing was left to clear.
+func handle_escape() -> bool:
 	if _dragging:
 		_cancel_drag()
 		status_changed.emit("Cancelled.")
-		return
+		return true
 	if tool != Tool.INSPECT:
 		select_tool(Tool.INSPECT)
+		return true
+	if _selected != null:
+		_set_selected(null)
+		status_changed.emit("Inspect: click a facility.")
+		return true
+	return false
+
+
+func _cancel_or_exit() -> void:
+	handle_escape()
 
 
 func _cancel_drag() -> void:
