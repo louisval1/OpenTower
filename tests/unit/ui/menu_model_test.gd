@@ -34,7 +34,8 @@ func test_shortcuts_unique_and_mapped() -> void:
 
 func test_coming_soon_entries() -> void:
 	var m := MenuModel.new()
-	assert_bool(m.is_coming_soon(MenuModel.OPTIONS)).is_true()
+	assert_bool(m.is_coming_soon(MenuModel.HOW_TO_PLAY)).is_true()
+	assert_bool(m.is_coming_soon(MenuModel.OPTIONS)).is_false()
 	assert_bool(m.is_coming_soon(MenuModel.NEW_TOWER)).is_false()
 
 
@@ -50,3 +51,11 @@ func test_save_rows() -> void:
 	assert_array(m.save_rows()).is_empty()
 	m.save = {"population": 126, "funds": 24300, "in_game": "Day 3", "saved_ago": "now"}
 	assert_array(m.save_rows()).has_size(4)
+
+
+func test_saved_ago() -> void:
+	assert_str(MenuModel.saved_ago(1000, 0)).is_equal("")
+	assert_str(MenuModel.saved_ago(1000, 990)).is_equal("just now")
+	assert_str(MenuModel.saved_ago(1000 + 720, 1000)).is_equal("12 min ago")
+	assert_str(MenuModel.saved_ago(1000 + 7200, 1000)).is_equal("2 h ago")
+	assert_str(MenuModel.saved_ago(1000 + 3 * 86400, 1000)).is_equal("3 days ago")

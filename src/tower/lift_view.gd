@@ -70,6 +70,11 @@ func setup(p_model: TowerModel, p_sim: Simulation, p_camera: CameraRig) -> void:
 	model = p_model
 	sim = p_sim
 	camera = p_camera
+	# Lift state only changes inside sim minute steps (sub-minute lift steps run within them), so redraw then.
+	if not sim.minute_ticked.is_connected(_on_sim_changed):
+		sim.minute_ticked.connect(_on_sim_changed)
+	if not model.changed.is_connected(queue_redraw):
+		model.changed.connect(queue_redraw)
 	queue_redraw()
 
 
@@ -79,9 +84,8 @@ func set_overlay(on: bool) -> void:
 	queue_redraw()
 
 
-func _process(_delta: float) -> void:
-	if sim != null:
-		queue_redraw()
+func _on_sim_changed(_minute: int) -> void:
+	queue_redraw()
 
 
 ## World rect of a car at fractional floor `floor_pos` in the shaft whose left cell column is `cell_x`.
@@ -180,7 +184,7 @@ func _draw() -> void:
 	var fsize := clampi(roundi(14.0 / zoom_f), 12, 26)
 	if overlay_on:
 		_draw_overlay(vis, font, fsize)
-	for p in model.placements():
+	for p in model.placements_cached():
 		var def := model.catalog.get_def(p.def_id)
 		if def == null or not def.is_shaft():
 			continue

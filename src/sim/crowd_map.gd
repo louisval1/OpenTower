@@ -44,3 +44,27 @@ func total() -> int:
 	for key: Vector2i in _counts:
 		n += int(_counts[key])
 	return n
+
+
+## Save data (JSON safe): buckets sorted as [floor, bucket, count].
+func to_dict() -> Dictionary:
+	var keys: Array = _counts.keys()
+	keys.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x < b.x or (a.x == b.x and a.y < b.y))
+	var rows: Array = []
+	for k: Vector2i in keys:
+		rows.append([k.x, k.y, int(_counts[k])])
+	return {"bucket_cells": _bucket_cells, "counts": rows}
+
+
+## Replaces the counts. False and unchanged when malformed or the bucket size differs.
+func load_dict(d: Dictionary) -> bool:
+	if not StateIO.nums(d, ["bucket_cells"]) or not StateIO.has_arr(d, "counts") \
+			or int(d["bucket_cells"]) != _bucket_cells:
+		return false
+	var counts: Dictionary = {}
+	for row: Variant in d["counts"]:
+		if not StateIO.num_row(row, 3) or int(row[2]) <= 0:
+			return false
+		counts[Vector2i(int(row[0]), int(row[1]))] = int(row[2])
+	_counts = counts
+	return true

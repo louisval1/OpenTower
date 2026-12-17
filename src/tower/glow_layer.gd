@@ -17,14 +17,17 @@ var _model: TowerModel
 var _variants: RoomVariants
 var _day_night: DayNight
 var _camera: CameraRig
-## Callable(placement: TowerModel.Placement) -> bool. Defaults to "present".
+## Callable(placement) -> Vector2i(present count, 1 if leased else 0). Defaults to (1, 1).
 var _occupancy: Callable
 var _levels: Dictionary = {}  ## uid -> float current level
 var _drawn: Dictionary = {}  ## uid -> int quantised step last drawn
+var _flags: Dictionary = {}  ## uid -> bool someone was inside at the last evaluation
 var _off_since: Dictionary = {}  ## uid -> game minute the target fell below the level
 var _last_time: float = -1.0
 var _textures: Dictionary = {}  ## path or "ph:WxH" -> Texture2D (or null)
 var _time_source: Callable
+var _last_present: Dictionary = {}  ## uid -> game minute someone was last inside (closing-up lamp window).
+var _last_inside: bool = false  ## Set by _target: someone is inside the placement just evaluated.
 
 
 ## `time_source`: Callable() -> float game minutes (continuous, wraps at day length by itself).
@@ -48,6 +51,8 @@ func setup(model: TowerModel, day_night: DayNight, camera: CameraRig, time_sourc
 func snap() -> void:
 	_levels.clear()
 	_off_since.clear()
+	_last_present.clear()
+	_flags.clear()
 	_drawn.clear()
 	_last_time = float(_time_source.call())
 	for p: TowerModel.Placement in _model.placements():
@@ -96,9 +101,13 @@ func _target(p: TowerModel.Placement, t: float) -> float:
 	if not GlowModel.has_glow(p.def_id):
 		return 0.0
 	var minute: int = int(floor(t)) % 1440
-	var occ: bool = bool(_occupancy.call(p)) if _occupancy.is_valid() else true
+	var occ: Vector2i = _occupancy.call(p) as Vector2i if _occupancy.is_valid() else Vector2i(1, 1)
+	_last_inside = occ.x > 0
+	if _last_inside:
+		_last_present[p.uid] = t
+	var empty_for: float = t - float(_last_present[p.uid]) if _last_present.has(p.uid) else 1.0e9
 	var d: float = _day_night.sample(t).darkness
-	return GlowModel.glow_level(p.uid, p.cell, p.def_id, occ, minute, d)
+	return GlowModel.glow_level(p.uid, p.cell, p.def_id, occ.x, minute, d, occ.y != 0, empty_for)
 
 
 ## Placement rect in world space (same as TowerView).

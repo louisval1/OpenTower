@@ -59,3 +59,26 @@ func is_hotel() -> bool:
 ## True when the facility serves lunch.
 func is_snack_bar() -> bool:
 	return seats > 0
+
+
+const _INT_KEYS: Array = ["occupants", "rent_per_quarter", "sale_price", "price_per_visit", "upkeep_per_quarter",
+		"price_per_night", "clean_minutes", "seats", "cars_min", "cars_max", "car_cost",
+		"upkeep_per_floor_per_quarter", "upkeep_per_car_per_quarter"]
+
+
+## Save data (JSON safe). Same keys as the "sim" object in facilities.json.
+func to_dict() -> Dictionary:
+	var out: Dictionary = {"role": role}
+	for k: String in _INT_KEYS:
+		out[k] = get(k)
+	return out
+
+
+## Replaces the numbers. False and unchanged when malformed.
+func load_dict(d: Dictionary) -> bool:
+	if not StateIO.has_str(d, "role") or not StateIO.nums(d, _INT_KEYS):
+		return false
+	role = String(d["role"])
+	for k: String in _INT_KEYS:
+		set(k, int(d[k]))
+	return true
