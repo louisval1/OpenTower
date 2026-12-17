@@ -15,6 +15,8 @@ extends Node2D
 const SHEET_PATH := "res://assets/sprites/glossy/people/char_body%d_cw%d_sheet_96x128.png"
 const OVERLAY_PATH := "res://assets/sprites/glossy/people/char_overlay_stress%d_64x48.png"
 const VARIANT_PATH := "res://assets/sprites/glossy/people/char_var%02d_sheet_96x128.png"  ## AR-008 extra sheets
+## Smooth-clock redraws are capped to one per this many real milliseconds (about 30 per second).
+const MIN_REDRAW_MSEC := 33
 const BODY_COUNT := 4
 const COLOURWAY_COUNT := 3
 const BASE_SHEET_COUNT := BODY_COUNT * COLOURWAY_COUNT  ## 12 AR-006 sheets, pool indices 0..11
@@ -82,6 +84,8 @@ var _role_of: Dictionary = {}  ## uid -> role string (cached)
 var _facing_left: Dictionary = {}  ## uid -> bool, last horizontal direction of travel
 var _last_x: Dictionary = {}  ## uid -> last drawn x (cells)
 ## Camera used for culling; if null the viewport canvas transform is used.
+var _redraw_pending: bool = false  ## clock moved since the last draw; drawn once the rate cap allows (also covers the last frame before a pause)
+var _last_redraw_msec: int = 0
 var camera: CameraRig:
 	set(value):
 		camera = value
@@ -107,7 +111,15 @@ func _process(_delta: float) -> void:
 	var t := sim.clock.time_minutes()
 	if t != _last_t:
 		_last_t = t
+		_redraw_pending = true
+	if _redraw_pending and redraw_due(Time.get_ticks_msec(), _last_redraw_msec, MIN_REDRAW_MSEC):
 		queue_redraw()
+
+
+## True when at least `min_ms` real milliseconds passed since the last redraw (or the tick counter wrapped back).
+## Example: `redraw_due(1040, 1000, 33)` is true, `redraw_due(1020, 1000, 33)` is false.
+static func redraw_due(now_msec: int, last_msec: int, min_ms: int) -> bool:
+	return now_msec < last_msec or now_msec - last_msec >= min_ms
 
 
 func _on_people_changed(_uid: int) -> void:
@@ -273,6 +285,8 @@ func _visible_rect() -> Rect2:
 
 
 func _draw() -> void:
+	_redraw_pending = false
+	_last_redraw_msec = Time.get_ticks_msec()
 	if sim == null:
 		return
 	var vis := _visible_rect().grow(float(TowerGrid.CELL_W))
