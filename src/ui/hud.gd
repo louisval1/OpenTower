@@ -915,6 +915,8 @@ func bind_simulation(sim: Simulation) -> void:
 		push_warning("Hud.bind_simulation called before setup(); ignoring")
 		return
 	_sim = sim
+	if _minimap != null:
+		_minimap.bind_sim(sim)
 	if _endgame_card != null:
 		_endgame_card.setup_sim(sim)
 	_last_speed = sim.speed()
