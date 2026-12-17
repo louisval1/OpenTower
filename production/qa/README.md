@@ -35,3 +35,4 @@ The cloud browser has no WebGL, so the Web build cannot be screenshotted there.
 - `evidence/ui-hud-neutral-tower-report.png`: themed Tower report popup and quarter toast, `-- --evidence-tower-report`, 2026-12-17.
 - `evidence/ui-hud-neutral-finance-report.png`: themed Finance report popup with bar chart, `-- --evidence-finance-report`, 2026-12-17.
 - `evidence/ui-hud-help.png`: Help button beside the OpenTower title (id `hud.top.help`, F1), 1280x720, `-- --evidence-tower`, 2026-12-17. The top bar now overflows slightly: the Finance report button is clipped at 1280 wide.
+- `evidence/ui-build-menu.png`, `evidence/ui-build-menu-services-locked.png`: rebuilt build bar per mockup v8 (brass-rimmed tabs with icons and hotkey badges, locked tabs with padlock and tier, art cards with number badge and price chip, tools moved to a left rail), `-- --evidence-tower` and `-- --evidence-tab=services` (locked cards hatched with Tier II chip), 2026-12-17.
