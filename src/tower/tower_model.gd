@@ -51,6 +51,8 @@ var variants: RoomVariants = RoomVariants.new()
 
 var _structures: Dictionary = {}  ## Vector2i -> String (def id)
 var _placements: Dictionary = {}  ## uid -> Placement
+var _placements_sorted: Array[Placement] = []  ## cache of placements() order; rebuilt lazily
+var _placements_dirty: bool = true
 var _owner: Dictionary = {}  ## Vector2i -> uid (facility footprint cells)
 var _next_uid: int = 1
 var _population: int = 0
@@ -240,14 +242,23 @@ func placement_at(cell: Vector2i) -> Placement:
 	return _placements.get(uid, null) as Placement if uid != 0 else null
 
 
-## All facility placements (ascending uid).
+## All facility placements (ascending uid). Returns a fresh array the caller may modify.
 func placements() -> Array[Placement]:
-	var out: Array[Placement] = []
-	var uids: Array = _placements.keys()
-	uids.sort()
-	for uid: int in uids:
-		out.append(_placements[uid] as Placement)
-	return out
+	return placements_cached().duplicate()
+
+
+## Read-only view of the cached, uid-sorted placement list. The array is shared and rebuilt only when a
+## placement is added or removed: callers must not modify it nor keep it across model edits.
+## Example: `for p in model.placements_cached(): ...` (hot draw paths).
+func placements_cached() -> Array[Placement]:
+	if _placements_dirty:
+		var uids: Array = _placements.keys()
+		uids.sort()
+		_placements_sorted = []
+		for uid: int in uids:
+			_placements_sorted.append(_placements[uid] as Placement)
+		_placements_dirty = false
+	return _placements_sorted
 
 
 ## Copy of the structure map (Vector2i -> String).
@@ -404,6 +415,7 @@ func _choose_variant(p: Placement) -> int:
 
 func _insert_placement(p: Placement) -> void:
 	_placements[p.uid] = p
+	_placements_dirty = true
 	for x: int in range(p.cell.x, p.cell.x + p.width):
 		for f: int in range(p.cell.y, p.cell.y + p.floors_tall):
 			_owner[Vector2i(x, f)] = p.uid
@@ -516,6 +528,7 @@ func _remove_placement(p: Placement) -> void:
 		for f: int in range(p.cell.y, p.cell.y + p.floors_tall):
 			_owner.erase(Vector2i(x, f))
 	_placements.erase(p.uid)
+	_placements_dirty = true
 
 
 func _bulldoze_raw(cell: Vector2i) -> Result:
