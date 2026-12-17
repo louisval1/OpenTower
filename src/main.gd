@@ -23,6 +23,7 @@ var _lift_view: LiftView
 var _day_night: DayNight
 var _sky: SkyBackdrop
 var _glow: GlowLayer
+var _tutorial: TutorialHost  ## Guide; starts on Help (or on launch when `tutorial/auto_start` is set).
 var _sky_step_minute: float = -1.0  ## Quantised minute of the last sky update.
 var _sky_step_dark: float = -1.0  ## Quantised darkness of the last sky update.
 var _ambient_minute: float = -1.0  ## Clock time of the last ambient update.
@@ -69,8 +70,17 @@ func _ready() -> void:
 	_controller.selection_changed.connect(_on_selection_changed)
 
 	_hud.lift_overlay_toggled.connect(_lift_view.set_overlay)
+	_controller.placement_committed.connect(_hud.notify_placement_committed)
+	_controller.placement_rejected.connect(_hud.notify_placement_rejected)
+
+	_tutorial = TutorialHost.new()
+	_tutorial.name = "TutorialHost"
+	add_child(_tutorial)
+	_tutorial.setup(_hud, model, sim, _controller)
+	_hud.help_requested.connect(_tutorial.on_help_requested)
 
 	_frame_start()
+	_tutorial.start_if_auto()
 	if args.has("--evidence-tower"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
@@ -215,6 +225,9 @@ func _ready() -> void:
 		print("[evidence] tier banner, tier %d" % sim.tier())
 	elif args.has("--evidence-title"):
 		print("[evidence] title screen")
+	if args.has("--evidence-tutorial"):
+		_tutorial.on_help_requested()
+		print("[evidence] tutorial open, step %s" % _tutorial.controller.current_step())
 
 
 ## Returns the user args that start with `--evidence-`, for captures and tests.

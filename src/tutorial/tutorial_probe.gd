@@ -92,7 +92,7 @@ func poll_reachability() -> void:
 	if _sim == null or _model == null:
 		return
 	for p: TowerModel.Placement in _model.placements():
-		if _reachable.has(p.uid) or _model.catalog.def(p.def_id) == null or _model.catalog.def(p.def_id).is_shaft():
+		if _reachable.has(p.uid) or _model.catalog.get_def(p.def_id) == null or _model.catalog.get_def(p.def_id).is_shaft():
 			continue
 		if _sim.planner.is_reachable_from_street(p):
 			_reachable[p.uid] = true
