@@ -1,6 +1,6 @@
 # AR-011: Day/night glow masks, skyline, stars, sun and moon
 
-- **Status:** in progress
+- **Status:** in progress (batches A and B delivered; C waits for go)
 - **Intended use:** design/quick-specs/day-night-lighting.md (engine night tint + additive glow). Same style rules as AR-005: Glossy 3D look, interior cutaway only, key light upper left, no text, no people, no red or amber glow (those are reserved for status).
 - **Delivery split:** batch A (existing rooms) first, batch B (sky) second, batch C (M5 rooms) only after the AR-010 sprites are accepted.
 - **Dimensions:** every `_glow` mask is the same pixel size as its day sprite (existing rooms are `<w> x 256`).
