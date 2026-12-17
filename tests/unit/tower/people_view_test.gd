@@ -225,3 +225,40 @@ func test_visitor_sheet_paths_and_files_exist() -> void:
 	assert_str(PeopleView.sheet_path_for_index(39)).ends_with("char_visitor10_sheet_96x128.png")
 	for i in range(PeopleView.VISITOR_SHEET_FIRST, PeopleView.ROLE_SHEET_TOTAL):
 		assert_bool(ResourceLoader.exists(PeopleView.sheet_path_for_index(i))).is_true()
+
+
+func test_anim_walk_frame_covers_eight_frames_by_distance() -> void:
+	assert_int(PeopleView.anim_walk_frame(0.0)).is_equal(0)
+	assert_int(PeopleView.anim_walk_frame(PeopleView.ANIM_WALK_CYCLE_PX * 0.5)).is_equal(4)
+	assert_int(PeopleView.anim_walk_frame(PeopleView.ANIM_WALK_CYCLE_PX * 0.99)).is_equal(7)
+	assert_int(PeopleView.anim_walk_frame(-1.0)).is_equal(7)
+
+
+func test_anim_cell_by_state() -> void:
+	var walk := PeopleView.anim_cell(Person.State.WALKING, 0, 0.0, 0.0, 2)
+	assert_int(walk).is_between(0, 7)
+	assert_int(PeopleView.anim_cell(Person.State.CLIMBING, 0, 12.0, 0.0, 2)).is_between(0, 7)
+	assert_int(PeopleView.anim_cell(Person.State.QUEUING, 0, 0.0, 0.0, 2)).is_between(10, 11)
+	assert_int(PeopleView.anim_cell(Person.State.LIFT_WAIT, 0, 0.0, 0.0, 2)).is_between(10, 11)
+	assert_int(PeopleView.anim_cell(Person.State.LIFT_RIDE, 0, 0.0, 0.0, 2)).is_between(8, 9)
+	assert_int(PeopleView.anim_cell(Person.State.OFFSITE, 0, 0.0, 0.0, 2)).is_between(8, 9)
+
+
+func test_anim_cell_using_depends_on_activity() -> void:
+	assert_int(PeopleView.anim_cell(Person.State.USING, PeopleView.ACT_WORK, 0.0, 0.0, 3)).is_between(12, 13)
+	assert_int(PeopleView.anim_cell(Person.State.USING, PeopleView.ACT_EAT, 0.0, 0.0, 3)).is_between(14, 15)
+	assert_int(PeopleView.anim_cell(Person.State.USING, PeopleView.ACT_UNKNOWN, 0.0, 0.0, 3)).is_equal(-1)
+	assert_int(PeopleView.anim_cell(Person.State.USING, PeopleView.ACT_REST, 0.0, 0.0, 3)).is_equal(-1)
+
+
+func test_anim_flip_alternates_slowly_and_is_offset_per_uid() -> void:
+	assert_int(PeopleView.anim_flip(0.0, 1)).is_equal(PeopleView.anim_flip(0.39, 1))
+	assert_int(PeopleView.anim_flip(0.0, 1)).is_not_equal(PeopleView.anim_flip(0.41, 1))
+	var phases := {}
+	for uid in range(1, 20):
+		phases[PeopleView.anim_flip(0.0, uid)] = true
+	assert_int(phases.size()).is_equal(2)
+
+
+func test_anim_path_for_inserts_anim() -> void:
+	assert_str(PeopleView.anim_path_for("res://a/char_body1_cw1_sheet_96x128.png")).is_equal("res://a/char_body1_cw1_anim_sheet_96x128.png")

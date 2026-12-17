@@ -185,7 +185,7 @@ func _ready() -> void:
 			_camera.set_zoom_index(1)
 			_camera.center_on(Vector2(lcx, 0.16 * TowerGrid.FLOOR_H))
 		print("[evidence] lobby run, %d lobby cells" % _count_structure("lobby"))
-	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices"):
+	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-anim") and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_fast_forward_to_rush(_evidence_daynight_minute(args))
@@ -205,6 +205,15 @@ func _ready() -> void:
 		_controller.select_tool(BuildController.Tool.PLACE, "floor")
 		_controller.set_hover_cell(EVIDENCE_HOVER)
 		print("[evidence] tower")
+	elif args.has("--evidence-anim"):
+		_camera.edge_scroll_enabled = false
+		_build_evidence_tower()
+		_fast_forward_to_rush()
+		_people_view.debug_force_sheet = 0  # pilot character char_body1_cw1 (AR-018)
+		var acx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(acx, -2.5 * TowerGrid.FLOOR_H))
+		print("[evidence] anim, %s, population %d" % [sim.clock.time_text(), sim.population()])
 	elif args.has("--evidence-people"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
