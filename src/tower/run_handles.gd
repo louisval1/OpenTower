@@ -11,16 +11,20 @@ const HANDLE_PX := 48.0
 
 
 ## Screen centre of the handle for a run end: just outside the end, so it never covers the run.
-static func center_for(edge_screen: Vector2, handle: int) -> Vector2:
+## `limit_x` is the screen x the handle square may not cross (left edge of the floor ruler / minimap minus a gap);
+## the centre is clamped so the square stays left of it (INF = unclamped).
+static func center_for(edge_screen: Vector2, handle: int, limit_x: float = INF) -> Vector2:
 	var off := HANDLE_PX * 0.5
-	return edge_screen + Vector2(-off if handle == Handle.LEFT else off, 0.0)
+	var c := edge_screen + Vector2(-off if handle == Handle.LEFT else off, 0.0)
+	c.x = minf(c.x, limit_x - off)
+	return c
 
 
 ## Which handle (if any) a touch at `p` lands on. `left_edge` / `right_edge` are the screen points of
 ## the run's outer edges. When both squares contain `p` (a very short run) the nearer centre wins.
-static func hit_test(p: Vector2, left_edge: Vector2, right_edge: Vector2) -> int:
-	var lc := center_for(left_edge, Handle.LEFT)
-	var rc := center_for(right_edge, Handle.RIGHT)
+static func hit_test(p: Vector2, left_edge: Vector2, right_edge: Vector2, limit_x: float = INF) -> int:
+	var lc := center_for(left_edge, Handle.LEFT, limit_x)
+	var rc := center_for(right_edge, Handle.RIGHT, limit_x)
 	var half := Vector2(HANDLE_PX, HANDLE_PX) * 0.5
 	var in_l := Rect2(lc - half, Vector2(HANDLE_PX, HANDLE_PX)).has_point(p)
 	var in_r := Rect2(rc - half, Vector2(HANDLE_PX, HANDLE_PX)).has_point(p)

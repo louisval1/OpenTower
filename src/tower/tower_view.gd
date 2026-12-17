@@ -48,6 +48,8 @@ var _anim_frame: int = 0  ## current escalator tread frame (see RoomVariants.ani
 var _anim_clock: Callable = Callable()  ## optional `func() -> float` seconds; tests/evidence may override
 var _preview: Array[Dictionary] = []
 var _selected: TowerModel.Placement
+## Screen x the run handles must stay left of (floor ruler edge); INF = no limit. Set by BuildController.
+var handle_limit_x: float = INF
 var _handle_edges: PackedVector2Array = PackedVector2Array()  ## [left, right] world edge points, or empty.
 ## Number of `_draw` calls since creation (perf counter for tests and captures).
 var draw_count: int = 0
@@ -231,6 +233,10 @@ func _draw() -> void:
 		draw_string(font, Vector2(-64.0 * TowerGrid.LEGACY_SCALE, y), _floor_label(f), HORIZONTAL_ALIGNMENT_RIGHT, 52.0 * TowerGrid.LEGACY_SCALE, fsize, LABEL_TEXT)
 
 	_draw_facilities(vis, font, fsize, zoom_f)
+	# Basement: dimmed, and the opaque ground fill above means no sky shows underground (spec m7 3.1).
+	var dim: Rect2 = EndgameUi.basement_dim_rect(vis)
+	if dim.size != Vector2.ZERO:
+		draw_rect(dim, Color(0.0, 0.0, 0.0, EndgameUi.BASEMENT_DIM_ALPHA))
 
 	if _selected != null:
 		draw_rect(_placement_rect(_selected).grow(2.0), AMBER, false, 3.0 / zoom_f)
@@ -251,6 +257,10 @@ func _draw() -> void:
 		for i in 2:
 			var h := RunHandles.Handle.LEFT if i == 0 else RunHandles.Handle.RIGHT
 			var c := _handle_edges[i] + Vector2(-px if h == RunHandles.Handle.LEFT else px, 0.0) * 0.5
+			if handle_limit_x < INF:  # clamp in screen space, then back to world
+				var ct := get_viewport().get_canvas_transform()
+				var sc := RunHandles.center_for(ct * _handle_edges[i], h, handle_limit_x)
+				c = ct.affine_inverse() * sc
 			var hr := Rect2(c - Vector2(px, px) * 0.5, Vector2(px, px))
 			draw_rect(hr, Color(AMBER.r, AMBER.g, AMBER.b, 0.85))
 			draw_rect(hr, Color(0.1, 0.1, 0.12, 1.0), false, 2.0 / zoom_f)

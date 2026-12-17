@@ -159,3 +159,34 @@ const RULER_MIN_TOP: float = 88.0
 
 static func ruler_top(top_bar_bottom: float) -> float:
 	return maxf(RULER_MIN_TOP, top_bar_bottom + GAP)
+
+
+## Attention panel (problem feed dock) size wanted, and the icon form's size.
+const ATTENTION_W: float = 320.0
+const ATTENTION_H: float = 190.0
+const ATTENTION_MIN_W: float = 200.0
+
+
+## Attention panel rect: below the top bar, right of the tool rail (`rail_w` from the safe left edge), clear
+## of every `blocked` rect (cluster, ruler, minimap, ...). Narrows to the room left of blockers that share its
+## rows, shortens to stay above blockers underneath; when under ATTENTION_MIN_W wide it collapses to a
+## `touch_px` square icon (min 48) at the same corner. Returns {rect: Rect2, collapsed: bool}.
+static func attention_rect(vp: Vector2, insets: Dictionary, top_bar_bottom: float, rail_w: float,
+		blocked: Array, touch_px: float = TOUCH_TARGET_PX) -> Dictionary:
+	var x := float(insets["left"]) + rail_w + GAP
+	var y := maxf(top_bar_bottom + GAP, RAIL_MIN_TOP)
+	var max_right := vp.x - float(insets["right"])
+	var max_bottom := vp.y - float(insets["bottom"])
+	var h := ATTENTION_H
+	var w := minf(ATTENTION_W, max_right - x)
+	for b in blocked:
+		var r: Rect2 = b
+		if r.size.x <= 0.0 or r.size.y <= 0.0 or r.end.x <= x or r.end.y <= y:
+			continue
+		if r.position.y < y + h:  # shares rows: keep left of it
+			w = minf(w, r.position.x - GAP - x)
+	var side := maxf(touch_px, TOUCH_TARGET_PX)
+	if w < ATTENTION_MIN_W:
+		return {"rect": Rect2(Vector2(x, y), Vector2(side, side)), "collapsed": true}
+	h = minf(h, max_bottom - y)
+	return {"rect": Rect2(Vector2(x, y), Vector2(w, h)), "collapsed": false}

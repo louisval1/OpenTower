@@ -13,6 +13,8 @@ var cfg: Dictionary = {}
 var bands: BalanceBands
 var rows: Array[Dictionary] = []
 var diag_lines: PackedStringArray = PackedStringArray([DIAG_HEADER])
+## Optional test/observer hook, called with the 1-based count of quarters after each per-quarter flush.
+var on_quarter_flushed: Callable = Callable()
 
 var _stop: String = ""
 var _neg_streak: int = 0
@@ -22,6 +24,13 @@ var _peak_pop: int = 0
 var _wall_ms: Array[int] = []
 var _q_start_ms: int = 0
 var _money_streak: int = 0
+var _out_dir: String = ""
+var _run_dir: String = ""
+var _cols: Array[String] = []
+var _summary: Dictionary = {}
+var _strategy: BalanceStrategy = null
+var _t0_ms: int = 0
+var _diag_flushed: int = 1
 
 
 ## Loads tools/balance/balance_config.json (empty dictionary on failure).
@@ -77,6 +86,16 @@ func run(strategy: BalanceStrategy, seed_value: int, quarters: int, out_dir: Str
 		return summary
 	var s: BalanceSession = BalanceSession.create(seed_value, cfg)
 	s.set_rebuildable(strategy.rebuildable_ids())
+	_out_dir = out_dir
+	_strategy = strategy
+	_summary = summary
+	_t0_ms = t0
+	_cols = _columns(s)
+	if out_dir != "":
+		_run_dir = out_dir.path_join(run_id)
+		DirAccess.make_dir_recursive_absolute(_run_dir)
+		_write(_run_dir.path_join("quarters.csv"), BalanceMetrics.header(_cols) + "\n")
+		_write(_run_dir.path_join("diag.csv"), DIAG_HEADER + "\n")
 	var limit: float = wall_limit_s if wall_limit_s > 0.0 else float(cfg["wall_limit_run_s"])
 	var qlen: int = s.sim.config.days_per_quarter * s.sim.config.minutes_per_day
 	var mpd: int = s.sim.config.minutes_per_day
@@ -136,8 +155,28 @@ func _on_quarter(quarter: int, ledger: Ledger, s: BalanceSession) -> void:
 		var b: Dictionary = bands.band(tier + 1)
 		if not b.is_empty() and BalanceMetrics.report_quarter(quarter) >= int(b["stuck_q"]):
 			_stop = "stuck"
+	_flush_quarter(s)
 	print("[balance] q=%d tier=%d pop=%d funds=%d floors=%d wall=%dms" % [BalanceMetrics.report_quarter(quarter),
 			tier, int(row["population"]), s.model.funds, s.working_floor, _wall_ms.back()])
+
+
+## Appends this quarter's quarters.csv / diag.csv rows (opened, flushed, closed) and rewrites the partial
+## summary.json (end_reason "running") and verdict.csv. The final _write_files replaces all four.
+func _flush_quarter(s: BalanceSession) -> void:
+	if _out_dir == "":
+		return
+	_append(_run_dir.path_join("quarters.csv"), BalanceMetrics.row_line(_cols, rows.back()) + "\n")
+	var fresh: PackedStringArray = diag_lines.slice(_diag_flushed)
+	_diag_flushed = diag_lines.size()
+	if not fresh.is_empty():
+		_append(_run_dir.path_join("diag.csv"), "\n".join(fresh) + "\n")
+	var partial: Dictionary = _summary.duplicate()
+	partial["end_reason"] = "running"
+	_finish_summary(partial, s, _strategy, float(Time.get_ticks_msec() - _t0_ms) / 1000.0, "running")
+	_write(_run_dir.path_join("summary.json"), JSON.stringify(partial, "\t"))
+	_write(_run_dir.path_join("verdict.csv"), verdict_text(partial))
+	if on_quarter_flushed.is_valid():
+		on_quarter_flushed.call(rows.size())
 
 
 ## Per facility-def grade counts and stress-cause totals of the quarter just settled (diag.csv).
@@ -268,6 +307,17 @@ func _write_files(out_dir: String, run_id: String, summary: Dictionary, cols: Ar
 		_write(dir.path_join("diag.csv"), "\n".join(diag_lines) + "\n")
 	_write(dir.path_join("verdict.csv"), verdict_text(summary))
 	summary["run_dir"] = dir
+
+
+func _append(path: String, text: String) -> void:
+	var f: FileAccess = FileAccess.open(path, FileAccess.READ_WRITE)
+	if f == null:
+		push_error("BalanceRunner: cannot append %s" % path)
+		return
+	f.seek_end()
+	f.store_string(text)
+	f.flush()
+	f.close()
 
 
 func _write(path: String, text: String) -> void:

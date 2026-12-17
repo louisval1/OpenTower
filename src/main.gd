@@ -119,6 +119,10 @@ func _ready() -> void:
 	sim.frame_budget_ms = sim.config.frame_budget_ms
 	save_session = SaveSession.new(model, sim, settings)
 	save_session.deferred_autosave = true
+	var ceremony := LandmarkCeremony.new()  # B2: Landmark card, auto-pause and autosave
+	ceremony.name = "LandmarkCeremony"
+	add_child(ceremony)
+	ceremony.setup(sim, save_session)
 	save_session.finished.connect(_on_save_finished)
 	_setup_day_night()
 	_controller.shaft_selected.connect(_hud.show_shaft)
@@ -126,6 +130,7 @@ func _ready() -> void:
 	_hud.item_chosen.connect(func(id: String) -> void: _controller.select_tool(BuildController.Tool.PLACE, id))
 	_hud.tool_chosen.connect(func(t: int) -> void: _controller.select_tool(t))
 	_hud.undo_pressed.connect(_controller.undo)
+	_controller.handle_limit_provider = _hud.right_dock_left_edge
 	_hud.pointer_over_ui_changed.connect(_controller.set_pointer_over_ui)
 	_controller.status_changed.connect(_hud.set_status)
 	_wire_touch_ui()
@@ -158,7 +163,7 @@ func _ready() -> void:
 		overlay.setup(sim)
 		add_child(overlay)
 		print("[evidence] bigtower, %s, population %d, speed %d" % [sim.clock.time_text(), sim.population(), sim.speed()])
-	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit"):
+	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_fast_forward_to_rush(_evidence_daynight_minute(args))
@@ -287,7 +292,7 @@ func _ready() -> void:
 			var k := "%s/%s" % [Person.State.keys()[v.state], StressModel.Tint.keys()[v.tint]]
 			counts[k] = int(counts.get(k, 0)) + 1
 		print("[evidence] poses, %s, state/tint counts %s" % [sim.clock.time_text(), counts])
-	elif _evidence_tab(args) != "":
+	elif _evidence_tab(args) != "" and not args.has("--evidence-m7-basement"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_hud.show_tab(_evidence_tab(args))
@@ -345,6 +350,15 @@ func _ready() -> void:
 		for pl in model.placements():
 			m5ids[pl.def_id] = int(m5ids.get(pl.def_id, 0)) + 1
 		print("[evidence] m5 rooms, placements %s, sky lobby cells %d" % [m5ids, _count_structure("sky_lobby")])
+	elif args.has("--evidence-skygarden"):
+		# Two Sky Gardens (landmark, floor 50+) on a bare floor-50 slab.
+		_camera.edge_scroll_enabled = false
+		_build_evidence_skygarden_tower()
+		sim.set_speed(0)
+		if _evidence_daynight_minute(args) >= 0:
+			_fast_forward_to_rush(_evidence_daynight_minute(args))
+		_camera.set_zoom_index(0)
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + 28) * TowerGrid.CELL_W), -52.0 * TowerGrid.FLOOR_H))
 	elif args.has("--evidence-critic-transit"):
 		# Critic Suites (clean + one dirty) and a Transit Hub, from the glossy art.
 		_camera.edge_scroll_enabled = false
@@ -354,6 +368,56 @@ func _ready() -> void:
 			_fast_forward_to_rush(_evidence_daynight_minute(args))
 		_camera.set_zoom_index(0)
 		_camera.center_on(Vector2(float((catalog.start_lobby_x + 20) * TowerGrid.CELL_W), -3.0 * TowerGrid.FLOOR_H))
+	elif args.has("--evidence-m7-basement"):
+		# Transit Hub built at floor -1 (3 floors tall, floors -3..-1) under a small tower; camera on the basement.
+		_camera.edge_scroll_enabled = false
+		_build_evidence_tower()
+		_build_evidence_m7_hub()
+		sim.set_speed(0)
+		if _evidence_tab(args) != "":
+			_hud.show_tab(_evidence_tab(args))  # e.g. --evidence-tab=visitors for the Transit Hub card
+		_camera.set_zoom_index(0)
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + 15) * TowerGrid.CELL_W), 2.0 * TowerGrid.FLOOR_H))
+	elif args.has("--evidence-m7-garden-ok") or args.has("--evidence-m7-garden-bad"):
+		# Sky Garden ghost on floor 50 (valid) or floor 49 (invalid), slab floors 1-55, tier V.
+		_camera.edge_scroll_enabled = false
+		_build_evidence_m7_slab(55)
+		sim.set_speed(0)
+		var gfloor := 50 if args.has("--evidence-m7-garden-ok") else 49
+		_camera.set_zoom_index(0)
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + 30) * TowerGrid.CELL_W), -(float(gfloor) + 1.5) * TowerGrid.FLOOR_H))
+		_controller.select_tool(BuildController.Tool.PLACE, "sky_garden")
+		_controller.set_hover_cell(Vector2i(catalog.start_lobby_x + 30, gfloor))
+		print("[evidence] m7 garden ghost floor %d" % gfloor)
+	elif args.has("--evidence-m7-report"):
+		# Tower report at tier V with the Landmark checklist partly met (streak 2 of the needed quarters).
+		_camera.edge_scroll_enabled = false
+		_evidence_m4_tower(1)
+		sim.tier_state.current = 5
+		model.tier = 5
+		sim.tier_state.landmark_count = 2
+		_hud.set_tower_report(true)
+		print("[evidence] m7 report, rows %s" % [LandmarkUi.rows_for(sim)])
+	elif args.has("--evidence-m7-ceremony"):
+		# Landmark ceremony card after one settled quarter (fires the sim signal once).
+		_camera.edge_scroll_enabled = false
+		_evidence_m4_tower(1)
+		sim.tier_state.current = 5
+		model.tier = 5
+		sim.landmark_ceremony.emit(1)
+		print("[evidence] m7 ceremony, open %s" % (get_node("LandmarkCeremony") as LandmarkCeremony).is_open())
+	elif args.has("--evidence-m7-100floors"):
+		# 100-floor scale fixture (slab, condos, lifts, sky lobbies) at far zoom with the minimap expanded.
+		_camera.edge_scroll_enabled = false
+		var bad := ScaleFixture.build(model, sim)
+		sim.sync_with_model()
+		for i in range(_evidence_arg_int(args, "--evidence-minutes=", 0)):
+			sim.step_minute()
+		sim.set_speed(0)
+		_camera.set_zoom_index(0)
+		_camera.center_on(Vector2(float(60 * TowerGrid.CELL_W), -50.0 * TowerGrid.FLOOR_H))
+		_hud._minimap.set_collapsed(false)
+		print("[evidence] m7 100 floors, fixture errors %d, top floor %d, population %d" % [bad, model.top_floor(), sim.population()])
 	elif args.has("--evidence-express"):
 		# Tier III sky tower: express shaft (lobby + sky lobby stops) with cars and riders.
 		_camera.edge_scroll_enabled = false
@@ -885,6 +949,26 @@ func _build_evidence_m5_rooms_tower() -> void:
 	model.funds_changed.emit(model.funds)
 
 
+## Tier V evidence tower: two Sky Gardens side by side starting on floor 50.
+func _build_evidence_skygarden_tower() -> void:
+	sim.tier_state.current = 5
+	model.tier = 5
+	var saved_funds := model.funds
+	model.funds = saved_funds * 1000
+	var x_lo := catalog.start_lobby_x
+	for f in range(1, 55):
+		var cells: Array[Vector2i] = []
+		for x in range(x_lo, x_lo + 60):
+			cells.append(Vector2i(x, f))
+		model.place_many("floor", cells)
+	var results := {}
+	for i in range(2):
+		results["garden%d" % i] = TowerModel.result_text(model.place("sky_garden", Vector2i(x_lo + i * 30, 50)))
+	print("[evidence] sky garden place results %s" % results)
+	model.funds = saved_funds
+	model.funds_changed.emit(model.funds)
+
+
 ## Tier V evidence tower: a Transit Hub on floors 1-3 and three Critic Suites on floor 5.
 func _build_evidence_critic_transit_tower() -> void:
 	sim.tier_state.current = 5
@@ -904,6 +988,38 @@ func _build_evidence_critic_transit_tower() -> void:
 	for i in range(2):
 		results["plant%d" % i] = TowerModel.result_text(model.place("plant_room", Vector2i(x_lo + 31 + i * 0, 4 - i * 2)))
 	print("[evidence] critic/transit place results %s" % results)
+	model.funds = saved_funds
+	model.funds_changed.emit(model.funds)
+
+
+## M7 evidence: floors 1-`top` slab (tier V, rich) so tall facilities can be placed or previewed.
+func _build_evidence_m7_slab(top: int) -> void:
+	sim.tier_state.current = 5
+	model.tier = 5
+	var saved_funds := model.funds
+	model.funds = saved_funds * 1000
+	var x_lo := catalog.start_lobby_x
+	for f in range(1, top + 1):
+		var cells: Array[Vector2i] = []
+		for x in range(x_lo, x_lo + 60):
+			cells.append(Vector2i(x, f))
+		model.place_many("floor", cells)
+	model.funds = saved_funds
+	model.funds_changed.emit(model.funds)
+
+
+## M7 evidence: forces tier IV and places a Transit Hub at floor -1 (spans -3..-1) under the lobby.
+func _build_evidence_m7_hub() -> void:
+	sim.tier_state.current = 4
+	model.tier = 4
+	var saved_funds := model.funds
+	model.funds = saved_funds * 1000
+	for f in [-1, -2, -3]:
+		var bcells: Array[Vector2i] = []
+		for x in range(catalog.start_lobby_x, catalog.start_lobby_x + 30):
+			bcells.append(Vector2i(x, f))
+		print("[evidence] m7 basement slab %d: %d" % [f, model.place_many("floor", bcells)])
+	print("[evidence] m7 hub place result ", TowerModel.result_text(model.place("transit_hub", Vector2i(catalog.start_lobby_x, -1))))
 	model.funds = saved_funds
 	model.funds_changed.emit(model.funds)
 

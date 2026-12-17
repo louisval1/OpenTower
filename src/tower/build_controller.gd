@@ -25,6 +25,9 @@ signal placement_committed(def_id: String, cell: Vector2i, floor: int)
 ## A build attempt was refused; `reason` is the player-facing text (TowerModel.result_text).
 signal placement_rejected(def_id: String, reason: String)
 
+## The hovered floor changed (feeds the HUD: `below` items are offered only on basement floors, spec m7 11 B1).
+signal hover_floor_changed(floor: int)
+
 ## Pending placement (touch ghost awaiting Confirm) changed. `info` keys: valid (bool), reason (String), cost (int,
 ## negative = refund) and count (int). `active` false means no pending placement.
 signal pending_changed(active: bool, info: Dictionary)
@@ -44,9 +47,12 @@ var catalog: FacilityCatalog
 var tool: int = Tool.INSPECT
 var def_id: String = ""
 
+const DISMISS_GRACE_MS: int = 500
+var _long_press_ms: int = -1  ## Ticks of the last long-press, -1 none.
 var _over_ui: bool = false
 var _hover: Vector2i = Vector2i.ZERO
 var _has_hover: bool = false
+var _last_hover_floor: int = -2147483648  ## last floor sent through hover_floor_changed
 var _hover_pinned: bool = false
 var _dragging: bool = false
 var _drag_start: Vector2i
@@ -66,6 +72,8 @@ var _drag_pointer: Vector2 = Vector2.ZERO
 var _pending: bool = false  ## A ghost is waiting for Confirm / Cancel (touch, quick build off).
 var _pending_cells: Array[Vector2i] = []  ## Structure / bulldoze run awaiting Confirm.
 var _finger_ghosting: bool = false  ## A finger is moving a facility ghost right now.
+## Returns the screen x run handles must stay left of (Hud.right_dock_left_edge); unset = no limit.
+var handle_limit_provider: Callable = Callable()
 var _handle_drag: int = RunHandles.Handle.NONE  ## Run-end handle a finger is dragging (RunHandles.Handle).
 var _handle_grab: Vector2 = Vector2.ZERO  ## Run edge minus finger at grab, screen px (keeps the edge under the thumb).
 var _handle_snapshot: Array[Vector2i] = []  ## Run before a handle drag, restored if a second finger cancels it.
@@ -351,6 +359,12 @@ func _touch_world_pos(screen_pos: Vector2) -> void:
 	_update_hover_from_mouse(screen_pos)
 
 
+## Pure: true while a tap is too soon after a long-press opened the inspector to dismiss it
+## (the lift of the same finger or an emulated click must not close it).
+static func dismiss_blocked(now_ms: int, long_press_ms: int) -> bool:
+	return long_press_ms >= 0 and now_ms - long_press_ms < DISMISS_GRACE_MS
+
+
 func _on_touch_tap(pos: Vector2) -> void:
 	_over_ui = false  # the router already rejected taps that began on the HUD; touch has no mouse_exited
 	if tool == Tool.PAN:
@@ -360,7 +374,8 @@ func _on_touch_tap(pos: Vector2) -> void:
 	_touch_world_pos(pos)
 	if _over_ui:
 		return
-	if model.placement_at(_hover) == null and model.structure_at(_hover) == "":
+	if model.placement_at(_hover) == null and model.structure_at(_hover) == "" \
+			and not dismiss_blocked(Time.get_ticks_msec(), _long_press_ms):
 		inspect_card_dismissed.emit()
 	if _wants_pending():
 		# Ghost first, Confirm builds (spec section 3). A tap moves an existing ghost.
@@ -393,6 +408,7 @@ func _on_touch_long_press(pos: Vector2) -> void:
 	# Long-press never builds; it inspects the cell (card UI is batch 2).
 	_touch_world_pos(pos)
 	_inspect(_hover)
+	_long_press_ms = Time.get_ticks_msec()
 	inspect_card_requested.emit(_hover)
 
 
@@ -573,6 +589,7 @@ func _run_edges_screen() -> PackedVector2Array:
 func _update_handles() -> void:
 	if view == null:
 		return
+	view.handle_limit_x = _handle_limit()
 	view.set_run_handles(_run_edges_world() if _handles_active() else PackedVector2Array())
 
 
@@ -581,7 +598,11 @@ func _handle_at(screen_pos: Vector2) -> int:
 	if not _handles_active():
 		return RunHandles.Handle.NONE
 	var e := _run_edges_screen()
-	return RunHandles.hit_test(screen_pos, e[0], e[1])
+	return RunHandles.hit_test(screen_pos, e[0], e[1], _handle_limit())
+
+
+func _handle_limit() -> float:
+	return float(handle_limit_provider.call()) if handle_limit_provider.is_valid() else INF
 
 
 ## Moves the grabbed run end to the column nearest the finger (edge kept under the thumb), live.
@@ -712,6 +733,9 @@ func _facility_cell(def: FacilityDef, hover: Vector2i) -> Vector2i:
 func _refresh_preview(report: bool = false) -> void:
 	if view == null:
 		return
+	if _has_hover and _hover.y != _last_hover_floor:
+		_last_hover_floor = _hover.y
+		hover_floor_changed.emit(_hover.y)
 	if not _has_hover or (_over_ui and not _dragging):
 		view.clear_preview()
 		return
@@ -742,10 +766,12 @@ func _refresh_preview(report: bool = false) -> void:
 		else:
 			var c := _facility_cell(def, _hover)
 			var r := model.check_place(def_id, c)
-			rects.append({"cell": c, "size": Vector2i(def.width, def.floors_tall), "valid": r == TowerModel.Result.OK,
-				"label": def.name if r == TowerModel.Result.OK else "%s - %s" % [def.name, TowerModel.result_text(r)]})
+			# A `below` facility is anchored at its top floor: its ghost spans down from the hover floor.
+			rects.append({"cell": Vector2i(c.x, EndgameUi.ghost_bottom(def, c.y)), "size": Vector2i(def.width, def.floors_tall),
+				"valid": r == TowerModel.Result.OK,
+				"label": def.name if r == TowerModel.Result.OK else "%s - %s" % [def.name, EndgameUi.ghost_reason(def, r)]})
 			if report:
-				status_changed.emit(def.name + (": ok" if r == TowerModel.Result.OK else ": " + TowerModel.result_text(r)))
+				status_changed.emit(def.name + (": ok" if r == TowerModel.Result.OK else ": " + EndgameUi.ghost_reason(def, r)))
 	elif tool == Tool.BULLDOZE:
 		var cells: Array[Vector2i] = [_hover]
 		if _dragging:

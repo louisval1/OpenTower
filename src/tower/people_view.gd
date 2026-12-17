@@ -292,9 +292,7 @@ func _draw() -> void:
 	var vis := _visible_rect().grow(float(TowerGrid.CELL_W))
 	var cfg := sim.config
 	# Visible world rect -> cell space (x cells, y floors up), one floor and one cell of margin.
-	var cw := float(TowerGrid.CELL_W)
-	var fh := float(TowerGrid.FLOOR_H)
-	var cells := Rect2(vis.position.x / cw - 1.0, -vis.end.y / fh - 1.0, vis.size.x / cw + 2.0, vis.size.y / fh + 2.0)
+	var cells := cull_rect_cells(vis)
 	var n := sim.people_view_rows(cells, _rows)
 	_pend_foot.clear()
 	_pend_info.clear()
@@ -374,6 +372,14 @@ func _screen_scale() -> float:
 ## True when a person is drawn under DOT_MAX_PX tall on screen (zoom is the screen px per world px).
 static func use_dots(zoom: float) -> bool:
 	return float(TowerGrid.PERSON_H) * zoom < DOT_MAX_PX
+
+
+## Cell-space query rect (x cells, y floors up) for a visible world rect, with one floor and one cell of margin.
+## The view only ever asks the sim for this culled rect (A5 regime); it never calls the full row scan.
+static func cull_rect_cells(vis: Rect2) -> Rect2:
+	var cw := float(TowerGrid.CELL_W)
+	var fh := float(TowerGrid.FLOOR_H)
+	return Rect2(vis.position.x / cw - 1.0, -vis.end.y / fh - 1.0, vis.size.x / cw + 2.0, vis.size.y / fh + 2.0)
 
 
 ## Fills `order` with row indices sorted by lane bucket (far lane, i.e. highest lane index, first) and then by sheet

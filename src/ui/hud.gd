@@ -114,6 +114,9 @@ var _model: TowerModel
 var _catalog: FacilityCatalog
 var _tab: String = ""
 var _active_item: String = ""
+var _focus_floor: int = 0  ## floor in focus (hover or camera); `below` cards show only when < 0 (spec m7 11 B1)
+var _last_cam_floor: int = 0
+var _endgame_card: EndgameCard  ## Transit Hub / Sky Garden info card
 var _active_tool: int = BuildController.Tool.INSPECT
 var _over_count: int = 0
 
@@ -174,6 +177,7 @@ var _help_button: Button
 var _rail: PanelContainer
 var _funds_plate: Control
 var _pop_plate: Control
+var _brand_squeezed: bool = false  ## Title hidden by _squeeze_top_row
 var _compact: bool = false  ## Compact top bar (LayoutMetrics.is_compact)
 var _speed_box: HBoxContainer
 var _input_filter: Callable = Callable()
@@ -201,6 +205,16 @@ func setup(model: TowerModel, catalog: FacilityCatalog) -> void:
 	_build_navigation()
 	_popup = CardDetailPopup.new()
 	add_child(_popup)
+	_endgame_card = EndgameCard.new()
+	_endgame_card.setup(model, null)
+	_endgame_card.theme_type_variation = ThemeBuilder.HUD_BAR
+	_endgame_card.custom_minimum_size = Vector2(300.0, 0.0)
+	_endgame_card.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_endgame_card.offset_left = -380.0  # Fixed 300 px wide, clear of the floor ruler at the right edge.
+	_endgame_card.offset_right = -80.0
+	_endgame_card.offset_top = 90.0
+	_endgame_card.grow_vertical = Control.GROW_DIRECTION_END
+	add_child(_endgame_card)
 	_apply_evidence_popup_args(OS.get_cmdline_user_args())
 	model.funds_changed.connect(func(_f: int) -> void: _refresh_numbers())
 	model.changed.connect(_refresh_numbers)
@@ -239,6 +253,8 @@ func _build_navigation() -> void:
 
 
 func _layout_navigation() -> void:
+	if _ruler == null or _minimap == null or not is_inside_tree():
+		return
 	var vp := get_viewport().get_visible_rect().size
 	var bar_top := vp.y
 	if _bottom_bar != null and _bottom_bar.is_inside_tree():
@@ -246,7 +262,22 @@ func _layout_navigation() -> void:
 	_minimap.layout(vp, bar_top)
 	var bar_bottom := _top_bar.position.y + _top_bar.size.y if _top_bar != null else 0.0
 	_ruler.layout(vp, LayoutMetrics.ruler_top(bar_bottom), vp.y - _minimap.position.y + Minimap.DOCK_GAP)
+	_layout_toast_stack(vp)
 	_layout_touch()
+
+
+## Screen x the touch run handles must stay left of: the floor ruler's left edge minus a gap (INF if none).
+func right_dock_left_edge() -> float:
+	return _ruler.position.x - LayoutMetrics.GAP if _ruler != null and _ruler.visible else INF
+
+
+## Toast stack right edge sits GAP left of the floor ruler, top GAP below the top bar (never over the ruler).
+func _layout_toast_stack(vp: Vector2) -> void:
+	if _toast_stack == null or _ruler == null:
+		return
+	var bar_bottom := _top_bar.position.y + _top_bar.size.y if _top_bar != null else 0.0
+	_toast_stack.offset_right = -(vp.x - _ruler.position.x + LayoutMetrics.GAP)
+	_toast_stack.offset_top = maxf(68.0, bar_bottom + LayoutMetrics.GAP)
 
 
 ## Actual rects of the floor ruler and minimap (empty when hidden), reserved by LayoutMetrics.compute.
@@ -413,9 +444,10 @@ func _layout_touch() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	var portrait := vp.y > vp.x
 	if _brand != null:
-		_brand.visible = not _compact and not (_touch and portrait)
+		_brand.visible = not _compact and not _brand_squeezed and not (_touch and portrait)
 	_apply_bar_state(_touch and portrait)
 	_layout_rail()
+	_layout_attention()
 	if not _touch:
 		if _bottom_bar != null:
 			_bottom_bar.offset_left = 0.0
@@ -434,6 +466,25 @@ func _layout_touch() -> void:
 		var off := LayoutMetrics.bar_offsets(LayoutMetrics.display_insets())
 		_bottom_bar.offset_left = off["left"]
 		_bottom_bar.offset_right = off["right"]
+
+
+## Keeps the Attention dock right of the tool rail and clear of the ruler, minimap and cluster.
+func _layout_attention() -> void:
+	if _events_ui == null or not is_inside_tree():
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var bar_bottom: float = 0.0
+	if _top_bar != null:
+		bar_bottom = _top_bar.position.y + _top_bar.size.y
+	var blocked: Array = _nav_rects()
+	if _touch and _cluster != null:
+		blocked.append(Rect2(_cluster.position, _cluster.size))
+	var rail_w := TOOL_RAIL_W
+	var ins := LayoutMetrics.display_insets()
+	if _rail != null and _rail.is_inside_tree():  # the rail's real right edge, not the nominal width
+		rail_w = maxf(rail_w, _rail.get_global_rect().end.x - float(ins["left"]))
+	var a := LayoutMetrics.attention_rect(vp, ins, bar_bottom, rail_w, blocked, _touch_px)
+	_events_ui.set_dock_rect(a["rect"], a["collapsed"])
 
 
 ## Top bar height (the first full-width top panel), or 0 when not built.
@@ -728,6 +779,8 @@ func _show_tab(tab_id: String) -> void:
 	_item_buttons.clear()
 	var index := 0
 	for def in _catalog.defs_in_tab(tab_id):
+		if not EndgameUi.offers_item(def, _focus_floor) and def.id != _active_item:
+			continue
 		index += 1
 		var b := BuildCard.new()
 		b.setup(def, index, [_item_icon(def.id, "normal"), _item_icon(def.id, "hover"), _item_icon(def.id, "disabled")],
@@ -788,6 +841,8 @@ func _update_footer() -> void:
 	var shown: FacilityDef = _hover_def
 	if shown == null and _active_item != "":
 		shown = _catalog.get_def(_active_item)
+	if _endgame_card != null:
+		_endgame_card.show_for(shown.id if shown != null else "", _focus_floor)
 	if shown == null:
 		_status.text = _status_base
 		_preview_label.text = ""
@@ -809,6 +864,7 @@ func _card_tier() -> int:
 
 func _on_card_detail(card: BuildCard, mode: int) -> void:
 	if _popup != null and _model != null:
+		_popup.right_limit = _ruler.position.x - LayoutMetrics.GAP if _ruler != null and _ruler.visible else INF
 		_popup.show_for(card, mode, _card_tier(), _theme, _tab_row.get_global_rect().position.y)
 
 
@@ -865,6 +921,10 @@ func bind_simulation(sim: Simulation) -> void:
 		push_warning("Hud.bind_simulation called before setup(); ignoring")
 		return
 	_sim = sim
+	if _minimap != null:
+		_minimap.bind_sim(sim)
+	if _endgame_card != null:
+		_endgame_card.setup_sim(sim)
 	_last_speed = sim.speed()
 	_refresh_legend()
 	_clock_label = Label.new()
@@ -1343,15 +1403,22 @@ func _refresh_report(prog: Dictionary) -> void:
 		t += l + "\n"
 	t += HudFormat.hotel_line(int(_sim.last_census().get("guest", 0)), _sim.dirty_count(),
 			_sim.unservable_rooms().size()) + "\n"
-	t += "\n[url=tab:requirements][b]%s -> %s[/b][/url]\n" % [tr(HudFormat.tier_badge(int(prog["tier"]))),
-			tr(HudFormat.tier_badge(int(prog["next_tier"]))) if int(prog["next_tier"]) > 0 else tr("max")]
+	if int(prog["next_tier"]) > 0:
+		t += "\n[url=tab:requirements][b]%s -> %s[/b][/url]\n" % [tr(HudFormat.tier_badge(int(prog["tier"]))),
+				tr(HudFormat.tier_badge(int(prog["next_tier"])))]
+	else:  # Top tier: no "-> max" header, the status line follows directly.
+		t += "\n[url=tab:requirements][b]%s[/b][/url]\n" % (tr(HudFormat.tier_badge(int(prog["tier"]))) + " - " + tr("Top tier reached"))
 	for r: Dictionary in prog["rows"]:
 		var line := tr(HudFormat.requirement_line(r))
 		if String(r["id"]) == String(prog["nearest_unmet"]):
 			line = "> " + line
 		t += "[url=row:%s][color=%s]%s[/color][/url]\n" % [String(r["id"]),
 				PAPER_STATUS_COLORS.get(String(r["status"]), "#2E2A24"), line]
-	t += "%s\n" % tr(HudFormat.tier_tooltip(prog))
+	if int(prog["next_tier"]) > 0:
+		t += "%s\n" % tr(HudFormat.tier_tooltip(prog))
+	if _sim.tier() >= 4:
+		t += "\n[b]%s[/b]\n" % tr("Landmark")
+		t += LandmarkUi.report_bbcode(LandmarkUi.rows_for(_sim), PAPER_STATUS_COLORS["green"], PAPER_STATUS_COLORS["red"])
 	var hint := HudFormat.nearest_unmet_text(prog)
 	if hint != "":
 		t += tr(hint) + "\n"
@@ -1411,6 +1478,23 @@ func _fit_top_bar() -> void:
 	_set_report_buttons_compact(false)
 	var avail := get_viewport().get_visible_rect().size.x - 40.0  # bar margins
 	_set_report_buttons_compact(_top_row.get_combined_minimum_size().x > avail)
+	_squeeze_top_row(avail)
+
+
+## Narrow, non-compact bar (about 1024 wide): hides optional pieces one at a time, least important first,
+## until the top row fits `avail` px, so no control is ever clipped. Population goes last; the title returns
+## with the full bar. Everything hidden here is restored by the next _fit_top_bar.
+func _squeeze_top_row(avail: float) -> void:
+	_brand_squeezed = false
+	if _compact:
+		return
+	for c: Control in [_tier_bar, _quarter_label, _clock_label, _brand, _pop_plate]:
+		if _top_row.get_combined_minimum_size().x <= avail:
+			break
+		if c != null and c.visible:
+			c.visible = false
+			if c == _brand:
+				_brand_squeezed = true
 
 
 ## Compact (phone) top bar: icon-only speed buttons, a narrower ellipsized Funds plate, and the secondary
@@ -1429,7 +1513,7 @@ func _apply_compact_top_bar(on: bool) -> void:
 			rank += 1
 		b.text = HudFormat.speed_glyph(s, rank) if on else HudFormat.speed_label(s)
 	if _brand != null:
-		_brand.visible = not on and not (_touch and _is_portrait())
+		_brand.visible = not on and not _brand_squeezed and not (_touch and _is_portrait())
 	_move_buttons_to_row2(on)
 	_refresh_report_tooltip()
 	_layout_rail()
@@ -1826,6 +1910,10 @@ func poll_camera() -> void:
 	if not rect.is_equal_approx(_last_camera_rect):
 		_last_camera_rect = rect
 		camera_moved.emit(rect)
+		var cam_floor: int = FloorRuler.centre_floor(rect)
+		if cam_floor != _last_cam_floor:
+			_last_cam_floor = cam_floor
+			set_focus_floor(cam_floor)
 
 
 ## Call after the build controller placed a facility (main.gd owns that event; it is not visible to the HUD).
@@ -1900,7 +1988,17 @@ func attach_rent_panel() -> RentPanel:
 
 ## Connects a controller's long-press request to the inspector (idempotent). Needs no controller edits:
 ## main.gd also routes the signal to show_cell_card, which defers to the inspector.
+## Sets the floor in focus. The build bar re-lists its tab when that changes whether `below` items show.
+func set_focus_floor(f: int) -> void:
+	var was_below: bool = _focus_floor < 0
+	_focus_floor = f
+	if was_below != (f < 0) and _catalog != null and _tab != "" and _item_row != null:
+		_show_tab(_tab)
+
+
 func bind_build_controller(controller: BuildController) -> void:
+	if not controller.hover_floor_changed.is_connected(set_focus_floor):
+		controller.hover_floor_changed.connect(set_focus_floor)
 	if not controller.inspect_card_requested.is_connected(show_inspector_at):
 		controller.inspect_card_requested.connect(show_inspector_at)
 	_controller_bound = true
@@ -1913,8 +2011,39 @@ func show_inspector_at(cell: Vector2i) -> bool:
 		return false
 	var p := _model.placement_at(cell)
 	if p == null:
-		return false
+		return _show_structure_inspector(cell)
 	facility_selected.emit(p.uid)
+	return true
+
+
+## Pure: inspector info for a structure cell (lobby, floor slab, stairs), which has no placement uid.
+static func structure_info(name: String, floor_text: String, refund_text: String) -> Dictionary:
+	return {"name": name, "grade": "grey", "location": floor_text,
+			"detail": refund_text}
+
+
+## Pure: bottom space the SHEET must leave free so it does not cover the touch cluster / Confirm bar.
+## `cluster_top` is the cluster's top edge (screen y), `bar_reserve` the build bar height already reserved.
+static func sheet_reserve(vp_h: float, bottom_inset: float, cluster_top: float, cluster_visible: bool,
+		bar_reserve: float) -> float:
+	if not cluster_visible or cluster_top < vp_h * 0.5:
+		return bar_reserve
+	return maxf(bar_reserve, vp_h - bottom_inset - cluster_top + LayoutMetrics.GAP)
+
+
+## Opens the inspector for a structure cell (no rent panel); false when the cell is empty.
+func _show_structure_inspector(cell: Vector2i) -> bool:
+	var kind := _model.structure_at(cell)
+	var def := _catalog.get_def(kind) if kind != "" and _catalog != null else null
+	if def == null:
+		return false
+	_end_inspector_view()
+	_inspected_uid = -1
+	_rent_panel.show_for(-1)
+	_inspector.set_target_px(_touch_px)
+	_inspector.show_info(structure_info(tr(def.name), tr("Floor %s") % TowerGrid.floor_label(cell.y),
+			tr("Refund %s") % HudFormat.money(_catalog.refund_for(def))))
+	_layout_inspector()
 	return true
 
 
@@ -1972,6 +2101,14 @@ func _refresh_inspector() -> void:
 	_layout_inspector()
 
 
+## Width the floor ruler takes from the right safe edge (0 when hidden).
+func _ruler_reserve() -> float:
+	if _ruler == null or not _ruler.visible:
+		return 0.0
+	var vp_w := get_viewport().get_visible_rect().size.x
+	return maxf(0.0, vp_w - _ruler.position.x - float(LayoutMetrics.display_insets()["right"]) + LayoutMetrics.GAP)
+
+
 func _layout_inspector() -> void:
 	if _inspector == null or not _inspector.visible or not is_inside_tree():
 		return
@@ -1982,8 +2119,11 @@ func _layout_inspector() -> void:
 		reserve += _minimap.size.y + Minimap.DOCK_GAP  # keep the dock off the right-hand minimap
 	if _touch and _cluster != null and not left_handed and FacilityInspector.layout_mode(vp, true) == FacilityInspector.Mode.SIDE:
 		reserve += _cluster.size.y + LayoutMetrics.GAP
+	elif _touch and _cluster != null and FacilityInspector.layout_mode(vp, true) == FacilityInspector.Mode.SHEET:
+		reserve = Hud.sheet_reserve(vp.y, float(LayoutMetrics.display_insets()["bottom"]), _cluster.position.y,
+				_cluster.visible, reserve)
 	var r := FacilityInspector.panel_rect(vp, LayoutMetrics.display_insets(), top_y, reserve,
-			_inspector.desired_height(), _touch)
+			_inspector.desired_height(), _touch, TOOL_RAIL_W + LayoutMetrics.GAP, _ruler_reserve())
 	_inspector.position = r.position
 	_inspector.size = r.size
 
@@ -2006,6 +2146,7 @@ func attach_events_ui() -> EventsUi:
 		_events_ui = EventsUi.new()
 		add_child(_events_ui)
 		_events_ui.setup(_sim, _theme, _toast_stack)
+		_layout_attention.call_deferred()
 		_events_ui.problem_jump_requested.connect(problem_jump_requested.emit)
 		_events_ui.pointer_over_changed.connect(
 				func(over: bool) -> void: if over: _pointer_entered() else: _pointer_exited())

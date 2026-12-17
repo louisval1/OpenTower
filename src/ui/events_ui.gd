@@ -15,6 +15,7 @@ const LOG_SIZE: Vector2 = Vector2(640, 600)
 var _sim: Simulation
 var _theme_ref: Theme
 var _dock: PanelContainer
+var _icon: Button  ## 48 px collapsed form of the dock (opens the log)
 var _badge: Label
 var _rows: VBoxContainer
 var _empty: Label
@@ -63,6 +64,14 @@ func _build_dock() -> void:
 	_dock.mouse_entered.connect(func() -> void: pointer_over_changed.emit(true))
 	_dock.mouse_exited.connect(func() -> void: pointer_over_changed.emit(false))
 	add_child(_dock)
+	_icon = Button.new()
+	_icon.visible = false
+	_icon.theme = _theme_ref
+	_icon.tooltip_text = tr("Attention")
+	_icon.pressed.connect(toggle_log)
+	_icon.mouse_entered.connect(func() -> void: pointer_over_changed.emit(true))
+	_icon.mouse_exited.connect(func() -> void: pointer_over_changed.emit(false))
+	add_child(_icon)
 	var col := VBoxContainer.new()
 	_dock.add_child(col)
 	var head := HBoxContainer.new()
@@ -87,6 +96,23 @@ func _build_dock() -> void:
 	_empty = Label.new()
 	_empty.text = tr("All quiet")
 	col.add_child(_empty)
+
+
+## Places the dock at `rect` (from LayoutMetrics.attention_rect) or, when `collapsed`, shows the icon there.
+func set_dock_rect(rect: Rect2, collapsed: bool) -> void:
+	if _dock == null:
+		return
+	_dock.visible = not collapsed
+	_icon.visible = collapsed
+	var target: Control = _icon if collapsed else _dock
+	target.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	target.offset_left = rect.position.x
+	target.offset_top = rect.position.y
+	target.offset_right = rect.end.x
+	target.offset_bottom = rect.end.y
+	if collapsed:
+		_icon.text = _badge.text if _badge.text != "" else "!"
+		_icon.custom_minimum_size = rect.size
 
 
 func _build_log() -> void:
@@ -205,6 +231,8 @@ func refresh_feed() -> void:
 		_rows.add_child(_make_row(row, now))
 	_empty.visible = ranked.is_empty()
 	_badge.text = HudFormat.feed_badge(_sim.problem_feed.urgent_count(now), ranked.size())
+	if _icon != null and _icon.visible:
+		_icon.text = _badge.text if _badge.text != "" else "!"
 
 
 ## Re-renders the row text (countdown) in place each game minute. Rows are otherwise rebuilt only when the

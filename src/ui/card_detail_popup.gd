@@ -9,11 +9,12 @@ enum Mode { HOVER, HELD, PINNED }
 
 const MARGIN := 8.0  ## Minimum gap to the viewport edge.
 const GAP := 8.0  ## Gap between the card and the popup.
-const WIDTH := 330.0
+const WIDTH := 400.0
 const LONG_PRESS_S := 0.4  ## Long-press time on a card (tablet), seconds.
 
 var mode: int = Mode.HOVER
 var _anchor: Control
+var right_limit: float = INF  ## The popup stays left of this x (the floor ruler's left edge).
 var _bar_top: float = INF  ## Top of the build bar (tab row); the popup sits above it, not over the tabs.
 
 
@@ -69,7 +70,7 @@ func reposition() -> void:
 	var r := _anchor.get_global_rect()
 	if _bar_top < r.position.y:
 		r = Rect2(r.position.x, _bar_top, r.size.x, r.end.y - _bar_top)
-	position = clamp_position(r, size, vp)
+	position = clamp_position(r, size, Vector2(minf(vp.x, right_limit), vp.y))
 
 
 ## Hides the popup and forgets the card.
@@ -149,7 +150,7 @@ func _build_content(card: BuildCard, tier: int) -> Control:
 		v.text = String(r["value"])
 		v.theme_type_variation = ThemeBuilder.VARIATION_INK
 		v.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		v.custom_minimum_size = Vector2(190, 0)
+		v.custom_minimum_size = Vector2(240, 0)
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(v)
 	return col

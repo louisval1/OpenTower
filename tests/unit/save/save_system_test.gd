@@ -317,3 +317,24 @@ func test_autosave_overwrites_unreadable_slot() -> void:
 	_write_raw("auto_1", "garbage")
 	assert_int(s.autosave()).is_equal(E.OK)
 	assert_int(s.list_saves()[0]["status"]).is_equal(E.OK)
+
+
+func test_autosave_pick_reads_saved_at_from_header_when_state_is_huge() -> void:
+	var s := _make()
+	s.autosave_slots = 2
+	assert_int(s.autosave()).is_equal(E.OK)  # auto_1 at the oldest stamp
+	assert_int(s.autosave()).is_equal(E.OK)  # auto_2
+	assert_int(s._saved_at_of("auto_1")).is_less(s._saved_at_of("auto_2"))
+	assert_int(s._saved_at_of("auto_9")).is_equal(-1)
+	assert_str(s._pick_autosave_slot()).is_equal("auto_1")
+
+
+func test_autosave_pick_falls_back_to_full_parse_when_header_lacks_saved_at() -> void:
+	var s := _make()
+	s.autosave_slots = 2
+	DirAccess.make_dir_recursive_absolute(_dir)
+	var pad: String = "x".repeat(SaveSystem.HEADER_BYTES + 10)
+	var f := FileAccess.open(_dir.path_join("auto_1.json"), FileAccess.WRITE)
+	f.store_string(JSON.stringify({"a_pad": pad, "save_version": 1, "saved_at": 77, "state": {}, "summary": {}}, "", true))
+	f.close()
+	assert_int(s._saved_at_of("auto_1")).is_equal(77)

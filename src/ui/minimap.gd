@@ -30,6 +30,10 @@ const MIN_CELLS_WIDE: int = 40
 const MIN_FLOORS_HIGH: int = 4
 const PATTERN_COUNT: int = 4
 const PROBLEM_REFRESH_S: float = 0.5
+const LOAD_FULL_PER_FLOOR: int = 60  ## People on one floor that count as full load for the overview tint (placeholder, tuning).
+const LOAD_TINT_ALPHA: float = 0.55  ## Opacity of the load tint at full load.
+const FEED_DOT_R: float = 2.5
+const MAX_STRETCH_X: float = 8.0  ## Horizontal stretch cap for tall towers (see map_rect).
 
 var view_rect: Rect2 = Rect2()
 var problem_provider: Callable = Callable()
@@ -44,6 +48,9 @@ var _slabs: Array[Rect2] = []  ## world rects, one per floor row of structure
 var _tab_index: Dictionary = {}  ## tab id -> int
 var _problems: Dictionary = {}
 var _problem_timer: float = 0.0
+var _sim: Simulation  ## optional: problem_feed dots and load tint (read only)
+var _feed_dots: Array[Dictionary] = []  ## {floor: int, x: float (cells), sev: int}
+var _floor_load: Dictionary = {}  ## floor -> people present
 var _dragging: bool = false
 var _last_bar_top: float = -1.0
 var _chev: ChevronButton
@@ -101,6 +108,16 @@ static func content_rect(bounds: Rect2, body: Rect2) -> Rect2:
 	return Rect2(body.position + (body.size - sz) * 0.5, sz)
 
 
+## Like `content_rect`, but a tall tower (height-limited fit) is stretched horizontally, up to MAX_STRETCH_X
+## times, so a 100-floor tower is not a 30 px strip. Dots and load bands then have room to read.
+static func map_rect(bounds: Rect2, body: Rect2) -> Rect2:
+	var c := content_rect(bounds, body)
+	if c.size.x >= body.size.x - 0.5:
+		return c
+	var w := minf(body.size.x, c.size.x * MAX_STRETCH_X)
+	return Rect2(Vector2(body.position.x + (body.size.x - w) * 0.5, c.position.y), Vector2(w, c.size.y))
+
+
 ## World point -> map point (not clamped).
 static func world_to_map(p: Vector2, bounds: Rect2, content: Rect2) -> Vector2:
 	return content.position + (p - bounds.position) / bounds.size * content.size
@@ -127,6 +144,46 @@ static func pattern_for(tab_index: int) -> int:
 ## Control size: header plus body when expanded, header only when collapsed.
 static func control_size(is_collapsed: bool) -> Vector2:
 	return Vector2(COLLAPSED_W, HEADER_H) if is_collapsed else Vector2(BODY_SIZE.x, HEADER_H + BODY_SIZE.y)
+
+
+## Problem-feed entries (ProblemFeed.ranked rows) -> map dots {floor, x (cells), sev (FloorRuler.SEV_*)}.
+## Urgent (3) is critical, warning (2) is a warning, info (1) is dropped. Allocation is one dictionary per dot.
+static func feed_dots(entries: Array) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for e: Variant in entries:
+		var d := e as Dictionary
+		var sv := int(d.get("severity", 0))
+		if sv < ProblemFeed.WARNING:
+			continue
+		var src: Dictionary = d.get("source", {})
+		out.append({"floor": int(src.get("floor", 0)), "x": float(src.get("x", 0.0)),
+				"sev": FloorRuler.SEV_CRIT if sv >= ProblemFeed.URGENT else FloorRuler.SEV_WARN})
+	return out
+
+
+## Adds `count` people to every floor a placement spans: floor -> people. `items` are {floor, tall, count}.
+static func load_by_floor(items: Array) -> Dictionary:
+	var out: Dictionary = {}
+	for it: Variant in items:
+		var d := it as Dictionary
+		var n := int(d.get("count", 0))
+		if n <= 0:
+			continue
+		var tall := maxi(int(d.get("tall", 1)), 1)
+		var share := ceili(float(n) / float(tall))
+		for f in range(int(d.get("floor", 0)), int(d.get("floor", 0)) + tall):
+			out[f] = int(out.get(f, 0)) + share
+	return out
+
+
+## Load 0..1 of a floor: people present over `full`.
+static func load_level(count: int, full: int = LOAD_FULL_PER_FLOOR) -> float:
+	return clampf(float(count) / float(maxi(full, 1)), 0.0, 1.0)
+
+
+## Tint for the slab of a floor at `level` (0..1): amber, opacity rising with load; transparent when idle.
+static func load_color(level: float) -> Color:
+	return Color(ThemeBuilder.GOLD_HI, LOAD_TINT_ALPHA * clampf(level, 0.0, 1.0))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -234,6 +291,25 @@ func _process(delta: float) -> void:
 func _refresh_problems() -> void:
 	if problem_provider.is_valid():
 		set_problems(problem_provider.call() as Dictionary)
+	_refresh_sim_overview()
+
+
+## Binds a simulation for problem-feed dots and the load tint (read only). Safe to call with null.
+func bind_sim(sim: Simulation) -> void:
+	_sim = sim
+	_refresh_sim_overview()
+
+
+func _refresh_sim_overview() -> void:
+	if _sim == null or collapsed:
+		return
+	_feed_dots = feed_dots(_sim.problem_feed.ranked(int(_sim.clock.time_minutes())))
+	if _model != null:
+		var items: Array = []
+		for p in _model.placements_cached():
+			items.append({"floor": p.cell.y, "tall": p.floors_tall, "count": _sim.present_count(p.uid)})
+		_floor_load = load_by_floor(items)
+	queue_redraw()
 
 
 ## Rebuilds the cached blocks, slabs and bounds from the model (only when its version changed).
@@ -271,7 +347,7 @@ func _rebuild() -> void:
 	if min_x > max_x:
 		min_x = _model.catalog.start_lobby_x if _model.catalog != null else 0
 		max_x = min_x
-	_bounds = world_bounds(min_x, max_x, mini(_model.min_build_floor, 0), _model.top_floor())
+	_bounds = world_bounds(min_x, max_x, mini(_model.lowest_build_floor(), 0), _model.top_floor())
 	queue_redraw()
 
 
@@ -316,7 +392,7 @@ func _notification(what: int) -> void:
 
 ## Requests the camera centre at the world point under map position `m`.
 func _pan_to(m: Vector2) -> void:
-	var content := content_rect(_bounds, _body())
+	var content := map_rect(_bounds, _body())
 	var world := map_to_world(m, _bounds, content)
 	minimap_pan_requested.emit(world)
 	if drive_camera and is_inside_tree():
@@ -337,7 +413,7 @@ func _draw() -> void:
 		return
 	var body := _body()
 	draw_rect(body, ThemeBuilder.NAVY_DEEP)
-	var content := content_rect(_bounds, body)
+	var content := map_rect(_bounds, body)
 	draw_rect(content, Color(ThemeBuilder.SLATE, 0.35))
 	# Ground line.
 	var gy := world_to_map(Vector2(0.0, 0.0), _bounds, content).y
@@ -345,6 +421,14 @@ func _draw() -> void:
 	for s in _slabs:
 		var r := rect_to_map(s, _bounds, content)
 		draw_rect(Rect2(r.position, Vector2(r.size.x, maxf(r.size.y, 1.0))), Color(ThemeBuilder.CREAM, 0.18))
+	# Load tint: one amber band per loaded floor over the slabs (brightness, not hue, carries the load).
+	for key in _floor_load:
+		var lv := load_level(int(_floor_load[key]))
+		if lv <= 0.0:
+			continue
+		var top_y := world_to_map(Vector2(0.0, -float((int(key) + 1) * TowerGrid.FLOOR_H)), _bounds, content).y
+		var bot_y := world_to_map(Vector2(0.0, -float(int(key) * TowerGrid.FLOOR_H)), _bounds, content).y
+		draw_rect(Rect2(content.position.x, top_y, content.size.x, maxf(bot_y - top_y, 1.0)), load_color(lv))
 	for b in _blocks:
 		var r := rect_to_map(b["rect"] as Rect2, _bounds, content)
 		r.size = r.size.max(Vector2(1.0, 1.0))
@@ -356,6 +440,16 @@ func _draw() -> void:
 		var y := world_to_map(Vector2(0.0, -(float(f) + 0.5) * float(TowerGrid.FLOOR_H)), _bounds, content).y
 		if y >= body.position.y and y <= body.end.y:
 			FloorRuler.draw_pip(self, Vector2(body.end.x - 7.0, y), int(_problems[key]), 4.0)
+	# Problem dots from the feed at the problem's own position (ring for warning, filled for critical).
+	for d in _feed_dots:
+		var dp := world_to_map(Vector2(float(d["x"]) * float(TowerGrid.CELL_W), -(float(d["floor"]) + 0.5) * float(TowerGrid.FLOOR_H)), _bounds, content)
+		if not body.has_point(dp):
+			continue
+		if int(d["sev"]) == FloorRuler.SEV_CRIT:
+			draw_circle(dp, FEED_DOT_R + 1.0, Color("#D9534F"))
+			draw_arc(dp, FEED_DOT_R + 1.0, 0.0, TAU, 12, ThemeBuilder.CREAM, 1.0)
+		else:
+			draw_arc(dp, FEED_DOT_R, 0.0, TAU, 12, ThemeBuilder.GOLD_HI, 1.5)
 	# Camera frame: dark under-stroke plus cream stroke so it reads on any block colour.
 	if view_rect.size.x > 0.0:
 		var vr := rect_to_map(view_rect, _bounds, content).intersection(body)

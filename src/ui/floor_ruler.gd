@@ -30,6 +30,8 @@ const MIN_LABEL_PX: float = 26.0  ## Minimum vertical room per labelled tick.
 const TICK_STEPS: Array[int] = [1, 2, 5, 10, 20, 25, 50]
 const MIN_VISIBLE_FLOORS: int = 4  ## Ruler always spans at least floors 0..3.
 const PROBLEM_REFRESH_S: float = 0.5
+const OVERVIEW_FLOORS: int = 40  ## At more floors than this the ruler labels in tens (M7 B3).
+const OVERVIEW_STEP: int = 10
 const BAND_ALPHA: float = 0.32  ## Current-view band opacity: translucent so ticks stay visible.
 
 var min_floor: int = 0
@@ -78,12 +80,21 @@ static func tick_step(floor_count: int, height: float, min_px: float = MIN_LABEL
 	return TICK_STEPS[TICK_STEPS.size() - 1]
 
 
+## Label spacing with the 100-floor overview rule: `tick_step`, but never finer than every 10th floor once
+## more than OVERVIEW_FLOORS floors share the ruler. Example: 110 floors in 440 px gives 10; 30 floors gives tick_step.
+static func overview_step(floor_count: int, height: float, min_px: float = MIN_LABEL_PX) -> int:
+	var s := tick_step(floor_count, height, min_px)
+	if floor_count > OVERVIEW_FLOORS:
+		return maxi(s, OVERVIEW_STEP)
+	return s
+
+
 ## Floors that get a label: ground (0), every `step`-th floor, and the top floor. Multiples closer
-## than half a step to an end are dropped so the end labels never collide.
+## than a full step to an end are dropped so the end labels never collide.
 static func tick_floors(min_f: int, max_f: int, step: int) -> Array[int]:
 	var out: Array[int] = []
 	var s := maxi(step, 1)
-	var guard := s / 2
+	var guard := s  # A full step: end labels never sit closer than one label slot to a neighbour.
 	var f := min_f
 	if f % s != 0:
 		f += s - posmod(f, s)
@@ -236,7 +247,7 @@ func _refresh_range() -> void:
 	if _model == null:
 		return
 	_version = _model.version
-	set_range(mini(_model.min_build_floor, 0), _model.top_floor() + 1)
+	set_range(mini(_model.lowest_build_floor(), 0), _model.top_floor() + 1)
 
 
 func _refresh_problems() -> void:
@@ -353,15 +364,15 @@ func _draw() -> void:
 		draw_rect(band, ThemeBuilder.CREAM, false, 2.0)
 		band_rect = band
 	# Ticks and labels: cream on the translucent band, with a dark offset shadow so they stay readable.
-	var step := tick_step(count, t.size.y)
+	var step := overview_step(count, t.size.y)
 	for f in tick_floors(min_floor, max_floor, step):
 		var y := floor_to_y(f, min_floor, max_floor, t.position.y, t.size.y)
 		var on_band := band_rect.has_point(Vector2(8.0, y))
-		draw_line(Vector2(size.x - 24.0, y), Vector2(size.x - 18.0, y), ThemeBuilder.CREAM if on_band else ThemeBuilder.BRASS, 1.5)
+		draw_line(Vector2(size.x - 20.0, y), Vector2(size.x - 15.0, y), ThemeBuilder.CREAM if on_band else ThemeBuilder.BRASS, 1.5)
 		var label := TowerGrid.floor_label(f)
 		if on_band:
-			draw_string(_font, Vector2(6.0, y + 6.0), label, HORIZONTAL_ALIGNMENT_LEFT, size.x - 30.0, 15, Color(ThemeBuilder.INK, 0.85))
-		draw_string(_font, Vector2(5.0, y + 5.0), label, HORIZONTAL_ALIGNMENT_LEFT, size.x - 30.0, 15, ThemeBuilder.CREAM)
+			draw_string(_font, Vector2(6.0, y + 6.0), label, HORIZONTAL_ALIGNMENT_LEFT, size.x - 22.0, 14, Color(ThemeBuilder.INK, 0.85))
+		draw_string(_font, Vector2(5.0, y + 5.0), label, HORIZONTAL_ALIGNMENT_LEFT, size.x - 22.0, 14, ThemeBuilder.CREAM)
 	# Problem pips: triangle = warning, square with a bar = critical.
 	for key in _problems:
 		var pf := int(key)
