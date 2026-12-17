@@ -23,6 +23,12 @@ const SHEET_COUNT := BASE_SHEET_COUNT + VARIANT_COUNT
 ## Stride coprime with SHEET_COUNT (gcd(13, 24) = 1): every 24 consecutive uids hit all sheets once, and adjacent
 ## uids never share a sheet (and alternate between the AR-006 and AR-008 groups).
 const SHEET_STRIDE := 13
+## Role sheets (indices 24..29 after the 24-sheet pool): staff cleaners, guards, hotel guests with luggage.
+const ROLE_SHEET_PATH := "res://assets/sprites/glossy/people/char_%s_sheet_96x128.png"
+const ROLE_SHEETS := {"staff": ["staff_cleaner1", "staff_cleaner2"], "guard": ["staff_guard1", "staff_guard2"],
+		"guest": ["guest_luggage1", "guest_luggage2"]}
+const ROLE_SHEET_FIRST := 24  ## index of the first role sheet; roles in ROLE_SHEETS order, 2 sheets each
+const ROLE_SHEET_TOTAL := 30
 const CELL_SIZE := Vector2(96.0, 128.0)
 const FEET_Y := 124.0  ## baseline inside a cell; the sheet's 112 px figure equals TowerGrid.PERSON_H at scale 1
 const OVERLAY_SIZE := Vector2(64.0, 48.0)
@@ -59,6 +65,7 @@ var _overlays: Dictionary = {}  ## stress level (3/4) -> Texture2D (or null)
 var _head_tops: Dictionary = {}  ## sheet index -> PackedInt32Array of per-cell head-top rows
 var _overlay_pad: Dictionary = {}  ## stress level -> transparent rows under the overlay's lowest ink
 var _pending: Array = []  ## second pass: [foot, frame, level, flip, sheet_index] flattened per overlay
+var _role_of: Dictionary = {}  ## uid -> role string (cached)
 var _facing_left: Dictionary = {}  ## uid -> bool, last horizontal direction of travel
 var _last_x: Dictionary = {}  ## uid -> last drawn x (cells)
 ## Camera used for culling; if null the viewport canvas transform is used.
@@ -106,8 +113,19 @@ static func sheet_index(uid: int) -> int:
 	return (absi(uid) * SHEET_STRIDE) % SHEET_COUNT
 
 
-## Resource path of the pool sheet with the given index (0..23).
+## Sheet index for a person: a role sheet (24..29, 2 per role, picked by uid) for staff/guard/guest,
+## else the pool index. Deterministic per uid and role.
+static func sheet_index_for(role: String, uid: int) -> int:
+	if not ROLE_SHEETS.has(role):
+		return sheet_index(uid)
+	return ROLE_SHEET_FIRST + (ROLE_SHEETS.keys().find(role) * 2) + absi(uid) % 2
+
+
+## Resource path of the sheet with the given index (0..29; 0..23 pool, 24..29 role sheets).
 static func sheet_path_for_index(index: int) -> String:
+	if index >= ROLE_SHEET_FIRST:
+		var k := index - ROLE_SHEET_FIRST
+		return ROLE_SHEET_PATH % (ROLE_SHEETS.values()[k / 2] as Array)[k % 2]
 	if index >= BASE_SHEET_COUNT:
 		return VARIANT_PATH % (index - BASE_SHEET_COUNT + 1)
 	return SHEET_PATH % [index / COLOURWAY_COUNT + 1, index % COLOURWAY_COUNT + 1]
@@ -185,6 +203,17 @@ func _head_top(index: int, tex: Texture2D, frame: int) -> int:
 	return (_head_tops[index] as PackedInt32Array)[frame]
 
 
+## Sheet index to draw for a uid: its role sheet when that file loads, else the pool sheet.
+func _index_for_uid(uid: int) -> int:
+	if not _role_of.has(uid):
+		var pr: Person = sim.person(uid)
+		_role_of[uid] = pr.role if pr != null else ""
+	var idx := sheet_index_for(_role_of[uid], uid)
+	if idx >= ROLE_SHEET_FIRST and _sheet(idx) == null:
+		return sheet_index(uid)
+	return idx
+
+
 func _sheet(index: int) -> Texture2D:
 	if not _sheets.has(index):
 		var path := sheet_path_for_index(index)
@@ -234,7 +263,8 @@ func _draw() -> void:
 				if absf(dx) > 0.0001:
 					_facing_left[uid] = dx < 0.0
 			_last_x[uid] = x
-			var tex := _sheet(sheet_index(uid))
+			var sidx := _index_for_uid(uid)
+			var tex := _sheet(sidx)
 			if tex == null:
 				_draw_figure(foot, tint_color(tint), li)
 				continue
@@ -243,7 +273,7 @@ func _draw() -> void:
 			var level := stress_level(tint)
 			_draw_sprite(tex, foot, frame, bool(_facing_left.get(uid, false)), li)
 			if level >= 3:
-				_pending.append([foot, _head_top(sheet_index(uid), tex, frame), level])
+				_pending.append([foot, _head_top(sidx, tex, frame), level])
 	# Second pass: every stress overlay after all sprites, so a nearer figure never hides another's overlay.
 	for p in _pending:
 		_draw_overlay(p[0] as Vector2, p[1] as int, p[2] as int)

@@ -60,3 +60,16 @@ func test_queue_text_plain_or_plus_when_capped() -> void:
 	assert_str(LiftView.queue_text(5, 12)).is_equal("5")
 	assert_str(LiftView.queue_text(205, 12)).is_equal("205+")
 	assert_str(LiftView.queue_text(205, 0)).is_equal("205")
+
+
+func test_service_cab_variant_cart_when_loaded() -> void:
+	assert_int(LiftView.service_cab_variant(0)).is_equal(0)
+	assert_int(LiftView.service_cab_variant(1)).is_equal(1)
+	assert_int(LiftView.service_cab_variant(4)).is_equal(1)
+
+
+func test_service_lift_art_files_exist() -> void:
+	for f in [LiftView.TEX_SERVICE_SHAFT, LiftView.TEX_SERVICE_DOOR_CLOSED] + LiftView.TEX_SERVICE_CABS:
+		assert_bool(ResourceLoader.exists(LiftView.SPRITE_DIR + f)).is_true()
+	for i in range(1, LiftView.DOOR_FRAMES + 1):
+		assert_bool(ResourceLoader.exists(LiftView.SPRITE_DIR + LiftView.TEX_SERVICE_DOOR_OPEN % i)).is_true()

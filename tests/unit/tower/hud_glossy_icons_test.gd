@@ -19,3 +19,10 @@ func test_every_mapped_icon_file_exists_for_all_states() -> void:
 	for id: String in Hud.GLOSSY_NAMES:
 		for st in ["normal", "hover", "disabled"]:
 			assert_bool(FileAccess.file_exists(Hud.glossy_icon_path(id, st))).is_true()
+
+
+func test_m4_ids_map_to_glossy_names() -> void:
+	var want := {"hotel_single": "hotel_single", "hotel_double": "hotel_double", "hotel_penthouse": "penthouse",
+			"cleaning_crew": "cleaning", "security_post": "security", "service_lift": "servicelift"}
+	for id: String in want:
+		assert_str(Hud.glossy_icon_path(id, "hover")).ends_with("ui_btn_build_%s_hover_64.png" % want[id])

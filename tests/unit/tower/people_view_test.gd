@@ -138,3 +138,29 @@ func test_bottom_padding_counts_transparent_rows_under_ink() -> void:
 	img.set_pixel(3, 6, Color(1, 1, 1, 1))
 	assert_int(PeopleView.bottom_padding(img)).is_equal(3)
 	assert_int(PeopleView.bottom_padding(Image.create(4, 4, false, Image.FORMAT_RGBA8))).is_equal(0)
+
+
+func test_role_sheet_index_by_role() -> void:
+	assert_int(PeopleView.sheet_index_for("staff", 4)).is_equal(24)
+	assert_int(PeopleView.sheet_index_for("staff", 5)).is_equal(25)
+	assert_int(PeopleView.sheet_index_for("guard", 4)).is_equal(26)
+	assert_int(PeopleView.sheet_index_for("guest", 7)).is_equal(29)
+
+
+func test_other_roles_keep_pool_sheet() -> void:
+	for role in ["office_worker", "resident", "visitor", ""]:
+		for uid in 30:
+			assert_int(PeopleView.sheet_index_for(role, uid)).is_equal(PeopleView.sheet_index(uid))
+
+
+func test_role_sheet_index_is_deterministic() -> void:
+	for uid in 20:
+		assert_int(PeopleView.sheet_index_for("guest", uid)).is_equal(PeopleView.sheet_index_for("guest", uid))
+
+
+func test_role_sheet_paths_and_files_exist() -> void:
+	assert_str(PeopleView.sheet_path_for_index(24)).ends_with("char_staff_cleaner1_sheet_96x128.png")
+	assert_str(PeopleView.sheet_path_for_index(27)).ends_with("char_staff_guard2_sheet_96x128.png")
+	assert_str(PeopleView.sheet_path_for_index(28)).ends_with("char_guest_luggage1_sheet_96x128.png")
+	for i in range(PeopleView.ROLE_SHEET_FIRST, PeopleView.ROLE_SHEET_TOTAL):
+		assert_bool(ResourceLoader.exists(PeopleView.sheet_path_for_index(i))).is_true()
