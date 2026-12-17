@@ -1,20 +1,31 @@
 class_name UiStyle
 extends RefCounted
-## Charcoal-and-brass look shared by the full-screen menus (Options, Save/Load).
-## Tokens from design/ui/ui-glossy3d-alignment.md section 2; HUD colours stay in hud.gd.
+## Menu-screen helpers layered on the shared theme (ThemeBuilder / ThemeTokens). Screens set
+## `theme = ThemeBuilder.build()` on their root; this file only adds what the theme lacks:
+## compact buttons (the theme's plate buttons carry wide icon margins), segment and tab controls,
+## cream plates, labels and the slider look. Colours come from ThemeBuilder and ThemeTokens.
 
-const CHARCOAL_HI := Color("#4A5262")
-const CHARCOAL := Color("#3B4250")
-const CHARCOAL_LO := Color("#2B303B")
-const BRASS_HI := Color("#E3C56F")
-const BRASS := Color("#C9A24A")
-const BRASS_LO := Color("#7A5F22")
-const CREAM := Color("#F4EFE6")
-const CREAM_SHADE := Color("#DDD2BC")
-const INK := Color("#2E2A24")
-const SELECT := Color("#F2B33D")
-const ALERT := Color("#D9534F")
-const MUTED_INK := Color("#7A7468")
+const CHARCOAL_HI := ThemeTokens.CHARCOAL_HI
+const CHARCOAL := ThemeTokens.CHARCOAL
+const CHARCOAL_LO := ThemeTokens.CHARCOAL_LO
+const BRASS_HI := ThemeTokens.BRASS_HI
+const BRASS := ThemeTokens.BRASS
+const BRASS_LO := ThemeTokens.BRASS_LO
+const CREAM := ThemeTokens.CREAM
+const CREAM_SHADE := ThemeTokens.CREAM_SHADE
+const INK := ThemeTokens.INK
+const SELECT := ThemeTokens.SIGNAL_AMBER
+const ALERT := ThemeTokens.ALERT_RED
+const MUTED_INK := Color("#6B5A44")  ## ThemeBuilder caption colour; 5.6:1 on cream
+
+static var _theme: Theme = null
+
+
+## The shared theme, built once.
+static func theme() -> Theme:
+	if _theme == null:
+		_theme = ThemeBuilder.build()
+	return _theme
 
 
 ## Rounded flat box with optional border.
@@ -30,75 +41,96 @@ static func box(bg: Color, border: Color = Color(0, 0, 0, 0), border_w: int = 0,
 	return sb
 
 
-## Charcoal panel with a brass rim (menu frames).
-static func panel_box() -> StyleBoxFlat:
-	var sb := box(CHARCOAL, BRASS, 2, 14, 16)
-	sb.shadow_color = Color(0, 0, 0, 0.45)
-	sb.shadow_size = 12
-	return sb
-
-
 ## Cream content plate (ink text on it).
 static func plate_box() -> StyleBoxFlat:
 	return box(CREAM, CREAM_SHADE, 1, 10, 4)
 
 
-## Styles a button. kind: "primary" (brass), "secondary" (charcoal, brass rim), "danger" (red rim),
-## "segment" (small control on a cream plate), "tab" (left rail).
+## Styles a button. kind: "primary" (gold), "secondary" (slate), "danger" (maroon) use the theme
+## variations with compact margins; "segment" (small control on a cream plate) and "tab" (left rail).
 static func style_button(b: Button, kind: String = "secondary") -> void:
-	var normal: StyleBoxFlat
-	var hover: StyleBoxFlat
-	var pressed: StyleBoxFlat
-	var font: Color = CREAM
+	var th := theme()
 	match kind:
-		"primary":
-			normal = box(BRASS, BRASS_LO, 2, 8, 10)
-			hover = box(BRASS_HI, BRASS_LO, 2, 8, 10)
-			pressed = box(BRASS, BRASS_LO, 2, 8, 10)
-			font = INK
-		"danger":
-			normal = box(CHARCOAL_LO, ALERT, 2, 8, 10)
-			hover = box(CHARCOAL, ALERT, 2, 8, 10)
-			pressed = box(CHARCOAL_HI, ALERT, 2, 8, 10)
+		"primary", "secondary", "danger":
+			var type: StringName = &"Button"
+			if kind == "primary":
+				type = ThemeBuilder.VARIATION_PRIMARY
+			elif kind == "danger":
+				type = ThemeBuilder.VARIATION_DANGER
+			b.theme_type_variation = type if type != &"Button" else &""
+			for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+				var sb := th.get_stylebox(state, type).duplicate() as StyleBoxFlat
+				sb.content_margin_left = 14.0
+				sb.content_margin_right = 14.0
+				b.add_theme_stylebox_override(state, sb)
+			b.add_theme_font_size_override("font_size", 17)
+			return
 		"segment":
-			normal = box(CHARCOAL_LO, CHARCOAL_LO, 1, 6, 8)
-			hover = box(CHARCOAL, BRASS_LO, 1, 6, 8)
-			pressed = box(BRASS_HI, BRASS_LO, 1, 6, 8)
-		"tab":
-			normal = box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 8, 10)
-			hover = box(CHARCOAL_HI, Color(0, 0, 0, 0), 0, 8, 10)
-			pressed = box(BRASS, BRASS_LO, 2, 8, 10)
-		_:
-			normal = box(CHARCOAL_LO, BRASS, 1, 8, 10)
-			hover = box(CHARCOAL_HI, BRASS_HI, 1, 8, 10)
-			pressed = box(CHARCOAL, BRASS_HI, 2, 8, 10)
-	var is_lit: bool = kind == "primary" or kind == "segment" or kind == "tab"
+			var normal := box(ThemeBuilder.SLATE, ThemeBuilder.NAVY_DEEP, 1, 6, 8)
+			var hover := box(ThemeBuilder.SLATE_HI, ThemeBuilder.GOLD_DEEP, 1, 6, 8)
+			var pressed := box(ThemeBuilder.GOLD, ThemeBuilder.GOLD_DEEP, 1, 6, 8)
+			_apply(b, normal, hover, pressed, ThemeBuilder.TEXT, INK)
+		_:  # tab
+			var clear := Color(0, 0, 0, 0)
+			var normal := box(clear, clear, 0, 8, 10)
+			var hover := box(ThemeBuilder.SLATE, clear, 0, 8, 10)
+			var pressed := box(ThemeBuilder.GOLD, ThemeBuilder.GOLD_DEEP, 2, 8, 10)
+			_apply(b, normal, hover, pressed, ThemeBuilder.TEXT, INK)
+	b.add_theme_font_size_override("font_size", 16)
+
+
+static func _apply(b: Button, normal: StyleBox, hover: StyleBox, pressed: StyleBox, font: Color, lit_font: Color) -> void:
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", hover)
 	b.add_theme_stylebox_override("pressed", pressed)
 	b.add_theme_stylebox_override("hover_pressed", pressed)
-	b.add_theme_stylebox_override("disabled", box(Color(CHARCOAL_LO, 0.6), CHARCOAL, 1, 8, 10))
+	b.add_theme_stylebox_override("disabled", normal)
 	b.add_theme_stylebox_override("focus", focus_ring())
 	b.add_theme_color_override("font_color", font)
-	b.add_theme_color_override("font_hover_color", font if kind == "primary" else CREAM)
+	b.add_theme_color_override("font_hover_color", font)
 	b.add_theme_color_override("font_focus_color", font)
-	b.add_theme_color_override("font_pressed_color", INK if is_lit else CREAM)
-	b.add_theme_color_override("font_hover_pressed_color", INK)
-	b.add_theme_color_override("font_disabled_color", Color(CREAM, 0.4))
+	b.add_theme_color_override("font_pressed_color", lit_font)
+	b.add_theme_color_override("font_hover_pressed_color", lit_font)
+	b.add_theme_color_override("font_disabled_color", ThemeBuilder.TEXT_DISABLED)
 
 
-## Visible focus ring: cream line, no fill (mandatory for keyboard and gamepad).
+## Visible focus ring: pale-gold line, no fill (mandatory for keyboard and gamepad).
 static func focus_ring() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.draw_center = false
 	sb.set_border_width_all(3)
-	sb.border_color = CREAM
+	sb.border_color = Color("#FFF1B8")
 	sb.set_corner_radius_all(8)
-	sb.expand_margin_left = 2
-	sb.expand_margin_right = 2
-	sb.expand_margin_top = 2
-	sb.expand_margin_bottom = 2
+	sb.set_expand_margin_all(2.0)
 	return sb
+
+
+## Dim backdrop colour for full-screen menus opened over the game or the title backdrop.
+static func dim_color() -> Color:
+	return Color(ThemeBuilder.NAVY_DEEP, 0.94)
+
+
+## Themed card frame (navy plate with gold rim) with roomy margins, for the menu frame.
+static func frame(variation_margin: int = 16) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.theme_type_variation = ThemeBuilder.VARIATION_CARD
+	var sb := th_card()
+	sb.set_content_margin_all(variation_margin)
+	p.add_theme_stylebox_override("panel", sb)
+	return p
+
+
+static func th_card() -> StyleBoxFlat:
+	return theme().get_stylebox(&"panel", ThemeBuilder.VARIATION_CARD).duplicate() as StyleBoxFlat
+
+
+## Display-font heading label in the theme's title colour.
+static func title(text: String, size: int = 26) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.theme_type_variation = ThemeBuilder.VARIATION_TITLE
+	l.add_theme_font_size_override("font_size", size)
+	return l
 
 
 ## Label with colour and optional size override.

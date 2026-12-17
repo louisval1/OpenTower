@@ -59,6 +59,8 @@ func setup(store: SettingsStore) -> void:
 func _ready() -> void:
 	if _store == null:
 		_store = SettingsStore.shared()
+	MenuStrings.install()
+	theme = UiStyle.theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_timer = Timer.new()
@@ -250,7 +252,7 @@ func _focus_first() -> void:
 
 func _build_shell() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(UiStyle.CHARCOAL_LO, 0.94)
+	dim.color = UiStyle.dim_color()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	var margin := MarginContainer.new()
@@ -258,8 +260,7 @@ func _build_shell() -> void:
 	for side: String in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 24)
 	add_child(margin)
-	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", UiStyle.panel_box())
+	var frame := UiStyle.frame()
 	margin.add_child(frame)
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 12)
@@ -277,7 +278,7 @@ func _build_rail() -> Control:
 	var rail := VBoxContainer.new()
 	rail.custom_minimum_size = Vector2(250, 0)
 	rail.add_theme_constant_override("separation", 6)
-	var title := UiStyle.label(tr("Options"), UiStyle.BRASS_HI, 32)
+	var title := UiStyle.title(tr("Options"), 32)
 	rail.add_child(title)
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0, 8)
@@ -303,10 +304,10 @@ func _build_content() -> Control:
 	col.add_theme_constant_override("separation", 8)
 	var head := HBoxContainer.new()
 	col.add_child(head)
-	_heading = UiStyle.label("", UiStyle.BRASS_HI, 26)
+	_heading = UiStyle.title("", 26)
 	_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(_heading)
-	head.add_child(UiStyle.label(tr("Changes apply immediately. A dot marks a changed setting."), UiStyle.CREAM_SHADE, 14))
+	head.add_child(UiStyle.label(tr("Changes apply immediately. A dot marks a changed setting."), ThemeBuilder.TEXT_DIM, 14))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -319,7 +320,7 @@ func _build_content() -> Control:
 	_rows_box.add_theme_constant_override("separation", 0)
 	plate.add_child(_rows_box)
 	col.add_child(UiStyle.label(tr("Up / Down moves between rows. Left / Right changes the value. Esc goes back."),
-			UiStyle.CREAM_SHADE, 13))
+			ThemeBuilder.TEXT_DIM, 13))
 	return col
 
 

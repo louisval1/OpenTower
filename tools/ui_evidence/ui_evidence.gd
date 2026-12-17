@@ -6,7 +6,11 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	var args: PackedStringArray = OS.get_cmdline_user_args()
-	if args.has("--options-audio"):
+	if args.has("--main-menu"):
+		var mm: MainMenu = load("res://src/ui/menu/main_menu.tscn").instantiate()
+		layer.add_child(mm)
+		print("[evidence] main menu")
+	elif args.has("--options-audio"):
 		var store := SettingsStore.new("user://evidence_settings.cfg")
 		store.set_value("vol_music", 35)
 		store.set_value("vol_ambience", 85)

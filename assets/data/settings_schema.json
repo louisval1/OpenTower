@@ -24,17 +24,6 @@
 			"description": "Background music loudness.",
 			"format": "%d"
 		},
-		"vol_effects": {
-			"type": "int",
-			"default": 80,
-			"min": 0,
-			"max": 100,
-			"step": 1,
-			"tab": "audio",
-			"label": "Effects",
-			"description": "Building, construction and interface sounds.",
-			"format": "%d"
-		},
 		"vol_ambience": {
 			"type": "int",
 			"default": 60,
@@ -46,16 +35,34 @@
 			"description": "City and crowd background sound.",
 			"format": "%d"
 		},
-		"vol_lift_chimes": {
+		"vol_sfx": {
 			"type": "int",
-			"default": 50,
+			"default": 80,
 			"min": 0,
 			"max": 100,
 			"step": 1,
 			"tab": "audio",
-			"label": "Lift chimes",
-			"description": "Arrival chimes at lift doors.",
+			"label": "Effects",
+			"description": "Building, construction and lift sounds.",
 			"format": "%d"
+		},
+		"vol_ui": {
+			"type": "int",
+			"default": 80,
+			"min": 0,
+			"max": 100,
+			"step": 1,
+			"tab": "audio",
+			"label": "Interface",
+			"description": "Button and menu sounds.",
+			"format": "%d"
+		},
+		"mute": {
+			"type": "bool",
+			"default": false,
+			"tab": "audio",
+			"label": "Mute all",
+			"description": "Silence all game audio."
 		},
 		"mute_unfocused": {
 			"type": "bool",
@@ -217,13 +224,6 @@
 		"autosave_interval": "0 = Off, 1 = every quarter, 2 = every 2 quarters",
 		"colorblind_palette": "0 = default, 1 = deuteranopia, 2 = protanopia, 3 = tritanopia"
 	},
-	"audio_buses": {
-		"vol_master": "Master",
-		"vol_music": "Music",
-		"vol_effects": "Effects",
-		"vol_ambience": "Ambience",
-		"vol_lift_chimes": "Lift chimes"
-	},
 	"text_scales": [
 		0.85,
 		1.0,
@@ -257,5 +257,12 @@
 		"audio",
 		"controls",
 		"accessibility"
-	]
+	],
+	"audio_keys": {
+		"vol_master": "master",
+		"vol_music": "music",
+		"vol_ambience": "ambience",
+		"vol_sfx": "sfx",
+		"vol_ui": "ui"
+	}
 }

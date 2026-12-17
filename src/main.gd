@@ -18,6 +18,8 @@ var model: TowerModel
 var catalog: FacilityCatalog
 var sim: Simulation
 var _audio_hooks: AudioHooks  ## Keeps the audio signal wiring alive.
+var save_session: SaveSession
+var settings: SettingsStore
 var _people_view: PeopleView
 var _lift_view: LiftView
 var _day_night: DayNight
@@ -39,6 +41,9 @@ func _ready() -> void:
 	model = TowerModel.new(catalog)
 	model.variants = RoomVariants.load_from_file(VARIANTS_PATH)
 	var args := evidence_args(OS.get_cmdline_user_args())
+	settings = SettingsStore.shared()
+	settings.load_file()
+	settings.apply_all(get_window())
 
 	_view.camera = _camera
 	_view.setup(model)
@@ -57,6 +62,8 @@ func _ready() -> void:
 	_view.bind_dirty(func(uid: int) -> bool: return sim.room_state(uid) == FacilityState.Room.DIRTY, sim.minute_ticked)
 	_hud.bind_simulation(sim)
 	_audio_hooks = AudioHooks.bind(Audio, _controller, model, sim, _hud)
+	save_session = SaveSession.new(model, sim, settings)
+	save_session.finished.connect(_on_save_finished)
 	_setup_day_night()
 	_controller.shaft_selected.connect(_hud.show_shaft)
 
@@ -71,7 +78,9 @@ func _ready() -> void:
 	_hud.lift_overlay_toggled.connect(_lift_view.set_overlay)
 
 	_frame_start()
-	if args.has("--evidence-tower"):
+	if SaveSession.pending_load_slot != "":
+		save_session.load_pending()  # the menu asked for a saved tower
+	elif args.has("--evidence-tower"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_camera.frame_rect(Rect2(
@@ -215,6 +224,38 @@ func _ready() -> void:
 		print("[evidence] tier banner, tier %d" % sim.tier())
 	elif args.has("--evidence-title"):
 		print("[evidence] title screen")
+
+
+func _notification(what: int) -> void:
+	if settings == null:
+		return
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		settings.handle_focus(false)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		settings.handle_focus(true)
+
+
+## F5 quick save, F9 quick load.
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.echo or save_session == null:
+		return
+	if key.keycode == KEY_F5:
+		save_session.quick_save()
+		get_viewport().set_input_as_handled()
+	elif key.keycode == KEY_F9:
+		save_session.quick_load()
+		get_viewport().set_input_as_handled()
+
+
+func _on_save_finished(kind: String, result: int) -> void:
+	var text: String
+	if result == SaveSystem.Result.OK:
+		text = {"save": "Game saved.", "autosave": "Autosaved.", "load": "Game loaded."}.get(kind, "")
+	else:
+		text = SaveSystem.result_text(result as SaveSystem.Result)
+	if text != "" and result != SaveSystem.Result.SKIPPED:
+		_hud.set_status(text)
 
 
 ## Returns the user args that start with `--evidence-`, for captures and tests.

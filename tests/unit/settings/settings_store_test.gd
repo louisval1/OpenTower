@@ -153,14 +153,35 @@ func test_auto_ui_scale_is_within_range() -> void:
 	assert_float(s.ui_scale_factor()).is_between(0.75, 2.0)
 
 
-func test_apply_audio_creates_missing_buses() -> void:
+func test_audio_dict_maps_sliders_to_unit_range() -> void:
 	var s: SettingsStore = _make()
-	s.set_value("vol_lift_chimes", 0)
-	var had: bool = AudioServer.get_bus_index("Lift chimes") >= 0
+	s.set_value("vol_master", 50)
+	s.set_value("vol_sfx", 100)
+	s.set_value("vol_ui", 0)
+	s.set_value("mute", true)
+	var d: Dictionary = s.audio_dict()
+	assert_float(d["audio.master"]).is_equal(0.5)
+	assert_float(d["audio.sfx"]).is_equal(1.0)
+	assert_float(d["audio.ui"]).is_equal(0.0)
+	assert_float(d["audio.music"]).is_equal(float(s.get_default("vol_music")) / 100.0)
+	assert_float(d["audio.ambience"]).is_equal(float(s.get_default("vol_ambience")) / 100.0)
+	assert_bool(d["audio.mute"]).is_true()
+	assert_bool(d["audio.mute_unfocused"]).is_true()
+	assert_int(d.size()).is_equal(7)
+
+
+func test_old_audio_keys_are_gone() -> void:
+	var s: SettingsStore = _make()
+	for k: String in ["vol_effects", "vol_lift_chimes"]:
+		assert_bool(s.set_value(k, 10)).is_false()
+	for k: String in ["vol_sfx", "vol_ui", "vol_ambience", "mute"]:
+		assert_that(s.describe(k)).is_not_empty()
+		assert_str(s.describe(k)["label"]).is_not_empty()
+
+
+func test_apply_audio_without_autoload_is_safe_and_creates_no_buses() -> void:
+	var s: SettingsStore = _make()
+	var before: int = AudioServer.bus_count
 	s.apply_audio()
-	for b: String in ["Master", "Music", "Effects", "Ambience", "Lift chimes"]:
-		assert_int(AudioServer.get_bus_index(b)).is_greater_equal(0)
-	assert_bool(AudioServer.is_bus_mute(AudioServer.get_bus_index("Lift chimes"))).is_true()
-	if not had:
-		for b: String in ["Music", "Effects", "Ambience", "Lift chimes"]:
-			AudioServer.remove_bus(AudioServer.get_bus_index(b))
+	s.handle_focus(false)
+	assert_int(AudioServer.bus_count).is_equal(before)

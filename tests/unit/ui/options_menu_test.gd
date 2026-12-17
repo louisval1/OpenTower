@@ -25,9 +25,9 @@ func after_test() -> void:
 func test_audio_tab_rows_are_sliders_and_a_check() -> void:
 	var m: OptionsMenu = _menu()
 	var rows: Array[Dictionary] = m.rows_for_tab("audio")
-	assert_int(rows.size()).is_equal(6)
+	assert_int(rows.size()).is_equal(7)
 	var kinds: Array = rows.map(func(r: Dictionary) -> String: return r["kind"])
-	assert_array(kinds).contains_exactly(["slider", "slider", "slider", "slider", "slider", "check"])
+	assert_array(kinds).contains_exactly(["slider", "slider", "slider", "slider", "slider", "check", "check"])
 	assert_str(rows[0]["label"]).is_equal("Master volume")
 
 
@@ -113,3 +113,9 @@ func test_tab_switch_and_controls_note() -> void:
 
 func test_format_value() -> void:
 	assert_str(OptionsMenu.format_value("%d%%", 150)).is_equal("150%")
+
+
+func test_uses_shared_theme() -> void:
+	var m: OptionsMenu = _menu()
+	assert_bool(m.theme != null).is_true()
+	assert_bool(m.theme.has_stylebox("panel", ThemeBuilder.VARIATION_CARD)).is_true()

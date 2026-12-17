@@ -30,7 +30,7 @@ var path: String = DEFAULT_FILE
 var settings_version: int = 1
 
 var _entries: Dictionary = {}
-var _buses: Dictionary = {}
+var _audio_keys: Dictionary = {}  ## setting key -> Audio settings name (master, music, ...)
 var _text_scales: Array = []
 var _speed_presets: Dictionary = {}
 var _min_db: float = -60.0
@@ -214,25 +214,23 @@ func apply_all(window: Window = null) -> void:
 	apply_ui_scale(window)
 
 
-## Creates missing buses and sets volumes (0 percent mutes). Buses route to Master.
+## Audio settings as the `Audio.load_settings` dictionary: `audio.<name>` volumes as 0..1 plus
+## `audio.mute` and `audio.mute_unfocused`.
+func audio_dict() -> Dictionary:
+	var out: Dictionary = {}
+	for key: String in _audio_keys:
+		out["audio." + String(_audio_keys[key])] = float(int(_values[key])) / 100.0
+	out["audio.mute"] = bool(_values["mute"])
+	out["audio.mute_unfocused"] = bool(_values["mute_unfocused"])
+	return out
+
+
+## Pushes the audio settings to the `Audio` autoload (which owns the buses). Does nothing when the
+## autoload is missing (unit tests, headless tools).
 func apply_audio() -> void:
-	for key: String in _buses:
-		var idx: int = ensure_bus(String(_buses[key]))
-		var pct: int = int(_values[key])
-		AudioServer.set_bus_volume_db(idx, percent_to_db(pct))
-		AudioServer.set_bus_mute(idx, pct == 0)
-
-
-## Index of the named bus, creating it (sent to Master) when missing.
-func ensure_bus(bus_name: String) -> int:
-	var idx: int = AudioServer.get_bus_index(bus_name)
-	if idx >= 0:
-		return idx
-	AudioServer.add_bus()
-	idx = AudioServer.bus_count - 1
-	AudioServer.set_bus_name(idx, bus_name)
-	AudioServer.set_bus_send(idx, &"Master")
-	return idx
+	var audio: Node = _audio_node()
+	if audio != null:
+		audio.call("load_settings", audio_dict())
 
 
 ## Sets the window content scale from ui_scale.
@@ -241,13 +239,20 @@ func apply_ui_scale(window: Window = null) -> void:
 		window.content_scale_factor = ui_scale_factor()
 
 
-## Call from the focus notifications; mutes Master while unfocused when `mute_unfocused` is on.
+## Call from the focus notifications. The `Audio` autoload applies `audio.mute_unfocused` itself
+## when it offers `set_window_focused(bool)`; otherwise this does nothing.
 func handle_focus(focused: bool) -> void:
-	var idx: int = AudioServer.get_bus_index(String(_buses.get("vol_master", "Master")))
-	if idx < 0:
-		return
-	var user_mute: bool = int(_values["vol_master"]) == 0
-	AudioServer.set_bus_mute(idx, user_mute or (not focused and bool(_values["mute_unfocused"])))
+	var audio: Node = _audio_node()
+	if audio != null and audio.has_method("set_window_focused"):
+		audio.call("set_window_focused", focused)
+
+
+## The `Audio` autoload, or null when it is not registered.
+func _audio_node() -> Node:
+	var loop: SceneTree = Engine.get_main_loop() as SceneTree
+	if loop == null or loop.root == null:
+		return null
+	return loop.root.get_node_or_null("Audio")
 
 
 func _load_schema(schema_path: String) -> void:
@@ -258,7 +263,7 @@ func _load_schema(schema_path: String) -> void:
 	var d: Dictionary = parsed
 	settings_version = int(d.get("settings_version", 1))
 	_entries = _intify(d.get("entries", {})) as Dictionary
-	_buses = d.get("audio_buses", {})
+	_audio_keys = d.get("audio_keys", {})
 	_text_scales = d.get("text_scales", [1.0])
 	_speed_presets = _intify(d.get("speed_presets", {})) as Dictionary
 	_min_db = float(d.get("min_volume_db", -60.0))

@@ -66,6 +66,8 @@ func setup(save_system: SaveSystem, p_mode: Mode = Mode.LOAD) -> void:
 
 
 func _ready() -> void:
+	MenuStrings.install()
+	theme = UiStyle.theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build()
@@ -299,7 +301,7 @@ func cancel_dialog() -> void:
 func set_status(text: String, ok: bool = true) -> void:
 	if _status != null:
 		_status.text = text
-		_status.add_theme_color_override("font_color", UiStyle.CREAM if ok else Color("#F08A86"))
+		_status.add_theme_color_override("font_color", ThemeBuilder.TEXT if ok else Color("#F08A86"))
 
 
 ## Leaves the menu: emits `closed`, then frees when `free_on_close`.
@@ -326,7 +328,7 @@ func _default_name() -> String:
 
 func _build() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(UiStyle.CHARCOAL_LO, 0.94)
+	dim.color = UiStyle.dim_color()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	var margin := MarginContainer.new()
@@ -334,13 +336,12 @@ func _build() -> void:
 	for side: String in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 24)
 	add_child(margin)
-	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", UiStyle.panel_box())
+	var frame := UiStyle.frame()
 	margin.add_child(frame)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
 	frame.add_child(col)
-	_title = UiStyle.label("", UiStyle.BRASS_HI, 30)
+	_title = UiStyle.title("", 30)
 	col.add_child(_title)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -361,12 +362,12 @@ func _build() -> void:
 	_empty_label.custom_minimum_size = Vector2(0, 120)
 	_empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	inner.add_child(_empty_label)
-	_status = UiStyle.label("", UiStyle.CREAM, 15)
+	_status = UiStyle.label("", ThemeBuilder.TEXT, 15)
 	col.add_child(_status)
 	_new_box = HBoxContainer.new()
 	_new_box.add_theme_constant_override("separation", 8)
 	col.add_child(_new_box)
-	_new_box.add_child(UiStyle.label(tr("New slot"), UiStyle.CREAM, 16))
+	_new_box.add_child(UiStyle.label(tr("New slot"), ThemeBuilder.TEXT, 16))
 	_new_edit = LineEdit.new()
 	_new_edit.max_length = SaveSystem.MAX_NAME_LEN
 	_new_edit.placeholder_text = tr("Tower name")
@@ -413,14 +414,13 @@ func _build_dialog() -> void:
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_dialog.add_child(center)
-	var p := PanelContainer.new()
+	var p := UiStyle.frame()
 	p.custom_minimum_size = Vector2(460, 0)
-	p.add_theme_stylebox_override("panel", UiStyle.panel_box())
 	center.add_child(p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	p.add_child(v)
-	_dialog_label = UiStyle.label("", UiStyle.CREAM, 18)
+	_dialog_label = UiStyle.label("", ThemeBuilder.TEXT, 18)
 	_dialog_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_dialog_label)
 	_dialog_edit = LineEdit.new()
@@ -546,7 +546,7 @@ func _make_row(m: Dictionary, raw: Dictionary) -> Button:
 		var ph := Panel.new()
 		ph.custom_minimum_size = Vector2(120, 0)
 		ph.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ph.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.CHARCOAL, UiStyle.BRASS_LO, 1, 6, 0))
+		ph.add_theme_stylebox_override("panel", UiStyle.box(ThemeBuilder.NAVY, ThemeBuilder.GOLD_DEEP, 1, 6, 0))
 		var mark := UiStyle.label("!" if state == RowState.UNREADABLE else "", UiStyle.ALERT, 36)
 		mark.set_anchors_preset(Control.PRESET_FULL_RECT)
 		mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -588,6 +588,6 @@ func _ignore(c: Control) -> Control:
 func _badge(text: String) -> Control:
 	var p := PanelContainer.new()
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.CHARCOAL, UiStyle.BRASS, 1, 9, 3))
-	p.add_child(_ignore(UiStyle.label(text, UiStyle.BRASS_HI, 12)))
+	p.add_theme_stylebox_override("panel", UiStyle.box(ThemeBuilder.NAVY, ThemeBuilder.GOLD_DEEP, 1, 9, 3))
+	p.add_child(_ignore(UiStyle.label(text, ThemeBuilder.GOLD_HI, 12)))
 	return p
