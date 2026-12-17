@@ -14,8 +14,15 @@ extends Node2D
 ## AR-006 sheet layout: 8 cells of 96x128 (stand, sit, walk_1..4, stand_slump, sit_slump), all facing right.
 const SHEET_PATH := "res://assets/sprites/glossy/people/char_body%d_cw%d_sheet_96x128.png"
 const OVERLAY_PATH := "res://assets/sprites/glossy/people/char_overlay_stress%d_64x48.png"
+const VARIANT_PATH := "res://assets/sprites/glossy/people/char_var%02d_sheet_96x128.png"  ## AR-008 extra sheets
 const BODY_COUNT := 4
 const COLOURWAY_COUNT := 3
+const BASE_SHEET_COUNT := BODY_COUNT * COLOURWAY_COUNT  ## 12 AR-006 sheets, pool indices 0..11
+const VARIANT_COUNT := 12  ## AR-008 sheets, pool indices 12..23
+const SHEET_COUNT := BASE_SHEET_COUNT + VARIANT_COUNT
+## Stride coprime with SHEET_COUNT (gcd(13, 24) = 1): every 24 consecutive uids hit all sheets once, and adjacent
+## uids never share a sheet (and alternate between the AR-006 and AR-008 groups).
+const SHEET_STRIDE := 13
 const CELL_SIZE := Vector2(96.0, 128.0)
 const FEET_Y := 124.0  ## baseline inside a cell; the sheet's 112 px figure equals TowerGrid.PERSON_H at scale 1
 const OVERLAY_SIZE := Vector2(64.0, 48.0)
@@ -88,16 +95,22 @@ static func tint_color(t: StressModel.Tint) -> Color:
 	return CALM
 
 
-## Deterministic sheet index 0..11 for a person id: body = uid mod 4, colourway = (uid / 4) mod 3.
+## Deterministic sheet index 0..23 for a person id: (|uid| * SHEET_STRIDE) mod SHEET_COUNT.
+## 0..11 are the AR-006 body/colourway sheets (body * 3 + colourway), 12..23 the AR-008 variants.
 static func sheet_index(uid: int) -> int:
-	var u := absi(uid)
-	return (u % BODY_COUNT) * COLOURWAY_COUNT + (u / BODY_COUNT) % COLOURWAY_COUNT
+	return (absi(uid) * SHEET_STRIDE) % SHEET_COUNT
+
+
+## Resource path of the pool sheet with the given index (0..23).
+static func sheet_path_for_index(index: int) -> String:
+	if index >= BASE_SHEET_COUNT:
+		return VARIANT_PATH % (index - BASE_SHEET_COUNT + 1)
+	return SHEET_PATH % [index / COLOURWAY_COUNT + 1, index % COLOURWAY_COUNT + 1]
 
 
 ## Resource path of the sheet chosen for a person id.
 static func sheet_path(uid: int) -> String:
-	var i := sheet_index(uid)
-	return SHEET_PATH % [i / COLOURWAY_COUNT + 1, i % COLOURWAY_COUNT + 1]
+	return sheet_path_for_index(sheet_index(uid))
 
 
 ## Stress overlay level for a tint: 0 none, 3 uneasy, 4 angry.
@@ -128,7 +141,7 @@ static func frame_index(state: Person.State, stress: int, travel_px: float) -> i
 
 func _sheet(index: int) -> Texture2D:
 	if not _sheets.has(index):
-		var path := SHEET_PATH % [index / COLOURWAY_COUNT + 1, index % COLOURWAY_COUNT + 1]
+		var path := sheet_path_for_index(index)
 		_sheets[index] = load(path) as Texture2D if ResourceLoader.exists(path) else null
 	return _sheets[index] as Texture2D
 

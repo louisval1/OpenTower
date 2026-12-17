@@ -20,4 +20,4 @@ Deliver files to the request's `Deliver to` path, on a `codex/<topic>` branch.
 | AR-005 | Glossy 3D M1 rooms: 22 variants plus icons | M1 | in progress |
 | AR-006 | Glossy 3D people sheets | M2 | delivered |
 | AR-007 | Glossy 3D lift set | M3 | delivered |
-| AR-008 | Glossy 3D people variety sheets | M2 | in progress |
+| AR-008 | Glossy 3D people variety sheets | M2 | delivered |
