@@ -90,11 +90,11 @@ static func overview_step(floor_count: int, height: float, min_px: float = MIN_L
 
 
 ## Floors that get a label: ground (0), every `step`-th floor, and the top floor. Multiples closer
-## than half a step to an end are dropped so the end labels never collide.
+## than a full step to an end are dropped so the end labels never collide.
 static func tick_floors(min_f: int, max_f: int, step: int) -> Array[int]:
 	var out: Array[int] = []
 	var s := maxi(step, 1)
-	var guard := s / 2
+	var guard := s  # A full step: end labels never sit closer than one label slot to a neighbour.
 	var f := min_f
 	if f % s != 0:
 		f += s - posmod(f, s)
@@ -368,11 +368,11 @@ func _draw() -> void:
 	for f in tick_floors(min_floor, max_floor, step):
 		var y := floor_to_y(f, min_floor, max_floor, t.position.y, t.size.y)
 		var on_band := band_rect.has_point(Vector2(8.0, y))
-		draw_line(Vector2(size.x - 24.0, y), Vector2(size.x - 18.0, y), ThemeBuilder.CREAM if on_band else ThemeBuilder.BRASS, 1.5)
+		draw_line(Vector2(size.x - 20.0, y), Vector2(size.x - 15.0, y), ThemeBuilder.CREAM if on_band else ThemeBuilder.BRASS, 1.5)
 		var label := TowerGrid.floor_label(f)
 		if on_band:
-			draw_string(_font, Vector2(6.0, y + 6.0), label, HORIZONTAL_ALIGNMENT_LEFT, size.x - 30.0, 15, Color(ThemeBuilder.INK, 0.85))
-		draw_string(_font, Vector2(5.0, y + 5.0), label, HORIZONTAL_ALIGNMENT_LEFT, size.x - 30.0, 15, ThemeBuilder.CREAM)
+			draw_string(_font, Vector2(6.0, y + 6.0), label, HORIZONTAL_ALIGNMENT_LEFT, size.x - 22.0, 14, Color(ThemeBuilder.INK, 0.85))
+		draw_string(_font, Vector2(5.0, y + 5.0), label, HORIZONTAL_ALIGNMENT_LEFT, size.x - 22.0, 14, ThemeBuilder.CREAM)
 	# Problem pips: triangle = warning, square with a bar = critical.
 	for key in _problems:
 		var pf := int(key)

@@ -207,8 +207,13 @@ func setup(model: TowerModel, catalog: FacilityCatalog) -> void:
 	add_child(_popup)
 	_endgame_card = EndgameCard.new()
 	_endgame_card.setup(model, null)
+	_endgame_card.theme_type_variation = ThemeBuilder.HUD_BAR
+	_endgame_card.custom_minimum_size = Vector2(300.0, 0.0)
 	_endgame_card.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_endgame_card.position += Vector2(-340.0, 120.0)
+	_endgame_card.offset_left = -380.0  # Fixed 300 px wide, clear of the floor ruler at the right edge.
+	_endgame_card.offset_right = -80.0
+	_endgame_card.offset_top = 90.0
+	_endgame_card.grow_vertical = Control.GROW_DIRECTION_END
 	add_child(_endgame_card)
 	_apply_evidence_popup_args(OS.get_cmdline_user_args())
 	model.funds_changed.connect(func(_f: int) -> void: _refresh_numbers())
@@ -859,6 +864,7 @@ func _card_tier() -> int:
 
 func _on_card_detail(card: BuildCard, mode: int) -> void:
 	if _popup != null and _model != null:
+		_popup.right_limit = _ruler.position.x - LayoutMetrics.GAP if _ruler != null and _ruler.visible else INF
 		_popup.show_for(card, mode, _card_tier(), _theme, _tab_row.get_global_rect().position.y)
 
 
@@ -1397,18 +1403,22 @@ func _refresh_report(prog: Dictionary) -> void:
 		t += l + "\n"
 	t += HudFormat.hotel_line(int(_sim.last_census().get("guest", 0)), _sim.dirty_count(),
 			_sim.unservable_rooms().size()) + "\n"
-	t += "\n[url=tab:requirements][b]%s -> %s[/b][/url]\n" % [tr(HudFormat.tier_badge(int(prog["tier"]))),
-			tr(HudFormat.tier_badge(int(prog["next_tier"]))) if int(prog["next_tier"]) > 0 else tr("max")]
+	if int(prog["next_tier"]) > 0:
+		t += "\n[url=tab:requirements][b]%s -> %s[/b][/url]\n" % [tr(HudFormat.tier_badge(int(prog["tier"]))),
+				tr(HudFormat.tier_badge(int(prog["next_tier"])))]
+	else:  # Top tier: no "-> max" header, the status line follows directly.
+		t += "\n[url=tab:requirements][b]%s[/b][/url]\n" % (tr(HudFormat.tier_badge(int(prog["tier"]))) + " - " + tr("Top tier reached"))
 	for r: Dictionary in prog["rows"]:
 		var line := tr(HudFormat.requirement_line(r))
 		if String(r["id"]) == String(prog["nearest_unmet"]):
 			line = "> " + line
 		t += "[url=row:%s][color=%s]%s[/color][/url]\n" % [String(r["id"]),
 				PAPER_STATUS_COLORS.get(String(r["status"]), "#2E2A24"), line]
+	if int(prog["next_tier"]) > 0:
+		t += "%s\n" % tr(HudFormat.tier_tooltip(prog))
 	if _sim.tier() >= 4:
 		t += "\n[b]%s[/b]\n" % tr("Landmark")
 		t += LandmarkUi.report_bbcode(LandmarkUi.rows_for(_sim), PAPER_STATUS_COLORS["green"], PAPER_STATUS_COLORS["red"])
-	t += "%s\n" % tr(HudFormat.tier_tooltip(prog))
 	var hint := HudFormat.nearest_unmet_text(prog)
 	if hint != "":
 		t += tr(hint) + "\n"

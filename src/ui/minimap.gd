@@ -33,6 +33,7 @@ const PROBLEM_REFRESH_S: float = 0.5
 const LOAD_FULL_PER_FLOOR: int = 60  ## People on one floor that count as full load for the overview tint (placeholder, tuning).
 const LOAD_TINT_ALPHA: float = 0.55  ## Opacity of the load tint at full load.
 const FEED_DOT_R: float = 2.5
+const MAX_STRETCH_X: float = 8.0  ## Horizontal stretch cap for tall towers (see map_rect).
 
 var view_rect: Rect2 = Rect2()
 var problem_provider: Callable = Callable()
@@ -105,6 +106,16 @@ static func content_rect(bounds: Rect2, body: Rect2) -> Rect2:
 	var s := minf(body.size.x / bounds.size.x, body.size.y / bounds.size.y)
 	var sz := bounds.size * s
 	return Rect2(body.position + (body.size - sz) * 0.5, sz)
+
+
+## Like `content_rect`, but a tall tower (height-limited fit) is stretched horizontally, up to MAX_STRETCH_X
+## times, so a 100-floor tower is not a 30 px strip. Dots and load bands then have room to read.
+static func map_rect(bounds: Rect2, body: Rect2) -> Rect2:
+	var c := content_rect(bounds, body)
+	if c.size.x >= body.size.x - 0.5:
+		return c
+	var w := minf(body.size.x, c.size.x * MAX_STRETCH_X)
+	return Rect2(Vector2(body.position.x + (body.size.x - w) * 0.5, c.position.y), Vector2(w, c.size.y))
 
 
 ## World point -> map point (not clamped).
@@ -381,7 +392,7 @@ func _notification(what: int) -> void:
 
 ## Requests the camera centre at the world point under map position `m`.
 func _pan_to(m: Vector2) -> void:
-	var content := content_rect(_bounds, _body())
+	var content := map_rect(_bounds, _body())
 	var world := map_to_world(m, _bounds, content)
 	minimap_pan_requested.emit(world)
 	if drive_camera and is_inside_tree():
@@ -402,7 +413,7 @@ func _draw() -> void:
 		return
 	var body := _body()
 	draw_rect(body, ThemeBuilder.NAVY_DEEP)
-	var content := content_rect(_bounds, body)
+	var content := map_rect(_bounds, body)
 	draw_rect(content, Color(ThemeBuilder.SLATE, 0.35))
 	# Ground line.
 	var gy := world_to_map(Vector2(0.0, 0.0), _bounds, content).y
