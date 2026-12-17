@@ -96,6 +96,14 @@ func _unbind() -> void:
 	_ctrl = null
 
 
+## Switches touch/mouse copy and re-resolves the text of the step on screen (mode can change mid-step).
+func set_touch_mode(touch: bool) -> void:
+	if _cfg == null or _cfg.touch_mode == touch:
+		return
+	_cfg.touch_mode = touch
+	_refresh()
+
+
 ## Adds `{name}` substitutions for copy placeholders the step data does not carry (cost, clock).
 func set_text_vars(vars: Dictionary) -> void:
 	_vars = vars

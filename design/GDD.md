@@ -60,6 +60,7 @@ share that room's footprint. Widths and heights below come from `assets/data/fac
 | II | Service Lift | 4 | 1 per floor served (shaft) | Staff only |
 | II | Security Post | 14 | 1 | Required for tier III; handles fires and security scares |
 | III | Bistro, Boutique | 20 / 12 | 1 | Visitors and residents; income per visit |
+| III | Condo (living tab) | 8 | 1 | Dense residence, role resident, 8 occupants (1.0 per cell vs the Apartment's 0.14). Build $32,000, sold once on move-in for $45,000, upkeep $450 per quarter. Added 2026-12-17 (Tsuda, option C of [population-capacity-options](quick-specs/population-capacity-options.md)) so tiers IV, V and the Landmark are reachable under the Mix gate |
 | III | Event Hall, Cinema | 24 / 30 | 1 / 2 | Evening and weekend crowds |
 | III | Sky Lobby | any (drag-sized run) | 1 | Lobby on floors 15, 30, 45 … for lift transfers |
 | III | Express Lift | 6 | full height (shaft) | Full height; stops only at lobbies and sky lobbies |
@@ -86,10 +87,15 @@ resident, guest, visitor) exceeds the stated share of population.
 | IV | 4,000 | Content >= 70 %, Wait <= 50 s, Mix: no role above 60 % | Penthouse with a good Critic visit, Clinic, Recycling Plant |
 | V | 8,500 | Content >= 75 %, Wait <= 45 s, Mix: no role above 50 % | Transit Hub, at least 1 Sky Lobby |
 
-**Landmark (Sky Garden).** Requires tier V held, plus: population >= 11,000 and Content >= 80 %
+**Landmark (Sky Garden).** Requires tier V held, plus: population >= 9,500 (lowered from 11,000 on 2026-12-17 when the Condo was added; tier V stays 8,500) and Content >= 80 %
 for 4 consecutive quarters; at least 3 Sky Lobbies; and a Sky Garden built on **floor 50 or
 higher** with an Express Lift stop on its floor. It need not be the top floor and the tower
 need not be 100 floors tall (the lot still allows 100). All numbers are tunable in data, not code.
+
+**Lifts at Landmark size.** With Condos a residential floor holds about 80 people, 3.4x today's mixed
+floor, so a 9,500-person tower needs about 12 standard shafts (up from 8; the 30-floor shaft limit is
+kept) and more Sky Lobbies than the minimum of 3 to hold Wait <= 45 s. Lift capacity has to keep up
+with density (core-loops 4.4).
 
 ## 6. People, schedules and stress — draft
 

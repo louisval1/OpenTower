@@ -67,7 +67,19 @@ func setup(hud: Object, model: TowerModel, sim: Simulation, build_controller: Ob
 	layer.tick_controller = true
 	add_child(layer)
 	layer.bind(controller, config, registry)
+	_follow_input_mode()
 	set_process(true)
+
+
+## Mirrors the game's InputModeService (build_controller.camera.input_mode) into the copy lookup.
+func _follow_input_mode() -> void:
+	var cam: Variant = _build_controller.get("camera") if _build_controller != null else null
+	var svc: Variant = cam.get("input_mode") if cam is Object else null
+	if not (svc is InputModeService):
+		return
+	var ims: InputModeService = svc as InputModeService
+	ims.input_mode_changed.connect(func(m: int) -> void: layer.set_touch_mode(m == InputModeService.Mode.TOUCH))
+	layer.set_touch_mode(ims.is_touch())
 
 
 ## Starts the guide on launch when the setting is on. Call after setup().
