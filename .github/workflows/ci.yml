@@ -69,7 +69,11 @@ jobs:
           touch build/web/.nojekyll
       - name: Build devlog (static blog under /devlog/)
         run: |
-          python3 tools/devlog/build.py build/web/devlog
+          python3 tools/devlog/build.py build/web/devlog 2>&1 | tee devlog.log
+          if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+            echo "::error title=Devlog build failed::$(tail -n 15 devlog.log | sed ':a;N;$!ba;s/\n/%0A/g')"
+            exit 1
+          fi
           # small link from the game page to the devlog
           sed -i 's#</body>#<a href="devlog/" style="position:fixed;right:8px;bottom:8px;z-index:9;font:13px sans-serif;color:\#e0a944;background:\#14110fcc;padding:4px 8px;border-radius:4px;text-decoration:none">Devlog</a></body>#' build/web/index.html
       - uses: actions/upload-artifact@v4
