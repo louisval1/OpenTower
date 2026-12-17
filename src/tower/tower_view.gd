@@ -29,6 +29,15 @@ var show_grid: bool = false:
 		show_grid = value
 		queue_redraw()
 
+const SPRITE_DIR := "res://assets/sprites/"
+## Sprite basename per facility id (Codex art, AR-002); layers are wall then furniture.
+const FACILITY_SPRITES := {
+	"office": "office_suite",
+	"apartment": "apartment",
+	"snack_bar": "snack_bar",
+}
+
+var _textures: Dictionary = {}
 var _preview: Array[Dictionary] = []
 var _selected: TowerModel.Placement
 
@@ -56,6 +65,14 @@ func clear_preview() -> void:
 func set_selected(p: TowerModel.Placement) -> void:
 	_selected = p
 	queue_redraw()
+
+
+## Loads a sprite once; returns null when the file is missing so callers fall back to rects.
+func _sprite(rel_path: String) -> Texture2D:
+	if not _textures.has(rel_path):
+		var path := SPRITE_DIR + rel_path
+		_textures[rel_path] = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	return _textures[rel_path]
 
 
 func _visible_rect() -> Rect2:
@@ -136,6 +153,19 @@ func _draw_structure(x0: int, x1: int, f_lo: int, f_hi: int) -> void:
 
 
 func _draw_run(xa: int, xb: int, f: int, kind: String) -> void:
+	var prefix := "structure/lobby_" if kind == "lobby" else "structure/empty_floor_"
+	var left := _sprite(prefix + "left_day.png")
+	var middle := _sprite(prefix + "middle_day.png")
+	var right := _sprite(prefix + "right_day.png")
+	if left != null and middle != null and right != null:
+		for x in range(xa, xb):
+			var tile := middle
+			if x == xa:
+				tile = left
+			elif x == xb - 1:
+				tile = right
+			draw_texture(tile, TowerGrid.cell_to_world(Vector2i(x, f)))
+		return
 	var p := TowerGrid.cell_to_world(Vector2i(xa, f))
 	var w := float((xb - xa) * TowerGrid.CELL_W)
 	var wall_h := float(TowerGrid.FLOOR_H - TowerGrid.SLAB_H)
@@ -160,6 +190,8 @@ func _draw_facilities(vis: Rect2, font: Font, fsize: int, zoom_f: float) -> void
 		if not rect.intersects(vis):
 			continue
 		var def := model.catalog.get_def(p.def_id)
+		if _draw_facility_sprites(p):
+			continue
 		var col := def.color if def != null else Color.MAGENTA
 		var inner := rect.grow(-2.0)
 		draw_rect(inner, col)
@@ -169,6 +201,28 @@ func _draw_facilities(vis: Rect2, font: Font, fsize: int, zoom_f: float) -> void
 		var name_text := def.name if def != null else p.def_id
 		var tc := TEXT if col.get_luminance() > 0.45 else Color.WHITE
 		draw_string(font, inner.position + Vector2(6.0, float(fsize) + 4.0), name_text, HORIZONTAL_ALIGNMENT_LEFT, inner.size.x - 8.0, fsize, tc)
+
+
+## Draws the Codex sprites for a placement; false means no art exists, use the placeholder.
+func _draw_facility_sprites(p: TowerModel.Placement) -> bool:
+	var origin := TowerGrid.cell_to_world(Vector2i(p.cell.x, p.cell.y + p.floors_tall - 1))
+	if p.def_id == "stairs":
+		var stairs := _sprite("transport/stairs.png")
+		if stairs == null:
+			return false
+		for i in p.floors_tall:
+			draw_texture(stairs, TowerGrid.cell_to_world(Vector2i(p.cell.x, p.cell.y + i)))
+		return true
+	if not FACILITY_SPRITES.has(p.def_id):
+		return false
+	var base: String = "facilities/%s_vacant_" % FACILITY_SPRITES[p.def_id]
+	var wall := _sprite(base + "wall.png")
+	var furniture := _sprite(base + "furniture.png")
+	if wall == null or furniture == null:
+		return false
+	draw_texture(wall, origin)
+	draw_texture(furniture, origin)
+	return true
 
 
 func _draw_stairs(inner: Rect2, floors: int, col: Color, zoom_f: float) -> void:
