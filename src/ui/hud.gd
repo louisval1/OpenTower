@@ -134,7 +134,7 @@ func _pointer_exited() -> void:
 func _build_top_bar() -> void:
 	var bar := _panel(false)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 24)
+	row.add_theme_constant_override("separation", 12)  # 24 pushed the Finance button off a 1280 wide screen
 	bar.add_child(row)
 	_top_row = row
 	var title := Label.new()
@@ -533,6 +533,16 @@ func set_tower_report(on: bool) -> void:
 	_on_report_pressed()
 
 
+## Opaque dark window background so report text stays readable over the busy tower art.
+func _opaque_window(panel: PanelContainer) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.09, 0.12, 1.0)
+	sb.set_content_margin_all(8)
+	sb.set_border_width_all(1)
+	sb.border_color = Color(0.35, 0.38, 0.46)
+	panel.add_theme_stylebox_override("panel", sb)
+
+
 func _build_tier_ui() -> void:
 	_tier_bar = ProgressBar.new()
 	_tier_bar.max_value = 1.0
@@ -557,6 +567,7 @@ func _build_tier_ui() -> void:
 	_report.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_report.offset_top = 52.0
 	_report.custom_minimum_size = Vector2(380, 0)
+	_opaque_window(_report)
 	_report.mouse_filter = Control.MOUSE_FILTER_STOP
 	_report.mouse_entered.connect(_pointer_entered)
 	_report.mouse_exited.connect(_pointer_exited)
@@ -669,6 +680,7 @@ func _build_finance_ui() -> void:
 	_fin.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_fin.offset_top = 52.0
 	_fin.custom_minimum_size = Vector2(440, 0)
+	_opaque_window(_fin)
 	_fin.mouse_filter = Control.MOUSE_FILTER_STOP
 	_fin.mouse_entered.connect(_pointer_entered)
 	_fin.mouse_exited.connect(_pointer_exited)

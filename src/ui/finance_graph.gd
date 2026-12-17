@@ -6,8 +6,8 @@ extends Control
 
 const POS := Color("#4F8FBF")
 const NEG := Color("#C98512")
-const INK := Color("#1F2530")
-const GRID := Color(0.1216, 0.1451, 0.1882, 0.25)
+const INK := Color("#C9CED8")  ## light ink: the finance window is a dark panel
+const GRID := Color(0.78, 0.81, 0.85, 0.25)
 const LEFT := 56.0
 const BOTTOM := 18.0
 const TOP := 6.0
@@ -19,7 +19,7 @@ var _has_open: bool = false
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(0, 150)
+	custom_minimum_size = Vector2(0, 120)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 

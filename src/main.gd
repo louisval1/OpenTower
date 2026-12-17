@@ -135,6 +135,29 @@ func _ready() -> void:
 		if shaft != null:
 			_hud.show_shaft(shaft.uid)
 		print("[evidence] lift editor, %s, shaft %d" % [sim.clock.time_text(), shaft.uid if shaft != null else -1])
+	elif args.has("--evidence-tower-report"):
+		_evidence_m4_tower(1)
+		_hud.set_tower_report(true)
+		print("[evidence] tower report, %s, quarters settled %d" % [sim.clock.time_text(), sim.ledgers().size()])
+	elif args.has("--evidence-finance-report"):
+		_evidence_m4_tower(3)
+		_hud.set_finance_report(true)
+		print("[evidence] finance report, %s, quarters settled %d" % [sim.clock.time_text(), sim.ledgers().size()])
+	elif args.has("--evidence-hotel"):
+		_camera.edge_scroll_enabled = false
+		_build_evidence_hotel_tower()
+		_fast_forward_to_hotel_evening()
+		var hx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
+		_camera.set_zoom_index(0)
+		_camera.center_on(Vector2(hx, -2.2 * TowerGrid.FLOOR_H))
+		print("[evidence] hotel, %s, population %d, dirty %d, cleaners %d" % [sim.clock.time_text(), sim.population(), sim.dirty_count(), sim.cleaner_ids().size()])
+	elif args.has("--evidence-tier-banner"):
+		_evidence_m4_tower(1)
+		# Force the award the quarter check would make once the tower qualifies.
+		sim.tier_state.current = 2
+		model.tier = 2
+		sim.tier_changed.emit(2, 150000)
+		print("[evidence] tier banner, tier %d" % sim.tier())
 	elif args.has("--evidence-title"):
 		print("[evidence] title screen")
 
@@ -196,16 +219,84 @@ func _cut_stairs_after_move_in() -> void:
 	sim.sync_with_model()
 
 
-## Steps the sim (no rendering) until the first quarter settles, then holds it paused.
-func _advance_through_quarter() -> void:
+## Steps the sim (no rendering) until `quarters` quarters have settled, then holds it paused.
+func _advance_through_quarter(quarters: int = 1) -> void:
 	sim.sync_with_model()
-	var settled := [false]
-	sim.quarter_settled.connect(func(_q: int, _l: Ledger) -> void: settled[0] = true)
-	var guard := sim.config.minutes_per_day * sim.config.days_per_quarter * 2
-	while guard > 0 and not settled[0]:
+	var settled := [0]
+	sim.quarter_settled.connect(func(_q: int, _l: Ledger) -> void: settled[0] += 1)
+	var guard := sim.config.minutes_per_day * sim.config.days_per_quarter * 2 * quarters
+	while guard > 0 and settled[0] < quarters:
 		sim.step_minute()
 		guard -= 1
 	sim.set_speed(0)
+
+
+const EVIDENCE_HOTEL_MINUTE := 1140  ## 19:00
+
+
+## Steps (from day 2) to the first minute with a dirty room, so guests and cleaners show; pauses.
+func _fast_forward_to_hotel_evening() -> void:
+	sim.sync_with_model()
+	var guard := sim.config.minutes_per_day * 8
+	while guard > 0:
+		sim.step_minute()
+		guard -= 1
+		if sim.clock.day() >= 1 and sim.dirty_count() > 0:
+			print("[evidence] dirty at ", sim.clock.time_text())
+			break
+	sim.set_speed(0)
+
+
+## Milestone 4 captures: the 10-floor offices/apartments tower stepped through `quarters` quarters.
+func _evidence_m4_tower(quarters: int) -> void:
+	_camera.edge_scroll_enabled = false
+	_build_evidence_tower()
+	_advance_through_quarter(quarters)
+	var cx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
+	_camera.set_zoom_index(1)
+	_camera.center_on(Vector2(cx, -3.0 * TowerGrid.FLOOR_H))
+
+
+## Tier II tower: floors 1-6, stairs chain, cleaning crew + offices on floor 1, hotel rooms above,
+## one service lift shaft. Forces tier 2 so the hotel facilities are placeable.
+func _build_evidence_hotel_tower() -> void:
+	sim.tier_state.current = 2
+	model.tier = 2
+	var saved_funds := model.funds
+	model.funds = saved_funds * 10
+	var x_lo := catalog.start_lobby_x
+	var x_hi := x_lo + catalog.start_lobby_width - 1
+	for f in range(1, 7):
+		var cells: Array[Vector2i] = []
+		for x in range(x_lo, x_hi + 1):
+			cells.append(Vector2i(x, f))
+		model.place_many("floor", cells)
+	for f in range(0, 6):
+		model.place("stairs", Vector2i(56 if f % 2 == 0 else 62, f))
+	model.place_shaft("service_lift", Vector2i(70, 0), 7)
+	var sp := model.placement_at(Vector2i(70, 0))
+	if sp != null:
+		model.set_shaft_cars(sp.uid, 2)
+	model.place("cleaning_crew", Vector2i(x_lo, 1))
+	model.place("office", Vector2i(x_lo + 14, 1))
+	model.place("office", Vector2i(x_lo + 23, 1))
+	var mix: Array[String] = ["hotel_single", "hotel_double", "hotel_single", "hotel_penthouse"]
+	for f in range(2, 7):
+		var i := 0
+		var x := x_lo
+		while x <= x_hi:
+			var existing := model.placement_at(Vector2i(x, f))
+			if existing != null:
+				x = existing.cell.x + existing.width
+				continue
+			var id := mix[i % mix.size()]
+			if model.place(id, Vector2i(x, f)) == TowerModel.Result.OK:
+				x += catalog.get_def(id).width
+				i += 1
+			else:
+				x += 1
+	model.funds = saved_funds
+	model.funds_changed.emit(model.funds)
 
 
 ## The placement with the lowest settled score among graded (non-grey) facilities, or null.

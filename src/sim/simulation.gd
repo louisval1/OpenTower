@@ -642,13 +642,11 @@ func _dispatch(ev: Ev) -> void:
 			_on_schedule(p, ev.label)
 		EvKind.LEG_START:
 			var n: int = crowd.enter(ev.floor_index, ev.x)
-			p.in_bucket = true
-			p.bucket_floor = ev.floor_index
-			p.bucket_x = ev.x
+			p.buckets.append(Vector2(ev.floor_index, ev.x))
 			if p.trip != null:
 				p.trip.phase_crowd += maxi(0, n - config.crowd_comfort) * ev.weight
 		EvKind.LEG_END:
-			_leave_bucket(p)
+			_leave_leg_bucket(p, ev.floor_index, ev.x)
 		EvKind.PHASE_END:
 			_on_phase_end(p, ev)
 		EvKind.SERVED:
@@ -885,6 +883,8 @@ func _enqueue_leg(p: Person, w: Person.Seg, total: float) -> void:
 	finish.kind = EvKind.LEG_END
 	finish.person_uid = p.uid
 	finish.trip_id = p.trip_id
+	finish.floor_index = w.floor_index
+	finish.x = w.x0
 	_enqueue(_ceil_minute(w.t1), finish)
 
 
@@ -944,10 +944,19 @@ func _fail_now(p: Person, fs: FacilityState, t: float) -> void:
 	p.rest_since = t
 
 
+## Releases every crowd bucket the person is still counted in.
 func _leave_bucket(p: Person) -> void:
-	if p.in_bucket:
-		crowd.leave(p.bucket_floor, p.bucket_x)
-		p.in_bucket = false
+	for b: Vector2 in p.buckets:
+		crowd.leave(int(b.x), b.y)
+	p.buckets.clear()
+
+
+## Releases the bucket of one finished walking leg (the one LEG_START entered at the same floor and x).
+func _leave_leg_bucket(p: Person, floor_index: int, x: float) -> void:
+	var idx: int = p.buckets.find(Vector2(floor_index, x))
+	if idx >= 0:
+		crowd.leave(floor_index, x)
+		p.buckets.remove_at(idx)
 
 
 func _abort_trip(p: Person, t: float) -> void:

@@ -6,7 +6,7 @@
 		"stairs_capacity": 6, "queue_giveup_minutes": 30,
 		"band_height_frac": 0.30, "lane_count": 3},
 	"stress": {"wait_rate": 1.5, "long_rate": 0.4, "trip_comfort": 25, "crowd_rate": 0.8,
-		"crowd_comfort": 6, "crowd_bucket_cells": 8, "unreachable_stress": 60,
+		"crowd_comfort": 12, "crowd_bucket_cells": 8, "unreachable_stress": 60,
 		"home_recovery_per_hour": 3.0, "idle_decay_per_hour": 0.5,
 		"lunch_relief": 12, "no_lunch_stress": 5, "tint_uneasy": 30, "tint_angry": 60},
 	"evaluation": {"w_stress": 0.6, "w_service": 0.4, "green_min": 65, "amber_min": 40,
