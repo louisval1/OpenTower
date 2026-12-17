@@ -20,6 +20,16 @@ signal placed(def_id: String, count: int, kind: String)
 signal bulldozed(count: int)
 ## A build attempt was refused; `result` is a TowerModel.Result.
 signal build_denied(result: int)
+## Pending placement (touch ghost awaiting Confirm) changed. `info` keys: valid (bool), reason (String), cost (int,
+## negative = refund) and count (int). `active` false means no pending placement.
+signal pending_changed(active: bool, info: Dictionary)
+
+## Long-press on the world (touch): the HUD opens its detail card for this cell.
+signal inspect_card_requested(cell: Vector2i)
+## Touch tap landed on empty world (no facility, not HUD): the HUD closes its detail card.
+signal inspect_card_dismissed
+
+const TOUCH_CONFIG_PATH := "res://assets/data/touch_input.json"
 
 var model: TowerModel
 var view: TowerView
@@ -40,6 +50,22 @@ var _last_mouse: Vector2 = Vector2(-1.0, -1.0)
 var _last_cam_pos: Vector2 = Vector2.INF
 var _last_zoom: Vector2 = Vector2.ZERO
 var _selected: TowerModel.Placement
+## Quick build (spec section 3): on touch, build on release without Confirm. Mouse is always quick.
+var quick_build: bool = false
+## Screen px the ghost floats above a finger that is dragging a facility (data: touch_input.json ghost_offset_px).
+var ghost_offset_px: float = 64.0
+## Edge-pan while a touch paint drag is active (data: touch_input.json edge_pan_band_px / edge_pan_speed).
+var edge_pan_band: float = 48.0
+var edge_pan_speed: float = 600.0
+var _drag_pointer: Vector2 = Vector2.ZERO
+var _pending: bool = false  ## A ghost is waiting for Confirm / Cancel (touch, quick build off).
+var _pending_cells: Array[Vector2i] = []  ## Structure / bulldoze run awaiting Confirm.
+var _finger_ghosting: bool = false  ## A finger is moving a facility ghost right now.
+## Hand toggle (spec section 2): one finger pans even with a paint tool armed. Resets on tool change.
+var hand_mode: bool = false:
+	set(v):
+		hand_mode = v
+		_sync_touch_mode()
 
 
 ## Wires the controller to the model, view, camera and catalog.
@@ -49,9 +75,28 @@ func setup(m: TowerModel, v: TowerView, cam: CameraRig, cat: FacilityCatalog) ->
 	camera = cam
 	catalog = cat
 	model.changed.connect(_on_model_changed)
+	var r := camera.touch_router
+	r.tap.connect(_on_touch_tap)
+	r.long_pressed.connect(_on_touch_long_press)
+	r.drag_started.connect(_on_touch_drag_started)
+	r.drag_moved.connect(_on_touch_drag_moved)
+	r.drag_ended.connect(_on_touch_drag_ended)
+	r.paint_cancelled.connect(_on_touch_paint_cancelled)
+	_load_edge_pan_config()
+	_sync_touch_mode()
+	var f := FileAccess.open(TOUCH_CONFIG_PATH, FileAccess.READ)
+	if f != null:
+		var data: Variant = JSON.parse_string(f.get_as_text())
+		if data is Dictionary:
+			ghost_offset_px = float((data as Dictionary).get("ghost_offset_px", ghost_offset_px))
 
 
 ## Chooses the active tool; `id` is the facility id when `t` is Tool.PLACE.
+## True when the last input came from touch (status/hint text then says "tap").
+func _touch() -> bool:
+	return camera != null and camera.input_mode != null and camera.input_mode.is_touch()
+
+
 func select_tool(t: int, id: String = "") -> void:
 	if t == Tool.PLACE and (catalog == null or catalog.get_def(id) == null):
 		t = Tool.INSPECT
@@ -59,17 +104,19 @@ func select_tool(t: int, id: String = "") -> void:
 	tool = t
 	def_id = id if t == Tool.PLACE else ""
 	_cancel_drag()
+	_clear_pending()
+	hand_mode = false
 	_set_selected(null)
 	tool_changed.emit(tool, def_id)
 	match tool:
 		Tool.PLACE:
-			status_changed.emit("Placing %s. Click to build, right click to stop." % catalog.get_def(def_id).name)
+			status_changed.emit(("Placing %s. Tap to build, Cancel to stop." if _touch() else "Placing %s. Click to build, right click to stop.") % catalog.get_def(def_id).name)
 		Tool.BULLDOZE:
-			status_changed.emit("Bulldoze: click or drag along a floor.")
+			status_changed.emit("Bulldoze: tap or drag along a floor." if _touch() else "Bulldoze: click or drag along a floor.")
 		Tool.PAN:
 			status_changed.emit("Drag to pan the view.")
 		_:
-			status_changed.emit("Inspect: click a facility.")
+			status_changed.emit("Inspect: tap a facility." if _touch() else "Inspect: click a facility.")
 	_refresh_preview()
 
 
@@ -91,6 +138,87 @@ func set_hover_cell(cell: Vector2i) -> void:
 	_refresh_preview(true)
 
 
+## True when a placement is waiting for Confirm.
+func has_pending() -> bool:
+	return _pending
+
+
+## Builds (or bulldozes) the pending placement. Returns true when something was applied;
+## a denied facility stays pending so the player can move it. Quick build and mouse never reach this.
+func confirm() -> bool:
+	if not _pending:
+		return false
+	var applied := false
+	if tool == Tool.PLACE:
+		var def := catalog.get_def(def_id)
+		if def.is_structure():
+			var n := model.place_many(def_id, _pending_cells)
+			var first := model.check_place(def_id, _pending_cells[0]) if n == 0 and not _pending_cells.is_empty() else TowerModel.Result.OK
+			_report_place(def, first, n)
+			applied = n > 0
+		else:
+			var r := model.place(def_id, _facility_cell(def, _hover))
+			_report_place(def, r, 1 if r == TowerModel.Result.OK else 0)
+			applied = r == TowerModel.Result.OK
+	elif tool == Tool.BULLDOZE:
+		_apply_bulldoze(_pending_cells)
+		applied = true
+	if applied:
+		_clear_pending()
+	_refresh_preview()
+	return applied
+
+
+## Cancels the pending placement or active drag; with nothing pending, returns to the inspect tool
+## (the floating Cancel button and Esc / right click share this).
+func cancel() -> void:
+	_cancel_or_exit()
+
+
+## State of the pending placement for the Confirm bar: valid, reason, cost (negative = refund), count.
+func pending_info() -> Dictionary:
+	var info := {"valid": false, "reason": "", "cost": 0, "count": 0}
+	if not _pending:
+		return info
+	if tool == Tool.PLACE:
+		var def := catalog.get_def(def_id)
+		if def.is_structure():
+			var ok := 0
+			var first := TowerModel.Result.OK
+			for c in _pending_cells:
+				var r := model.check_place(def_id, c)
+				if r == TowerModel.Result.OK:
+					ok += 1
+				elif first == TowerModel.Result.OK:
+					first = r
+			info["count"] = ok
+			info["cost"] = ok * def.cost
+			info["valid"] = ok > 0
+			info["reason"] = "" if ok > 0 else TowerModel.result_text(first)
+		else:
+			var r := model.check_place(def_id, _facility_cell(def, _hover))
+			info["count"] = 1 if r == TowerModel.Result.OK else 0
+			info["cost"] = def.cost
+			info["valid"] = r == TowerModel.Result.OK
+			info["reason"] = "" if r == TowerModel.Result.OK else TowerModel.result_text(r)
+	elif tool == Tool.BULLDOZE:
+		var n := 0
+		var refund := 0
+		for c in _pending_cells:
+			var p := model.placement_at(c)
+			if p != null:
+				n += 1
+				refund += model.refund_for_placement(p)
+			elif model.structure_at(c) != "":
+				n += 1
+				refund += catalog.refund_for(catalog.get_def(model.structure_at(c)))
+		info["count"] = n
+		info["cost"] = -refund
+		info["valid"] = n > 0
+		info["reason"] = "" if n > 0 else TowerModel.result_text(TowerModel.Result.NOTHING_THERE)
+	return info
+
+
 ## Undoes the last placement.
 func undo() -> void:
 	if model.undo():
@@ -99,9 +227,12 @@ func undo() -> void:
 		status_changed.emit("Nothing to undo.")
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_edge_pan_step(delta)
 	if _hover_pinned or _over_ui or view == null:
 		return
+	if camera.input_mode.is_touch():
+		return  # no hover state on touch; the ghost follows taps and drags
 	var mouse := view.get_viewport().get_mouse_position()
 	if mouse == _last_mouse and camera.position == _last_cam_pos and camera.zoom == _last_zoom:
 		return
@@ -116,6 +247,8 @@ func _process(_delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if InputModeService.is_emulated_mouse(event):
+		return  # the touch path (TouchGestureRouter) drives the world; see touch-controls-spec section 1
 	if event is InputEventMouseMotion:
 		_hover_pinned = false
 		if _panning:
@@ -147,12 +280,144 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Releases are read in _input so a release over the HUD still ends the drag.
 func _input(event: InputEvent) -> void:
+	if InputModeService.is_emulated_mouse(event):
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
 			_panning = false
 			if _dragging:
 				_finish_drag()
+
+
+## True when one finger should paint/drag (not pan) with the current tool.
+func _touch_paints() -> bool:
+	if hand_mode:
+		return false
+	if tool == Tool.BULLDOZE:
+		return true
+	if tool == Tool.PLACE:
+		return catalog != null and catalog.get_def(def_id) != null
+	return false
+
+
+func _sync_touch_mode() -> void:
+	if camera == null:
+		return
+	camera.touch_router.one_finger_mode = TouchGestureRouter.OneFingerMode.DRAG if _touch_paints() \
+		else TouchGestureRouter.OneFingerMode.PAN
+
+
+func _load_edge_pan_config() -> void:
+	var f := FileAccess.open(TOUCH_CONFIG_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var data: Variant = JSON.parse_string(f.get_as_text())
+	if data is Dictionary:
+		edge_pan_band = float((data as Dictionary).get("edge_pan_band_px", edge_pan_band))
+		edge_pan_speed = float((data as Dictionary).get("edge_pan_speed", edge_pan_speed))
+
+
+## While a finger paints (structure/bulldoze run or ghost drag) near the viewport edge, pan the camera.
+func _edge_pan_step(delta: float) -> void:
+	if camera == null or view == null or not camera.input_mode.is_touch():
+		return
+	if not (_dragging or _finger_ghosting):
+		return
+	var v := EdgePan.velocity(_drag_pointer, camera.get_viewport_rect(), edge_pan_band, edge_pan_speed)
+	if v == Vector2.ZERO:
+		return
+	camera.pan_by_screen(v * delta)
+	var prev := _hover
+	_touch_world_pos(_drag_pointer if _dragging else _touch_ghost_pos(_drag_pointer))
+	if _hover != prev:
+		_refresh_preview(true)
+
+
+func _touch_world_pos(screen_pos: Vector2) -> void:
+	_hover_pinned = false
+	_update_hover_from_mouse(screen_pos)
+
+
+func _on_touch_tap(pos: Vector2) -> void:
+	if tool == Tool.PAN:
+		return
+	_touch_world_pos(pos)
+	if _over_ui:
+		return
+	if model.placement_at(_hover) == null and model.structure_at(_hover) == "":
+		inspect_card_dismissed.emit()
+	if _wants_pending():
+		# Ghost first, Confirm builds (spec section 3). A tap moves an existing ghost.
+		_pending_cells = [_hover]
+		_set_pending(true)
+		_refresh_preview(true)
+		return
+	_left_pressed(pos)
+	if _dragging:
+		_finish_drag()
+
+
+## True when a paint tool's result should wait for Confirm (touch, Quick build off).
+func _wants_pending() -> bool:
+	if camera == null or not camera.input_mode.is_touch() or quick_build:
+		return false
+	return tool == Tool.BULLDOZE or (tool == Tool.PLACE and catalog.get_def(def_id) != null)
+
+
+## Position whose cell the ghost occupies: floated `ghost_offset_px` above the finger for facilities.
+func _touch_ghost_pos(screen_pos: Vector2) -> Vector2:
+	var def := catalog.get_def(def_id) if tool == Tool.PLACE else null
+	if def != null and not def.is_structure():
+		return screen_pos - Vector2(0.0, ghost_offset_px)
+	return screen_pos
+
+
+func _on_touch_long_press(pos: Vector2) -> void:
+	# Long-press never builds; it inspects the cell (card UI is batch 2).
+	_touch_world_pos(pos)
+	_inspect(_hover)
+	inspect_card_requested.emit(_hover)
+
+
+func _on_touch_drag_started(start: Vector2) -> void:
+	_drag_pointer = start
+	_finger_ghosting = false
+	var def := catalog.get_def(def_id) if tool == Tool.PLACE else null
+	if tool == Tool.BULLDOZE or (def != null and def.is_structure()):
+		_set_pending(false)  # a new run replaces the pending one
+		_touch_world_pos(start)
+		_left_pressed(start)
+	else:
+		_touch_world_pos(_touch_ghost_pos(start))
+		_finger_ghosting = _wants_pending()
+		if _finger_ghosting:
+			_pending_cells = []
+			_set_pending(true)
+		_refresh_preview(true)  # facility: the ghost follows the finger
+
+
+func _on_touch_drag_moved(pos: Vector2) -> void:
+	_drag_pointer = pos
+	var prev := _hover
+	_touch_world_pos(pos if _dragging else _touch_ghost_pos(pos))
+	if _hover != prev:
+		_refresh_preview(true)
+
+
+func _on_touch_drag_ended(_pos: Vector2) -> void:
+	_finger_ghosting = false
+	if _dragging:
+		_finish_drag()
+
+
+func _on_touch_paint_cancelled() -> void:
+	# A second finger (pinch) aborts the gesture; nothing is built and no ghost is left behind.
+	if _dragging or _finger_ghosting:
+		_finger_ghosting = false
+		_cancel_drag()
+		_clear_pending()
+		status_changed.emit("Cancelled.")
 
 
 func _update_hover_from_mouse(screen_pos: Variant = null) -> void:
@@ -188,19 +453,44 @@ func _left_pressed(screen_pos: Vector2) -> void:
 func _finish_drag() -> void:
 	var cells := _drag_cells()
 	_dragging = false
+	if _wants_pending() and not cells.is_empty():
+		_pending_cells = cells  # leave the run as a ghost; Confirm applies it
+		_set_pending(true)
+		_refresh_preview(true)
+		return
 	if tool == Tool.PLACE:
 		var def := catalog.get_def(def_id)
 		var n := model.place_many(def_id, cells)
 		var first := model.check_place(def_id, cells[0]) if n == 0 and not cells.is_empty() else TowerModel.Result.OK
 		_report_place(def, first, n)
 	elif tool == Tool.BULLDOZE:
-		var first := model.bulldoze_many(cells)
-		if first > 0:
-			bulldozed.emit(first)
-		else:
-			build_denied.emit(TowerModel.Result.NOTHING_THERE)
-		status_changed.emit("Removed %d item(s)." % first if first > 0 else TowerModel.result_text(TowerModel.Result.NOTHING_THERE))
+		_apply_bulldoze(cells)
 	_refresh_preview()
+
+
+func _apply_bulldoze(cells: Array[Vector2i]) -> void:
+	var first := model.bulldoze_many(cells)
+	if first > 0:
+		bulldozed.emit(first)
+	else:
+		build_denied.emit(TowerModel.Result.NOTHING_THERE)
+	status_changed.emit("Removed %d item(s)." % first if first > 0 else TowerModel.result_text(TowerModel.Result.NOTHING_THERE))
+
+
+func _set_pending(on: bool) -> void:
+	_pending = on
+	if not on:
+		_pending_cells = []
+	_emit_pending()
+
+
+func _clear_pending() -> void:
+	if _pending:
+		_set_pending(false)
+
+
+func _emit_pending() -> void:
+	pending_changed.emit(_pending, pending_info())
 
 
 func _report_place(def: FacilityDef, r: TowerModel.Result, count: int) -> void:
@@ -244,15 +534,20 @@ func shaft_uid_of(p: TowerModel.Placement) -> int:
 	return p.uid if def != null and def.is_shaft() else -1
 
 
-## True when Esc has something to clear: a drag, a non-INSPECT tool (placement ghost) or a
-## selection (inspector panel / lift editor).
+## True when Esc has something to clear: a pending placement, a drag, a non-INSPECT tool
+## (placement ghost) or a selection (inspector panel / lift editor).
 func esc_would_consume() -> bool:
-	return _dragging or tool != Tool.INSPECT or _selected != null
+	return _pending or _dragging or tool != Tool.INSPECT or _selected != null
 
 
-## Esc step: cancel drag > back to INSPECT tool > clear selection. Returns true if it consumed
-## the press (so the pause menu must not open), false if nothing was left to clear.
+## Esc step: cancel pending placement > cancel drag > back to INSPECT tool > clear selection.
+## Returns true if it consumed the press (so the pause menu must not open).
 func handle_escape() -> bool:
+	if _pending and not _dragging:
+		_clear_pending()
+		_refresh_preview()
+		status_changed.emit("Cancelled.")
+		return true
 	if _dragging:
 		_cancel_drag()
 		status_changed.emit("Cancelled.")
@@ -262,7 +557,7 @@ func handle_escape() -> bool:
 		return true
 	if _selected != null:
 		_set_selected(null)
-		status_changed.emit("Inspect: click a facility.")
+		status_changed.emit("Inspect: tap a facility." if _touch() else "Inspect: click a facility.")
 		return true
 	return false
 
@@ -306,6 +601,10 @@ func _refresh_preview(report: bool = false) -> void:
 	if not _has_hover or (_over_ui and not _dragging):
 		view.clear_preview()
 		return
+	# Touch has no hover: outside a pending ghost or a live drag nothing is previewed (spec section 3, IDLE).
+	if camera != null and camera.input_mode.is_touch() and not _pending and not _dragging and not _hover_pinned:
+		view.clear_preview()
+		return
 	var rects: Array[Dictionary] = []
 	if tool == Tool.PLACE:
 		var def := catalog.get_def(def_id)
@@ -313,6 +612,8 @@ func _refresh_preview(report: bool = false) -> void:
 			var cells: Array[Vector2i] = [_hover]
 			if _dragging:
 				cells = _drag_cells()
+			elif _pending and not _pending_cells.is_empty():
+				cells = _pending_cells
 			for c in cells:
 				var r := model.check_place(def_id, c)
 				rects.append({"cell": c, "size": Vector2i(1, 1), "valid": r == TowerModel.Result.OK, "label": ""})
@@ -331,6 +632,8 @@ func _refresh_preview(report: bool = false) -> void:
 		var cells: Array[Vector2i] = [_hover]
 		if _dragging:
 			cells = _drag_cells()
+		elif _pending and not _pending_cells.is_empty():
+			cells = _pending_cells
 		for c in cells:
 			var p := model.placement_at(c)
 			if p != null:
@@ -338,3 +641,5 @@ func _refresh_preview(report: bool = false) -> void:
 			elif model.structure_at(c) != "":
 				rects.append({"cell": c, "size": Vector2i(1, 1), "valid": false, "label": ""})
 	view.set_preview(rects)
+	if _pending:
+		_emit_pending()

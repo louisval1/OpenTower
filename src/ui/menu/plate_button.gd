@@ -5,7 +5,11 @@ extends Button
 
 var glyph: String = "play"
 var chip_text: String = ""
+## Minimum height in touch mode (px); hover colours are untouched (theme-driven).
+const TOUCH_MIN_HEIGHT := 48.0
+
 var _icon: GlyphIcon
+var _base_min_height: float = -1.0
 
 
 func _ready() -> void:
@@ -15,6 +19,15 @@ func _ready() -> void:
 	_icon.position = Vector2(12, 0)
 	resized.connect(_place_icon)
 	_place_icon()
+
+
+## Style hook: touch mode enforces a 48 px minimum height; mouse mode restores the original.
+func set_touch_mode(on: bool) -> void:
+	if _base_min_height < 0.0:
+		_base_min_height = custom_minimum_size.y
+	custom_minimum_size.y = maxf(_base_min_height, TOUCH_MIN_HEIGHT) if on else _base_min_height
+	if on and size.y < TOUCH_MIN_HEIGHT:
+		size.y = TOUCH_MIN_HEIGHT
 
 
 func _place_icon() -> void:
