@@ -116,7 +116,9 @@ func _ready() -> void:
 	_view.add_child(_events_overlay)  # above facilities and people; draws only while an event is active
 	_events_overlay.setup(sim, _camera)
 	_audio_hooks = AudioHooks.bind(Audio, _controller, model, sim, _hud)
+	sim.frame_budget_ms = sim.config.frame_budget_ms
 	save_session = SaveSession.new(model, sim, settings)
+	save_session.deferred_autosave = true
 	save_session.finished.connect(_on_save_finished)
 	_setup_day_night()
 	_controller.shaft_selected.connect(_hud.show_shaft)
@@ -515,8 +517,14 @@ func _show_sub_menu(m: Control, closed_signal: Signal) -> void:
 
 
 func _quit_to_menu() -> void:
+	save_session.flush()
 	_prior_speed = -1
 	get_tree().change_scene_to_file("res://src/ui/menu/main_menu.tscn")
+
+
+func _exit_tree() -> void:
+	if save_session != null:
+		save_session.flush()
 
 
 func _on_save_finished(kind: String, result: int) -> void:
@@ -557,6 +565,7 @@ func _process(delta: float) -> void:
 	if sim == null:
 		return
 	sim.sync_with_model()
+	save_session.pump()
 	sim.advance(delta)
 	# Between minute ticks the clock's fractional time keeps the ambient tint drifting smoothly;
 	# while paused the time is constant, so the tint is frozen.
@@ -886,13 +895,15 @@ func _build_evidence_critic_transit_tower() -> void:
 	var x_lo := catalog.start_lobby_x
 	for f in range(1, 7):
 		var cells: Array[Vector2i] = []
-		for x in range(x_lo, x_lo + 48):
+		for x in range(x_lo, x_lo + 52):
 			cells.append(Vector2i(x, f))
 		model.place_many("floor", cells)
 	var results := {}
 	results["transit_hub"] = TowerModel.result_text(model.place("transit_hub", Vector2i(x_lo, 1)))
 	for i in range(3):
 		results["critic%d" % i] = TowerModel.result_text(model.place("penthouse_critic", Vector2i(x_lo + i * 13, 5)))
+	for i in range(2):
+		results["plant%d" % i] = TowerModel.result_text(model.place("plant_room", Vector2i(x_lo + 31 + i * 0, 4 - i * 2)))
 	print("[evidence] critic/transit place results %s" % results)
 	model.funds = saved_funds
 	model.funds_changed.emit(model.funds)

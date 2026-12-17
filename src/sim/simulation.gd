@@ -14,6 +14,7 @@ signal minute_ticked(minute: int)  ## After each whole minute step.
 signal day_changed(day: int)  ## At each midnight rollover, with the new day index.
 signal quarter_settled(quarter: int, ledger: Ledger)  ## After evaluation and settlement, with the ended quarter.
 signal tier_changed(new_tier: int, grant: int)  ## A tier was awarded at quarter end (unlock panel; the UI pauses). Fires once per tier.
+signal landmark_ceremony(quarter: int)  ## The Landmark ceremony plays (next 06:00 after it was achieved). Fires once ever.
 signal tier_checked(quarter: int, qualified: bool, hold_count: int)  ## After every tier check.
 signal census_taken(day: int, census: Dictionary)  ## Daily 22:00 census: {day, total, worker, resident, guest, visitor}.
 signal room_dirty_changed(room_uid: int, dirty: bool)  ## A hotel room became dirty (check-out, true) or clean (cleaned, false).
@@ -85,6 +86,10 @@ class Run extends RefCounted:
 	var back: RoutePlanner.Route = null
 	var staff: bool = false  ## Planned with the staff graph (stairs and staff shafts).
 
+## Per-frame wall-clock budget for advance(), ms; 0 = unlimited (default, so tests are timing independent).
+## The game view sets it from `config.frame_budget_ms`.
+var frame_budget_ms: float = 0.0
+
 const _OPEN_END: float = 1.0e9  ## t1 of a lift segment whose end is not known yet.
 const _MAX_REPLANS: int = 3
 const REACH_TICK_MINUTES: int = 15  ## Coarse refresh period of the per-facility reachable flag.
@@ -123,6 +128,11 @@ var _moving: Dictionary = {}  ## uid -> Vector2i(min floor, max floor) of the tr
 var _home_by_floor: Dictionary = {}  ## home floor -> Array of uids (view index, rebuilt when dirty)
 var _floor_index_dirty: bool = true
 var _states: Dictionary = {}  ## placement uid -> FacilityState
+var _reach_planned: bool = false  ## _reach holds the answers for _reach_version
+var _state_keys: Array[int] = []  ## sorted keys of _states (cache for the cleaner dispatch)
+var _state_keys_dirty: bool = true
+var _staff: Array[Person] = []  ## staff people in uid order (cache for the cleaner dispatch)
+var _staff_key: Vector2i = Vector2i(-1, -1)  ## (_persons.size(), _next_person_uid) the cache was built for
 var _live: Dictionary = {}  ## placement uid -> TowerModel.Placement
 var _stairs_pools: Dictionary = {}
 var _seat_pools: Dictionary = {}
@@ -138,10 +148,17 @@ var _present_minute: int = -1
 var _present_version: int = -1
 var _census_days: Array[Dictionary] = []  ## This quarter's 22:00 censuses.
 var _last_census: Dictionary = {}
+var _ceremony_start: int = -1  ## Minute the Landmark ceremony began waiting for an active major event (not saved).
 var _pending_grant: int = 0  ## Credited at the next tenant_check_minute (06:00).
 var _last_content: Vector2i = Vector2i.ZERO  ## (green, rated) of the last settled quarter.
 var _visitor_count: int = 0  ## Visitor persons alive (concurrency cap).
 var _visitors_served_day: int = 0  ## Distinct visitors served today (census weight).
+var _hubs_version: int = -1  ## model.version the reached-hub cache was built for
+var _hubs_reached: Array[TowerModel.Placement] = []
+var _gardens_version: int = -1  ## model.version the reached-garden cache was built for
+var _gardens_reached: Array[TowerModel.Placement] = []
+var _hub_minute: int = -1  ## minute the per-hub arrival counters belong to
+var _hub_arrivals: Dictionary = {}  ## hub uid -> arrivals this minute
 var _park_mult: float = 1.0  ## Car park effect, refreshed at each daily roll.
 var _park_fee: int = 0
 var _park_acc: float = 0.0  ## Fractional parking fees not posted yet.
@@ -175,6 +192,7 @@ func _init(p_model: TowerModel, p_config: SimConfig, p_prestige: PrestigeConfig 
 	events.event_phase_changed.connect(func(r: EventRecord, o: int, n: int) -> void: event_phase_changed.emit(r, o, n))
 	events.event_ended.connect(func(r: EventRecord) -> void: event_ended.emit(r))
 	problem_feed.changed.connect(func() -> void: problem_feed_changed.emit())
+	model.basement_floor_built.connect(_on_basement_floor_built)
 	lifts = LiftSystem.new(model, config)
 	lifts.peak_windows = prestige.peak_windows
 	planner = RoutePlanner.new(model, config, lifts)
@@ -184,13 +202,108 @@ func _init(p_model: TowerModel, p_config: SimConfig, p_prestige: PrestigeConfig 
 	sync_with_model()
 
 
+## Forwards a first-built basement floor to the M6 time capsule hook (spec m7 3.1).
+## Transit Hubs with a public route from the lobby, ascending uid (cached per tower version).
+## Example: `sim.reached_hubs().size()` is the `reached_hubs` of FT1.
+func reached_hubs() -> Array[TowerModel.Placement]:
+	if _hubs_version != model.version:
+		_hubs_version = model.version
+		_hubs_reached = []
+		for pl: TowerModel.Placement in model.placements_cached():
+			var d: FacilityDef = model.catalog.get_def(pl.def_id)
+			if d != null and bool(d.sim.get("hub", false)) and _hub_reached(pl):
+				_hubs_reached.append(pl)
+	return _hubs_reached
+
+
+## FT1 draw for one inbound trip of an office worker or visitor (residents and guests never use a hub):
+## the first reached hub with spare minute throughput when hash_range(seed, uid, day, slot, 1000) < share x 1000,
+## else null (the trip starts at the lobby). Counts the arrival against the hub's minute throughput.
+func _pick_hub(p: Person, day: int, minute: int) -> TowerModel.Placement:
+	if p.role != "office_worker" and p.role != "visitor":
+		return null
+	var hubs: Array[TowerModel.Placement] = reached_hubs()
+	if hubs.is_empty():
+		return null
+	var eg: EndgameConfig = model.endgame
+	var thr: int = roundi(eg.hub_share(hubs.size()) * 1000.0)
+	if SimHash.hash_range(config.rng_seed, p.uid, day, eg.hub_hash_slot, 1000) >= thr:
+		return null
+	if minute != _hub_minute:
+		_hub_minute = minute
+		_hub_arrivals.clear()
+	for h: TowerModel.Placement in hubs:
+		var n: int = int(_hub_arrivals.get(h.uid, 0))
+		if n < eg.hub_throughput:
+			_hub_arrivals[h.uid] = n + 1
+			return h
+	return null
+
+
+## Sky Gardens that count for the Landmark: base floor reachable from the street (M5 reach test, at most
+## `max_lift_legs` legs) AND an enabled express stop on that floor (spec m7 3.3). Ascending uid, cached per version.
+func reached_gardens() -> Array[TowerModel.Placement]:
+	if _gardens_version != model.version:
+		_gardens_version = model.version
+		_gardens_reached = []
+		for pl: TowerModel.Placement in model.placements_cached():
+			if pl.def_id == "sky_garden" and model.garden_has_express_stop(pl) and planner.is_reachable_from_street(pl):
+				_gardens_reached.append(pl)
+	return _gardens_reached
+
+
+## Top floor of a hub (placements anchor at the bottom; the top floor sits under the lobby).
+func hub_top_floor(pl: TowerModel.Placement) -> int:
+	return pl.cell.y + pl.floors_tall - 1
+
+
+## True when the hub's top floor has a public route from the street (the M5 reach test).
+func _hub_reached(pl: TowerModel.Placement) -> bool:
+	var top := TowerModel.Placement.new()
+	top.uid = pl.uid
+	top.def_id = pl.def_id
+	top.cell = Vector2i(pl.cell.x, hub_top_floor(pl))
+	top.width = pl.width
+	return planner.is_reachable_from_street(top)
+
+
+## Raises or clears the "Transit Hub cannot be reached" feed entry (severity 2) of each hub.
+func _update_hub_feed() -> void:
+	for pl: TowerModel.Placement in model.placements_cached():
+		var d: FacilityDef = model.catalog.get_def(pl.def_id)
+		if d == null or not bool(d.sim.get("hub", false)):
+			continue
+		var key: String = "hub_unreached:%d" % pl.uid
+		if _hub_reached(pl):
+			problem_feed.resolve(key)
+		elif not problem_feed.has_key(key):
+			problem_feed.push(key, "hub_unreached", ProblemFeed.WARNING, "Transit Hub cannot be reached", _now,
+					{"floor": hub_top_floor(pl), "x": pl.cell.x + pl.width * 0.5, "uid": pl.uid})
+	for k: String in problem_feed.keys_with_prefix("hub_unreached:"):
+		var uid: int = int(k.get_slice(":", 1))
+		if model.placement(uid) == null:
+			problem_feed.resolve(k)
+
+
+func _on_basement_floor_built(floor_index: int) -> void:
+	TimeCapsuleEvent.basement_first_built(self, events, floor_index, _now)
+
+
 # --- public API ------------------------------------------------------------------------
 
 ## Frame driver: converts real seconds to minute steps (capped) and runs them. Returns steps run.
+## With `frame_budget_ms` > 0 a frame stops stepping once that much wall time is spent (at least one
+## step always runs) and carries the remaining steps to the next frame, so fast speeds slow down
+## instead of producing one very long frame. Step results do not depend on how steps are grouped.
 func advance(real_delta: float) -> int:
 	var steps: int = clock.advance(real_delta)
+	var budget_usec: int = int(frame_budget_ms * 1000.0)
+	var t0: int = Time.get_ticks_usec() if budget_usec > 0 else 0
 	for i: int in range(steps):
 		step_minute()
+		if budget_usec > 0 and i < steps - 1 and Time.get_ticks_usec() - t0 >= budget_usec:
+			clock.defer_steps(steps - i - 1)
+			return i + 1
 	return steps
 
 
@@ -215,6 +328,8 @@ func step_minute() -> void:
 			model.credit(_pending_grant)
 			settlement.record_grant(_pending_grant)
 			_pending_grant = 0
+	if tier_state.landmark_ceremony_pending:
+		_run_landmark_ceremony(mod)
 	if mod == config.booking_minute:
 		_run_bookings(day)
 	if mod == config.shift_from:
@@ -248,6 +363,7 @@ func sync_with_model() -> void:
 	for uid: int in _sorted_keys(_states):
 		if not _live.has(uid):
 			_states.erase(uid)
+			_state_keys_dirty = true
 			_stairs_pools.erase(uid)
 			_seat_pools.erase(uid)
 	for uid: int in _persons.keys():
@@ -720,11 +836,10 @@ func _build_met_map(row: PrestigeConfig.Row) -> Dictionary:
 	if present.has("security_post") and not security_active():
 		present.erase("security_post")
 	for pl3: TowerModel.Placement in model.placements():
-		if _REACH_BUILD_IDS.has(pl3.def_id) and not planner.is_reachable_from_street(pl3) \
-				and present.has(pl3.def_id):
+		if _REACH_BUILD_IDS.has(pl3.def_id) and not _build_reached(pl3) and present.has(pl3.def_id):
 			present.erase(pl3.def_id)  # tier IV: placed and reachable (a second, reachable one restores it below)
 	for pl4: TowerModel.Placement in model.placements():
-		if _REACH_BUILD_IDS.has(pl4.def_id) and planner.is_reachable_from_street(pl4):
+		if _REACH_BUILD_IDS.has(pl4.def_id) and _build_reached(pl4):
 			present[pl4.def_id] = true
 	var out: Dictionary = {}
 	for b: String in row.build:
@@ -733,6 +848,14 @@ func _build_met_map(row: PrestigeConfig.Row) -> Dictionary:
 		else:
 			out[b] = present.has(b)
 	return out
+
+
+## Reach rule of a tier build id: a Transit Hub counts by its top floor (-1), every other room by its base.
+func _build_reached(pl: TowerModel.Placement) -> bool:
+	var d: FacilityDef = model.catalog.get_def(pl.def_id)
+	if d != null and bool(d.sim.get("hub", false)):
+		return _hub_reached(pl)
+	return planner.is_reachable_from_street(pl)
 
 
 func _all_build_met(row: PrestigeConfig.Row) -> bool:
@@ -745,7 +868,62 @@ func _all_build_met(row: PrestigeConfig.Row) -> bool:
 ## Runs once per quarter after evaluation and settlement (spec 3.2).
 func _tier_check(quarter: int) -> void:
 	var ts: TierState = tier_state
-	var row: PrestigeConfig.Row = prestige.row_for(ts.current + 1) if prestige.loaded else null
+	if not prestige.loaded:
+		return
+	var row: PrestigeConfig.Row = prestige.row_for(ts.current + 1)
+	_tier_award(quarter, row)
+	_landmark_check(quarter)
+
+
+## FL1 Landmark check at settlement step 8 (after the tier check), spec m7 3.5. Runs from tier IV on.
+func _landmark_check(quarter: int) -> void:
+	var ts: TierState = tier_state
+	if ts.current < 4 or ts.landmark_achieved:
+		return
+	var size_q: float = float(_census_stats(false)["size"])
+	var content: float = _content_value(_last_content.x, _last_content.y)
+	var qualify: bool = size_q >= prestige.landmark_size and content != PrestigeConfig.NA \
+			and content >= prestige.landmark_content
+	ts.landmark_count = ts.landmark_count + 1 if qualify else 0
+	if ts.current >= 5 and ts.landmark_count >= prestige.landmark_hold_quarters \
+			and sky_lobby_count() >= prestige.landmark_sky_lobbies and garden_ok():
+		ts.landmark_achieved = true
+		ts.landmark_quarter = quarter
+		ts.landmark_ceremony_pending = true  # no grant (GDD 5)
+
+
+## Sky Lobbies in the tower: each placed run counts once (spec m7 OQ-6 recommended).
+func sky_lobby_count() -> int:
+	var n: int = 0
+	for pl: TowerModel.Placement in model.placements_cached():
+		if pl.def_id == TowerModel.SKY_LOBBY_ID:
+			n += 1
+	return n
+
+
+## True when a reached Sky Garden with an express stop stands with its base floor at `garden_min_floor` or above.
+func garden_ok() -> bool:
+	for pl: TowerModel.Placement in reached_gardens():
+		if pl.cell.y >= prestige.landmark_garden_min_floor:
+			return true
+	return false
+
+
+## Plays the Landmark ceremony at the ceremony hour; waits for an active major event, at most 60 minutes (OQ-12).
+func _run_landmark_ceremony(mod: int) -> void:
+	if _ceremony_start < 0:
+		if mod != prestige.landmark_ceremony_hour * 60:
+			return
+		_ceremony_start = _now
+	if events.active_major() != null and _now - _ceremony_start < 60:
+		return
+	_ceremony_start = -1
+	tier_state.landmark_ceremony_pending = false
+	landmark_ceremony.emit(tier_state.landmark_quarter)
+
+
+func _tier_award(quarter: int, row: PrestigeConfig.Row) -> void:
+	var ts: TierState = tier_state
 	if row == null:
 		return
 	var stats: Dictionary = _census_stats(false)
@@ -905,7 +1083,14 @@ func _street_trip(p: Person, t: float, to_home: bool) -> void:
 	var fs: FacilityState = _begin_event(p, t)
 	var route: RoutePlanner.Route
 	if to_home:
-		route = planner.plan(RoutePlanner.STREET, 0.0, p.home_floor, p.home_x)
+		route = null
+		var hub: TowerModel.Placement = _pick_hub(p, int(t) / config.minutes_per_day, int(t))
+		if hub != null:
+			route = planner.plan(hub_top_floor(hub), hub.cell.x + hub.width * 0.5, p.home_floor, p.home_x)
+			if not route.ok:
+				route = null
+		if route == null:
+			route = planner.plan(RoutePlanner.STREET, 0.0, p.home_floor, p.home_x)
 	else:
 		route = planner.plan(p.home_floor, p.home_x, RoutePlanner.STREET, 0.0)
 	if not route.ok:
@@ -1262,6 +1447,7 @@ func _state_for(pl: TowerModel.Placement) -> FacilityState:
 		fs.uid = pl.uid
 		fs.def_id = pl.def_id
 		_states[pl.uid] = fs
+		_state_keys_dirty = true
 	return fs
 
 
@@ -1359,7 +1545,16 @@ func is_facility_reachable(placement_uid: int) -> bool:
 ## and emits reachability_changed for each flip. Runs on model version changes and every
 ## REACH_TICK_MINUTES; callable while paused. `FacilityState.unreachable` is still only the 16:00 hotel flag.
 func refresh_reachability() -> void:
+	if _reach_version == model.version and _reach_planned:
+		# Same tower version: the planner answers from its per-version cache, so the answers cannot have
+		# changed. Only re-apply them (states may have been created or replaced since the last pass).
+		for uid: int in _reach:
+			var cached_fs: FacilityState = facility_state(uid)
+			if cached_fs != null:
+				cached_fs.reachable = bool(_reach[uid])
+		return
 	_reach_version = model.version
+	_reach_planned = true
 	var seen: Dictionary = {}
 	var changed: Array[Vector2i] = []
 	for pl: TowerModel.Placement in model.placements():
@@ -1374,6 +1569,7 @@ func refresh_reachability() -> void:
 		if fs != null:
 			fs.reachable = ok
 	_reach = seen
+	_update_hub_feed()
 	for c: Vector2i in changed:
 		reachability_changed.emit(c.x, c.y == 1)
 
@@ -1986,15 +2182,24 @@ func _staff_trip(p: Person, route: RoutePlanner.Route, t: float, phase: int) -> 
 ## Each shift minute: idle cleaners (uid order) take the nearest unassigned dirty room (floor distance,
 ## then x distance, then room uid) that a staff route reaches; with no job they walk home.
 func _dispatch_cleaners(t: float) -> void:
+	if _staff_key != Vector2i(_persons.size(), _next_person_uid):
+		_staff_key = Vector2i(_persons.size(), _next_person_uid)
+		_staff.clear()
+		for uid: int in _persons:
+			var sp: Person = _persons[uid] as Person
+			if sp.role == "staff":
+				_staff.append(sp)
 	var idle: Array[Person] = []
-	for uid: int in _persons:
-		var p: Person = _persons[uid] as Person
-		if p.role == "staff" and p.trip == null and p.job_phase == 0 and p.loc == Person.Loc.HOME:
+	for p: Person in _staff:
+		if p.trip == null and p.job_phase == 0 and p.loc == Person.Loc.HOME:
 			idle.append(p)
 	if idle.is_empty():
 		return
+	if _state_keys_dirty:
+		_state_keys = _sorted_keys(_states)
+		_state_keys_dirty = false
 	var dirty: Array[FacilityState] = []
-	for uid: int in _sorted_keys(_states):
+	for uid: int in _state_keys:
 		var fs: FacilityState = _states[uid] as FacilityState
 		if fs.room == FacilityState.Room.DIRTY and fs.cleaner_uid == 0 and _live.has(uid):
 			fs.unservable = true
@@ -2123,6 +2328,7 @@ func _roll_visits(day: int) -> void:
 	_park_mult = VisitModel.park_mult(spaces_total, config)
 	_park_fee = fee_weighted / spaces_total if spaces_total > 0 else 0
 	var mpd: int = config.minutes_per_day
+	var garden_slot: int = model.endgame.garden_hash_slot
 	for pl2: TowerModel.Placement in model.placements():
 		var fsim: FacilitySim = _fsim(pl2.def_id)
 		if not fsim.is_visit_facility():
@@ -2139,7 +2345,7 @@ func _roll_visits(day: int) -> void:
 				ev.kind = EvKind.VISIT_ARRIVE
 				ev.fac_uid = pl2.uid
 				_enqueue(day * mpd + from + SimHash.hash_range(config.rng_seed, pl2.uid, day * 1024 + i,
-						config.visit_jitter_slot, span), ev)
+						garden_slot if fsim.group == "sky_garden" else config.visit_jitter_slot, span), ev)
 			fs.wanted += n
 
 
@@ -2788,6 +2994,7 @@ func _people_load_dict(d: Dictionary) -> bool:
 	if not new_crowd.load_dict(d["crowd"] as Dictionary):
 		return false
 	_persons = new_persons
+	_staff_key = Vector2i(-1, -1)
 	_floor_index_dirty = true
 	_queue = new_queue
 	_next_person_uid = int(d["next_person_uid"])
@@ -2846,6 +3053,7 @@ func _facilities_load_dict(d: Dictionary) -> bool:
 				return false
 			pools[i][int(row2[0])] = pool
 	_states = new_states
+	_state_keys_dirty = true
 	_stairs_pools = pools[0]
 	_seat_pools = pools[1]
 	_live.clear()

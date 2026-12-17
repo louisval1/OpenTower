@@ -46,6 +46,15 @@ func has_key(key: String) -> bool:
 	return _entries.has(key)
 
 
+## Keys of the entries whose key starts with `prefix` (for clearing a family of entries).
+func keys_with_prefix(prefix: String) -> Array[String]:
+	var out: Array[String] = []
+	for k: Variant in _entries.keys():
+		if str(k).begins_with(prefix):
+			out.append(str(k))
+	return out
+
+
 func entry(key: String) -> Dictionary:
 	return (_entries[key] as Dictionary).duplicate(true) if _entries.has(key) else {}
 

@@ -18,6 +18,11 @@ const QUICK_SLOT := "quick"
 signal finished(kind: String, result: int)
 
 var system: SaveSystem
+## When true, quarter autosaves are captured on the next `pump()` and written over several frames
+## instead of inside the settlement step (the game view turns this on).
+var deferred_autosave: bool = false
+var _autosave_pending: bool = false
+var _job: SaveSystem.SaveJob
 var model: TowerModel
 var sim: Simulation
 var settings: SettingsStore
@@ -106,7 +111,36 @@ func load_pending() -> int:
 	return load_slot(id)
 
 
+## Drives a deferred autosave: first call after the quarter captures the state, later calls encode and
+## write it for about `budget_usec` each. Cheap no-op when nothing is pending. Emits `finished` at the end.
+func pump(budget_usec: int = 3000) -> void:
+	if _job == null:
+		if not _autosave_pending:
+			return
+		_autosave_pending = false
+		_job = system.begin_autosave_job()
+		if _job == null:
+			finished.emit("autosave", SaveSystem.Result.NO_SECTIONS)
+		return
+	if _job.step(budget_usec):
+		var r: int = _job.result
+		_job = null
+		finished.emit("autosave", r)
+
+
+## Finishes any pending or running deferred autosave right now (call before leaving the game view or
+## quitting, so a quarter autosave is never lost).
+func flush() -> void:
+	var guard: int = 0
+	while (_autosave_pending or _job != null) and guard < 100000:
+		pump(1 << 30)
+		guard += 1
+
+
 func _on_quarter_settled(quarter: int, _ledger: Ledger) -> void:
+	if deferred_autosave:
+		_autosave_pending = _autosave_pending or system.is_autosave_due(quarter + 1)
+		return
 	var r: int = system.on_quarter_settled(quarter + 1)  # signal is 0-based, SaveSystem 1-based
 	if r != SaveSystem.Result.SKIPPED:
 		finished.emit("autosave", r)

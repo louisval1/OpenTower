@@ -12,6 +12,8 @@ const FADE_MINUTES := 15.0
 const LEVEL_STEPS := 32.0
 const ALPHA_SCALE := 0.6
 const MIN_LEVEL := 0.02
+## The per-placement pass runs at most once per this many game minutes (fade step accumulates meanwhile).
+const PASS_MINUTES := 1.0
 
 var _model: TowerModel
 var _variants: RoomVariants
@@ -31,6 +33,8 @@ var _runs: Array[Dictionary] = []  ## structure runs {kind, xa, xb, f, key} with
 var _runs_dirty: bool = true
 var _run_levels: Dictionary = {}  ## run key Vector3i(xa, f, kind index) -> float current level
 var _run_drawn: Dictionary = {}  ## run key -> int quantised step last drawn
+var _dark_t: float = -1.0  ## time of the cached darkness sample (same for every placement at one time)
+var _dark: float = 0.0  ## cached `_day_night.sample(_dark_t).darkness`
 var _last_inside: bool = false  ## Set by _target: someone is inside the placement just evaluated.
 
 
@@ -69,7 +73,7 @@ func _refresh_runs() -> void:
 
 ## Target level of a structure run: always-lit rule, deterministic per run via its first cell.
 func _run_target(r: Dictionary, t: float) -> float:
-	var d: float = _day_night.sample(t).darkness
+	var d: float = _darkness_at(t)
 	return GlowModel.glow_level(0, Vector2i(int(r["xa"]), int(r["f"])), str(r["kind"]), 1, int(floor(t)) % 1440, d)
 
 
@@ -96,7 +100,7 @@ func _process(_delta: float) -> void:
 	if _model == null:
 		return
 	var t: float = float(_time_source.call())
-	if t == _last_time:
+	if not pass_due(t, _last_time, PASS_MINUTES):
 		return
 	var dt: float = t - _last_time
 	_last_time = t
@@ -132,8 +136,22 @@ func _process(_delta: float) -> void:
 		queue_redraw()
 
 
+## True when the per-placement pass should run: the clock moved back (jump) or advanced by `interval` minutes.
+## Example: `pass_due(10.2, 10.0, 1.0)` is false, `pass_due(11.0, 10.0, 1.0)` is true.
+static func pass_due(t: float, last: float, interval: float) -> bool:
+	return t < last or t - last >= interval
+
+
 func _quant(level: float) -> int:
 	return roundi(level * LEVEL_STEPS)
+
+
+## Darkness at `t`, sampled once per distinct time instead of once per placement (about 1,500 per frame).
+func _darkness_at(t: float) -> float:
+	if t != _dark_t:
+		_dark_t = t
+		_dark = _day_night.sample(t).darkness
+	return _dark
 
 
 func _target(p: TowerModel.Placement, t: float) -> float:
@@ -145,7 +163,7 @@ func _target(p: TowerModel.Placement, t: float) -> float:
 	if _last_inside:
 		_last_present[p.uid] = t
 	var empty_for: float = t - float(_last_present[p.uid]) if _last_present.has(p.uid) else 1.0e9
-	var d: float = _day_night.sample(t).darkness
+	var d: float = _darkness_at(t)
 	return GlowModel.glow_level(p.uid, p.cell, p.def_id, occ.x, minute, d, occ.y != 0, empty_for)
 
 
