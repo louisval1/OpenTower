@@ -3,6 +3,7 @@ extends RefCounted
 ## Per-placement simulation state: tenancy, quarter counters, last grade and cause counters.
 
 enum Grade { GREY, GREEN, AMBER, RED }
+enum Room { CLEAN, BOOKED, OCCUPIED, DIRTY, CLEANING }  ## Hotel room stay state.
 enum Vacancy { NONE, NOT_CHECKED, UNREACHABLE, RELET_WAIT }
 
 var uid: int = 0
@@ -32,6 +33,16 @@ var wait_minutes: float = 0.0
 var long_stress: float = 0.0
 var crowd_stress: float = 0.0
 var failed_trips: int = 0
+# Hotel room (spec m4 3.3); counters reset each quarter, the state does not
+var room: Room = Room.CLEAN
+var cleaner_uid: int = 0  ## Cleaner assigned to this dirty room (0 none).
+var unservable: bool = false  ## Dirty and no staff route reaches it.
+var unreachable: bool = false  ## No public route from the lobby: skipped by the booking roll.
+var rolls_ok: int = 0  ## Successful booking rolls this quarter (incl. lost nights).
+var booked_nights: int = 0
+var lost_nights: int = 0
+var completed_stays: int = 0
+var failed_checkins: int = 0
 
 
 ## Clears the quarter counters (keeps tenancy, streak and grade).
@@ -49,6 +60,11 @@ func reset_quarter() -> void:
 	long_stress = 0.0
 	crowd_stress = 0.0
 	failed_trips = 0
+	rolls_ok = 0
+	booked_nights = 0
+	lost_nights = 0
+	completed_stays = 0
+	failed_checkins = 0
 
 
 ## Current cause counters for the inspector.

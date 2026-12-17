@@ -49,6 +49,7 @@ var _sf: Array[int] = []  ## static nodes: floor
 var _sx: Array[float] = []  ## anchor x
 var _ss: Array[int] = []  ## stairs uid (0 none)
 var _sl: Array[int] = []  ## shaft uid (0 none)
+var _sst: Array[bool] = []  ## static node is a staff-only lift stop
 var _sadj: Array = []  ## per static node: Array of [static index, minutes, stair floors, lift 0/1]
 
 
@@ -70,25 +71,26 @@ func cache_size() -> int:
 
 
 ## Route between two points; either floor may be STREET. Cached per (from, to) until the tower changes.
-func plan(from_floor: int, from_x: float, to_floor: int, to_x: float) -> Route:
+## `staff` routes use stairs and staff-only shafts; everyone else uses stairs and public shafts.
+func plan(from_floor: int, from_x: float, to_floor: int, to_x: float, staff: bool = false) -> Route:
 	_refresh()
-	var key: String = "%d|%.3f|%d|%.3f" % [from_floor, from_x, to_floor, to_x]
+	var key: String = "%d|%.3f|%d|%.3f|%d" % [from_floor, from_x, to_floor, to_x, 1 if staff else 0]
 	var cached: Route = _cache.get(key, null) as Route
 	if cached != null:
 		return cached
-	var route: Route = _search(from_floor, from_x, to_floor, to_x)
+	var route: Route = _search(from_floor, from_x, to_floor, to_x, staff)
 	_cache[key] = route
 	return route
 
 
 ## Route from the street to a placement's anchor.
-func plan_from_street(dest: TowerModel.Placement) -> Route:
-	return plan(STREET, 0.0, dest.cell.y, anchor_x(dest))
+func plan_from_street(dest: TowerModel.Placement, staff: bool = false) -> Route:
+	return plan(STREET, 0.0, dest.cell.y, anchor_x(dest), staff)
 
 
 ## True when the placement's anchor can be reached from the lobby within the limits.
-func is_reachable_from_street(dest: TowerModel.Placement) -> bool:
-	return plan_from_street(dest).ok
+func is_reachable_from_street(dest: TowerModel.Placement, staff: bool = false) -> bool:
+	return plan_from_street(dest, staff).ok
 
 
 ## True when every cell between xa and xb on a floor has structure (no gap in the floor).
@@ -167,6 +169,7 @@ func _build_static() -> void:
 	_sx.clear()
 	_ss.clear()
 	_sl.clear()
+	_sst.clear()
 	_sadj.clear()
 	for sp: TowerModel.Placement in _stairs:
 		var ax: float = anchor_x(sp)
@@ -175,6 +178,7 @@ func _build_static() -> void:
 			_sx.append(ax)
 			_ss.append(sp.uid)
 			_sl.append(0)
+			_sst.append(false)
 	var lmax: int = _cfg.lifts.max_lift_legs if _cfg.lifts.loaded else 0
 	var lift_ranges: Array[Vector3i] = []  ## shaft uid, first node, count
 	if lmax > 0:
@@ -188,6 +192,7 @@ func _build_static() -> void:
 				_sx.append(sh.anchor_x)
 				_ss.append(0)
 				_sl.append(uid)
+				_sst.append(sh.staff_only)
 			lift_ranges.append(Vector3i(uid, first, sh.stops.size()))
 	var n: int = _sf.size()
 	for i: int in range(n):
@@ -219,7 +224,7 @@ func _build_static() -> void:
 				(_sadj[r.y + i] as Array).append([r.y + j, minutes, 0, 1])
 
 
-func _search(from_floor: int, from_x: float, to_floor: int, to_x: float) -> Route:
+func _search(from_floor: int, from_x: float, to_floor: int, to_x: float, staff: bool = false) -> Route:
 	if not _static_ready:
 		_build_static()
 	var ns_count: int = _sf.size()
@@ -227,10 +232,12 @@ func _search(from_floor: int, from_x: float, to_floor: int, to_x: float) -> Rout
 	var nx: Array[float] = [from_x, to_x]
 	var ns: Array[int] = [0, 0]
 	var nl: Array[int] = [0, 0]
+	var nst: Array[bool] = [false, false]
 	nf.append_array(_sf)
 	nx.append_array(_sx)
 	ns.append_array(_ss)
 	nl.append_array(_sl)
+	nst.append_array(_sst)
 	var n: int = ns_count + 2
 	var smax: int = _cfg.stairs_max_floors + 1
 	var lmax: int = (_cfg.lifts.max_lift_legs if _cfg.lifts.loaded else 0) + 1
@@ -299,7 +306,7 @@ func _search(from_floor: int, from_x: float, to_floor: int, to_x: float) -> Rout
 				minutes = te.x
 				dz = int(te.z)
 				is_lift = 0
-			if b == 0:
+			if b == 0 or (nl[b] != 0 and nst[b] != staff):
 				continue
 			var nsu: int = su + dz
 			var nlu: int = lu + is_lift

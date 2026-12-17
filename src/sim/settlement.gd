@@ -17,6 +17,10 @@ func record_apartment_sale(amount: int) -> void:
 	current.apartment_sales += amount
 
 
+func record_hotel_stay(amount: int) -> void:
+	current.hotel_stays += amount
+
+
 func record_snack_sale(amount: int) -> void:
 	current.snack_sales += amount
 

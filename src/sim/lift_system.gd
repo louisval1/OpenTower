@@ -57,6 +57,8 @@ func sync() -> void:
 			sh = LiftShaft.new(p.uid, p.cell.y, p.floors_tall, float(p.cell.x) + 2.0, cfg, _events, _release)
 			_shafts[p.uid] = sh
 			_mode_minute = -1
+		var sdef: FacilityDef = model.catalog.get_def(p.def_id)
+		sh.staff_only = sdef != null and sdef.staff_only
 		sh.apply_config(p.config)
 	for uid: int in _sorted_keys(_shafts):
 		if not live.has(uid):
@@ -299,6 +301,8 @@ func lift_wait_peak_avg_s() -> float:
 	var n: int = 0
 	for uid: int in _shafts:
 		var sh: LiftShaft = _shafts[uid] as LiftShaft
+		if sh.staff_only:
+			continue
 		steps += sh.peak_wait_steps
 		n += sh.peak_boardings
 	return -1.0 if n == 0 else float(steps * cfg.step_seconds) / float(n)

@@ -13,6 +13,8 @@ signal undo_pressed
 signal pointer_over_ui_changed(over: bool)
 ## Emitted when the Lift overlay toggle (button or L key) changes.
 signal lift_overlay_toggled(on: bool)
+## Emitted when the Tower report window opens or closes (button or T key).
+signal tower_report_toggled(on: bool)
 
 const COST_OK := Color("#E9E1D3")
 const COST_SHORT := Color("#D9534F")
@@ -52,6 +54,14 @@ var _lift_button: Button
 var _legend: PanelContainer
 var _legend_row: HBoxContainer
 var _editor_over: bool = false
+var _tier_bar: ProgressBar
+var _report_button: Button
+var _report: PanelContainer
+var _report_label: RichTextLabel
+var _banner: PanelContainer
+var _banner_label: Label
+var _toast_stack: VBoxContainer
+const STATUS_COLORS := {"green": "#7DB35A", "amber": "#E3C13B", "red": "#D9534F"}
 
 const WAIT_COLORS: Array[Color] = [Color("#9C9A94"), Color("#7DB35A"), Color("#E3C13B"), Color("#E8862E"),
 		Color("#D9534F")]  ## grey, green, yellow, orange, red (ui-visual-direction 7.3)
@@ -217,7 +227,8 @@ func _refresh_numbers() -> void:
 		return
 	_funds_label.text = tr("Funds") + " " + HudFormat.money(_model.funds)
 	_pop_label.text = tr("Population") + " %d" % _model.population()
-	_tier_label.text = tr("Prestige tier") + " %d" % _model.tier
+	if _sim == null:
+		_tier_label.text = HudFormat.tier_badge(_model.tier)
 	_undo_button.disabled = not _model.can_undo()
 	for id: String in _item_buttons:
 		var def := _catalog.get_def(id)
@@ -265,6 +276,8 @@ func bind_simulation(sim: Simulation) -> void:
 	_top_row.add_child(speeds)
 	_top_row.move_child(speeds, 4)
 	_build_toast()
+	_build_tier_ui()
+	sim.tier_changed.connect(_on_tier_changed)
 	sim.minute_ticked.connect(func(_m: int) -> void: _sim_dirty = true)
 	sim.quarter_settled.connect(_on_quarter_settled)
 	sim.person_spawned.connect(func(_u: int) -> void: _sim_dirty = true)
@@ -315,6 +328,13 @@ func _refresh_sim() -> void:
 	_clock_label.text = HudFormat.clock_line(c.day(), c.minute_of_day(), c.is_weekend())
 	_quarter_label.text = HudFormat.quarter_label(c.quarter())
 	_pop_label.text = tr("Population") + " %d" % _sim.population()
+	var prog: Dictionary = _sim.tier_progress()
+	_tier_label.text = tr(HudFormat.tier_badge(_sim.tier()))
+	_tier_label.tooltip_text = tr(HudFormat.tier_tooltip(prog))
+	_tier_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	_tier_bar.value = HudFormat.tier_meter_fraction(prog)
+	if _report.visible:
+		_refresh_report(prog)
 	for s: int in _speed_buttons:
 		(_speed_buttons[s] as Button).set_pressed_no_signal(s == _sim.speed())
 
@@ -330,6 +350,12 @@ func _choose_speed(s: int) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
+	if k != null and k.pressed and not k.echo and k.keycode == KEY_T and not k.ctrl_pressed \
+			and not k.meta_pressed and not k.alt_pressed and _report_button != null:
+		_report_button.button_pressed = not _report_button.button_pressed
+		_on_report_pressed()
+		get_viewport().set_input_as_handled()
+		return
 	if k != null and k.pressed and not k.echo and k.keycode == KEY_L and not k.ctrl_pressed \
 			and not k.meta_pressed and not k.alt_pressed and _lift_button != null:
 		_lift_button.button_pressed = not _lift_button.button_pressed
@@ -353,12 +379,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _build_toast() -> void:
+	_toast_stack = VBoxContainer.new()
+	_toast_stack.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_toast_stack.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_toast_stack.offset_top = 44.0  # below the top bar
+	_toast_stack.offset_right = -8.0  # small margin from the window edge
+	_toast_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_toast_stack)
 	_toast = PanelContainer.new()
 	_toast.mouse_filter = Control.MOUSE_FILTER_STOP
-	_toast.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_toast.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_toast.offset_top = 44.0  # below the top bar
-	_toast.offset_right = -8.0  # small margin from the window edge
 	_toast.visible = false
 	_toast.mouse_entered.connect(_pointer_entered)
 	_toast.mouse_exited.connect(_pointer_exited)
@@ -370,7 +399,7 @@ func _build_toast() -> void:
 	dismiss.text = tr("Dismiss")
 	dismiss.pressed.connect(_dismiss_toast)
 	col.add_child(dismiss)
-	add_child(_toast)
+	_toast_stack.add_child(_toast)
 
 
 func _on_quarter_settled(quarter: int, ledger: Ledger) -> void:
@@ -467,3 +496,115 @@ func _refresh_legend() -> void:
 		l.text = tr(HudFormat.wait_band_text(level, th) if th.size() >= 3 else HudFormat.WAIT_LETTERS[level])
 		item.add_child(l)
 		_legend_row.add_child(item)
+
+
+# --- Milestone 4: tier badge, Tower report, award banner ------------------------------------
+
+## True while the Tower report window is open.
+func is_tower_report_open() -> bool:
+	return _report != null and _report.visible
+
+
+## Opens or closes the Tower report (same as the button or T).
+func set_tower_report(on: bool) -> void:
+	if _report_button == null or _report_button.button_pressed == on:
+		return
+	_report_button.button_pressed = on
+	_on_report_pressed()
+
+
+func _build_tier_ui() -> void:
+	_tier_bar = ProgressBar.new()
+	_tier_bar.max_value = 1.0
+	_tier_bar.show_percentage = false
+	_tier_bar.custom_minimum_size = Vector2(60, 10)
+	_tier_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_tier_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top_row.add_child(_tier_bar)
+	_top_row.move_child(_tier_bar, _tier_label.get_index() + 1)
+	_report_button = Button.new()
+	_report_button.text = tr("Tower report")
+	_report_button.toggle_mode = true
+	_report_button.focus_mode = Control.FOCUS_NONE
+	_report_button.tooltip_text = tr("Population and tier progress (T)")
+	_report_button.pressed.connect(_on_report_pressed)
+	_top_row.add_child(_report_button)
+	_top_row.move_child(_report_button, _tier_bar.get_index() + 1)
+	_report = PanelContainer.new()
+	_report.visible = false
+	_report.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_report.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_report.offset_top = 52.0
+	_report.custom_minimum_size = Vector2(380, 0)
+	_report.mouse_filter = Control.MOUSE_FILTER_STOP
+	_report.mouse_entered.connect(_pointer_entered)
+	_report.mouse_exited.connect(_pointer_exited)
+	_report.visibility_changed.connect(func() -> void:
+		if not _report.visible:
+			_pointer_exited())
+	var col := VBoxContainer.new()
+	_report.add_child(col)
+	_report_label = RichTextLabel.new()
+	_report_label.bbcode_enabled = true
+	_report_label.fit_content = true
+	_report_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(_report_label)
+	var close := Button.new()
+	close.text = tr("Close")
+	close.pressed.connect(func() -> void: set_tower_report(false))
+	col.add_child(close)
+	add_child(_report)
+	_banner = PanelContainer.new()
+	_banner.visible = false
+	_banner.mouse_filter = Control.MOUSE_FILTER_STOP
+	_banner.mouse_entered.connect(_pointer_entered)
+	_banner.mouse_exited.connect(_pointer_exited)
+	var bcol := VBoxContainer.new()
+	_banner.add_child(bcol)
+	_banner_label = Label.new()
+	_banner_label.add_theme_color_override("font_color", SELECT)
+	bcol.add_child(_banner_label)
+	var ok := Button.new()
+	ok.text = tr("Dismiss")
+	ok.pressed.connect(_dismiss_banner)
+	bcol.add_child(ok)
+	_toast_stack.add_child(_banner)  # stacks with the quarter toast, never overlaps it
+	_toast_stack.move_child(_banner, 0)
+
+
+func _on_report_pressed() -> void:
+	_report.visible = _report_button.button_pressed
+	if _report.visible:
+		_refresh_report(_sim.tier_progress())
+	tower_report_toggled.emit(_report.visible)
+
+
+func _refresh_report(prog: Dictionary) -> void:
+	var t := "[b]%s[/b]\n" % tr("Population by role")
+	for l: String in HudFormat.population_lines(_sim.last_census()):
+		t += l + "\n"
+	t += "\n[b]%s -> %s[/b]\n" % [tr(HudFormat.tier_badge(int(prog["tier"]))),
+			tr(HudFormat.tier_badge(int(prog["next_tier"]))) if int(prog["next_tier"]) > 0 else tr("max")]
+	for r: Dictionary in prog["rows"]:
+		var line := tr(HudFormat.requirement_line(r))
+		if String(r["id"]) == String(prog["nearest_unmet"]):
+			line = "> " + line
+		t += "[color=%s]%s[/color]\n" % [STATUS_COLORS.get(String(r["status"]), "#FFFFFF"), line]
+	t += "%s\n" % tr(HudFormat.tier_tooltip(prog))
+	var hint := HudFormat.nearest_unmet_text(prog)
+	if hint != "":
+		t += tr(hint) + "\n"
+	_report_label.text = t
+
+
+func _on_tier_changed(new_tier: int, grant: int) -> void:
+	_sim.set_speed(0)  # auto-pause so the award is seen
+	_banner_label.text = tr(HudFormat.tier_banner(new_tier, grant))
+	_banner.visible = true
+	_sim_dirty = true
+	_refresh_sim()
+
+
+func _dismiss_banner() -> void:
+	_banner.visible = false
+	_pointer_exited()

@@ -53,6 +53,7 @@ func test_build_unmet_keeps_pending_then_award_when_built() -> void:
 			"width": 4, "cost": 100, "floors": "above"})
 	var m := TowerModel.new(FacilityCatalog.from_dict(d))
 	m.place_many("floor", TowerFixtures.row(SimFixtures.LOBBY_X, 1, SimFixtures.LOBBY_W))
+	SimFixtures.add_stairs_chain(m, 1)  # security_active needs a public route from the lobby
 	var dd: Dictionary = PrestigeFixtures.small_dict()
 	(dd["tiers"] as Array)[1]["wait"] = null
 	var sim2: Simulation = PrestigeFixtures.make_sim(m, dd)

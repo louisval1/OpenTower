@@ -20,7 +20,7 @@ signal person_spawned(uid: int)
 signal person_removed(uid: int)
 signal lift_event(event: LiftEvent)  ## Every lift event, after the Simulation handled it (stats, tests, view effects).
 
-enum EvKind { SCHEDULE, LEG_START, LEG_END, PHASE_END, SERVED }
+enum EvKind { SCHEDULE, LEG_START, LEG_END, PHASE_END, SERVED, CLEANED }
 
 ## Queued simulation event (internal).
 class Ev extends RefCounted:
@@ -73,6 +73,7 @@ class Run extends RefCounted:
 	var lunch_seat: int = 0
 	var lunch_x: float = 0.0
 	var back: RoutePlanner.Route = null
+	var staff: bool = false  ## Planned with the staff graph (stairs and staff shafts).
 
 const _OPEN_END: float = 1.0e9  ## t1 of a lift segment whose end is not known yet.
 const _MAX_REPLANS: int = 3
@@ -150,9 +151,17 @@ func step_minute() -> void:
 			model.credit(_pending_grant)
 			settlement.record_grant(_pending_grant)
 			_pending_grant = 0
+	if mod == config.booking_minute:
+		_run_bookings(day)
+	if mod == config.shift_from:
+		_shift_start()
+	if mod == config.shift_to:
+		_shift_end(float(_now))
 	if prestige.loaded and mod == prestige.census_minute:
 		_take_census(day)
 	_process_events(_now)
+	if _in_shift(mod):
+		_dispatch_cleaners(float(_now))
 	lifts.run_minute(_now)
 	_handle_lift_events()
 	minute_ticked.emit(_now)
@@ -175,6 +184,8 @@ func sync_with_model() -> void:
 			_stairs_pools.erase(uid)
 			_seat_pools.erase(uid)
 	for uid: int in _persons.keys():
+		if not _persons.has(uid):
+			continue
 		var person: Person = _persons[uid] as Person
 		if not _live.has(person.home_uid):
 			_remove_person(uid)
@@ -334,7 +345,7 @@ func _schedule_day_events(p: Person, day: int, after_minute: int) -> void:
 func _run_tenancy(day: int) -> void:
 	for pl: TowerModel.Placement in model.placements():
 		var fsim: FacilitySim = _fsim(pl.def_id)
-		if not fsim.has_tenants() and not fsim.is_snack_bar():
+		if not fsim.has_tenants() and not fsim.is_snack_bar() and not fsim.is_hotel():
 			continue
 		var fs: FacilityState = _state_for(pl)
 		if not fsim.has_tenants() or fs.occupied:
@@ -364,6 +375,8 @@ func _move_in(pl: TowerModel.Placement, fs: FacilityState, fsim: FacilitySim) ->
 		p.home_uid = pl.uid
 		p.home_floor = pl.cell.y
 		p.home_x = pl.cell.x + (i + 0.5) * pl.width / float(fsim.occupants)
+		p.at_floor = p.home_floor
+		p.at_x = p.home_x
 		p.lane = p.uid % config.lane_count
 		p.loc = Person.Loc.HOME if p.role == "resident" else Person.Loc.OFFSITE
 		p.rest_since = float(_now)
@@ -399,7 +412,8 @@ func _settle_quarter(day: int) -> void:
 		if pl == null:
 			continue
 		var fsim: FacilitySim = _fsim(pl.def_id)
-		var grade: FacilityState.Grade = Evaluation.evaluate(fs, fsim.is_snack_bar(), config)
+		var grade: FacilityState.Grade = Evaluation.evaluate_hotel(fs, config) if fsim.is_hotel() \
+				else Evaluation.evaluate(fs, fsim.is_snack_bar(), config)
 		var leaves: bool = Evaluation.apply_streak(fs, grade, config)
 		if fsim.has_tenants():
 			rent_total += Settlement.rent_for(fsim.rent_per_quarter, fs.occupied_days, config.days_per_quarter)
@@ -468,7 +482,11 @@ func _count_roles() -> Dictionary:
 
 ## Hook for the hotel (Part A2): guests holding a booking tonight.
 func _guests_booked_tonight() -> int:
-	return 0
+	var n: int = 0
+	for fs: FacilityState in _states.values():
+		if fs.room == FacilityState.Room.BOOKED or fs.room == FacilityState.Room.OCCUPIED:
+			n += _fsim(fs.def_id).occupants
+	return n
 
 
 ## Quarter figures from the censuses so far: {size, mix} (mix NA with no population). `fallback_live`
@@ -509,6 +527,8 @@ func _build_met_map(row: PrestigeConfig.Row) -> Dictionary:
 	var present: Dictionary = {}
 	for pl: TowerModel.Placement in model.placements():
 		present[pl.def_id] = true
+	if present.has("security_post") and not security_active():
+		present.erase("security_post")
 	var out: Dictionary = {}
 	for b: String in row.build:
 		out[b] = present.has(b)
@@ -633,6 +653,8 @@ func _dispatch(ev: Ev) -> void:
 			_on_phase_end(p, ev)
 		EvKind.SERVED:
 			_on_served(p, ev)
+		EvKind.CLEANED:
+			_on_cleaned(p, ev)
 
 
 func _on_schedule(p: Person, label: String) -> void:
@@ -649,6 +671,12 @@ func _on_schedule(p: Person, label: String) -> void:
 		"lunch":
 			if p.loc == Person.Loc.HOME:
 				_lunch(p, t)
+		"checkin":
+			if p.guest_phase == 1:
+				_guest_trip(p, t, true)
+		"checkout":
+			if p.guest_phase == 2:
+				_guest_trip(p, t, false)
 
 
 func _begin_event(p: Person, t: float) -> FacilityState:
@@ -869,6 +897,10 @@ func _on_phase_end(p: Person, ev: Ev) -> void:
 	p.trip_id += 1
 	p.rest_since = ev.at
 	p.rest_rate_per_hour = _rest_rate(p)
+	if p.role == "guest":
+		_guest_done(p, ev.failed)
+	elif p.role == "staff":
+		_staff_done(p, ev.failed, float(_now))
 
 
 func _on_served(p: Person, ev: Ev) -> void:
@@ -917,6 +949,10 @@ func _abort_trip(p: Person, t: float) -> void:
 	p.loc = Person.Loc.OFFSITE
 	p.rest_since = t
 	p.rest_rate_per_hour = _rest_rate(p)
+	if p.role == "guest":
+		_guest_done(p, true)
+	elif p.role == "staff":
+		_staff_done(p, true, t)
 
 
 func _remove_person(uid: int) -> void:
@@ -928,6 +964,12 @@ func _remove_person(uid: int) -> void:
 	var fs: FacilityState = facility_state(p.home_uid)
 	if fs != null:
 		fs.tenants.erase(uid)
+	if p.role == "staff" and p.job != 0:
+		var jf: FacilityState = facility_state(p.job)
+		if jf != null:
+			jf.cleaner_uid = 0
+			if jf.room == FacilityState.Room.CLEANING:
+				jf.room = FacilityState.Room.DIRTY
 	_persons.erase(uid)
 	person_removed.emit(uid)
 
@@ -1063,6 +1105,7 @@ func _start_run(p: Person, route: RoutePlanner.Route, t0: float, complete: bool,
 	run.dest_floor = route.end_floor
 	run.dest_x = route.end_x
 	run.est_total = maxf(route.minutes, 0.001)
+	run.staff = p.role == "staff"
 	p.run = run
 	if go:
 		_run_legs(p, run, t0)
@@ -1139,7 +1182,7 @@ func _run_replan(p: Person, run: Run, t: float, floor_index: int, x: float) -> v
 	if run.replans > _MAX_REPLANS:
 		_run_finish(p, run, t, true)
 		return
-	var r: RoutePlanner.Route = planner.plan(floor_index, x, run.dest_floor, run.dest_x)
+	var r: RoutePlanner.Route = planner.plan(floor_index, x, run.dest_floor, run.dest_x, run.staff)
 	if not r.ok:
 		_run_finish(p, run, t, true)
 		return
@@ -1216,3 +1259,323 @@ func _handle_lift_events() -> void:
 					var leg3: RoutePlanner.Leg = run.legs[run.idx]
 					_run_replan(p, run, tf, e.floor, leg3.x0)
 	_enq_floor = 0
+
+
+# --- hotel, cleaning and security (spec m4 3.3 - 3.6) -----------------------------------
+
+## Stay state (FacilityState.Room) of a hotel room, or -1 when the placement has no state yet.
+func room_state(placement_uid: int) -> int:
+	var fs: FacilityState = facility_state(placement_uid)
+	return int(fs.room) if fs != null else -1
+
+
+## Rooms waiting for a cleaner (state DIRTY).
+func dirty_count() -> int:
+	var n: int = 0
+	for fs: FacilityState in _states.values():
+		if fs.room == FacilityState.Room.DIRTY:
+			n += 1
+	return n
+
+
+## Person uids of all cleaners (role "staff"), ascending.
+func cleaner_ids() -> Array[int]:
+	var out: Array[int] = []
+	for uid: int in _persons:
+		if (_persons[uid] as Person).role == "staff":
+			out.append(uid)
+	return out
+
+
+## Dirty rooms no staff route reaches (problem feed), ascending uid.
+func unservable_rooms() -> Array[int]:
+	var out: Array[int] = []
+	for uid: int in _sorted_keys(_states):
+		var fs: FacilityState = _states[uid] as FacilityState
+		if fs.room == FacilityState.Room.DIRTY and fs.unservable:
+			out.append(uid)
+	return out
+
+
+## Penthouse hook for the Critic (M6): the room is clean and vacant.
+func critic_ready(placement_uid: int) -> bool:
+	var fs: FacilityState = facility_state(placement_uid)
+	return fs != null and fs.room == FacilityState.Room.CLEAN and fs.tenants.is_empty()
+
+
+## True when a completed Security Post has a public route from the lobby (spec 3.6).
+func security_active() -> bool:
+	for pl: TowerModel.Placement in model.placements():
+		if pl.def_id == "security_post" and planner.is_reachable_from_street(pl):
+			return true
+	return false
+
+
+func _in_shift(mod: int) -> bool:
+	return mod >= config.shift_from and mod < config.shift_to
+
+
+## 16:00 booking roll for every hotel room (FH1).
+func _run_bookings(day: int) -> void:
+	var weekend: bool = config.is_weekend(day)
+	for pl: TowerModel.Placement in model.placements():
+		var fsim: FacilitySim = _fsim(pl.def_id)
+		if not fsim.is_hotel():
+			continue
+		var fs: FacilityState = _state_for(pl)
+		fs.unreachable = not planner.is_reachable_from_street(pl)
+		if fs.unreachable:
+			continue
+		var pct: int = config.booking_percent(int(fs.grade), weekend)
+		if SimHash.hash_range(config.rng_seed, pl.uid, day, config.booking_slot, 100) >= pct:
+			continue
+		fs.rolls_ok += 1
+		if fs.room != FacilityState.Room.CLEAN:
+			fs.lost_nights += 1
+			continue
+		fs.booked_nights += 1
+		fs.room = FacilityState.Room.BOOKED
+		_spawn_guests(pl, fs, fsim, day)
+	model.set_population(_persons.size())
+
+
+func _spawn_guests(pl: TowerModel.Placement, fs: FacilityState, fsim: FacilitySim, day: int) -> void:
+	var mpd: int = config.minutes_per_day
+	for i: int in range(fsim.occupants):
+		var p := Person.new()
+		p.uid = _next_person_uid
+		_next_person_uid += 1
+		p.role = "guest"
+		p.home_uid = pl.uid
+		p.home_floor = pl.cell.y
+		p.home_x = pl.cell.x + (i + 0.5) * pl.width / float(fsim.occupants)
+		p.lane = p.uid % config.lane_count
+		p.loc = Person.Loc.OFFSITE
+		p.stress = config.guest_start_stress
+		p.day_peak = p.stress
+		p.guest_phase = 1
+		p.rest_since = float(_now)
+		p.rest_rate_per_hour = _rest_rate(p)
+		_persons[p.uid] = p
+		fs.tenants.append(p.uid)
+		var cin := Ev.new()
+		cin.kind = EvKind.SCHEDULE
+		cin.person_uid = p.uid
+		cin.label = "checkin"
+		_enqueue(day * mpd + config.checkin_base + config.jitter(p.uid, day, 0, config.checkin_span), cin)
+		var cout := Ev.new()
+		cout.kind = EvKind.SCHEDULE
+		cout.person_uid = p.uid
+		cout.label = "checkout"
+		_enqueue((day + 1) * mpd + config.checkout_base + config.jitter(p.uid, day + 1, 1, config.checkout_span), cout)
+		person_spawned.emit(p.uid)
+
+
+func _guest_trip(p: Person, t: float, to_room: bool) -> void:
+	p.guest_phase = 1 if to_room else 3
+	_street_trip(p, t, to_room)
+	if p.trip == null:
+		_guest_done(p, true)  # no route: the trip failed on the spot
+
+
+## A guest trip ended (or failed). Check-in success makes the room OCCUPIED; check-out posts the stay.
+func _guest_done(p: Person, failed: bool) -> void:
+	var fs: FacilityState = facility_state(p.home_uid)
+	if p.guest_phase == 1:
+		if failed or fs == null:
+			if fs != null:
+				fs.failed_checkins += 1
+			_guest_leave(p, fs)
+			if fs != null and fs.tenants.is_empty() and fs.room == FacilityState.Room.BOOKED:
+				fs.room = FacilityState.Room.CLEAN
+			return
+		p.guest_phase = 2
+		p.loc = Person.Loc.OFFSITE  # in the room: not drawn
+		if fs.room == FacilityState.Room.BOOKED:
+			fs.room = FacilityState.Room.OCCUPIED
+	elif p.guest_phase == 3:
+		if fs != null and fs.room == FacilityState.Room.OCCUPIED:
+			var price: int = _fsim(fs.def_id).price_per_night
+			settlement.record_hotel_stay(price)
+			fs.completed_stays += 1
+			fs.room = FacilityState.Room.DIRTY
+			fs.unservable = false
+		_guest_leave(p, fs)
+
+
+func _guest_leave(p: Person, fs: FacilityState) -> void:
+	if fs != null and p.day_trips > 0:
+		fs.samples += 1
+		fs.peak_sum += p.day_peak
+	_remove_person(p.uid)
+	model.set_population(_persons.size())
+
+
+func _shift_start() -> void:
+	for uid: int in _persons:
+		var p: Person = _persons[uid] as Person
+		if p.role == "staff" and p.trip == null:
+			p.loc = Person.Loc.HOME
+			p.at_floor = p.home_floor
+			p.at_x = p.home_x
+
+
+func _shift_end(t: float) -> void:
+	_enq_floor = _now + 1
+	for uid: int in _persons.keys():
+		var p: Person = _persons[uid] as Person
+		if p.role != "staff" or p.trip != null or p.job_phase != 0:
+			continue
+		if _staff_at_home(p):
+			p.loc = Person.Loc.OFFSITE
+		else:
+			_staff_go_home(p, t)
+	_enq_floor = 0
+
+
+func _staff_at_home(p: Person) -> bool:
+	return p.at_floor == p.home_floor and absf(p.at_x - p.home_x) < 0.01
+
+
+func _staff_teleport_home(p: Person) -> void:
+	p.at_floor = p.home_floor
+	p.at_x = p.home_x
+	p.job = 0
+	p.job_phase = 0
+	p.loc = Person.Loc.HOME if _in_shift(_now % config.minutes_per_day) else Person.Loc.OFFSITE
+
+
+func _staff_go_home(p: Person, t: float) -> void:
+	var route: RoutePlanner.Route = planner.plan(p.at_floor, p.at_x, p.home_floor, p.home_x, true)
+	if not route.ok:
+		_staff_teleport_home(p)
+		return
+	_staff_trip(p, route, t, 3)
+
+
+func _staff_trip(p: Person, route: RoutePlanner.Route, t: float, phase: int) -> void:
+	p.job_phase = phase
+	_begin_event(p, t)
+	var trip := Person.Trip.new()
+	p.trip = trip
+	p.trip_id += 1
+	if route.lift_legs > 0:
+		_start_run(p, route, t, true, false)
+		return
+	var ph: Phase = _walk_route(trip, route, t)
+	if trip.segs.is_empty():
+		trip.add(Person.State.WALKING, t, t, route.start_floor, route.start_x, route.end_x)
+	_emit_phase(p, ph, t, ph.t_end, true, false)
+
+
+## Each shift minute: idle cleaners (uid order) take the nearest unassigned dirty room (floor distance,
+## then x distance, then room uid) that a staff route reaches; with no job they walk home.
+func _dispatch_cleaners(t: float) -> void:
+	var idle: Array[Person] = []
+	for uid: int in _persons:
+		var p: Person = _persons[uid] as Person
+		if p.role == "staff" and p.trip == null and p.job_phase == 0 and p.loc == Person.Loc.HOME:
+			idle.append(p)
+	if idle.is_empty():
+		return
+	var dirty: Array[FacilityState] = []
+	for uid: int in _sorted_keys(_states):
+		var fs: FacilityState = _states[uid] as FacilityState
+		if fs.room == FacilityState.Room.DIRTY and fs.cleaner_uid == 0 and _live.has(uid):
+			fs.unservable = true
+			dirty.append(fs)
+	_enq_floor = _now + 1
+	for p: Person in idle:
+		var best: FacilityState = null
+		var best_df: float = INF
+		var best_dx: float = INF
+		var best_route: RoutePlanner.Route = null
+		for fs: FacilityState in dirty:
+			if fs.cleaner_uid != 0:
+				continue
+			var pl: TowerModel.Placement = _live[fs.uid] as TowerModel.Placement
+			var ax: float = RoutePlanner.anchor_x(pl)
+			var route: RoutePlanner.Route = planner.plan(p.at_floor, p.at_x, pl.cell.y, ax, true)
+			if not route.ok:
+				continue
+			fs.unservable = false
+			var df: float = absf(float(pl.cell.y - p.at_floor))
+			var dx: float = absf(ax - p.at_x)
+			if best == null or df < best_df or (df == best_df and dx < best_dx):
+				best = fs
+				best_df = df
+				best_dx = dx
+				best_route = route
+		if best != null:
+			best.cleaner_uid = p.uid
+			p.job = best.uid
+			_staff_trip(p, best_route, t, 1)
+		elif not _staff_at_home(p):
+			_staff_go_home(p, t)
+	_enq_floor = 0
+
+
+## A staff trip ended (or failed or was aborted).
+func _staff_done(p: Person, failed: bool, t: float) -> void:
+	var job_fs: FacilityState = facility_state(p.job) if p.job != 0 else null
+	var in_shift: bool = _in_shift(_now % config.minutes_per_day)
+	if p.job_phase == 3:
+		if failed:
+			_staff_teleport_home(p)
+			return
+		p.at_floor = p.home_floor
+		p.at_x = p.home_x
+		p.job_phase = 0
+		p.loc = Person.Loc.HOME if in_shift else Person.Loc.OFFSITE
+		return
+	# phase 1 (to the room) or 2 (cleaning, aborted)
+	if failed or job_fs == null or (p.job_phase == 1 and job_fs.room != FacilityState.Room.DIRTY):
+		if job_fs != null:
+			job_fs.cleaner_uid = 0
+			if job_fs.room == FacilityState.Room.CLEANING:
+				job_fs.room = FacilityState.Room.DIRTY
+		_staff_teleport_home(p)
+		return
+	var pl: TowerModel.Placement = _live.get(p.job, null) as TowerModel.Placement
+	if pl == null:
+		_staff_teleport_home(p)
+		return
+	p.at_floor = pl.cell.y
+	p.at_x = RoutePlanner.anchor_x(pl)
+	job_fs.room = FacilityState.Room.CLEANING
+	p.job_phase = 2
+	var finish: float = t + float(_fsim(job_fs.def_id).clean_minutes)
+	var trip := Person.Trip.new()
+	trip.add(Person.State.USING, t, finish, pl.cell.y, p.at_x, p.at_x, pl.uid)
+	p.trip = trip
+	p.trip_id += 1
+	var ev := Ev.new()
+	ev.kind = EvKind.CLEANED
+	ev.person_uid = p.uid
+	ev.trip_id = p.trip_id
+	ev.at = finish
+	_enqueue(_ceil_minute(finish), ev)
+
+
+func _on_cleaned(p: Person, ev: Ev) -> void:
+	var fs: FacilityState = facility_state(p.job)
+	if fs != null and fs.room == FacilityState.Room.CLEANING:
+		fs.room = FacilityState.Room.CLEAN
+		fs.cleaner_uid = 0
+	var crew: FacilityState = facility_state(p.home_uid)
+	if crew != null:
+		crew.completed += 1
+	p.trip = null
+	p.trip_id += 1
+	p.job = 0
+	p.job_phase = 0
+	p.rest_since = ev.at
+	p.rest_rate_per_hour = _rest_rate(p)
+	var in_shift: bool = _in_shift(_now % config.minutes_per_day)
+	p.loc = Person.Loc.HOME if in_shift else Person.Loc.OFFSITE
+	if not in_shift:
+		p.loc = Person.Loc.HOME  # still away from the crew room: walks home below
+		if _staff_at_home(p):
+			p.loc = Person.Loc.OFFSITE
+		else:
+			_staff_go_home(p, float(_now))

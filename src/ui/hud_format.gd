@@ -230,3 +230,91 @@ static func car_change_text(delta: int, car_cost: int, refund_ratio: float) -> S
 	if delta < 0:
 		return "Removed %d %s, refund %s" % [n, noun, money(floori(n * car_cost * refund_ratio))]
 	return ""
+
+
+# --- Milestone 4: prestige tiers and Tower report ------------------------------------------
+
+const ROMAN: Array[String] = ["-", "I", "II", "III", "IV", "V"]
+
+
+## Top-bar badge text: "Tier II" (tiers 1 to 5; anything else is clamped).
+static func tier_badge(tier: int) -> String:
+	return "Tier %s" % ROMAN[clampi(tier, 1, 5)]
+
+
+## Badge tooltip: "Holding 1 of 2 quarters toward Tier III" or "Top tier reached".
+static func tier_tooltip(progress: Dictionary) -> String:
+	if int(progress.get("next_tier", 0)) <= 0:
+		return "Top tier reached"
+	return "Holding %d of %d quarters toward %s" % [int(progress["hold_count"]), int(progress["hold_needed"]),
+			tier_badge(int(progress["next_tier"]))]
+
+
+## Fraction of met requirement rows, 0..1 (the badge progress bar); 1 when maxed or no rows.
+static func tier_meter_fraction(progress: Dictionary) -> float:
+	var rows: Array = progress.get("rows", [])
+	if int(progress.get("next_tier", 0)) <= 0 or rows.is_empty():
+		return 1.0
+	var met: int = 0
+	for r: Dictionary in rows:
+		if bool(r["met"]):
+			met += 1
+	return float(met) / float(rows.size())
+
+
+## Colour-independent status marker: green "OK", amber "NEAR", red "NO" (shown with the colour).
+static func status_mark(status: String) -> String:
+	match status:
+		"green": return "OK"
+		"amber": return "NEAR"
+	return "NO"
+
+
+## Value text for a requirement row: size as a count, content and mix as percent, wait in seconds,
+## build items as "built" / "missing". `value` is a row's current or target; `na` shows "n/a".
+static func requirement_value(row_id: String, value: float, na: bool = false) -> String:
+	if na:
+		return "n/a"
+	if row_id.begins_with("build:"):
+		return "built" if value >= 1.0 else "missing"
+	match row_id:
+		"content", "mix": return "%d%%" % roundi(value * 100.0)
+		"wait": return "%d s" % roundi(value)
+	return "%d" % roundi(value)
+
+
+## One requirement line: "[OK] Population 120 / 100" ("<=" for lower-is-better rows).
+static func requirement_line(row: Dictionary) -> String:
+	var id: String = String(row["id"])
+	var label: String = String(row["label"])
+	if id.begins_with("build:"):
+		return "[%s] Build: %s - %s" % [status_mark(String(row["status"])), label,
+				requirement_value(id, float(row["current"]))]
+	var cmp: String = "/" if bool(row["higher_is_better"]) else "max"
+	return "[%s] %s %s %s %s" % [status_mark(String(row["status"])), label,
+			requirement_value(id, float(row["current"]), bool(row["na"])), cmp,
+			requirement_value(id, float(row["target"]))]
+
+
+## Hint naming the nearest unmet row, or "" when none: "Nearest: Peak wait (s)".
+static func nearest_unmet_text(progress: Dictionary) -> String:
+	var id: String = String(progress.get("nearest_unmet", ""))
+	if id == "":
+		return ""
+	for r: Dictionary in progress.get("rows", []):
+		if String(r["id"]) == id:
+			return "Nearest: %s" % String(r["label"])
+	return "Nearest: %s" % id
+
+
+## Population by role lines from a census dict (worker, resident, guest, visitor), staff excluded.
+static func population_lines(census: Dictionary) -> PackedStringArray:
+	var out := PackedStringArray()
+	for k: String in ["worker", "resident", "guest", "visitor"]:
+		out.append("%s: %d" % [k.capitalize(), int(census.get(k, 0))])
+	return out
+
+
+## Banner text for an award: "Tier III reached, grant $50,000".
+static func tier_banner(tier: int, grant: int) -> String:
+	return "%s reached, grant %s" % [tier_badge(tier), money(grant)]
