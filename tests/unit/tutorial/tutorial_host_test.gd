@@ -82,7 +82,8 @@ func test_probe_is_inert_until_help() -> void:
 func test_hud_signals_feed_probe() -> void:
 	_host.on_help_requested()
 	_events.clear()
-	_hud.camera_moved.emit(Rect2())
+	_settle_camera()
+	_hud.camera_moved.emit(Rect2(0, 0, 100, 100))
 	_hud.lift_overlay_toggled.emit(true)
 	_hud.tower_report_toggled.emit(true)
 	assert_array(_events).contains_exactly(["camera_moved", "lift_overlay_toggled", "tower_report_toggled"])
@@ -112,3 +113,55 @@ func test_build_controller_emits_placement_signals() -> void:
 	assert_array(got).has_size(2)
 	assert_array(got[0]).contains_exactly(["floor", Vector2i(5, 3), 3])
 	assert_array(got[1]).contains_exactly(["floor", TowerModel.result_text(TowerModel.Result.NOTHING_THERE)])
+
+
+# --- camera gate -----------------------------------------------------------------------------------
+
+func _settle_camera() -> void:
+	_host.camera_tick(float(_host.config.globals["camera_settle_s"]) + 0.1)
+
+
+func test_camera_layout_settle_is_ignored() -> void:
+	_host.on_help_requested()
+	_events.clear()
+	_hud.camera_moved.emit(Rect2(0, 0, 100, 100))  # first-frame layout
+	_host.camera_tick(0.3)
+	_hud.camera_moved.emit(Rect2(0, 0, 120, 100))  # zoom settling restarts the window
+	_host.camera_tick(0.3)
+	assert_bool(_host.is_camera_armed()).is_false()
+	_hud.camera_moved.emit(Rect2(0, 0, 130, 100))
+	assert_array(_events).is_empty()
+
+
+func test_camera_real_pan_after_settle_is_forwarded() -> void:
+	_host.on_help_requested()
+	_hud.camera_moved.emit(Rect2(0, 0, 100, 100))
+	_settle_camera()
+	assert_bool(_host.is_camera_armed()).is_true()
+	_events.clear()
+	_hud.camera_moved.emit(Rect2(1, 0, 100, 100))  # within epsilon
+	assert_array(_events).is_empty()
+	_hud.camera_moved.emit(Rect2(200, 0, 100, 100))
+	assert_array(_events).contains_exactly(["camera_moved"])
+
+
+func test_camera_suppressed_pan_is_ignored_and_window_restarts() -> void:
+	_host.on_help_requested()
+	_hud.camera_moved.emit(Rect2(0, 0, 100, 100))
+	_settle_camera()
+	_events.clear()
+	_host.suppress_camera(true)
+	_hud.camera_moved.emit(Rect2(500, 0, 100, 100))  # the layer's own pan
+	_host.suppress_camera(false)
+	_hud.camera_moved.emit(Rect2(510, 0, 100, 100))  # tail of the pan, window not yet re-settled
+	assert_array(_events).is_empty()
+	_settle_camera()
+	_hud.camera_moved.emit(Rect2(515, 0, 100, 100))  # within epsilon of the new settled rect
+	assert_array(_events).is_empty()
+	_hud.camera_moved.emit(Rect2(900, 0, 100, 100))
+	assert_array(_events).contains_exactly(["camera_moved"])
+
+
+func test_camera_not_armed_until_step_shown() -> void:
+	_settle_camera()  # guide not started: no step shown
+	assert_bool(_host.is_camera_armed()).is_false()
