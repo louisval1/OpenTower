@@ -89,7 +89,7 @@ func test_out_of_lot_facility_right_edge_uses_width() -> void:
 func test_out_of_lot_floor_limits() -> void:
 	var m: TowerModel = TowerFixtures.make_model()
 	assert_int(m.check_place("floor", Vector2i(LX, TowerGrid.MAX_FLOOR + 1))).is_equal(R.OUT_OF_LOT)
-	assert_int(m.check_place("kiosk", Vector2i(LX, -1))).is_equal(R.OUT_OF_LOT)
+	assert_int(m.check_place("kiosk", Vector2i(LX, -11))).is_equal(R.OUT_OF_LOT)
 
 
 func test_tall_facility_top_must_fit_below_max_floor() -> void:

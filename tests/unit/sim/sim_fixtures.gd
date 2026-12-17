@@ -21,7 +21,7 @@ static func catalog_dict(funds: int = START_FUNDS) -> Dictionary:
 		"tabs": [{"id": "structure", "name": "Structure"}],
 		"facilities": [
 			{"id": "lobby", "kind": "structure", "tab": "structure", "cost": 300, "floors": "ground"},
-			{"id": "floor", "kind": "structure", "tab": "structure", "cost": 150, "floors": "above"},
+			{"id": "floor", "kind": "structure", "tab": "structure", "cost": 150, "floors": "any"},
 			{"id": "sky_lobby", "kind": "structure", "tab": "structure", "tier": 3, "cost": 400, "floors": "sky",
 					"sim": {"upkeep_per_cell_per_quarter": 2}},
 			{"id": "office", "kind": "facility", "tab": "structure", "width": OFFICE_W, "cost": 18000,
