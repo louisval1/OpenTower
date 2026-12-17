@@ -10,7 +10,7 @@
 
 Tower-building management sim in a 2D side view. Start with an empty lot and a ground-floor lobby;
 build up (and later down), fill floors with offices, homes, hotels, shops and services, connect
-them with stairs and lifts, and keep thousands of simulated people moving. Population and services
+them with stairs and lifts, and keep thousands of simulated people moving. Population, service quality and a balanced mix of tenants
 raise the tower's **Prestige** tier, which unlocks new facilities, up to the crowning **Landmark**.
 
 ## 2. Perspective and camera — approved (2D, 2026-12-17)
@@ -48,17 +48,27 @@ ground and 10 below. Godot 2D nodes, Compatibility renderer.
 | III | Express Lift | 6 | Full height; stops only at lobbies and sky lobbies |
 | III | Clinic, Recycling Plant, Car Park | 24 / 24 / 14 | Required services for tier IV |
 | IV | Transit Hub (underground, 3 floors tall) | 30 | Required for tier V; brings commuters |
-| V | **Landmark: Sky Garden** (top floor, 4 floors tall) | 28 | Completing it at the top of a full-height tier V tower earns **Landmark** status |
+| V | **Landmark: Sky Garden** (floor 50 or higher, 4 floors tall) | 28 | Completing it with an Express Lift stop, under the §5 conditions, earns **Landmark** status |
 
 ## 5. Prestige tiers — draft
 
-| Tier | Population | Also needs |
-|---|---|---|
-| II | 300 | — |
-| III | 1,000 | Security Post |
-| IV | 5,000 | Penthouse, a good Critic visit, Clinic, Recycling Plant |
-| V | 10,000 | Transit Hub |
-| Landmark | 15,000 | Sky Garden on the top floor of a 100-floor tower |
+A tier is earned by meeting **Size** (population), **Standing** (quality) and **Build** (required
+facilities) together, and the Size and Standing numbers must hold for **2 consecutive quarters**
+(no one-quarter spikes). Terms: **Content** = share of facilities with a green evaluation (§3);
+**Wait** = average lift wait in seconds over the peak hours; **Mix** = no single role (worker,
+resident, guest, visitor) exceeds the stated share of population.
+
+| Tier | Size (population) | Standing | Build |
+|---|---|---|---|
+| II | 250 | Content >= 50 % | — |
+| III | 1,200 | Content >= 60 %, Wait <= 60 s | Security Post |
+| IV | 4,000 | Content >= 70 %, Wait <= 50 s, Mix: no role above 60 % | Penthouse with a good Critic visit, Clinic, Recycling Plant |
+| V | 8,500 | Content >= 75 %, Wait <= 45 s, Mix: no role above 50 % | Transit Hub, at least 1 Sky Lobby |
+
+**Landmark (Sky Garden).** Requires tier V held, plus: population >= 11,000 and Content >= 80 %
+for 4 consecutive quarters; at least 3 Sky Lobbies; and a Sky Garden built on **floor 50 or
+higher** with an Express Lift stop on its floor. It need not be the top floor and the tower
+need not be 100 floors tall (the lot still allows 100). All numbers are tunable in data, not code.
 
 ## 6. People, schedules and stress — draft
 
