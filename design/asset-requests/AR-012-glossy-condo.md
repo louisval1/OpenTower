@@ -1,0 +1,9 @@
+# AR-012: Glossy 3D Condo (tier III apartment, 8 cells)
+
+- **Status:** in progress
+- **Room batch 2026-12-17:** Delivered l3p2–l3p4 as opaque 512×256 RGB PNGs. Accepted l3p1 unchanged. Wall tints approximate. Glow masks and icons remain pending.
+- **Intended use:** `condo` facility (8 cells wide x 1 floor, 8 occupants, sold like an apartment, tier III). In the Glossy 3D style (design/art-bible.md), same rules as AR-005: interior cutaway, straight-on orthographic, 64 px/m, key light upper left, one flattened fully opaque PNG per variant at exact slot size, 110 px walking band clear, 10-15 props, one story prop, no text, no people, no crimson or royal blue walls. A condo is more luxurious than the tier I apartment: designer furniture, floor-to-ceiling window with skyline, marble kitchen island, art, plants. It is narrow (512 px), so make it dense with life rather than empty.
+- **Dimensions:** 512 x 256 px.
+- **Naming and folders:** `assets/sprites/glossy/rooms/env_condo_<id>_512.png`; glow masks `env_condo_<id>_512_glow.png` beside it (same size, additive on opaque black, lit areas only: window light, lamps, TV, kitchen pendants; tuned to the night tint about 0.40/0.44/0.60, peak ~75%); icons `assets/sprites/glossy/ui/ui_btn_build_condo_<normal|hover|disabled>_64.png` (rounded tile, 4 px margin, literal: a modern tower block with balcony lights, same tile style as the other living icons).
+- **Variants (4):** l3p1 warm greige wall with skyline window and sectional sofa, story prop a floor lamp and cello; l3p2 sage wall with kitchen island and pendant lights, story prop a bonsai; l3p3 soft plum-grey wall, home office nook and bookshelf wall, story prop a globe bar; l3p4 sand wall, bedroom loft with a bed and balcony plants, story prop a telescope. Each with a distinct layout.
+- **Deliver:** 4 rooms + 4 glow masks + 3 icons. Generate one variant first, look at it, fix, then continue. Verify sizes and opacity before reporting.
