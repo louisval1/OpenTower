@@ -16,6 +16,7 @@ const EVIDENCE_QUEUE_MIN_WAITING := 8  ## people queuing at once before the queu
 var model: TowerModel
 var catalog: FacilityCatalog
 var sim: Simulation
+var _audio_hooks: AudioHooks  ## Keeps the audio signal wiring alive.
 var _people_view: PeopleView
 var _lift_view: LiftView
 
@@ -48,6 +49,7 @@ func _ready() -> void:
 	_people_view.setup(sim, _camera)
 	_view.bind_dirty(func(uid: int) -> bool: return sim.room_state(uid) == FacilityState.Room.DIRTY, sim.minute_ticked)
 	_hud.bind_simulation(sim)
+	_audio_hooks = AudioHooks.bind(Audio, _controller, model, sim, _hud)
 	_controller.shaft_selected.connect(_hud.show_shaft)
 
 	_hud.item_chosen.connect(func(id: String) -> void: _controller.select_tool(BuildController.Tool.PLACE, id))
