@@ -28,6 +28,11 @@ signal pinch_step(step: int, centroid: Vector2)
 
 var slop_px: float = 10.0
 var tap_max_ms: int = 350
+## Largest real gap one clock() call may add. A slow frame (software GL, hi-dpi web canvas) delays the
+## touch-up event by the whole frame, which would turn a quick tap into a 'long' one.
+var max_gap_ms: int = 100
+var _clock_ms: int = 0
+var _clock_last_real: int = -1
 var long_press_ms: int = 450
 var long_press_ring_show_ms: int = 150
 var zoom_in_ratio: float = 1.30
@@ -65,6 +70,7 @@ static func load_from_file(path: String) -> TouchGestureRouter:
 func configure(d: Dictionary) -> void:
 	slop_px = float(d.get("slop_px", slop_px))
 	tap_max_ms = int(d.get("tap_max_ms", tap_max_ms))
+	max_gap_ms = int(d.get("max_gap_ms", max_gap_ms))
 	long_press_ms = int(d.get("long_press_ms", long_press_ms))
 	long_press_ring_show_ms = int(d.get("long_press_ring_show_ms", long_press_ring_show_ms))
 	zoom_in_ratio = float(d.get("pinch_zoom_in_ratio", zoom_in_ratio))
@@ -100,6 +106,14 @@ func handle_event(event: InputEvent, t_ms: int) -> bool:
 		touch_move(sd.index, sd.position, t_ms)
 		return true
 	return false
+
+
+## Stall-tolerant gesture clock: feed it Time.get_ticks_msec(); gaps over max_gap_ms are clamped.
+func clock(real_ms: int) -> int:
+	if _clock_last_real >= 0:
+		_clock_ms += clampi(real_ms - _clock_last_real, 0, max_gap_ms)
+	_clock_last_real = real_ms
+	return _clock_ms
 
 
 ## Finger landed.

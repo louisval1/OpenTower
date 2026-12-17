@@ -131,3 +131,18 @@ func test_tab_lock_reason() -> void:
 	assert_str(BuildTab.lock_reason_for(2, 1)).is_equal("Tier II")
 	assert_str(BuildTab.lock_reason_for(1, 1)).is_equal("")
 	assert_str(BuildTab.lock_reason_for(99, 1)).is_equal("")
+
+
+func test_hold_clock_ignores_a_stalled_frame() -> void:
+	# One 600 ms web hitch between a quick tap's press and release must not reach LONG_PRESS_S.
+	var h := BuildCard.advance_hold(0.0, 0.6)
+	assert_float(h).is_less(CardDetailPopup.LONG_PRESS_S)
+	assert_float(h).is_equal(BuildCard.HOLD_MAX_STEP_S)
+
+
+func test_hold_clock_idle_and_real_hold() -> void:
+	assert_float(BuildCard.advance_hold(-1.0, 1.0)).is_equal(-1.0)
+	var h := 0.0
+	for i in 30:
+		h = BuildCard.advance_hold(h, 1.0 / 60.0)
+	assert_float(h).is_greater(CardDetailPopup.LONG_PRESS_S)

@@ -244,7 +244,18 @@ func _layout_navigation() -> void:
 	if _bottom_bar != null and _bottom_bar.is_inside_tree():
 		bar_top = _bottom_bar.global_position.y if _bottom_bar.size.y > 0.0 else vp.y
 	_minimap.layout(vp, bar_top)
-	_ruler.layout(vp, 88.0, vp.y - _minimap.position.y + Minimap.DOCK_GAP)
+	var bar_bottom := _top_bar.position.y + _top_bar.size.y if _top_bar != null else 0.0
+	_ruler.layout(vp, LayoutMetrics.ruler_top(bar_bottom), vp.y - _minimap.position.y + Minimap.DOCK_GAP)
+	_layout_touch()
+
+
+## Actual rects of the floor ruler and minimap (empty when hidden), reserved by LayoutMetrics.compute.
+func _nav_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for c: Control in [_ruler, _minimap]:
+		if c != null and c.visible:
+			out.append(Rect2(c.position, c.size))
+	return out
 
 
 func _nav_problems() -> Dictionary:
@@ -417,7 +428,7 @@ func _layout_touch() -> void:
 	var bar_h := _bottom_bar.size.y if _bottom_bar != null else 0.0
 	var top_h := maxf(_top_bar_height(), LayoutMetrics.TOP_BAR_MIN)
 	var m := LayoutMetrics.compute(vp, LayoutMetrics.display_insets(), {"top_h": top_h, "bottom_h": bar_h,
-			"cluster": cs, "left_handed": left_handed, "card": Vector2(CARD_WIDTH, 4000.0), "rail_w": TOOL_RAIL_W})
+			"cluster": cs, "left_handed": left_handed, "reserved": _nav_rects(), "card": Vector2(CARD_WIDTH, 4000.0), "rail_w": TOOL_RAIL_W})
 	_cluster.position = (m["cluster"] as Rect2).position
 	if _bottom_bar != null:  # span the safe rect, not the anchor rect (no gap on the right)
 		var off := LayoutMetrics.bar_offsets(LayoutMetrics.display_insets())
@@ -481,6 +492,9 @@ func _build_top_bar() -> void:
 	_top_row2.visible = false
 	stack.add_child(_top_row2)
 	bar.resized.connect(_layout_rail)
+	bar.resized.connect(func() -> void:
+		if _ruler != null:
+			_layout_navigation())
 	var title := Label.new()
 	title.text = tr("OpenTower")
 	title.theme_type_variation = ThemeBuilder.HUD_BRAND
@@ -503,8 +517,8 @@ func _build_top_bar() -> void:
 	_funds_label = Label.new()
 	_pop_label = Label.new()
 	_tier_label = Label.new()
-	_funds_label.clip_text = true
-	_funds_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_funds_label.clip_text = false  # funds are never truncated; the plate grows instead
+	_funds_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	_funds_plate = _stat_plate("Funds", _funds_label, 128.0)
 	_pop_plate = _stat_plate("Population", _pop_label, 84.0)
 	_make_inspectable(_funds_plate, &"funds")
@@ -1434,7 +1448,7 @@ func _move_buttons_to_row2(on: bool) -> void:
 	if _top_row2 == null:
 		return
 	var btns: Array[Control] = []
-	for b: Control in [_lift_button, _report_button, _fin_button]:
+	for b: Control in [_help_button, _lift_button, _report_button, _fin_button]:
 		if b != null:
 			btns.append(b)
 	if on:

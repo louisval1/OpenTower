@@ -103,11 +103,22 @@ static func compute(viewport_size: Vector2, insets: Dictionary, p: Dictionary = 
 	var cluster_x := safe.position.x if left_handed else safe.end.x - cs.x
 	var cluster := Rect2(Vector2(cluster_x, free_bottom - cs.y), cs)
 	out["cluster"] = cluster
+	# Right-edge docks (floor ruler, minimap): the cluster and card keep left of them, never under them.
+	var right_limit := safe.end.x
+	var reserved: Array = p.get("reserved", [])
+	for rr in reserved:
+		var rect: Rect2 = rr
+		if rect.size.x > 0.0 and rect.size.y > 0.0 and rect.end.x > safe.end.x - safe.size.x * 0.5:
+			right_limit = minf(right_limit, rect.position.x - GAP)
+	if not left_handed:
+		cluster.position.x = right_limit - cs.x
+		out["cluster"] = cluster
+	out["reserved"] = reserved
 	var want: Vector2 = p.get("card", Vector2.ZERO)
 	if want != Vector2.ZERO:
 		var rail_w: float = float(p.get("rail_w", 0.0))
-		var w := minf(want.x, safe.size.x - rail_w - GAP)
-		var card_left := safe.end.x - w
+		var w := minf(want.x, right_limit - safe.position.x - rail_w - GAP)
+		var card_left := right_limit - w
 		var limit := free_bottom
 		# The cluster owns the right corner unless left-handed; stack the card above it then.
 		if not left_handed and cs.y > 0.0:
@@ -137,6 +148,14 @@ static func rail_top(top_bar_bottom: float) -> float:
 	return maxf(RAIL_MIN_TOP, top_bar_bottom + GAP)
 
 
-## Funds plate minimum width: narrower in the compact bar (the value label ellipsizes).
+## Funds plate minimum width; the value label never ellipsizes, so the plate also grows with the text.
 static func funds_plate_w(compact: bool) -> float:
-	return 88.0 if compact else 128.0
+	return 120.0 if compact else 128.0
+
+
+## Top of the floor ruler: below the top bar (`top_bar_bottom`), never above `RULER_MIN_TOP`.
+const RULER_MIN_TOP: float = 88.0
+
+
+static func ruler_top(top_bar_bottom: float) -> float:
+	return maxf(RULER_MIN_TOP, top_bar_bottom + GAP)
