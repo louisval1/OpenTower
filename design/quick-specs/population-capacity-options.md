@@ -1,5 +1,7 @@
 # Population capacity options (tier V 8,500, Landmark 11,000)
 
+> **DECIDED: option C (condo plus Landmark 9,500), 2026-12-17, by Tsuda.** Tier V stays 8,500; other gates unchanged. Propagated to GDD.md (sections 4, 5) and loops/core-loops.md (0.3 C-8, 3.5, 4.3, 4.4, 4.6, OQ-1). The 11,000 figures below are the original analysis, kept as history.
+
 ## Finding
 6,870 (`production/perf/after-sim.md`) is a bench value: 348 offices x30 + 68 apts x10 scaled in memory, not what `facilities.json` allows. Shipped densities: office 9 wide x6 = 0.67/cell, apartment 14 x2 = 0.14/cell, hotel double 6 x2 = 0.33/cell.
 Model: lot 120 cells x 100 floors, minus 8 (shafts) and 6 (stairs) = 106 usable; 15% for food, lobbies, services, so P = 100 x 106 x 0.85 = **9,010 pop cells**.

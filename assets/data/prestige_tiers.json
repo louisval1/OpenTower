@@ -5,7 +5,8 @@
 	"peak_windows": [{"from": 420, "to": 570}, {"from": 990, "to": 1110}],
 	"finance_history_quarters": 12,
 	"flat_band": 0.02,
-	"content_types": ["office", "apartment", "snack_bar", "hotel_single", "hotel_double", "hotel_penthouse", "cleaning_crew"],
+	"content_types": ["office", "apartment", "condo", "snack_bar", "hotel_single", "hotel_double", "hotel_penthouse", "cleaning_crew"],
+	"landmark_population": 9500,
 	"tiers": [
 		{"tier": 2, "size": 250, "content": 0.50, "wait": null, "mix": null, "build": [], "grant": 150000},
 		{"tier": 3, "size": 1200, "content": 0.60, "wait": 60, "mix": null, "build": ["security_post"], "grant": 400000},
