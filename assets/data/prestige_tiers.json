@@ -1,0 +1,15 @@
+{
+	"tier_hold_quarters": 2,
+	"census_minute": 1320,
+	"amber_band": {"size_frac": 0.85, "content_pts": 0.10, "wait_mult": 1.25, "mix_pts": 0.05},
+	"peak_windows": [{"from": 420, "to": 570}, {"from": 990, "to": 1110}],
+	"finance_history_quarters": 12,
+	"flat_band": 0.02,
+	"content_types": ["office", "apartment", "snack_bar", "hotel_single", "hotel_double", "hotel_penthouse", "cleaning_crew"],
+	"tiers": [
+		{"tier": 2, "size": 250, "content": 0.50, "wait": null, "mix": null, "build": [], "grant": 150000},
+		{"tier": 3, "size": 1200, "content": 0.60, "wait": 60, "mix": null, "build": ["security_post"], "grant": 400000},
+		{"tier": 4, "size": 4000, "content": 0.70, "wait": 50, "mix": 0.60, "build": ["penthouse_critic", "clinic", "recycling_plant"], "grant": 1200000},
+		{"tier": 5, "size": 8500, "content": 0.75, "wait": 45, "mix": 0.50, "build": ["transit_hub", "sky_lobby"], "grant": 2500000}
+	]
+}

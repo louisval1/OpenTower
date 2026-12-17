@@ -12,6 +12,10 @@ var model: TowerModel
 var config: SimConfig
 var cfg: LiftConfig
 
+## Weekday windows (from, to) minute of day whose boardings count for lift_wait_peak_avg_s; the
+## Simulation fills them from PrestigeConfig. Empty counts nothing.
+var peak_windows: Array[Vector2i] = []
+
 var _shafts: Dictionary = {}  ## placement uid -> LiftShaft (iterated in ascending uid)
 var _events: Array[LiftEvent] = []
 var _pending: Dictionary = {}  ## join step -> Array of [person uid, shaft uid, from, to]
@@ -53,6 +57,8 @@ func sync() -> void:
 			sh = LiftShaft.new(p.uid, p.cell.y, p.floors_tall, float(p.cell.x) + 2.0, cfg, _events, _release)
 			_shafts[p.uid] = sh
 			_mode_minute = -1
+		var sdef: FacilityDef = model.catalog.get_def(p.def_id)
+		sh.staff_only = sdef != null and sdef.staff_only
 		sh.apply_config(p.config)
 	for uid: int in _sorted_keys(_shafts):
 		if not live.has(uid):
@@ -208,10 +214,16 @@ func step_once() -> void:
 
 func _refresh_modes(minute: int) -> void:
 	var mod: int = minute % config.minutes_per_day
+	var weekday: bool = not config.is_weekend(minute / config.minutes_per_day)
+	var in_window: bool = false
+	if weekday:
+		for w: Vector2i in peak_windows:
+			if mod >= w.x and mod < w.y:
+				in_window = true
 	var block: LiftConfig.Block = cfg.block_for(mod, config.is_weekend(minute / config.minutes_per_day))
 	for uid: int in _shafts:
 		var sh: LiftShaft = _shafts[uid] as LiftShaft
-		sh.set_mode(_mode_in(uid, block), block != null and block.peak)
+		sh.set_mode(_mode_in(uid, block), in_window)
 
 
 func _mode_in(uid: int, block: LiftConfig.Block) -> String:
@@ -283,12 +295,14 @@ func overlay_level(floor_index: int, minute: int) -> Level:
 	return Level.RED
 
 
-## Mean wait in seconds of boardings during peak blocks this quarter (-1.0 when none).
+## Mean wait in seconds of boardings inside the fixed weekday peak windows this quarter (-1.0 when none).
 func lift_wait_peak_avg_s() -> float:
 	var steps: int = 0
 	var n: int = 0
 	for uid: int in _shafts:
 		var sh: LiftShaft = _shafts[uid] as LiftShaft
+		if sh.staff_only:
+			continue
 		steps += sh.peak_wait_steps
 		n += sh.peak_boardings
 	return -1.0 if n == 0 else float(steps * cfg.step_seconds) / float(n)
