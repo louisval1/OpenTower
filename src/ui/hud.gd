@@ -11,6 +11,8 @@ signal tool_chosen(tool: int)
 signal undo_pressed
 ## Emitted when the pointer enters or leaves either bar.
 signal pointer_over_ui_changed(over: bool)
+## Emitted when the Lift overlay toggle (button or L key) changes.
+signal lift_overlay_toggled(on: bool)
 
 const COST_OK := Color("#E9E1D3")
 const COST_SHORT := Color("#D9534F")
@@ -45,6 +47,14 @@ var _speed_before_pause: int = 1
 var _sim_dirty: bool = false
 var _toast: PanelContainer
 var _toast_label: Label
+var _lift_editor: LiftEditor
+var _lift_button: Button
+var _legend: PanelContainer
+var _legend_row: HBoxContainer
+var _editor_over: bool = false
+
+const WAIT_COLORS: Array[Color] = [Color("#9C9A94"), Color("#7DB35A"), Color("#E3C13B"), Color("#E8862E"),
+		Color("#D9534F")]  ## grey, green, yellow, orange, red (ui-visual-direction 7.3)
 
 
 ## Builds the bars and binds them to the model.
@@ -53,6 +63,7 @@ func setup(model: TowerModel, catalog: FacilityCatalog) -> void:
 	_catalog = catalog
 	_build_top_bar()
 	_build_bottom_bar()
+	_build_lift_overlay_ui()
 	model.funds_changed.connect(func(_f: int) -> void: _refresh_numbers())
 	model.changed.connect(_refresh_numbers)
 	if not catalog.tabs.is_empty():
@@ -234,6 +245,7 @@ func bind_simulation(sim: Simulation) -> void:
 		push_warning("Hud.bind_simulation called before setup(); ignoring")
 		return
 	_sim = sim
+	_refresh_legend()
 	_clock_label = Label.new()
 	_quarter_label = Label.new()
 	_top_row.add_child(_clock_label)
@@ -317,6 +329,12 @@ func _choose_speed(s: int) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
+	if k != null and k.pressed and not k.echo and k.keycode == KEY_L and not k.ctrl_pressed \
+			and not k.meta_pressed and not k.alt_pressed and _lift_button != null:
+		_lift_button.button_pressed = not _lift_button.button_pressed
+		_on_lift_overlay_pressed()
+		get_viewport().set_input_as_handled()
+		return
 	if _sim == null or k == null or not k.pressed or k.echo or k.ctrl_pressed or k.meta_pressed or k.alt_pressed:
 		return
 	var nonzero: Array[int] = []
@@ -366,3 +384,85 @@ func _on_quarter_settled(quarter: int, ledger: Ledger) -> void:
 func _dismiss_toast() -> void:
 	_toast.visible = false
 	_pointer_exited()  # a hidden panel never fires mouse_exited
+
+
+# --- Milestone 3: lifts --------------------------------------------------------------------
+
+## Shows the lift editor for a shaft uid; -1 hides it. Connect BuildController.shaft_selected to this.
+func show_shaft(shaft_uid: int) -> void:
+	if _model == null:
+		return
+	if _lift_editor == null:
+		_lift_editor = LiftEditor.new()
+		_lift_editor.mouse_filter = Control.MOUSE_FILTER_STOP
+		_lift_editor.mouse_entered.connect(func() -> void:
+			_editor_over = true
+			_pointer_entered())
+		_lift_editor.mouse_exited.connect(func() -> void:
+			if _editor_over:
+				_editor_over = false
+				_pointer_exited())
+		_lift_editor.visibility_changed.connect(func() -> void:
+			if not _lift_editor.visible and _editor_over:  # a hidden panel never fires mouse_exited
+				_editor_over = false
+				_pointer_exited())
+		add_child(_lift_editor)
+		_lift_editor.setup(_model, _sim)
+	_lift_editor.show_shaft(shaft_uid)
+
+
+## Sets the overlay toggle (e.g. from a saved option) and emits lift_overlay_toggled when it changes.
+func set_lift_overlay(on: bool) -> void:
+	if _lift_button == null or _lift_button.button_pressed == on:
+		return
+	_lift_button.button_pressed = on
+	_on_lift_overlay_pressed()
+
+
+func _build_lift_overlay_ui() -> void:
+	_lift_button = Button.new()
+	_lift_button.text = tr("Lift overlay")
+	_lift_button.toggle_mode = true
+	_lift_button.focus_mode = Control.FOCUS_NONE
+	_lift_button.tooltip_text = tr("Show lift waits per floor (L)")
+	_lift_button.pressed.connect(_on_lift_overlay_pressed)
+	_top_row.add_child(_lift_button)
+	_top_row.move_child(_lift_button, 2)
+	_legend = PanelContainer.new()
+	_legend.visible = false
+	_legend.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_legend.offset_top = 44.0
+	_legend.offset_left = 8.0
+	_legend.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_legend_row = HBoxContainer.new()
+	_legend_row.add_theme_constant_override("separation", 12)
+	_legend.add_child(_legend_row)
+	add_child(_legend)
+	_refresh_legend()
+
+
+func _on_lift_overlay_pressed() -> void:
+	_legend.visible = _lift_button.button_pressed
+	lift_overlay_toggled.emit(_lift_button.button_pressed)
+
+
+## Legend: one swatch per wait band with its letter and range (thresholds come from the sim data).
+func _refresh_legend() -> void:
+	if _legend_row == null:
+		return
+	for c in _legend_row.get_children():
+		c.queue_free()
+	var th: Array[float] = []
+	if _sim != null and _sim.lifts != null:
+		th = _sim.lifts.cfg.wait_s
+	for level: int in range(WAIT_COLORS.size()):
+		var item := HBoxContainer.new()
+		var sw := ColorRect.new()
+		sw.color = WAIT_COLORS[level]
+		sw.custom_minimum_size = Vector2(14, 14)
+		sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		item.add_child(sw)
+		var l := Label.new()
+		l.text = tr(HudFormat.wait_band_text(level, th) if th.size() >= 3 else HudFormat.WAIT_LETTERS[level])
+		item.add_child(l)
+		_legend_row.add_child(item)

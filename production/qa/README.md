@@ -21,3 +21,6 @@ The cloud browser has no WebGL, so the Web build cannot be screenshotted there.
 - `evidence/m2-quarter-toast-cloud-capture.png`: quarter settlement toast (`-- --evidence-quarter`, 2026-12-17).
 - `evidence/m2-stairs-queue-cloud-capture.png`: 4-floor all-office tower, 8 people queuing at the single ground-floor stairs at Day 2 08:59 (`-- --evidence-queue`, 2026-12-17).
 - `evidence/m2-red-facility-cloud-capture.png`: Office Suite red after the ground-floor stairs are bulldozed, inspector line shows "top cause: failed trips" (`-- --evidence-red`, 2026-12-17).
+- `evidence/m3-lifts-cloud-capture.png`: 25-floor tower with a 5-car shaft at the 08:30 rush, cars with door and occupancy indicators, queue counts at the lobby stop, overlay off (`-- --evidence-lifts`, 2026-12-17).
+- `evidence/m3-lift-overlay-cloud-capture.png`: same state with the lift wait overlay on, lobby floor red with letter and hatching (`-- --evidence-lift-overlay`, 2026-12-17).
+- `evidence/m3-lift-editor-cloud-capture.png`: lift editor docked right for the 5-car shaft in the 25-floor tower, paused at 08:30, panel below the top bar and above the build bar, stop list scrolls (`-- --evidence-lift-editor`, 2026-12-17).

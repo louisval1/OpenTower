@@ -16,6 +16,7 @@ var model: TowerModel
 var catalog: FacilityCatalog
 var sim: Simulation
 var _people_view: PeopleView
+var _lift_view: LiftView
 
 @onready var _view: TowerView = %TowerView
 @onready var _camera: CameraRig = %CameraRig
@@ -35,11 +36,16 @@ func _ready() -> void:
 	_hud.setup(model, catalog)
 
 	sim = Simulation.new(model, SimConfig.load_from_file(SIM_CONFIG_PATH))
+	_lift_view = LiftView.new()
+	_lift_view.name = "LiftView"
+	_view.add_child(_lift_view)  # before PeopleView: figures draw in front of cars
+	_lift_view.setup(model, sim, _camera)
 	_people_view = PeopleView.new()
 	_people_view.name = "PeopleView"
 	_view.add_child(_people_view)  # child of the tower view: drawn in front of facilities
 	_people_view.setup(sim, _camera)
 	_hud.bind_simulation(sim)
+	_controller.shaft_selected.connect(_hud.show_shaft)
 
 	_hud.item_chosen.connect(func(id: String) -> void: _controller.select_tool(BuildController.Tool.PLACE, id))
 	_hud.tool_chosen.connect(func(t: int) -> void: _controller.select_tool(t))
@@ -48,6 +54,8 @@ func _ready() -> void:
 	_controller.status_changed.connect(_hud.set_status)
 	_controller.tool_changed.connect(_hud.set_active)
 	_controller.selection_changed.connect(_on_selection_changed)
+
+	_hud.lift_overlay_toggled.connect(_lift_view.set_overlay)
 
 	_frame_start()
 	if args.has("--evidence-tower"):
@@ -103,6 +111,30 @@ func _ready() -> void:
 		if worst != null:
 			_hud.inspect_placement(worst)
 			print("[evidence] red: ", _hud.facility_text(worst))
+	elif args.has("--evidence-lifts") or args.has("--evidence-lift-overlay"):
+		_camera.edge_scroll_enabled = false
+		_build_evidence_lift_tower()
+		_fast_forward_to_lift_rush()
+		_lift_view.set_overlay(args.has("--evidence-lift-overlay"))
+		var lx := float(LIFT_EVIDENCE_X * TowerGrid.CELL_W) + 64.0
+		_camera.set_zoom_index(0)
+		_camera.center_on(Vector2(lx, -3.2 * TowerGrid.FLOOR_H))
+		var wait := 0
+		for v in sim.people_views():
+			if v.state == Person.State.LIFT_WAIT:
+				wait += 1
+		print("[evidence] lifts, %s, population %d, waiting %d, overlay %s" % [sim.clock.time_text(), sim.population(), wait, args.has("--evidence-lift-overlay")])
+	elif args.has("--evidence-lift-editor"):
+		_camera.edge_scroll_enabled = false
+		_build_evidence_lift_tower()
+		_fast_forward_to_rush()
+		var ex := float(LIFT_EVIDENCE_X * TowerGrid.CELL_W) + 64.0
+		_camera.set_zoom_index(0)
+		_camera.center_on(Vector2(ex, -3.2 * TowerGrid.FLOOR_H))
+		var shaft := model.placement_at(Vector2i(LIFT_EVIDENCE_X, 0))
+		if shaft != null:
+			_hud.show_shaft(shaft.uid)
+		print("[evidence] lift editor, %s, shaft %d" % [sim.clock.time_text(), shaft.uid if shaft != null else -1])
 	elif args.has("--evidence-title"):
 		print("[evidence] title screen")
 
@@ -240,3 +272,57 @@ func _build_evidence_tower(crowded: bool = false) -> void:
 				x += 1
 	model.funds = saved_funds
 	model.funds_changed.emit(model.funds)
+
+
+const LIFT_EVIDENCE_X := 58  ## left cell of the evidence shaft
+const LIFT_EVIDENCE_FLOORS := 25
+const LIFT_EVIDENCE_CARS := 5
+
+
+## Deterministic 25-floor tower: lobby, floors 1..25, one 2-car shaft (floors 0..25), offices elsewhere.
+func _build_evidence_lift_tower() -> void:
+	var saved_funds := model.funds
+	model.funds = saved_funds * 100
+	var x_lo := catalog.start_lobby_x
+	var x_hi := x_lo + catalog.start_lobby_width - 1
+	for f in range(1, LIFT_EVIDENCE_FLOORS + 1):
+		var cells: Array[Vector2i] = []
+		for x in range(x_lo, x_hi + 1):
+			cells.append(Vector2i(x, f))
+		model.place_many("floor", cells)
+	var uid_cell := Vector2i(LIFT_EVIDENCE_X, 0)
+	model.place_shaft("lift", uid_cell, LIFT_EVIDENCE_FLOORS + 1)
+	var sp := model.placement_at(uid_cell)
+	if sp != null:
+		model.set_shaft_cars(sp.uid, LIFT_EVIDENCE_CARS)
+	for f in range(1, LIFT_EVIDENCE_FLOORS + 1):
+		var x := x_lo
+		while x <= x_hi:
+			var existing := model.placement_at(Vector2i(x, f))
+			if existing != null:
+				x = existing.cell.x + existing.width
+				continue
+			if model.place("office", Vector2i(x, f)) == TowerModel.Result.OK:
+				x += catalog.get_def("office").width
+			else:
+				x += 1
+	model.funds = saved_funds
+	model.funds_changed.emit(model.funds)
+
+
+## Steps the sim to a weekday morning until lift queues exist (at least 6 waiting), then pauses.
+func _fast_forward_to_lift_rush() -> void:
+	sim.sync_with_model()
+	var guard := sim.config.minutes_per_day * sim.config.days_per_quarter * 2
+	while guard > 0:
+		sim.step_minute()
+		guard -= 1
+		if sim.clock.is_weekend() or sim.clock.day() < 1 or sim.clock.minute_of_day() > 600:
+			continue
+		var waiting := 0
+		for v in sim.people_views():
+			if v.state == Person.State.LIFT_WAIT:
+				waiting += 1
+		if waiting >= 6 and sim.clock.minute_of_day() >= 510:
+			break
+	sim.set_speed(0)
