@@ -12,3 +12,9 @@ Each of the eight office looks now lists where its chairs are. A seated worker p
 This only changes where the figure is drawn, never the simulation.
 
 ![Seated workers](people-seat-anchors.png "Real build screenshot: workers at their chairs in three office looks")
+
+A follow-up fixed two leftovers. Workers in one office now take different chairs (ranked by id, with a per-room
+starting chair, so only a full room shares), and every seated worker sits on the same line at the desk instead of
+sliding forward with the walking lanes, drawn behind anyone standing or walking.
+
+![Distinct chairs](people-seat-assign.png "Real build screenshot: seated workers on separate chairs, same seat line")

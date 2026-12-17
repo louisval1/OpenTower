@@ -1,5 +1,5 @@
 {
-	"_comment": "seat_anchors: per facility id, per variant (same order as variants), sorted chair centre x in px from the room left edge; seated people are drawn on one of them. size_suffix: facilities whose single image covers the whole footprint (file <basename>_<WxH>.png, drawn once). animation: looping frame sets (<basename>_<WxH>.png at fps). sky_lobby: per-run tile/endcap variants. dirty_infix: facilities with a dirty twin, file <basename>_<infix>_<widthpx>.png (env_hotel_single_l1p1_dirty_256.png). Sprite basenames per facility id, in variant order (the variant stored on a placement is an index into the list). File = res://assets/sprites/glossy/rooms/<basename>_<widthpx>.png. Names from design/asset-requests/AR-005-glossy-m1-rooms.md.",
+	"_comment": "seat_facing: same shape as seat_anchors (rooms without it, the offices, keep movement-based facing), 1 = seat faces right, -1 = left. seat_anchors: per facility id, per variant (same order as variants), sorted chair centre x in px from the room left edge; seated people are drawn on one of them. size_suffix: facilities whose single image covers the whole footprint (file <basename>_<WxH>.png, drawn once). animation: looping frame sets (<basename>_<WxH>.png at fps). sky_lobby: per-run tile/endcap variants. dirty_infix: facilities with a dirty twin, file <basename>_<infix>_<widthpx>.png (env_hotel_single_l1p1_dirty_256.png). Sprite basenames per facility id, in variant order (the variant stored on a placement is an index into the list). File = res://assets/sprites/glossy/rooms/<basename>_<widthpx>.png. Names from design/asset-requests/AR-005-glossy-m1-rooms.md.",
 	"seat_anchors": {
 		"office": [
 			[158, 247, 336, 425, 514],
@@ -10,6 +10,30 @@
 			[118],
 			[245, 374, 504],
 			[64, 152, 245, 334, 430, 515]
+		],
+		"snack_bar": [
+			[61, 191, 278, 410, 524],
+			[72, 179, 286, 397],
+			[69, 185, 294, 420],
+			[56, 176, 256, 377, 477]
+		],
+		"bistro": [
+			[96, 175, 417, 509, 764, 849, 1061, 1178],
+			[92, 215, 408, 483, 732, 808, 1055, 1137],
+			[125, 211, 445, 524, 766, 848, 1104, 1207]
+		]
+	},
+	"seat_facing": {
+		"snack_bar": [
+			[1, -1, 1, -1, 1],
+			[1, -1, 1, -1],
+			[1, -1, 1, -1],
+			[1, -1, 1, -1, 1]
+		],
+		"bistro": [
+			[1, -1, 1, -1, 1, -1, 1, -1],
+			[1, -1, 1, -1, 1, -1, 1, -1],
+			[1, -1, 1, -1, 1, -1, 1, -1]
 		]
 	},
 	"variants": {

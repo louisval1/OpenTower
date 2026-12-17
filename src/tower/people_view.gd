@@ -99,7 +99,11 @@ var _pend_foot := PackedVector2Array()  ## second pass (stress overlays): foot p
 var _pend_info := PackedInt32Array()  ## second pass: head_top, level per overlay (2 ints each)
 var _order := PackedInt32Array()  ## row indices bucketed by lane, far lane first (reused)
 var _lane_start := PackedInt32Array()  ## scratch: write cursor per lane/sheet bucket (reused)
-var _lane_of := PackedInt32Array()  ## scratch: lane per row (reused)
+var _lane_of := PackedInt32Array()  ## scratch: lane per row (reused); seated-in-anchored-room rows hold lane_count (drawn first)
+var _seat_x := PackedFloat32Array()  ## scratch: drawn x per row (seat anchor for seated rows)
+var _seat_keys := PackedInt64Array()  ## scratch: (placement uid << 32 | person uid) of seated rows, sorted per draw
+var _seat_left := PackedInt32Array()  ## scratch: per row 1 = seat faces left, 0 = seat faces right, -1 = no seat facing (use movement)
+var _seat_rank: Dictionary = {}  ## scratch: person uid -> rank among seated people of its room (cleared per draw)
 var _sheet_of := PackedInt32Array()  ## scratch: sheet index per row (reused)
 var _draw_calls: int = 0  ## sprite/dot draws issued by the last _draw (debug counter)
 var _last_t: float = -1.0  ## clock time at the last queued redraw; redraw only when it moves
@@ -369,11 +373,15 @@ func _draw() -> void:
 	_lane_of.resize(n)
 	_sheet_of.resize(n)
 	_cell_of.resize(n)
+	_seat_x.resize(n)
+	_seat_left.resize(n)
+	_assign_seats(n)
 	var clock_min := sim.clock.time_minutes()
 	var has_activity := Simulation.VIEW_ROW_STRIDE > 6
 	for i in n:
 		var ro := i * Simulation.VIEW_ROW_STRIDE
-		_lane_of[i] = int(_rows[ro + 2]) % lc
+		if _lane_of[i] < 0:
+			_lane_of[i] = int(_rows[ro + 2]) % lc
 		var sidx := _index_for_uid(int(_rows[ro + 5]))
 		var cell := -1
 		if stress_level(int(_rows[ro + 3]) as StressModel.Tint) < 3 and _anim_sheet(sidx) != null:
@@ -382,14 +390,15 @@ func _draw() -> void:
 			cell = anim_cell(int(_rows[ro + 4]) as Person.State, act, trv, clock_min, int(_rows[ro + 5]))
 		_cell_of[i] = cell
 		_sheet_of[i] = sidx + (ANIM_KEY_OFFSET if cell >= 0 else 0)
-	group_order(_lane_of, _sheet_of, n, lc, ROLE_SHEET_TOTAL * 2, _order, _lane_start)
+	group_order(_lane_of, _sheet_of, n, lc + 1, ROLE_SHEET_TOTAL * 2, _order, _lane_start)
 	var dots := use_dots(_screen_scale(), n)
 	_draw_calls = 0
 	for k in n:
 		var o := _order[k] * Simulation.VIEW_ROW_STRIDE
-		var lane := int(_rows[o + 2])
+		var seated := _lane_of[_order[k]] >= lc
+		var lane := 0 if seated else int(_rows[o + 2])
 		var li := lane % lc
-		var foot := foot_position(_seat_draw_x(_rows[o], _rows[o + 1], int(_rows[o + 4]), int(_rows[o + 5])), _rows[o + 1], lane, cfg.band_height_frac, lc)
+		var foot := foot_position(_seat_x[_order[k]], _rows[o + 1], lane, cfg.band_height_frac, lc)
 		if not vis.has_point(foot):
 			continue
 		var tint := int(_rows[o + 3]) as StressModel.Tint
@@ -412,7 +421,10 @@ func _draw() -> void:
 		var travel := foot.x + _rows[o + 1] * float(TowerGrid.FLOOR_H)
 		var level := stress_level(tint)
 		var frame := cell if cell >= 0 else frame_index(int(_rows[o + 4]) as Person.State, level, travel)
-		_draw_sprite(tex, foot, frame, bool(_facing_left.get(uid, false)), li)
+		var flip := bool(_facing_left.get(uid, false))
+		if _seat_left[_order[k]] >= 0:
+			flip = _seat_left[_order[k]] == 1  # seated: face the chair's direction, not the last walk direction
+		_draw_sprite(tex, foot, frame, flip, li)
 		if level >= 3 and cell < 0:
 			_pend_foot.append(foot)
 			_pend_info.append(_head_top(sidx, tex, frame))
@@ -422,15 +434,53 @@ func _draw() -> void:
 		_draw_overlay(_pend_foot[j], _pend_info[j * 2], _pend_info[j * 2 + 1])
 
 
-## Drawn x of a row: a seated (USING) person in a room with chair anchors sits on one; others keep `x`.
-## Resolves the room from (x, floor) with the model's cell lookup (two dictionary reads, no allocation).
-func _seat_draw_x(x: float, fl: float, state: int, uid: int) -> float:
-	if state != Person.State.USING or sim.model == null:
-		return x
-	var pl := sim.model.placement_at(Vector2i(floori(x), roundi(fl)))
-	if pl == null:
-		return x
-	return RoomVariants.seat_x(x, pl.cell.x, pl.width, sim.model.variants.seat_anchors(pl.def_id, pl.variant), uid)
+## Seat pass: fills `_seat_x` (drawn x per row) and marks seated rows of anchored rooms with lane `lane_count`
+## (other rows get -1 in `_lane_of`, resolved by the caller). People of one room are ranked by uid so up to
+## n of them take distinct chairs (RoomVariants.seat_index). Presentation only; reuses scratch buffers.
+func _assign_seats(n: int) -> void:
+	var stride := Simulation.VIEW_ROW_STRIDE
+	_seat_keys.clear()
+	_seat_rank.clear()
+	for i in n:
+		_lane_of[i] = -1
+		_seat_left[i] = -1
+		_seat_x[i] = _rows[i * stride]
+		var pl := _seat_placement(i * stride)
+		if pl != null:
+			_seat_keys.append((pl.uid << 32) | int(_rows[i * stride + 5]))
+	if _seat_keys.is_empty():
+		return
+	_seat_keys.sort()
+	var prev := -1
+	var rank := 0
+	for key in _seat_keys:
+		var pu := key >> 32
+		rank = rank + 1 if pu == prev else 0
+		prev = pu
+		_seat_rank[key & 0xFFFFFFFF] = rank
+	var lc := sim.config.lane_count
+	for i in n:
+		var ro := i * stride
+		var pl := _seat_placement(ro)
+		if pl == null:
+			continue
+		var anchors := sim.model.variants.seat_anchors(pl.def_id, pl.variant)
+		var idx := RoomVariants.seat_index(int(_seat_rank.get(int(_rows[ro + 5]), 0)), pl.uid, anchors.size())
+		_seat_x[i] = RoomVariants.seat_x_at(pl.cell.x, pl.width, anchors, idx)
+		var facings := sim.model.variants.seat_facings(pl.def_id, pl.variant)
+		if RoomVariants.has_seat_facing(facings, idx):
+			_seat_left[i] = 1 if RoomVariants.seat_faces_left(facings, idx) else 0
+		_lane_of[i] = lc
+
+
+## The anchored placement a row is seated in, or null (not USING, no room, or room without chair anchors).
+func _seat_placement(ro: int) -> TowerModel.Placement:
+	if int(_rows[ro + 4]) != Person.State.USING or sim.model == null:
+		return null
+	var pl := sim.model.placement_at(Vector2i(floori(_rows[ro]), roundi(_rows[ro + 1])))
+	if pl == null or sim.model.variants.seat_anchors(pl.def_id, pl.variant).is_empty():
+		return null
+	return pl
 
 
 func _draw_sprite(tex: Texture2D, foot: Vector2, frame: int, flip: bool, lane: int) -> void:
