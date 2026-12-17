@@ -945,7 +945,7 @@ func bind_simulation(sim: Simulation) -> void:
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_NONE  # keep Space for the pause shortcut
 		b.tooltip_text = tr("Pause (Space)") if s == 0 else tr("Speed %dx") % s
-		b.pressed.connect(_choose_speed.bind(s))
+		b.pressed.connect(_on_speed_button.bind(s))
 		speeds.add_child(b)
 		_speed_buttons[s] = b
 	_top_row.add_child(speeds)
@@ -1066,7 +1066,42 @@ func _refresh_sim() -> void:
 		_refresh_report_tooltip()
 	for s: int in _speed_buttons:
 		(_speed_buttons[s] as Button).set_pressed_no_signal(s == _sim.speed())
+	_refresh_speed_cycle()
 	_note_speed(_sim.speed())
+
+
+## Speed button press. In the compact bar only one non-zero button is visible and it cycles to the next speed.
+func _on_speed_button(s: int) -> void:
+	if _compact and s != 0 and _sim != null and _sim.speed() == s:
+		var nz: Array[int] = []
+		for v: int in _speed_buttons:
+			if v != 0:
+				nz.append(v)
+		if nz.size() > 1:
+			s = nz[(nz.find(s) + 1) % nz.size()]
+	_choose_speed(s)
+
+
+## Compact bar: shows pause plus the single current (or last-used while paused) non-zero speed button.
+## Full bar: all speed buttons visible. Hotkeys are unaffected.
+func _refresh_speed_cycle() -> void:
+	var cur := 1
+	if _sim != null:
+		cur = _speed_before_pause if _sim.speed() == 0 else _sim.speed()
+	var shown := false
+	for s: int in _speed_buttons:
+		if s != 0 and s == cur:
+			shown = true
+	for s: int in _speed_buttons:
+		var b := _speed_buttons[s] as Button
+		b.visible = not _compact or s == 0 or s == cur or (not shown and s == _first_nonzero_speed())
+
+
+func _first_nonzero_speed() -> int:
+	for s: int in _speed_buttons:
+		if s != 0:
+			return s
+	return 0
 
 
 func _choose_speed(s: int) -> void:
@@ -1514,6 +1549,7 @@ func _apply_compact_top_bar(on: bool) -> void:
 		b.text = HudFormat.speed_glyph(s, rank) if on else HudFormat.speed_label(s)
 	if _brand != null:
 		_brand.visible = not on and not _brand_squeezed and not (_touch and _is_portrait())
+	_refresh_speed_cycle()
 	_move_buttons_to_row2(on)
 	_refresh_report_tooltip()
 	_layout_rail()
