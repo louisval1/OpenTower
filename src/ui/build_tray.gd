@@ -16,6 +16,7 @@ const OPEN_S := 0.22  ## Slide up, ease-out cubic.
 const CLOSE_S := 0.18  ## Slide down, ease-in cubic.
 const MIN_REVERSE_S := 0.08  ## A reversed tween never runs shorter than this.
 const FADE_S := 0.07  ## Each half of the tab-switch crossfade (70 ms out, 70 ms in).
+const RESIZE_S := 0.12  ## Height ease when a tab switch changes the shelf height.
 const INTERACTIVE_AT := 0.5  ## The panel takes input once it is more than half open.
 
 ## What pressing a tab does (see `tab_action`).
@@ -34,6 +35,9 @@ var _tween: Tween
 var _fade: Tween
 var _hovered: bool = false
 var _last_duration: float = 0.0
+var _bottom: float = 0.0  ## Parent-space y of the window's bottom edge (the strip's top).
+var _panel_w: float = 0.0
+var _resize: Tween
 
 
 func _init() -> void:
@@ -111,15 +115,40 @@ func visible_top_local() -> float:
 	return panel.position.y if visible else size.y
 
 
-## Positions the clip window over `rect` (parent space) and resizes the panel to it.
-func place(rect: Rect2) -> void:
-	_height = rect.size.y
-	position = rect.position
-	size = rect.size
-	panel.size = rect.size
-	if not is_animating():
-		panel.position = Vector2(0.0, 0.0 if _open else _height)
+## Positions the clip window over `rect` (parent space). The panel is `panel_w` wide (the shelf hugs few
+## cards, anchored left) or the full window when `panel_w` is not positive. When the tray is open and shown,
+## a height change eases over RESIZE_S (instant under Reduce motion); the bottom edge stays on the strip.
+func place(rect: Rect2, panel_w: float = -1.0) -> void:
+	_panel_w = minf(panel_w, rect.size.x) if panel_w > 0.0 else rect.size.x
+	_bottom = rect.end.y
+	position.x = rect.position.x
+	size.x = rect.size.x
+	if _resize != null and _resize.is_valid():
+		_resize.kill()
+		_resize = null
+	var smooth := _open and visible and not reduce_motion and is_inside_tree() and _height > 0.0 \
+			and not is_animating() and absf(rect.size.y - _height) > 0.5
+	if smooth:
+		_resize = create_tween()
+		_resize.tween_method(_set_height, _height, rect.size.y, RESIZE_S) \
+				.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	else:
+		_set_height(rect.size.y)
 	_apply_visibility()
+
+
+## Width the panel currently has (for tests and layout).
+func panel_width() -> float:
+	return _panel_w
+
+
+func _set_height(h: float) -> void:
+	_height = h
+	position.y = _bottom - h
+	size.y = h
+	panel.size = Vector2(_panel_w, h)
+	if not is_animating():
+		panel.position = Vector2(0.0, 0.0 if _open else h)
 
 
 ## Slides the tray open (no-op when it already is, or is opening).

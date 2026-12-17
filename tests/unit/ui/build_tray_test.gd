@@ -145,3 +145,58 @@ func test_animated_open_reverses_mid_flight() -> void:
 	assert_float(hud._tray.last_duration()).is_greater_equal(BuildTray.MIN_REVERSE_S)
 	await get_tree().create_timer(0.3).timeout
 	assert_bool(hud._tray.visible).is_false()
+
+
+# --- content-sized shelf ---------------------------------------------------------------------------
+
+func test_tray_panel_width_hugs_few_cards_and_fills_on_overflow() -> void:
+	assert_float(Hud.tray_panel_width(200.0, 1280.0)).is_equal(360.0)  # min width
+	assert_float(Hud.tray_panel_width(700.0, 1280.0)).is_equal(700.0)  # hugs
+	assert_float(Hud.tray_panel_width(1500.0, 1280.0)).is_equal(1280.0)  # overflow: full, scrolls
+
+
+func test_single_card_tab_is_a_compact_shelf() -> void:
+	var hud := _hud(true)
+	await _settle()
+	var food := ""
+	var most := ""
+	var most_n := 0
+	var fewest := 99
+	for t in hud._catalog.tabs:
+		var n: int = hud._catalog.defs_in_tab(String(t["id"])).size()
+		if n < fewest:
+			fewest = n
+			food = String(t["id"])
+		if n > most_n:
+			most_n = n
+			most = String(t["id"])
+	hud.open_tray(most)
+	await _settle()
+	var tall := hud._tray.size.y
+	hud.open_tray(food)
+	hud._show_tab(food)
+	await _settle()
+	await _settle()
+	var pad_y: float = hud._tray.panel.get_theme_stylebox("panel").get_minimum_size().y
+	assert_float(hud._tray.size.y).is_equal_approx(BuildCard.CARD_H + pad_y, 1.0)  # card row plus padding only
+	assert_float(hud._tray.panel_width()).is_less(hud._bottom_bar.size.x)
+	assert_float(hud._tray.panel.size.x).is_equal(hud._tray.panel_width())
+
+
+func test_height_eases_on_tab_switch_unless_reduce_motion() -> void:
+	var hud := _hud(false)
+	await _settle()
+	var tray: BuildTray = hud._tray
+	tray.set_open(true)
+	tray.place(Rect2(0, 400, 1280, 150), 1280.0)
+	tray.reduce_motion = true
+	tray.place(Rect2(0, 440, 1280, 110), 400.0)
+	assert_float(tray.size.y).is_equal(110.0)
+	assert_float(tray.panel_width()).is_equal(400.0)
+	tray.reduce_motion = false
+	await get_tree().create_timer(0.3).timeout
+	tray.place(Rect2(0, 400, 1280, 150), 400.0)
+	assert_float(tray.size.y).is_equal(110.0)  # eased, not jumped
+	await get_tree().create_timer(0.3).timeout
+	assert_float(tray.size.y).is_equal_approx(150.0, 0.5)
+	assert_float(tray.position.y + tray.size.y).is_equal_approx(550.0, 0.5)
