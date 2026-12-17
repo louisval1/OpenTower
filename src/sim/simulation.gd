@@ -195,6 +195,7 @@ func _init(p_model: TowerModel, p_config: SimConfig, p_prestige: PrestigeConfig 
 	model.basement_floor_built.connect(_on_basement_floor_built)
 	lifts = LiftSystem.new(model, config)
 	lifts.peak_windows = prestige.peak_windows
+	lifts.giveup_minutes = _patience_for_person
 	planner = RoutePlanner.new(model, config, lifts)
 	stress = StressModel.new(config)
 	crowd = CrowdMap.new(config.crowd_bucket_cells)
@@ -1195,6 +1196,20 @@ func _lunch_seated(p: Person, ph: Phase, t0: float, arrive: float, best: TowerMo
 	_begin_route(p, back_route, finish, true, true)
 
 
+## Give-up minutes for a trip made of `legs` (patience rule; `base` unchanged for short trips).
+func _patience_for_legs(base: float, legs: Array[RoutePlanner.Leg]) -> float:
+	var ext: Vector2i = SimConfig.trip_extent(legs)
+	return config.patience_minutes(base, ext.x, ext.y)
+
+
+## Lift give-up callback: the person's current run decides; no run, or an unknown person, keeps the base.
+func _patience_for_person(person_uid: int, base: float) -> float:
+	var p: Person = _persons.get(person_uid, null) as Person
+	if p == null or p.run == null:
+		return base
+	return _patience_for_legs(base, (p.run as Run).legs)
+
+
 ## Lays a plain route out as one phase, or starts a lift run when it has lift legs.
 func _begin_route(p: Person, route: RoutePlanner.Route, t0: float, complete: bool, end_home: bool) -> void:
 	if route.lift_legs > 0:
@@ -1219,6 +1234,7 @@ func _desk_lunch(p: Person, fs: FacilityState, turned_from: TowerModel.Placement
 func _walk_route(trip: Person.Trip, route: RoutePlanner.Route, t0: float) -> Phase:
 	var ph := Phase.new()
 	var t: float = t0
+	var giveup: float = _patience_for_legs(config.queue_giveup_minutes, route.legs)
 	for leg: RoutePlanner.Leg in route.legs:
 		if leg.kind == RoutePlanner.Leg.Kind.WALK:
 			trip.add(Person.State.WALKING, t, t + leg.minutes, leg.floor_index, leg.x0, leg.x1)
@@ -1228,11 +1244,11 @@ func _walk_route(trip: Person.Trip, route: RoutePlanner.Route, t0: float) -> Pha
 		var pool: ServerPool = _stairs_pool(leg.stairs_uid)
 		var hold: float = leg.hold_minutes if leg.hold_minutes > 0.0 else leg.minutes
 		var wait: float = pool.peek_wait(t, hold)
-		if wait > config.queue_giveup_minutes:
-			trip.add(Person.State.QUEUING, t, t + config.queue_giveup_minutes, leg.floor_index,
+		if wait > giveup:
+			trip.add(Person.State.QUEUING, t, t + giveup, leg.floor_index,
 					leg.x0, leg.x0, leg.stairs_uid)
-			ph.wait += config.queue_giveup_minutes
-			t += config.queue_giveup_minutes
+			ph.wait += giveup
+			t += giveup
 			ph.failed = true
 			break
 		pool.reserve(t, hold)
@@ -1619,11 +1635,12 @@ func _run_legs(p: Person, run: Run, t0: float) -> void:
 			var pool: ServerPool = _stairs_pool(leg.stairs_uid)
 			var hold: float = leg.hold_minutes if leg.hold_minutes > 0.0 else leg.minutes
 			var wait: float = pool.peek_wait(t, hold)
-			if wait > config.queue_giveup_minutes:
-				trip.add(Person.State.QUEUING, t, t + config.queue_giveup_minutes, leg.floor_index,
+			var giveup: float = _patience_for_legs(config.queue_giveup_minutes, run.legs)
+			if wait > giveup:
+				trip.add(Person.State.QUEUING, t, t + giveup, leg.floor_index,
 						leg.x0, leg.x0, leg.stairs_uid)
-				ph.wait += config.queue_giveup_minutes
-				_run_finish(p, run, t + config.queue_giveup_minutes, true)
+				ph.wait += giveup
+				_run_finish(p, run, t + giveup, true)
 				return
 			pool.reserve(t, hold)
 			if wait > 0.0:

@@ -23,6 +23,8 @@ var _ride_shaft: Dictionary = {}  ## person uid -> shaft uid (pending, waiting o
 var _next_step: int = 0
 var _seen_version: int = -1
 var _mode_minute: int = -1
+## Optional (person uid, base minutes) -> float: a person's give-up limit in minutes (the patience rule).
+var giveup_minutes: Callable
 var offline: bool = false  ## Power cut: cars frozen, riders stay inside, the planner sees no lift edges.
 ## Presentation only (not in state_hash / to_dict): car instance id -> {"start": float, "samples": Array[float]} for the
 ## last minute run. samples[i] = floor position after sub-step i. See car_visual_floor_pos.
@@ -74,6 +76,7 @@ func sync() -> void:
 		var fs: FacilitySim = FacilitySim.from_def(sdef)
 		if sh == null:
 			sh = LiftShaft.new(p.uid, p.cell.y, p.floors_tall, float(p.cell.x) + p.width / 2.0, cfg, _events, _release)
+			sh.giveup_minutes = _giveup_for
 			_shafts[p.uid] = sh
 			_mode_minute = -1
 		sh.staff_only = sdef != null and sdef.staff_only
@@ -146,6 +149,10 @@ func _abort_pending_for(shaft_uid: int) -> void:
 			_pending.erase(step)
 		else:
 			_pending[step] = rest
+
+
+func _giveup_for(person_uid: int, base_minutes: float) -> float:
+	return float(giveup_minutes.call(person_uid, base_minutes)) if giveup_minutes.is_valid() else base_minutes
 
 
 func _release(person_uid: int) -> void:
@@ -542,6 +549,7 @@ func load_dict(d: Dictionary) -> bool:
 		var sh2: LiftShaft = new_shafts[uid] as LiftShaft
 		sh2._events = _events
 		sh2._release = _release
+		sh2.giveup_minutes = _giveup_for
 	_shafts = _sorted_dict(new_shafts)
 	_pending = new_pending
 	_ride_shaft = new_rides

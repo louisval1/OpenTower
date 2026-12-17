@@ -27,6 +27,13 @@ var climb_minutes_per_floor: float = 0.0
 var stairs_max_floors: int = 0
 var stairs_capacity: int = 0
 var queue_giveup_minutes: float = 0.0
+## Patience on long trips (optional "patience" section). Effective give-up =
+## base * (1 + per_leg_factor * (lift_legs - 1) + per_floor_factor * max(0, floors - free_floors)),
+## clamped to [base, max(base, max_giveup_minutes)]. All-zero factors keep today's fixed give-up.
+var patience_per_leg_factor: float = 0.0
+var patience_per_floor_factor: float = 0.0
+var patience_free_floors: int = 0
+var patience_max_giveup_minutes: float = 0.0
 var band_height_frac: float = 0.0
 var lane_count: int = 0
 ## Optional: schedule events that need a new route search are pushed to the next minute once this many
@@ -164,6 +171,11 @@ static func from_dict(d: Dictionary) -> SimConfig:
 	c.stairs_max_floors = int(m.get("stairs_max_floors", 0))
 	c.stairs_capacity = int(m.get("stairs_capacity", 0))
 	c.queue_giveup_minutes = float(m.get("queue_giveup_minutes", 0.0))
+	var pt: Dictionary = _sec(d, "patience")
+	c.patience_per_leg_factor = maxf(0.0, float(pt.get("per_leg_factor", 0.0)))
+	c.patience_per_floor_factor = maxf(0.0, float(pt.get("per_floor_factor", 0.0)))
+	c.patience_free_floors = maxi(0, int(pt.get("free_floors", 0)))
+	c.patience_max_giveup_minutes = float(pt.get("max_giveup_minutes", 0.0))
 	c.band_height_frac = float(m.get("band_height_frac", 0.0))
 	c.lane_count = int(m.get("lane_count", 0))
 	c.max_cold_plans_per_minute = int(m.get("max_cold_plans_per_minute", 0))
@@ -269,6 +281,30 @@ static func from_dict(d: Dictionary) -> SimConfig:
 static func _sec(d: Dictionary, name: String) -> Dictionary:
 	var v: Variant = d.get(name, {})
 	return v as Dictionary if v is Dictionary else {}
+
+
+## Give-up minutes for a trip: `base_minutes` stretched by lift legs and floors travelled (see the
+## patience_* fields). Short trips (at most one lift leg, at most `free_floors` floors) get exactly
+## `base_minutes`. Only the give-up limit grows; the time actually waited still drives stress.
+func patience_minutes(base_minutes: float, lift_legs: int, floors_travelled: int) -> float:
+	var mult: float = 1.0 + patience_per_leg_factor * float(maxi(lift_legs - 1, 0)) \
+			+ patience_per_floor_factor * float(maxi(floors_travelled - patience_free_floors, 0))
+	if mult <= 1.0:
+		return base_minutes
+	return clampf(base_minutes * mult, base_minutes, maxf(base_minutes, patience_max_giveup_minutes))
+
+
+## Lift legs and floors travelled (climbs and rides) of a leg list, for `patience_minutes`.
+static func trip_extent(legs: Array[RoutePlanner.Leg]) -> Vector2i:
+	var lift_legs: int = 0
+	var floors: int = 0
+	for leg: RoutePlanner.Leg in legs:
+		if leg.kind == RoutePlanner.Leg.Kind.WALK:
+			continue
+		if leg.kind == RoutePlanner.Leg.Kind.LIFT:
+			lift_legs += 1
+		floors += absi(leg.floor_to - leg.floor_index)
+	return Vector2i(lift_legs, floors)
 
 
 ## Validation problems (empty array when the config is usable).

@@ -6,6 +6,7 @@
 		"stairs_capacity": 6, "queue_giveup_minutes": 30,
 		"band_height_frac": 0.30, "lane_count": 3,
 		"max_cold_plans_per_minute": 25},
+	"patience": {"per_leg_factor": 0.5, "per_floor_factor": 0.03, "free_floors": 10, "max_giveup_minutes": 180},
 	"stress": {"wait_rate": 1.5, "long_rate": 0.4, "trip_comfort": 25, "crowd_rate": 0.8,
 		"crowd_comfort": 12, "crowd_bucket_cells": 8, "unreachable_stress": 60,
 		"home_recovery_per_hour": 3.0, "idle_decay_per_hour": 0.5,
