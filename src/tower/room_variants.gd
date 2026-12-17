@@ -15,6 +15,7 @@ var _tiles: Dictionary = {}  ## structure id -> {"sprite": String, "width_px": i
 var _size_suffix: Dictionary = {}  ## def id -> "WxH": one image over the whole footprint (cinema, escalator)
 var _anim: Dictionary = {}  ## def id -> {"fps": float, "frames": Array[String]}
 var _sky: Dictionary = {}  ## sky lobby art: tiles, tile_px, endcaps, endcap_px
+var _seats: Dictionary = {}  ## def id -> Array (per variant) of PackedFloat32Array chair centre x in px from the room left
 var _lobby_run: Dictionary = {}  ## ground lobby run art: tiles, tile_px, endcaps [left, right], endcap_px, entrance_tile
 
 
@@ -53,6 +54,16 @@ static func from_dict(d: Dictionary) -> RoomVariants:
 		for n: Variant in a.get("frames", []) as Array:
 			frames.append(str(n))
 		rv._anim[str(id)] = {"fps": float(a.get("fps", 6.0)), "frames": frames}
+	var st: Dictionary = d.get("seat_anchors", {}) as Dictionary
+	for id: Variant in st:
+		var per_variant: Array = []
+		for lst: Variant in st[id] as Array:
+			var xs := PackedFloat32Array()
+			for v: Variant in lst as Array:
+				xs.append(float(v))
+			xs.sort()
+			per_variant.append(xs)
+		rv._seats[str(id)] = per_variant
 	var sk: Dictionary = d.get("sky_lobby", {}) as Dictionary
 	if not sk.is_empty():
 		var tl: Array[String] = []
@@ -77,6 +88,23 @@ static func from_dict(d: Dictionary) -> RoomVariants:
 		var t: Dictionary = ts[id] as Dictionary
 		rv._tiles[str(id)] = {"sprite": str(t.get("sprite", "")), "width_px": int(t.get("width_px", 0))}
 	return rv
+
+
+## Chair centre x offsets (px from the room's left edge, sorted) of a variant; empty when none are listed.
+func seat_anchors(def_id: String, variant: int) -> PackedFloat32Array:
+	var per_variant: Array = _seats.get(def_id, []) as Array
+	if variant < 0 or variant >= per_variant.size():
+		return PackedFloat32Array()
+	return per_variant[variant] as PackedFloat32Array
+
+
+## Drawn x (cells) of a seated person: the chair `anchors[hash(uid) % size]` of a room whose left edge is
+## cell `origin_cell_x` and which is `width_cells` wide. No anchors: `x` unchanged. Presentation only.
+static func seat_x(x: float, origin_cell_x: int, width_cells: int, anchors: PackedFloat32Array, uid: int) -> float:
+	if anchors.is_empty():
+		return x
+	var px: float = clampf(anchors[SimHash.mix32(uid) % anchors.size()], 0.0, float(width_cells * TowerGrid.CELL_W))
+	return float(origin_cell_x) + px / float(TowerGrid.CELL_W)
 
 
 ## Number of variants for a facility id (0 = none listed).
