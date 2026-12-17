@@ -1,6 +1,8 @@
 # AR-018: Glossy 3D people animation sheets (smooth walking, idle, working, eating, waiting)
 
-- **Status:** requested (pilot character first)
+- **Status:** delivered (pilot only, remaining characters pending director approval)
+- **Pilot revision 2026-12-17:** Shared idle and wait artwork, raised typing hands with 3 px alternating movement, and adjusted skin and clothing from the original palette. Walk silhouettes unchanged. Sheet and previews checked offline. Shading varies slightly from the source.
+- **Pilot 2026-12-17:** char_body1_cw1 sheet, double walk strip and 3× GIF delivered. Geometry checks passed. Reference head and scarf paired with generated jointed parts. Clothing shading differs slightly from the source.
 - **Why:** playtest feedback (Tsuda, 2026-12-17): people must be fully animated. Today a character sheet (AR-006) has 8 frames: stand, sit, walk 1-4, stand-slump, sit-slump. Walking is a 4-frame cycle, and standing, queuing, waiting for a lift, sitting at a desk and eating are all one static frame.
 - **Deliverable per character:** one new sheet `assets/sprites/glossy/people/<character>_anim_sheet_96x128.png`, 16 cells of 96 x 128 (1536 x 128), same character, same scale, same 124 px baseline, same lighting and outline as its existing sheet, all facing right, fully transparent background, no cell clipped. The existing sheet stays (used for the slump poses).
 - **Cells:**
