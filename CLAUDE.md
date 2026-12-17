@@ -46,6 +46,15 @@ after it runs `project.yaml` holds the real values.
 
 @.claude/docs/coordination-rules.md
 
+## Specialist Agents Rule
+
+**Use every appropriate specialist subagent, at all times** (director's standing rule, 2026-12-17).
+Specialist work goes to the matching agent in `.claude/agents` (code to the GDScript or gameplay
+programmer, UI to the UI programmer, tests to QA, art direction to the art and creative directors,
+and so on), not to the main session. Do not do a specialist's work yourself because an agent
+stalled or refused: fix the block (clearer brief, agent-readable write approval from the user) or
+ask the user. The main session orchestrates, integrates and reports.
+
 ## Collaboration Protocol
 
 **User-driven collaboration, not autonomous execution.**
