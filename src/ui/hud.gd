@@ -15,6 +15,9 @@ signal pointer_over_ui_changed(over: bool)
 const COST_OK := Color("#E9E1D3")
 const COST_SHORT := Color("#D9534F")
 const SELECT := Color("#F2B33D")
+const ICON_DIR := "res://assets/ui/icons/"
+const ITEM_ICON_PX := 40
+const TOOL_ICON_PX := 24
 
 var _model: TowerModel
 var _catalog: FacilityCatalog
@@ -134,6 +137,8 @@ func _build_bottom_bar() -> void:
 	_add_tool(tools, "Move", BuildController.Tool.PAN)
 	_undo_button = Button.new()
 	_undo_button.text = tr("Undo")
+	_undo_button.icon = _icon("undo")
+	_undo_button.add_theme_constant_override("icon_max_width", TOOL_ICON_PX)
 	_undo_button.tooltip_text = tr("Undo the last placement (Ctrl+Z)")
 	_undo_button.pressed.connect(func() -> void: undo_pressed.emit())
 	tools.add_child(_undo_button)
@@ -148,10 +153,18 @@ func _build_bottom_bar() -> void:
 func _add_tool(parent: Control, label: String, tool: int) -> void:
 	var b := Button.new()
 	b.text = tr(label)
+	b.icon = _icon(label.to_lower())
+	b.add_theme_constant_override("icon_max_width", TOOL_ICON_PX)
 	b.toggle_mode = true
 	b.pressed.connect(func() -> void: tool_chosen.emit(tool))
 	parent.add_child(b)
 	_tool_buttons[tool] = b
+
+
+## Returns the Codex icon for an id (state "normal" or "locked"), or null when none exists.
+func _icon(id: String, locked: bool = false) -> Texture2D:
+	var path := "%s%s_%s.png" % [ICON_DIR, id, "locked" if locked else "normal"]
+	return load(path) as Texture2D if ResourceLoader.exists(path) else null
 
 
 func _show_tab(tab_id: String) -> void:
@@ -164,6 +177,8 @@ func _show_tab(tab_id: String) -> void:
 		b.toggle_mode = true
 		var locked := def.tier > _model.tier
 		b.disabled = locked
+		b.icon = _icon(def.id, locked)
+		b.add_theme_constant_override("icon_max_width", ITEM_ICON_PX)
 		b.text = "%s\n%s" % [tr(def.name), HudFormat.money(def.cost) + (" /cell" if def.is_structure() else "")]
 		var tip := "%s - %s - %s" % [tr(def.name), HudFormat.money(def.cost), HudFormat.size_text(def.width, def.floors_tall)]
 		if locked:
