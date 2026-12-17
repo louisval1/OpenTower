@@ -4,7 +4,7 @@ extends RefCounted
 ## inside the Simulation's minute step, and is the API the route planner and Person layer use.
 ##
 ## Per-minute call order (Simulation does this): sync() -> request_ride() for events due this
-## minute -> run_minute(minute) -> drain_events(). Results depend only on the step counter and uids.
+## minute -> begin_minute(minute) -> step_once() per tick -> drain_events(). Results depend only on the step counter and uids.
 
 enum Level { GREY, GREEN, YELLOW, ORANGE, RED }
 
@@ -232,31 +232,28 @@ func seek_minute(minute: int) -> void:
 	_mode_minute = -1
 
 
-## Runs the 12 sub-steps of one game minute.
-func run_minute(minute: int) -> void:
+## Catches the step counter up to the start of `minute` (called at the first tick of each minute).
+func begin_minute(minute: int) -> void:
+	if cfg.loaded and _next_step < minute * cfg.steps_per_minute():
+		_next_step = minute * cfg.steps_per_minute()
+
+
+## Runs exactly one tick (one lift step). While `offline` nothing moves and joins due now slide to
+## the next step, so they happen on the first step after power returns.
+func step_once() -> void:
 	if not cfg.loaded:
 		return
-	var spm: int = cfg.steps_per_minute()
-	if offline:  # frozen: no car moves; joins due in the dark wait for the first step after power returns
-		var resume: int = (minute + 1) * spm
+	if offline:
+		var nxt: int = _next_step + 1
 		for k: Variant in _pending.keys():
-			if int(k) < resume:
+			if int(k) < nxt:
 				var moved: Array = _pending[k] as Array
 				_pending.erase(k)
-				if not _pending.has(resume):
-					_pending[resume] = []
-				(_pending[resume] as Array).append_array(moved)
-		_next_step = maxi(_next_step, resume)
+				if not _pending.has(nxt):
+					_pending[nxt] = []
+				(_pending[nxt] as Array).append_array(moved)
+		_next_step = nxt
 		return
-	if _next_step < minute * spm:
-		_next_step = minute * spm
-	sync()
-	for k: int in range(spm):
-		step_once()
-
-
-## Runs exactly one sub-step.
-func step_once() -> void:
 	sync()
 	var spm: int = cfg.steps_per_minute()
 	var minute: int = _next_step / spm

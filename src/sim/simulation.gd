@@ -194,6 +194,7 @@ func _init(p_model: TowerModel, p_config: SimConfig, p_prestige: PrestigeConfig 
 	problem_feed.changed.connect(func() -> void: problem_feed_changed.emit())
 	model.basement_floor_built.connect(_on_basement_floor_built)
 	lifts = LiftSystem.new(model, config)
+	clock.ticks_per_minute = lifts.cfg.steps_per_minute() if lifts.cfg.loaded else 1
 	lifts.peak_windows = prestige.peak_windows
 	planner = RoutePlanner.new(model, config, lifts)
 	stress = StressModel.new(config)
@@ -291,27 +292,51 @@ func _on_basement_floor_built(floor_index: int) -> void:
 
 # --- public API ------------------------------------------------------------------------
 
-## Frame driver: converts real seconds to minute steps (capped) and runs them. Returns steps run.
-## With `frame_budget_ms` > 0 a frame stops stepping once that much wall time is spent (at least one
-## step always runs) and carries the remaining steps to the next frame, so fast speeds slow down
-## instead of producing one very long frame. Step results do not depend on how steps are grouped.
+## Frame driver: converts real seconds to ticks (capped, one tick = one lift step) and runs them.
+## Returns the game minutes touched (ticks run, rounded up to whole minutes).
+## With `frame_budget_ms` > 0 the frame stops once that much wall time is spent, checked at minute
+## boundaries (at least one minute always runs), and carries the remaining ticks to the next frame, so
+## fast speeds slow down instead of producing one very long frame. Results do not depend on how ticks are grouped.
 func advance(real_delta: float) -> int:
-	var steps: int = clock.advance(real_delta)
+	var ticks: int = clock.advance(real_delta)
 	var budget_usec: int = int(frame_budget_ms * 1000.0)
 	var t0: int = Time.get_ticks_usec() if budget_usec > 0 else 0
-	for i: int in range(steps):
-		step_minute()
-		if budget_usec > 0 and i < steps - 1 and Time.get_ticks_usec() - t0 >= budget_usec:
-			clock.defer_steps(steps - i - 1)
-			return i + 1
-	return steps
+	var tpm: int = clock.ticks_per_minute
+	for i: int in range(ticks):
+		step_tick()
+		if budget_usec > 0 and i < ticks - 1 and clock.ticks_done >= tpm \
+				and Time.get_ticks_usec() - t0 >= budget_usec:
+			clock.defer_steps(ticks - i - 1)
+			return ceili((i + 1) / float(tpm))
+	return ceili(ticks / float(tpm))
 
 
-## Runs exactly one game minute.
+## Runs ticks up to the end of the current game minute (a whole minute when none is in progress).
 func step_minute() -> void:
+	step_tick()
+	while clock.ticks_done < clock.ticks_per_minute:
+		step_tick()
+
+
+## Runs exactly one tick (one lift step). The first tick of a minute also runs the minute-level work
+## (sync, reachability, midnight, tenancy, census, events, cleaners, `minute_ticked`); every tick then
+## steps the lifts and handles their events, so queues and transfer joins resolve tick-exactly.
+func step_tick() -> void:
+	clock.ticks_per_minute = lifts.cfg.steps_per_minute() if lifts.cfg.loaded else 1
+	if clock.at_minute_start():
+		_run_minute_work()
+	lifts.step_once()
+	_handle_lift_events()
+	_present_minute = -1  # people moved this tick: rebuild on the next present_count
+	clock.tick_done()
+
+
+## Minute-granular work, run on the first tick of each game minute.
+func _run_minute_work() -> void:
 	var boundary: bool = clock.step()
 	_now = clock.minute
 	sync_with_model()
+	lifts.begin_minute(_now)
 	if _reach_version != model.version or _now % REACH_TICK_MINUTES == 0:
 		refresh_reachability()
 	var mpd: int = config.minutes_per_day
@@ -343,9 +368,6 @@ func step_minute() -> void:
 	_process_events(_now)
 	if _in_shift(mod):
 		_dispatch_cleaners(float(_now))
-	lifts.run_minute(_now)
-	_handle_lift_events()
-	_present_minute = -1  # people moved this minute: rebuild on the next present_count
 	minute_ticked.emit(_now)
 
 
