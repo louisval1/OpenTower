@@ -203,7 +203,8 @@ def gallery(posts):
     items = json.loads((SRC / "art" / "manifest.json").read_text(encoding="utf-8")) if (SRC / "art" / "manifest.json").exists() else []
     if (OUT / "art").exists(): shutil.rmtree(OUT / "art")
     (OUT / "art").mkdir(parents=True)
-    for sub in ("full", "thumb"): shutil.copytree(SRC / "art" / sub, OUT / "art" / sub)
+    for sub in ("full", "thumb"):  # empty until the first art lands (git keeps no empty dirs)
+        if (SRC / "art" / sub).is_dir(): shutil.copytree(SRC / "art" / sub, OUT / "art" / sub, dirs_exist_ok=True)
     for it in items:
         it["dt"] = parse_dt(it["added"]) if it["added"] else None
     def tile(it, rec=False):
@@ -244,7 +245,7 @@ def main():
     posts = sorted((parse(p) for p in (SRC / "posts").glob("*.md")), key=lambda x: x["dt"], reverse=True)
     if OUT.exists(): shutil.rmtree(OUT)
     (OUT / "posts").mkdir(parents=True); (OUT / "tags").mkdir()
-    shutil.copytree(SRC / "images", OUT / "images")
+    if (SRC / "images").is_dir(): shutil.copytree(SRC / "images", OUT / "images", dirs_exist_ok=True)
     for i, x in enumerate(posts):
         newer = posts[i - 1] if i > 0 else None
         older = posts[i + 1] if i + 1 < len(posts) else None
