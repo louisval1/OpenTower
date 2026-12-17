@@ -1,0 +1,6 @@
+step6: plan: 3 mirrored lift cores (20w, locals+express+sky), condo groups between; editing fixture
+step7: fixture rewritten (3 cores, 12 condos/floor, LOT146); testing perf pop
+step8: LOT is fixed 120 cells (TowerGrid.LOT_CELLS) so side cores + 13 condos/floor do not fit; looking for denser housing
+step9: lot fixed 120 -> 13 condos + two 8-wide local-only cores (x24,x104), no express; probing
+step10: probe: bad=2 placements, pop 7752, ~10k fails/day, stress 99 -> investigating
+step11: found sky floors must be multiples of 15, adjacent same-x shafts merge (30 max). trying centered 2x10 cores x48/x58 (express + alternating local), 12 condos
