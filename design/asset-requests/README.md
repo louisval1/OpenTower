@@ -23,3 +23,4 @@ Deliver files to the request's `Deliver to` path, on a `codex/<topic>` branch.
 | AR-008 | Glossy 3D people variety sheets | M2 | delivered |
 | AR-009 | Glossy 3D M4: hotel, services, staff | M4 | delivered |
 | AR-010 | Glossy 3D M5: tier III, sky lobby, express lift, visitors | M5 | delivered |
+| AR-013 | Glossy 3D Critic Suite and Transit Hub | M6/M7 | requested |

@@ -148,7 +148,7 @@ func _ready() -> void:
 		overlay.setup(sim)
 		add_child(overlay)
 		print("[evidence] bigtower, %s, population %d, speed %d" % [sim.clock.time_text(), sim.population(), sim.speed()])
-	elif _evidence_daynight_minute(args) >= 0:
+	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-m5-rooms-wide"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_fast_forward_to_rush(_evidence_daynight_minute(args))
@@ -314,6 +314,68 @@ func _ready() -> void:
 		for pl in model.placements():
 			ids[pl.def_id] = int(ids.get(pl.def_id, 0)) + 1
 		print("[evidence] m4 rooms, placements %s" % ids)
+	elif args.has("--evidence-m5-rooms") or args.has("--evidence-m5-rooms-wide"):
+		_camera.edge_scroll_enabled = false
+		_build_evidence_m5_rooms_tower()
+		sim.set_speed(0)
+		if _evidence_daynight_minute(args) >= 0:  # night view: fast-forward the clock, then hold paused
+			_fast_forward_to_rush(_evidence_daynight_minute(args))
+		if args.has("--evidence-m5-rooms-wide"):  # 0.25x: whole tower
+			_camera.set_zoom_index(0)
+			_camera.center_on(Vector2(float(60 * TowerGrid.CELL_W), -3.0 * TowerGrid.FLOOR_H))
+		else:  # 0.5x: left half, floors 1-4 (bistro, boutique, cinema, recycling plant)
+			_camera.set_zoom_index(1)
+			_camera.center_on(Vector2(float(50 * TowerGrid.CELL_W), -3.0 * TowerGrid.FLOOR_H))
+		var m5ids := {}
+		for pl in model.placements():
+			m5ids[pl.def_id] = int(m5ids.get(pl.def_id, 0)) + 1
+		print("[evidence] m5 rooms, placements %s, sky lobby cells %d" % [m5ids, _count_structure("sky_lobby")])
+	elif args.has("--evidence-express"):
+		# Tier III sky tower: express shaft (lobby + sky lobby stops) with cars and riders.
+		_camera.edge_scroll_enabled = false
+		_build_evidence_sky_tower(true)
+		var xuid := model.placement_at(Vector2i(LIFT_EVIDENCE_X - 8, 0)).uid
+		var xrider := _fast_forward_until(_evidence_arg_int(args, "--evidence-minute=", 480), func(v: PersonView) -> bool:
+				return v.state == Person.State.LIFT_RIDE and v.shaft_uid == xuid, 3)
+		var ex := float((LIFT_EVIDENCE_X - 8) * TowerGrid.CELL_W + 3 * TowerGrid.CELL_W)
+		_camera.set_zoom_index(_evidence_arg_int(args, "--evidence-zoom=", 1))
+		var efloor := float(_evidence_arg_int(args, "--evidence-floor=", -1))
+		if efloor < 0.0:
+			efloor = 2.0
+			var xsh: LiftShaft = sim.lifts.shaft(xuid)
+			if xsh != null:
+				for car: LiftCar in xsh.cars:  # frame the fullest car
+					if car.riders.size() > 0:
+						efloor = sim.lifts.car_floor_pos(car)
+						break
+		_camera.center_on(Vector2(ex, -(efloor + 0.5) * float(TowerGrid.FLOOR_H)))
+		print("[evidence] express, %s, rider %s, floor %.1f, population %d" % [sim.clock.time_text(), xrider != null, efloor, sim.population()])
+	elif args.has("--evidence-visitors"):
+		# Sky tower at lunch/afternoon: visitor persons walking and seated, camera at 1.0x on one of them.
+		_camera.edge_scroll_enabled = false
+		_build_evidence_sky_tower()
+		var vfound := _fast_forward_until(_evidence_arg_int(args, "--evidence-minute=", 690), func(v: PersonView) -> bool:
+				return v.role == "visitor" and v.state != Person.State.LIFT_RIDE and v.state != Person.State.LIFT_WAIT, 3)
+		_camera.set_zoom_index(_evidence_arg_int(args, "--evidence-zoom=", 2))
+		if vfound != null:
+			_camera.center_on(Vector2(vfound.x * TowerGrid.CELL_W, -(float(vfound.floor_index) + 0.5) * float(TowerGrid.FLOOR_H)))
+		var vc := 0
+		var vstates := {}
+		for v in sim.people_views():
+			if v.role == "visitor":
+				vc += 1
+				vstates[v.state] = int(vstates.get(v.state, 0)) + 1
+		print("[evidence] visitors, %s, visitor figures %d, states %s, focus %s" % [sim.clock.time_text(), vc, vstates, vfound != null])
+	elif args.has("--evidence-escalator"):
+		# Escalator at 1.0x; tread clock follows the movie frame counter (run with --fixed-fps 6) so frames N and N+2 differ.
+		_camera.edge_scroll_enabled = false
+		_build_evidence_m5_rooms_tower()
+		sim.set_speed(0)
+		_view._anim_clock = func() -> float: return float(Engine.get_frames_drawn()) / 6.0
+		var esx := float((catalog.start_lobby_x + catalog.start_lobby_width - 1 - 5 + 3) * TowerGrid.CELL_W)
+		_camera.set_zoom_index(2)
+		_camera.center_on(Vector2(esx, -1.0 * TowerGrid.FLOOR_H))
+		print("[evidence] escalator")
 	elif args.has("--evidence-tier-banner"):
 		_evidence_m4_tower(1)
 		# Force the award the quarter check would make once the tower qualifies.
@@ -444,6 +506,14 @@ func _on_save_finished(kind: String, result: int) -> void:
 		_hud.set_status(text)
 
 
+## Integer value of a `--evidence-key=N` arg, or `fallback`.
+func _evidence_arg_int(args: PackedStringArray, prefix: String, fallback: int) -> int:
+	for a in args:
+		if a.begins_with(prefix):
+			return int(a.substr(prefix.length()))
+	return fallback
+
+
 ## Returns the user args that start with `--evidence-`, for captures and tests.
 ## Query string of the page URL in web builds ("?perf=bigtower&speed=3"); empty elsewhere.
 static func _web_query() -> String:
@@ -529,6 +599,28 @@ func _fast_forward_to_rush(target_minute_of_day: int = 510) -> void:
 		sim.step_minute()
 		guard -= 1
 	sim.set_speed(0)  # hold the frame still for the capture
+
+
+## Steps the sim (no rendering) from a weekday `from_minute` until some person view satisfies `pred`
+## (true for several visible people when `min_matches` > 1), or `max_days` pass; then pauses. Returns the match or null.
+func _fast_forward_until(from_minute: int, pred: Callable, min_matches: int = 1) -> PersonView:
+	sim.sync_with_model()
+	var guard := sim.config.minutes_per_day * (2 + sim.config.days_per_quarter)
+	var found: PersonView = null
+	while guard > 0:
+		sim.step_minute()
+		guard -= 1
+		if sim.clock.is_weekend() or sim.clock.day() < 1 or sim.clock.minute_of_day() < from_minute:
+			continue
+		var matches: Array[PersonView] = []
+		for v in sim.people_views():
+			if pred.call(v):
+				matches.append(v)
+		if matches.size() >= min_matches:
+			found = matches[matches.size() / 2]
+			break
+	sim.set_speed(0)
+	return found
 
 
 ## Steps the sim (no rendering) on a weekday morning until at least EVIDENCE_QUEUE_MIN_WAITING
@@ -674,6 +766,48 @@ func _build_evidence_m4_rooms_tower() -> void:
 	model.funds_changed.emit(model.funds)
 
 
+func _count_structure(id: String) -> int:
+	var n := 0
+	var all: Dictionary = model.structure_cells()
+	for k: Variant in all:
+		if all[k] == id:
+			n += 1
+	return n
+
+
+## Evidence tower for the milestone 5 rooms (Tier III): slabs on floors 1-5, sky floor every 5 for the capture,
+## floor 1 bistro + boutique + car park, floors 2-3 cinema (2 floors) + event hall + clinic, floor 4 recycling plant,
+## escalators at the right edge, a 60-cell sky lobby run on floor 5.
+func _build_evidence_m5_rooms_tower() -> void:
+	sim.tier_state.current = 3
+	model.tier = 3
+	model.sky_lobby_every = 5
+	var saved_funds := model.funds
+	model.funds = saved_funds * 100
+	var x_lo := catalog.start_lobby_x
+	var x_hi := x_lo + catalog.start_lobby_width - 1
+	for f in range(1, 6):
+		var cells: Array[Vector2i] = []
+		for x in range(x_lo, x_hi + 1):
+			cells.append(Vector2i(x, f))
+		model.place_many("floor", cells)
+	var sky: Array[Vector2i] = []
+	for x in range(x_lo, x_hi + 1):
+		sky.append(Vector2i(x, 5))
+	var results := {}
+	results["sky_lobby"] = TowerModel.result_text(model.place_sky_run("sky_lobby", sky))
+	var plan: Array = [
+		["bistro", Vector2i(x_lo, 1)], ["boutique", Vector2i(x_lo + 20, 1)], ["car_park", Vector2i(x_lo + 32, 1)],
+		["cinema", Vector2i(x_lo, 2)], ["event_hall", Vector2i(x_lo + 30, 2)], ["clinic", Vector2i(x_lo + 30, 3)],
+		["recycling_plant", Vector2i(x_lo, 4)], ["escalator", Vector2i(x_hi - 5, 0)], ["escalator", Vector2i(x_hi - 5, 2)],
+	]
+	for e: Array in plan:
+		results[e[0]] = TowerModel.result_text(model.place(e[0] as String, e[1] as Vector2i))
+	print("[evidence] m5 place results %s" % results)
+	model.funds = saved_funds
+	model.funds_changed.emit(model.funds)
+
+
 ## The placement with the lowest settled score among graded (non-grey) facilities, or null.
 func _worst_facility() -> TowerModel.Placement:
 	var worst: TowerModel.Placement = null
@@ -745,7 +879,7 @@ const SKY_EVIDENCE_FLOORS := 35
 
 ## Deterministic 35-floor tower: express shaft, escalator low, sky lobby on floor 15, visitor
 ## facilities beside it, offices elsewhere. Tier is forced to 5 so every def is placeable.
-func _build_evidence_sky_tower() -> void:
+func _build_evidence_sky_tower(express_only_upper: bool = false) -> void:
 	var saved_funds := model.funds
 	model.funds = saved_funds * 1000
 	model.tier = 5
@@ -760,11 +894,25 @@ func _build_evidence_sky_tower() -> void:
 	for x in range(x_lo, x_hi + 1):
 		sky.append(Vector2i(x, 15))
 	model.place_many("sky_lobby", sky)
-	var er := model.place_shaft("express_lift", Vector2i(LIFT_EVIDENCE_X - 8, 0), SKY_EVIDENCE_FLOORS + 1)
+	var express_h := SKY_EVIDENCE_FLOORS + 1
+	if express_only_upper:  # both express ends must be stops (lobby, sky lobby): second sky floor at 30, shaft 0..30
+		sim.tier_state.current = 3
+		var sky30: Array[Vector2i] = []
+		for x in range(x_lo, x_hi + 1):
+			sky30.append(Vector2i(x, 30))
+		model.place_many("sky_lobby", sky30)
+		express_h = 31
+	var er := model.place_shaft("express_lift", Vector2i(LIFT_EVIDENCE_X - 8, 0), express_h)
 	if er == TowerModel.Result.OK:
 		model.set_shaft_cars(model.placement_at(Vector2i(LIFT_EVIDENCE_X - 8, 0)).uid, 3)
-	var lr := model.place_shaft("lift", Vector2i(LIFT_EVIDENCE_X + 4, 0), 30)
-	model.set_shaft_cars(model.placement_at(Vector2i(LIFT_EVIDENCE_X + 4, 0)).uid, 4) if lr == TowerModel.Result.OK else null
+	if express_only_upper:  # local lifts 0..14 and 15..35, so floors above the sky lobby need the express
+		for seg: Array in [[0, 15], [15, SKY_EVIDENCE_FLOORS - 14]]:
+			var sc := Vector2i(LIFT_EVIDENCE_X + 4, seg[0] as int)
+			if model.place_shaft("lift", sc, seg[1] as int) == TowerModel.Result.OK:
+				model.set_shaft_cars(model.placement_at(sc).uid, 3)
+	else:
+		var lr := model.place_shaft("lift", Vector2i(LIFT_EVIDENCE_X + 4, 0), 30)
+		model.set_shaft_cars(model.placement_at(Vector2i(LIFT_EVIDENCE_X + 4, 0)).uid, 4) if lr == TowerModel.Result.OK else null
 	model.place("stairs", Vector2i(LIFT_EVIDENCE_X - 20, 0))
 	model.place("escalator", Vector2i(x_lo + 2, 13))
 	model.place("escalator", Vector2i(x_lo + 2, 1))

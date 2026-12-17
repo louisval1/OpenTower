@@ -66,6 +66,10 @@ const GLOSSY_NAMES := {
 	"apartment": "apartment", "stairs": "stairs", "lift": "lift",
 	"hotel_single": "hotel_single", "hotel_double": "hotel_double", "hotel_penthouse": "penthouse",
 	"cleaning_crew": "cleaning", "security_post": "security", "service_lift": "servicelift",
+	"sky_lobby": "sky_lobby", "express_lift": "express_lift", "escalator": "escalator", "bistro": "bistro",
+	"boutique": "boutique", "event_hall": "event_hall", "cinema": "cinema", "clinic": "clinic",
+	"recycling_plant": "recycling_plant", "car_park": "car_park",
+	"condo": "condo",  ## art may be missing: _item_icon falls back to the old icon
 }
 const ITEM_ICON_PX := 64
 const CARD_SIZE := Vector2(BuildCard.CARD_W, BuildCard.CARD_H)

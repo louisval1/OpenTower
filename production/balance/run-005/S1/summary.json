@@ -1,0 +1,71 @@
+{
+	"awards": {
+		"2": 3,
+		"3": 13
+	},
+	"data_hash": "436444c1",
+	"end_reason": "timeout",
+	"express_top": 90,
+	"final_tier": 3,
+	"first_size_met_q": {
+		"2": 2,
+		"3": 10,
+		"4": 20
+	},
+	"lifts_state_hash": 2776873910,
+	"max_negative_streak": 0,
+	"min_funds": 0,
+	"missing_build_ids": {
+		"penthouse_critic": 4
+	},
+	"peak_population": 4425,
+	"quarters_run": 25,
+	"run_id": "S1_s20261217_436444c1",
+	"seed": 20261217,
+	"sky_note": "",
+	"strategy": "S1",
+	"strategy_name": "S1",
+	"unmet_final": [
+		"size",
+		"content",
+		"wait",
+		"mix",
+		"build:penthouse_critic"
+	],
+	"verdicts": {
+		"2": "on_target",
+		"3": "on_target",
+		"4": "incomplete",
+		"5": "incomplete",
+		"6": "not_implemented"
+	},
+	"wall_ms_per_quarter": [
+		1497,
+		1802,
+		2838,
+		2881,
+		5667,
+		6433,
+		11485,
+		13686,
+		25193,
+		37467,
+		36798,
+		51729,
+		51194,
+		20958,
+		79795,
+		137170,
+		166113,
+		219237,
+		279849,
+		306127,
+		374248,
+		364073,
+		368850,
+		343428,
+		267765
+	],
+	"wall_seconds": 3320.155,
+	"working_floor": 99
+}

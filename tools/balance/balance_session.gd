@@ -25,6 +25,11 @@ var service_top: int = -1  ## Top floor of the service lift, -1 = none placed.
 var lift_hold: bool = false  ## Lift growth is wanted but unaffordable: room purchases wait (spec 2.1 rule 4).
 var lift_pressure: bool = false  ## A red facility sits on a floor with a long wait: force lift growth.
 
+var stacks: Dictionary = {}  ## stack index k >= 1 -> {base, top, xs: Array[int]}: local lifts above a sky lobby (floor 30 k).
+var express_top: int = -1  ## Top floor of the express lift column, -1 = none.
+var sky_note: String = ""  ## Why a sky/express step the sim refused (first occurrence), "" when none.
+var missing_ids: Dictionary = {}  ## build ids named by a tier row but absent from the catalog.
+
 var _pending: Array[Dictionary] = []  ## {def_id, floor, uid} rebuild queue from the last settlement
 var _last_peak: Dictionary = {}  ## floor -> max sampled wait (s) of yesterday's peak windows
 var _day_peak: Dictionary = {}
@@ -54,8 +59,22 @@ func action_cap() -> int:
 	return int(cfg["actions_per_day"])
 
 
+## Top floor the bot may build now: `h_max` (29, the 30-floor limit of one lift) until the express lift is
+## unlocked (tier III), then `h_max_sky` (spec 2.0: sky lobby at 30 and a second lift stack there).
 func h_max() -> int:
+	var sky: int = int(cfg.get("h_max_sky", 0))
+	if sky > 0 and model.check_place("express_lift", Vector2i(int(cfg["express_x"]), 0)) != TowerModel.Result.LOCKED:
+		return sky
 	return int(cfg["h_max"])
+
+
+func sky_every() -> int:
+	return int(cfg.get("sky_every", 30))
+
+
+## True for the sky-lobby (concourse) floors 30, 60, 90: they hold lifts and a lobby, no rooms.
+func is_concourse(f: int) -> bool:
+	return BalanceRules.is_concourse(f, sky_every(), int(cfg.get("h_max_sky", 0)) > 0)
 
 
 func sim_of(def_id: String) -> FacilitySim:
@@ -109,14 +128,15 @@ func begin_day() -> void:
 	actions_today = 0
 	_last_peak = _day_peak
 	_day_peak = {}
-	for x0: int in open_shaft_xs:
-		var sh: LiftShaft = sim.lifts.shaft(_shaft_uid(x0))
+	for e: Dictionary in _shaft_entries():
+		var sh: LiftShaft = sim.lifts.shaft(_uid_at(int(e["x"]), int(e["base"])))
 		if sh != null and sh.peak_boardings >= 10:
-			_shaft_peak[x0] = float(sh.peak_wait_steps * sim.lifts.cfg.step_seconds) / float(sh.peak_boardings)
+			_shaft_peak[_key(e)] = float(sh.peak_wait_steps * sim.lifts.cfg.step_seconds) / float(sh.peak_boardings)
 	if not _depart_set and sim.population() > int(cfg["depart_wait_population"]):
 		_depart_set = true
-		for x: int in open_shaft_xs:
-			model.set_shaft_depart_wait(_shaft_uid(x), int(cfg["depart_wait_s"]))
+		for e2: Dictionary in _shaft_entries():
+			if e2["def"] == "lift":
+				model.set_shaft_depart_wait(_uid_at(int(e2["x"]), int(e2["base"])), int(cfg["depart_wait_s"]))
 
 
 ## Samples lift waits on every floor (called inside the peak windows; observation only).
@@ -157,7 +177,13 @@ func place(def_id: String, cell: Vector2i) -> bool:
 ## First free x (left to right inside the configured gaps) where `def_id` fits on floor `f`, else -1.
 func find_slot(def_id: String, f: int) -> int:
 	var w: int = model.catalog.get_def(def_id).width
-	for g: Variant in cfg["gaps"]:
+	var gaps: Array = cfg["gaps"] as Array
+	if int(cfg.get("h_max_sky", 0)) > 0 and f >= sky_every():
+		if is_concourse(f):
+			return -1
+		if (f / sky_every()) % 2 == 1:
+			gaps = cfg["upper_gaps"] as Array
+	for g: Variant in gaps:
 		var gx: int = int((g as Array)[0])
 		var gw: int = int((g as Array)[1])
 		for x: int in range(gx, gx + gw - w + 1):
@@ -167,6 +193,10 @@ func find_slot(def_id: String, f: int) -> int:
 
 
 func _slot_free(x: int, f: int, w: int) -> bool:
+	if int(cfg.get("h_max_sky", 0)) > 0 and f >= 1:
+		var ex: int = int(cfg["express_x"])
+		if x < ex + int(cfg["express_w"]) and x + w > ex:
+			return false
 	if service_x >= 0 and f >= service_from and x < service_x + 4 and x + w > service_x:
 		return false
 	if f <= int(cfg["stairs_top_floor"]):
@@ -218,8 +248,12 @@ func advance_floor() -> bool:
 	if f > h_max() or lift_hold:
 		return false
 	var stairs_top: int = int(cfg["stairs_top_floor"])
-	if f > stairs_top and not ensure_lift_to(f):
-		return false
+	if f > stairs_top:
+		if is_concourse(f):
+			if not ensure_concourse(f):
+				return false
+		elif not ensure_lift_to(f):
+			return false
 	if f == 1 and not ensure_slab(0, 0, LOT):
 		return false
 	if not ensure_slab(f, 0, LOT):
@@ -299,9 +333,12 @@ func _cars(x: int) -> int:
 
 ## Makes sure a lift reaches floor `f`: opens shaft 1 or extends all shafts in chunks (spec 2.0).
 func ensure_lift_to(f: int) -> bool:
-	if shaft_top >= f:
+	if f < sky_every() and shaft_top >= f:
 		return true
-	var target: int = mini(h_max(), f + int(cfg["shaft_chunk_floors"]) - 1)
+	if f >= sky_every() and int(cfg.get("h_max_sky", 0)) > 0:
+		return _ensure_stack_lift(f / sky_every(), f)
+	var cap0: int = sky_every() - 1 if int(cfg.get("h_max_sky", 0)) > 0 else h_max()
+	var target: int = mini(cap0, f + int(cfg["shaft_chunk_floors"]) - 1)
 	if open_shaft_xs.is_empty():
 		return _open_shaft(int((cfg["shaft_xs"] as Array)[0]), target)
 	return _extend_shafts(target)
@@ -380,42 +417,193 @@ func wait_trigger_s() -> float:
 	return float(cfg["wait_add_car_frac"]) * gate
 
 
-## Daily lift rule (spec 2.0): add a car to a shaft whose served floors waited too long; when all shafts are
-## full open the next one. `lift_pressure` (red facility on a slow floor) forces one growth step.
+## Every shaft the bot runs: {x, base, def} for stack 0, the upper stacks and the express column.
+func _shaft_entries() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for x: int in open_shaft_xs:
+		out.append({"x": x, "base": 0, "def": "lift"})
+	var ks: Array = stacks.keys()
+	ks.sort()
+	for k: Variant in ks:
+		var st: Dictionary = stacks[k] as Dictionary
+		for x2: Variant in (st["xs"] as Array):
+			out.append({"x": int(x2), "base": int(st["base"]), "def": "lift"})
+	if express_top >= 0:
+		out.append({"x": int(cfg["express_x"]), "base": 0, "def": "express_lift"})
+	return out
+
+
+func _key(e: Dictionary) -> int:
+	return int(e["base"]) * 1000 + int(e["x"])
+
+
+func _uid_at(x: int, base: int) -> int:
+	var p: TowerModel.Placement = model.placement_at(Vector2i(x, base))
+	return p.uid if p != null else 0
+
+
+func _cars_at(x: int, base: int) -> int:
+	return int(model.shaft_config(_uid_at(x, base)).get("cars", 1))
+
+
+## Daily lift rule (spec 2.0): add a car to a shaft whose served floors waited too long; when all shafts of a
+## stack are full open that stack's next shaft. `lift_pressure` (red facility on a slow floor) forces one growth
+## step. The express column only gets cars (one column).
 func lift_step() -> void:
 	if open_shaft_xs.is_empty():
 		return
 	var thr: float = wait_trigger_s()
 	lift_hold = false
 	var fired: bool = false
-	var any_over: bool = false
-	var cars_max: int = sim_of("lift").cars_max
-	for x: int in open_shaft_xs:
-		var worst: float = float(_shaft_peak.get(x, 0.0))
-		if worst > thr or (lift_pressure and not fired):
-			any_over = true
+	var over_base: Dictionary = {}  ## stack base -> true when a shaft of it was over the trigger and bought nothing
+	var full_base: Dictionary = {}  ## stack base -> false once a shaft of it still has room for cars
+	for e: Dictionary in _shaft_entries():
+		var base: int = int(e["base"])
+		var x: int = int(e["x"])
+		var is_lift: bool = e["def"] == "lift"
+		var cars_max: int = sim_of(str(e["def"])).cars_max
+		var worst: float = float(_shaft_peak.get(_key(e), 0.0))
+		var uid: int = _uid_at(x, base)
+		if is_lift:
+			full_base[base] = bool(full_base.get(base, true)) and _cars_at(x, base) >= cars_max
+		if worst > thr or (lift_pressure and not fired and base == 0 and is_lift):
+			over_base[base] = true
 			# A quarter has only a few decisions (days_per_quarter), so one car per day cannot keep pace:
 			# add one car per full threshold of overshoot (1..max_cars_per_day), each under the reserve rule.
 			var want: int = clampi(int(ceilf(worst / maxf(thr, 1.0))), 1, int(cfg["max_cars_per_day"]))
 			for _i: int in range(want):
-				if _cars(x) >= cars_max:
+				if _cars_at(x, base) >= cars_max:
 					break
-				if not _afford(sim_of("lift").car_cost):
+				if not _afford(sim_of(str(e["def"])).car_cost):
 					lift_hold = true  # lifts take precedence over rooms (spec 2.1 rule 4): save for the car
 					break
-				if model.set_shaft_cars(_shaft_uid(x), _cars(x) + 1) != TowerModel.Result.OK:
+				if model.set_shaft_cars(uid, _cars_at(x, base) + 1) != TowerModel.Result.OK:
 					break
 				fired = true
+				over_base[base] = false
 				actions_total += 1
 				actions_q += 1
-	if any_over and not fired and open_shaft_xs.size() < (cfg["shaft_xs"] as Array).size():
-		var all_full: bool = true
-		for x2: int in open_shaft_xs:
-			all_full = all_full and _cars(x2) >= cars_max
-		if all_full:
-			if not _open_shaft(int((cfg["shaft_xs"] as Array)[open_shaft_xs.size()]), shaft_top):
+	var xs_all: Array = cfg["shaft_xs"] as Array
+	if bool(over_base.get(0, false)) and open_shaft_xs.size() < xs_all.size() and bool(full_base.get(0, false)):
+		if not _open_shaft(int(xs_all[open_shaft_xs.size()]), shaft_top):
+			lift_hold = true
+	for k: Variant in stacks.keys():
+		var st: Dictionary = stacks[k] as Dictionary
+		var b: int = int(st["base"])
+		var sxs: Array = st["xs"] as Array
+		if bool(over_base.get(b, false)) and sxs.size() < xs_all.size() and bool(full_base.get(b, false)):
+			if not _stack_open_shaft(st, int(xs_all[sxs.size()]) + _stack_dx(int(k)), int(st["top"])):
 				lift_hold = true
 	lift_pressure = false
+
+
+# --- sky lobbies, express lift, upper lift stacks ---------------------------------------
+
+## Local-lift x shift of stack k: odd stacks sit one cell right of the lower stack's columns, because a lift
+## segment directly above a lift segment of the same x merges into one shaft and `floors_max` (30) rejects it.
+func _stack_dx(k: int) -> int:
+	return 1 if k % 2 == 1 else 0
+
+
+## Builds the sky lobby run over floor `f` (30, 60, 90) and extends the express lift to it (spec 2.0: sky lobby
+## at floor 30, a second lift stack from there). False when unaffordable or the sim refuses (sky_note says why).
+func ensure_concourse(f: int) -> bool:
+	if express_top >= f:
+		return true
+	var edef: FacilityDef = model.catalog.get_def("express_lift")
+	var from_f: int = express_top + 1 if express_top >= 0 else 0
+	var n: int = f - from_f + 1
+	var ex: int = int(cfg["express_x"])
+	var cost: int = model.shaft_cost(edef, n, 1 if express_top < 0 else 0) + LOT * (model.catalog.get_def("sky_lobby").cost + model.catalog.get_def("floor").cost)
+	if not _afford(cost):
+		return false
+	if not ensure_slab(f, 0, LOT):
+		return false
+	var cells: Array[Vector2i] = []
+	for x: int in range(LOT):
+		cells.append(Vector2i(x, f))
+	var r: TowerModel.Result = model.place_sky_run("sky_lobby", cells)
+	if r != TowerModel.Result.OK:
+		sky_note = sky_note if sky_note != "" else "sky_lobby run floor %d refused (%d)" % [f, r]
+		return false
+	r = model.place_shaft("express_lift", Vector2i(ex, from_f), n)
+	if r != TowerModel.Result.OK:
+		sky_note = sky_note if sky_note != "" else "express_lift %d..%d refused (%d)" % [from_f, f, r]
+		return false
+	express_top = f
+	var stops: Array[int] = [0]
+	for c: int in range(sky_every(), f + 1, sky_every()):
+		stops.append(c)
+	model.set_shaft_stops(_uid_at(ex, 0), stops)
+	actions_today += 1
+	actions_total += 1
+	actions_q += 1
+	return true
+
+
+## Makes the local lifts of stack k reach floor f (opens the stack's first shaft, then extends in chunks).
+func _ensure_stack_lift(k: int, f: int) -> bool:
+	var base: int = k * sky_every()
+	if not stacks.has(k):
+		stacks[k] = {"base": base, "top": -1, "xs": [] as Array}
+	var st: Dictionary = stacks[k] as Dictionary
+	if int(st["top"]) >= f:
+		return true
+	var target: int = mini(mini(base + sky_every() - 1, h_max()), f + int(cfg["shaft_chunk_floors"]) - 1)
+	var xs: Array = st["xs"] as Array
+	if xs.is_empty():
+		return _stack_open_shaft(st, int((cfg["shaft_xs"] as Array)[0]) + _stack_dx(k), target)
+	var def: FacilityDef = model.catalog.get_def("lift")
+	var add: int = target - int(st["top"])
+	if not _afford(add * def.cost * xs.size() + add * xs.size() * 4 * model.catalog.get_def("floor").cost):
+		return false
+	for x: Variant in xs:
+		for ff: int in range(int(st["top"]) + 1, target + 1):
+			if not ensure_slab(ff, int(x), 4):
+				return false
+		if model.place_shaft("lift", Vector2i(int(x), int(st["top"]) + 1), add) != TowerModel.Result.OK:
+			sky_note = sky_note if sky_note != "" else "stack %d extend refused" % k
+			return false
+	st["top"] = target
+	actions_today += 1
+	actions_total += 1
+	actions_q += 1
+	_stack_rezone(k)
+	return true
+
+
+func _stack_open_shaft(st: Dictionary, x: int, top: int) -> bool:
+	var base: int = int(st["base"])
+	var def: FacilityDef = model.catalog.get_def("lift")
+	var cost: int = model.shaft_cost(def, top - base + 1, 1) + 4 * (top - base + 1) * model.catalog.get_def("floor").cost
+	if not _afford(cost):
+		return false
+	for f: int in range(base, top + 1):
+		if not ensure_slab(f, x, 4):
+			return false
+	var r: TowerModel.Result = model.place_shaft("lift", Vector2i(x, base), top - base + 1)
+	if r != TowerModel.Result.OK:
+		sky_note = sky_note if sky_note != "" else "stack %d lift at x=%d refused (%d)" % [base / sky_every(), x, r]
+		return false
+	(st["xs"] as Array).append(x)
+	st["top"] = top
+	actions_today += 1
+	actions_total += 1
+	actions_q += 1
+	if _depart_set:
+		model.set_shaft_depart_wait(_uid_at(x, base), int(cfg["depart_wait_s"]))
+	_stack_rezone(base / sky_every())
+	return true
+
+
+## Zoned stops of stack k: its base (sky lobby) plus an equal band of the stack's floors per shaft.
+func _stack_rezone(k: int) -> void:
+	var st: Dictionary = stacks[k] as Dictionary
+	var xs: Array = st["xs"] as Array
+	var base: int = int(st["base"])
+	var n: int = xs.size()
+	for i: int in range(n):
+		model.set_shaft_stops(_uid_at(int(xs[i]), base), BalanceRules.stack_stops(i, n, base, int(st["top"])))
 
 
 # --- red facilities --------------------------------------------------------------------

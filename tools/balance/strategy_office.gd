@@ -35,7 +35,7 @@ func act(s: BalanceSession) -> void:
 func _step(s: BalanceSession) -> bool:
 	if s.working_floor == 0:
 		return s.advance_floor()
-	if _want_security(s) and s.place_anywhere(SECURITY):
+	if _build_step(s):
 		return true
 	if _want_bar(s):
 		var bx: int = s.find_slot(BAR, s.working_floor)
@@ -67,3 +67,23 @@ func _want_security(s: BalanceSession) -> bool:
 	if s.model.check_place(SECURITY, Vector2i(0, 1)) == TowerModel.Result.LOCKED:
 		return false
 	return float(s.sim.population()) >= float(s.cfg["security_pop_frac"]) * row.size
+
+
+## Next tier's build list (assets/data/prestige_tiers.json): places the first listed id that exists in the catalog,
+## is unlocked, is not yet placed and whose population gate (security_pop_frac x size) is near. `sky_lobby` is
+## built by the session at floor 30. Ids absent from facilities.json are recorded in `s.missing_ids` (data gap).
+func _build_step(s: BalanceSession) -> bool:
+	var row: PrestigeConfig.Row = s.sim.prestige.row_for(s.sim.tier() + 1)
+	if row == null or float(s.sim.population()) < float(s.cfg["security_pop_frac"]) * row.size:
+		return false
+	for id: String in row.build:
+		if id == "sky_lobby":
+			continue
+		if s.model.catalog.get_def(id) == null:
+			s.missing_ids[id] = row.tier
+			continue
+		if s.count(id) > 0 or s.model.check_place(id, Vector2i(0, 1)) == TowerModel.Result.LOCKED:
+			continue
+		if s.place_anywhere(id):
+			return true
+	return false
