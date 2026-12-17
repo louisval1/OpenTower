@@ -825,6 +825,10 @@ func _evidence_events(args: PackedStringArray) -> void:
 		print("[evidence] events log, entries %d" % sim.event_log.size())
 		if _events_ui != null:
 			_events_ui.set_log_open(true)
+	if args.has("--evidence-touch"):
+		_hud.set_touch_mode(true)  # touch layout on a desktop capture (48 px targets, floating cluster)
+	if args.has("--evidence-attention-open") and _events_ui != null:
+		_events_ui.set_user_collapsed(false)  # default is folded; this shows the unfolded dock
 	sim.set_speed(0)
 	if _day_night != null:
 		_on_minute_ticked(sim.clock.minute)
