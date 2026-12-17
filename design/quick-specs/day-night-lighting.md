@@ -39,19 +39,24 @@ One `_glow` mask per room sprite variant (see AR-011): additive, black = nothing
 - Determinism: `h1`, `h2`, `h3` are three hashes in [0,1) of `(placement uid, cell.x, cell.y)`, with no RNG state and no per-frame random, and they are the same after load. `h2` picks the glow tint, `h3` jitters bedtime. The variant seed in the save is not reused, so the mapping stays stable when variants change.
 - Tint pick (multiply on the baked mask colour, then clamp): `h2 < 0.45` neutral warm (white), `< 0.80` softer #FFD9A0, else deeper #FFB066 at 90%. Offices also get 20% cool screen colour already baked in the mask.
 
-| Room | gate_use | Notes |
-|---|---|---|
-| Office | Occupied (at least one worker present) | Lit during the 08:00-18:00 shift once dark enough, which in practice is the 17:00-19:00 leave window, so offices glow briefly at golden hour and empty out by dusk. 15% of placements (`h3 < 0.15`) keep lights on until 23:00 (stragglers). Vacant rooms never lit. |
-| Apartment | Occupied (residents home) | Off from `bedtime = 22:30 + 150 * h3` min (22:30-01:00). Back on at pre-dawn only for occupied rooms, 05:30 + 60 * h3 min. |
-| Hotel single / double | Guest checked in and present | Same bedtime rule as apartment. Dirty variants and vacant rooms: off. |
-| Snack bar | Open and staffed | Lit when staffed and d above threshold; lamp-only mask, so it stays warm even when no customers. |
-| Cleaning | Staffed | Lit while staff present (schedule-driven, tends to be after the office shift). |
-| Security | Always (24h post) | Level 0.8 at night, constant once d above th. Steady, cool-white. |
-| Lobby | Always | No threshold spread: `th = 0.15` fixed so the tower's front door lights first; brass #FFD08A; level 1.0. |
-| Stairs | Always | Single wall lamp, level 0.7. |
-| Empty floor | Never | No glow mask. |
-| Vacant / under construction | Never | Per art bible: window glow off. |
-| M5 rooms (after AR-010) | Occupied or event running | Bistro, boutique, event hall, cinema, clinic: use the occupancy rule; evening-driven ones (event hall, cinema, bistro) get `th = 0.1` so they are the brightest at dusk. Car park, recycling plant: lamps always at night, level 0.6. Sky lobby: always, windows show the city. |
+Rules are data: `assets/data/glow_rules.json` (schema in its `_doc`), evaluated by `GlowModel`. Inputs: `present` (people inside this game minute; hotel rooms count 1 while the guest is checked in, 0 when vacant or dirty; apartment residents count while asleep at home, 0 when out), `leased`, minute of day, `empty_minutes` (game minutes since the last person left, tracked by `GlowLayer`; unknown after load = no closing lamp). A room lights while someone is inside and goes dark when the last person leaves (after `off_delay`). The fade smooths flicker to a gentle shimmer.
+
+| Room | Rule |
+|---|---|
+| Office | Lit while a worker is inside. Empty: 10% keep a desk lamp (level 0.35, leased, 18:00-23:00), 8% a cleaner light (0.3, 19:00-21:00). Vacant never lit. |
+| Apartment | Lit while a resident is home and awake. Bedtime `22:30 + 150 * h3` min, wake `05:30 + 60 * h3`. After bedtime 12% (`h4`) keep a dim cool TV-flicker level (0.2 +/- 0.06, steps every 3 game min). Residents out: dark. |
+| Hotel single / double | Lit while the guest is checked in and awake (same bedtime). After bedtime 30% keep a bedside lamp (0.2). Vacant or dirty: dark. |
+| Hotel penthouse | Same, bedtime and wake 90 min later, 50% bedside lamp (0.25). |
+| Snack bar, bistro, boutique | Lit while a customer or staff is inside. After the last leaves, a dim "closing-up" lamp (0.35; boutique 0.3) for 30 game min, then dark. Bistro `th = 0.1`. |
+| Event hall, cinema | Like the above with `th = 0.1` (brightest at dusk), closing lamp 20 min at 0.3. Cinema also keeps a marquee lamp (0.25) 17:00-23:00 when empty. |
+| Clinic | Lit while someone is inside; empty keeps a cool night-light (0.2) all night. |
+| Car park, recycling plant | Steady lamps, level 0.6, whenever dark enough. |
+| Cleaning crew | Lit while staff are inside. |
+| Security | Always (24h post), level 0.8, cool-white. |
+| Lobby | Always, `th = 0.15` fixed (lights first), brass #FFD08A, level 1.0. |
+| Sky lobby | Always, level 0.9, `th = 0.15`, brass. |
+| Stairs | Always, single wall lamp, level 0.7. |
+| Empty floor / vacant / under construction | Never. |
 
 Status stays readable without colour: glow never carries state (art bible: icons and overlays do that). Alert red and signal amber are never used in glow tints.
 

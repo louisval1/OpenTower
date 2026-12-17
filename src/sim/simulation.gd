@@ -100,6 +100,9 @@ var _queue: Dictionary = {}  ## absolute minute -> Array[Ev]
 var _next_person_uid: int = 1
 var _seen_version: int = -1
 var _now: int = 0
+var _present: Dictionary = {}  ## placement uid -> people inside (see present_count)
+var _present_minute: int = -1
+var _present_version: int = -1
 var _census_days: Array[Dictionary] = []  ## This quarter's 22:00 censuses.
 var _last_census: Dictionary = {}
 var _pending_grant: int = 0  ## Credited at the next tenant_check_minute (06:00).
@@ -165,6 +168,7 @@ func step_minute() -> void:
 		_dispatch_cleaners(float(_now))
 	lifts.run_minute(_now)
 	_handle_lift_events()
+	_present_minute = -1  # people moved this minute: rebuild on the next present_count
 	minute_ticked.emit(_now)
 
 
@@ -226,6 +230,34 @@ func person(uid: int) -> Person:
 ## Per-placement state (tenancy, grade, counters) or null.
 func facility_state(placement_uid: int) -> FacilityState:
 	return _states.get(placement_uid, null) as FacilityState
+
+
+## People inside a placement this game minute: at home there with no trip active (workers at their
+## desks, residents, staff in their room) or in a USING segment of it (snack bar, bistro...). Counted
+## in one pass over all people, cached per game minute and rebuilt lazily on the first query of a minute.
+func present_count(placement_uid: int) -> int:
+	if _present_minute != _now or _present_version != _seen_version:
+		_rebuild_present()
+	return int(_present.get(placement_uid, 0))
+
+
+func _rebuild_present() -> void:
+	_present.clear()
+	_present_minute = _now
+	_present_version = _seen_version
+	var t: float = float(_now)
+	for uid: int in _persons:
+		var p: Person = _persons[uid] as Person
+		var fac: int = 0
+		if p.trip == null:
+			if p.loc == Person.Loc.HOME:
+				fac = p.home_uid
+		else:
+			var s: Person.Seg = p.trip.segment_at(t)
+			if s.kind == Person.State.USING:
+				fac = s.fac_uid
+		if fac != 0:
+			_present[fac] = int(_present.get(fac, 0)) + 1
 
 
 ## Closed quarter ledgers, oldest first.
