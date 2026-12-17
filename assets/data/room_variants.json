@@ -7,7 +7,9 @@
 			"env_office_l2p1",
 			"env_office_l2p2",
 			"env_office_l3p1",
-			"env_office_l3p2"
+			"env_office_l3p2",
+			"env_office_l1p3",
+			"env_office_l2p3"
 		],
 		"apartment": [
 			"env_apartment_l1p1",
