@@ -13,6 +13,22 @@ var digit: int = 0
 var lock_reason: String = ""  ## "" when unlocked, else "Tier II".
 var tab_icon: Texture2D
 var compact: bool = false  ## Label shown only on the selected tab.
+## Reduce motion: no scale dip, no glow fade, no underline slide (state colours only).
+var reduce_motion: bool = false
+
+const PRESS_SCALE := 0.96  ## Spec 3.4: dip about the centre.
+const PRESS_IN_S := 0.07
+const PRESS_OUT_S := 0.11
+const GLOW_S := 0.12
+const CAP_SLIDE_S := 0.14
+const HOVER_LIFT := 1.0
+const GLOW_PX := 6.0
+
+var _glow: float = 0.0  ## 0..1 brass glow ring strength (fades in over GLOW_S when active).
+var _cap_off: float = 0.0  ## Horizontal offset of the underline cap while it slides in from the old tab.
+var _press_tw: Tween
+var _glow_tw: Tween
+var _cap_tw: Tween
 
 
 ## Pure: the lock reason for a tab. `min_tier` is its cheapest item's tier (99 when empty).
@@ -34,10 +50,54 @@ func setup(text_label: String, icon_tex: Texture2D, hotkey_digit: int) -> void:
 		add_theme_stylebox_override(n, empty)
 	mouse_entered.connect(queue_redraw)
 	mouse_exited.connect(queue_redraw)
-	toggled.connect(func(_on: bool) -> void:
+	toggled.connect(func(on: bool) -> void:
 		_refit()
+		_set_glow(on)
 		queue_redraw())
+	button_down.connect(func() -> void: _press(true))
+	button_up.connect(func() -> void: _press(false))
+	resized.connect(func() -> void: pivot_offset = size * 0.5)
 	_refit()
+
+
+## Slides the underline cap in from `dx` px away (the previously active tab's offset). Instant under Reduce motion.
+func slide_cap_from(dx: float) -> void:
+	if _cap_tw != null and _cap_tw.is_valid():
+		_cap_tw.kill()
+	if reduce_motion or not is_inside_tree() or dx == 0.0:
+		_cap_off = 0.0
+		queue_redraw()
+		return
+	_cap_off = dx
+	_cap_tw = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_cap_tw.tween_method(func(v: float) -> void:
+		_cap_off = v
+		queue_redraw(), dx, 0.0, CAP_SLIDE_S)
+
+
+func _press(down: bool) -> void:
+	if _press_tw != null and _press_tw.is_valid():
+		_press_tw.kill()
+	var target := Vector2.ONE * (PRESS_SCALE if down else 1.0)
+	if reduce_motion or not is_inside_tree():
+		scale = Vector2.ONE
+		return
+	pivot_offset = size * 0.5
+	_press_tw = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_press_tw.tween_property(self, "scale", target, PRESS_IN_S if down else PRESS_OUT_S)
+
+
+func _set_glow(on: bool) -> void:
+	if _glow_tw != null and _glow_tw.is_valid():
+		_glow_tw.kill()
+	var target := 1.0 if on else 0.0
+	if reduce_motion or not is_inside_tree():
+		_glow = target
+		return
+	_glow_tw = create_tween()
+	_glow_tw.tween_method(func(v: float) -> void:
+		_glow = v
+		queue_redraw(), _glow, target, GLOW_S)
 
 
 ## Sets the lock reason and tooltip, then redraws.
@@ -75,6 +135,21 @@ func _draw() -> void:
 	var on := button_pressed
 	var hover := is_hovered()
 	var locked := lock_reason != ""
+	var lift := HOVER_LIFT if hover and not on and not DisplayServer.is_touchscreen_available() else 0.0
+	if on:
+		_glow = maxf(_glow, 1.0 if reduce_motion else _glow)
+		# Soft brass ring (not a fill): readable in greyscale as a thick rim plus the cap.
+		for i in 3:
+			var g := GLOW_PX * (1.0 - i / 3.0)
+			var gc := Color(ThemeBuilder.BRASS_HI, 0.35 * _glow * (0.34 + 0.22 * i))
+			var gs := StyleBoxFlat.new()
+			gs.bg_color = Color(0, 0, 0, 0)
+			gs.border_color = gc
+			gs.set_border_width_all(2)
+			gs.border_width_bottom = 0
+			gs.set_corner_radius_all(8 + int(g))
+			draw_style_box(gs, Rect2(Vector2.ZERO, size).grow(g))
+	draw_set_transform(Vector2(0.0, -lift))
 	var sb := StyleBoxFlat.new()
 	sb.corner_radius_top_left = 8
 	sb.corner_radius_top_right = 8
@@ -84,7 +159,7 @@ func _draw() -> void:
 	sb.border_width_bottom = 0
 	draw_style_box(sb, Rect2(Vector2.ZERO, size))
 	if on:
-		draw_rect(Rect2(8.0, size.y - 3.0, size.x - 16.0, 3.0), ThemeBuilder.BRASS_HI)
+		draw_rect(Rect2(8.0 + _cap_off, size.y - 4.0, size.x - 16.0, 4.0), ThemeBuilder.BRASS_HI)
 	var col: Color = ThemeBuilder.CREAM if on else (ThemeBuilder.TEXT if hover else ThemeBuilder.TEXT_DIM)
 	var x := 10.0
 	if tab_icon != null:
@@ -108,3 +183,11 @@ func _draw() -> void:
 		draw_string(f, Vector2(r.position.x + 4.5, r.position.y + 12.0), str(digit), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeBuilder.TEXT_DIM)
 	if has_focus():
 		draw_rect(Rect2(Vector2.ZERO, size).grow(-1.0), ThemeBuilder.CREAM, false, 2.0)
+
+
+## Called by Hud after `set_pressed_no_signal` (which skips `toggled`): fades the glow to match `on`.
+func sync_active(on: bool) -> void:
+	var target := 1.0 if on else 0.0
+	if absf(_glow - target) > 0.001 and (_glow_tw == null or not _glow_tw.is_running()):
+		_set_glow(on)
+	queue_redraw()

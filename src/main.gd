@@ -65,13 +65,16 @@ func _wire_touch_ui() -> void:
 	_apply_touch_settings()
 	settings.changed.connect(func(key: String, _v: Variant) -> void:
 		if key == "quick_build" or key == "left_handed":
-			_apply_touch_settings())
+			_apply_touch_settings()
+		elif key == "reduce_motion":
+			_hud.reduce_motion = bool(settings.get_value("reduce_motion")))
 
 
 ## Pushes the quick_build and left_handed settings to BuildController, Hud and the cluster toggles.
 func _apply_touch_settings() -> void:
 	_controller.quick_build = bool(settings.get_value("quick_build"))
 	_hud.left_handed = bool(settings.get_value("left_handed"))
+	_hud.reduce_motion = bool(settings.get_value("reduce_motion"))
 	_hud.set_touch_toggles(_controller.hand_mode, _controller.quick_build)
 
 
@@ -315,6 +318,9 @@ func _ready() -> void:
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_hud.show_tab(_evidence_tab(args))
+		if args.has("--evidence-tray"):  # open the build tray on that tab at start (no slide: Reduce motion)
+			_hud.reduce_motion = true
+			_hud.open_tray(_evidence_tab(args))
 		print("[evidence] tab ", _evidence_tab(args))
 
 	elif args.has("--evidence-tower-report"):
@@ -558,6 +564,7 @@ func _setup_pause_menu() -> void:
 
 func _on_pause_toggled(open: bool) -> void:
 	if open:
+		_hud.close_tray()  # no tray under a modal (build bar spec 3.6)
 		_prior_speed = sim.speed()
 		sim.set_speed(0)
 	elif _prior_speed >= 0:

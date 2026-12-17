@@ -199,3 +199,16 @@ static func attention_rect(vp: Vector2, insets: Dictionary, top_bar_bottom: floa
 		return {"rect": Rect2(Vector2(x, y), Vector2(side, side)), "collapsed": true}
 	h = minf(h, max_bottom - y)
 	return {"rect": Rect2(Vector2(x, y), Vector2(w, h)), "collapsed": false}
+
+
+## Build strip (category tabs only) height, desktop and touch (design/ui/topbar-buildbar-redesign.md 3.1).
+const STRIP_H: float = 56.0
+## Strip plus tray never exceed this share of the viewport height (spec 3.2).
+const TRAY_CAP: float = 0.30
+
+
+## Height of the build tray: `natural` (its content), capped so strip plus tray stay within `cap` (30%) of
+## the viewport height `vp_h`, and never below `floor_h` (the card row) or 0. Pure.
+static func tray_height(vp_h: float, strip_h: float, natural: float, floor_h: float = 0.0, cap: float = TRAY_CAP) -> float:
+	var room := cap * vp_h - strip_h
+	return maxf(maxf(minf(natural, room), floor_h), 0.0)
