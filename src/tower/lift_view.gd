@@ -22,6 +22,24 @@ const LEVEL_COLORS: Array[Color] = [
 const LEVEL_LETTERS: Array[String] = ["-", "G", "Y", "O", "R"]
 const LEVEL_HATCH: Array[int] = [0, 0, 96, 48, 24]
 const MARGIN := 3.0 * TowerGrid.LEGACY_SCALE
+## Glossy 3D lift art (design/asset-requests/AR-007-glossy-lifts.md). Missing files fall back to the
+## procedural drawing below.
+const SPRITE_DIR := "res://assets/sprites/glossy/lift/"
+const TEX_SHAFT := "env_lift_shaft_256x256.png"
+const TEX_CAP_TOP := "env_lift_cap_top_256x128.png"
+const TEX_CAP_PIT := "env_lift_cap_pit_256x96.png"
+const TEX_DOOR_CLOSED := "env_lift_door_closed_256x256.png"
+const TEX_DOOR_OPEN := "env_lift_door_open_0%d_256x256.png"
+const TEX_CABS: Array[String] = ["env_lift_cab_empty_224x160.png", "env_lift_cab_pax2_224x160.png",
+		"env_lift_cab_pax4_224x160.png", "env_lift_cab_pax6_224x160.png"]
+const TEX_LAMP_CALL := {1: "ui_lift_lamp_call_up_16x32.png", -1: "ui_lift_lamp_call_down_16x32.png", 0: "ui_lift_lamp_call_off_16x32.png"}
+const TEX_LAMP_STRIP := "ui_lift_lamp_strip_%d_48x12.png"
+## Pixel anchors inside one 256 px floor module (AR-007 delivery note: cab docks at (16, 64)).
+const CAB_OFFSET := Vector2(16.0, 64.0)
+const DOOR_FRAMES := 4
+const LAMP_UP_POS := Vector2(184.0, 148.0)
+const LAMP_DOWN_POS := Vector2(184.0, 184.0)
+const STRIP_POS := Vector2(104.0, 66.0)
 
 var model: TowerModel
 var sim: Simulation
@@ -31,6 +49,7 @@ var camera: CameraRig:
 		if camera != null and not camera.moved.is_connected(queue_redraw):
 			camera.moved.connect(queue_redraw)
 var overlay_on: bool = false
+var _textures: Dictionary = {}  ## file name -> Texture2D or null (missing)
 
 
 func setup(p_model: TowerModel, p_sim: Simulation, p_camera: CameraRig) -> void:
@@ -71,6 +90,38 @@ static func door_open_frac(state: int, timer: int, door_steps: int) -> float:
 	return 0.0
 
 
+## Cab sprite variant for a load: 0 empty, 1 pax2, 2 pax4, 3 pax6. Thirds of `capacity`, so a
+## 6-person car shows 1-2 / 3-4 / 5-6 riders.
+static func cab_variant(riders: int, capacity: int) -> int:
+	if riders <= 0:
+		return 0
+	var frac := float(riders) / float(maxi(capacity, 1))
+	if frac <= 1.0 / 3.0 + 0.0001:
+		return 1
+	if frac <= 2.0 / 3.0 + 0.0001:
+		return 2
+	return 3
+
+
+## Door sprite frame for an opening fraction: 0 closed, 1..DOOR_FRAMES open_01..open_04.
+static func door_frame(open_frac: float) -> int:
+	if open_frac <= 0.0:
+		return 0
+	return clampi(ceili(open_frac * float(DOOR_FRAMES)), 1, DOOR_FRAMES)
+
+
+## Load indicator strip index 0..4 (dot N lit) for riders against capacity.
+static func strip_index(riders: int, capacity: int) -> int:
+	if riders <= 0:
+		return 0
+	return clampi(roundi(4.0 * float(riders) / float(maxi(capacity, 1))), 1, 4)
+
+
+## World position of the cab sprite for a car at fractional floor `floor_pos`.
+static func cab_origin(cell_x: int, floor_pos: float) -> Vector2:
+	return Vector2(float(cell_x * TowerGrid.CELL_W), -floor_pos * float(TowerGrid.FLOOR_H) - float(TowerGrid.FLOOR_H)) + CAB_OFFSET
+
+
 ## World rect of one floor row of the shaft column (for walls and stop markers).
 static func segment_rect(cell_x: int, width: int, floor_index: int) -> Rect2:
 	var wall_h: float = float(TowerGrid.FLOOR_H - TowerGrid.SLAB_H)
@@ -100,8 +151,33 @@ func _draw() -> void:
 		_draw_shaft(p, vis, font, fsize, zoom_f)
 
 
+## Cached texture from the glossy lift folder, or null when the file is missing.
+func _tex(file: String) -> Texture2D:
+	if not _textures.has(file):
+		var path := SPRITE_DIR + file
+		_textures[file] = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	return _textures[file]
+
+
+## True when every core glossy texture is present (otherwise the procedural look is used).
+func _glossy_ready() -> bool:
+	if not (_tex(TEX_SHAFT) != null and _tex(TEX_CAP_TOP) != null and _tex(TEX_CAP_PIT) != null
+			and _tex(TEX_DOOR_CLOSED) != null):
+		return false
+	for f in TEX_CABS:
+		if _tex(f) == null:
+			return false
+	for i in range(1, DOOR_FRAMES + 1):
+		if _tex(TEX_DOOR_OPEN % i) == null:
+			return false
+	return true
+
+
 func _draw_shaft(p: TowerModel.Placement, vis: Rect2, font: Font, fsize: int, zoom_f: float) -> void:
 	var sh: LiftShaft = sim.lifts.shaft(p.uid)
+	if sh != null and _glossy_ready():
+		_draw_shaft_glossy(p, sh, vis, font, fsize)
+		return
 	var k := TowerGrid.LEGACY_SCALE
 	for f in range(p.cell.y, p.cell.y + p.floors_tall):
 		var r := segment_rect(p.cell.x, p.width, f)
@@ -128,6 +204,74 @@ func _draw_shaft(p: TowerModel.Placement, vis: Rect2, font: Font, fsize: int, zo
 		return
 	for car: LiftCar in sh.cars:
 		_draw_car(p, car, font, fsize)
+
+
+## Glossy path: shaft tiles per floor, caps, cabs, then doors and lamps per stop (AR-007 order).
+## Doors are skipped on floors a moving car is passing so the cab stays visible.
+func _draw_shaft_glossy(p: TowerModel.Placement, sh: LiftShaft, vis: Rect2, font: Font, fsize: int) -> void:
+	var lc: LiftConfig = sim.config.lifts
+	var w := float(p.width * TowerGrid.CELL_W)
+	var x0 := float(p.cell.x * TowerGrid.CELL_W)
+	var top_f := p.cell.y + p.floors_tall - 1
+	for f in range(p.cell.y, top_f + 1):
+		var pos := Vector2(x0, -float(f + 1) * float(TowerGrid.FLOOR_H))
+		if Rect2(pos, Vector2(w, TowerGrid.FLOOR_H)).intersects(vis):
+			draw_texture_rect(_tex(TEX_SHAFT), Rect2(pos, Vector2(w, TowerGrid.FLOOR_H)), false)
+	var top_pos := Vector2(x0, -float(top_f + 1) * float(TowerGrid.FLOOR_H) - 128.0)
+	draw_texture_rect(_tex(TEX_CAP_TOP), Rect2(top_pos, Vector2(w, 128.0)), false)
+	var pit_pos := Vector2(x0, -float(p.cell.y) * float(TowerGrid.FLOOR_H))
+	draw_texture_rect(_tex(TEX_CAP_PIT), Rect2(pit_pos, Vector2(w, 96.0)), false)
+	var docked: Dictionary = {}  ## floor -> car with doors in a door phase there
+	var passing: Dictionary = {}  ## floor -> true while a moving car overlaps it
+	for car: LiftCar in sh.cars:
+		var fp := sim.lifts.car_floor_pos(car)
+		var origin := cab_origin(p.cell.x, fp)
+		var cab_tex := _tex(TEX_CABS[cab_variant(car.riders.size(), lc.car_capacity)])
+		draw_texture(cab_tex, origin.round())
+		if car.state == LiftCar.State.MOVING:
+			for f in [floori(fp), ceili(fp)]:
+				passing[f] = true
+		else:
+			docked[car.floor] = car
+		_draw_car_marks(car, origin, font, fsize)
+	for f in range(p.cell.y, top_f + 1):
+		var pos := Vector2(x0, -float(f + 1) * float(TowerGrid.FLOOR_H))
+		var r := Rect2(pos, Vector2(w, TowerGrid.FLOOR_H))
+		if not r.intersects(vis):
+			continue
+		var q_up := sh.queue_length(f, 1)
+		var q_down := sh.queue_length(f, -1)
+		if sh.is_stop(f):
+			var car: LiftCar = docked.get(f, null) as LiftCar
+			var open := 0.0
+			if car != null:
+				open = door_open_frac(car.state, car.timer, lc.door_steps)
+			if not passing.has(f) or car != null:
+				var frame := door_frame(open)
+				draw_texture(_tex(TEX_DOOR_CLOSED if frame == 0 else TEX_DOOR_OPEN % frame), pos.round())
+			var load_idx := strip_index(car.riders.size(), lc.car_capacity) if car != null else 0
+			draw_texture(_tex(TEX_LAMP_STRIP % load_idx), (pos + STRIP_POS).round())
+			draw_texture(_tex(TEX_LAMP_CALL[1 if q_up > 0 else 0]), (pos + LAMP_UP_POS).round())
+			draw_texture(_tex(TEX_LAMP_CALL[-1 if q_down > 0 else 0]), (pos + LAMP_DOWN_POS).round())
+		var q := q_up + q_down
+		if q > 0:
+			var shown := mini(q, lc.queue_draw_max) if lc.queue_draw_max > 0 else q
+			var txt := str(q) if q == shown else "%d+" % q
+			draw_string(font, Vector2(r.position.x + 22.0, r.position.y + 96.0 + float(fsize)), txt,
+					HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color.WHITE)
+
+
+## Rider count badge and direction arrow on a glossy cab (kept from the placeholder view).
+func _draw_car_marks(car: LiftCar, origin: Vector2, font: Font, fsize: int) -> void:
+	var n := car.riders.size()
+	if n > 0:
+		var c := origin + Vector2(196.0, 22.0)
+		draw_circle(c, 16.0, BADGE_BG)
+		draw_string(font, c + Vector2(-14.0, fsize * 0.35), str(n), HORIZONTAL_ALIGNMENT_CENTER, 28.0, fsize, Color.WHITE)
+	if car.dir != 0:
+		var m := origin + Vector2(20.0, 20.0)
+		var d := -float(car.dir)
+		draw_colored_polygon(PackedVector2Array([m + Vector2(0, 10.0 * d), m + Vector2(-10.0, -6.0 * d), m + Vector2(10.0, -6.0 * d)]), Color.WHITE)
 
 
 func _draw_car(p: TowerModel.Placement, car: LiftCar, font: Font, fsize: int) -> void:
