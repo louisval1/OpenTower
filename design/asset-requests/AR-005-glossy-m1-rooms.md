@@ -1,6 +1,7 @@
 # AR-005: Glossy 3D M1 rooms (office, apartment, snack bar, lobby, empty floor, stairs, build icons)
 
 - **Status:** in progress
+- **Apartment batch:** delivered 2026-12-17. Six flattened 896x256 PNGs in `assets/sprites/glossy/rooms/`. Prop set B mirrors the furniture sides per director guidance. Furniture fits within approximate anchor zones to preserve walking clearance.
 - **Intended use:** All M1 room art in the Glossy 3D style (design/art-bible.md). One variant is picked at placement. Must read at 25% zoom by wall hue plus silhouette.
 - **Dimensions:** slot width x 256 px: office 576, apartment 896, snack bar 768, lobby 768, empty floor 512, stairs 384. Lobby end-cap 128x256. Icons 64x64.
 - **Grid footprint:** office 9, apartment 14, snack bar 12, lobby 12, empty floor 8, stairs 6 cells (1 cell = 64 px); each 1 floor (4 m) high. Stairs are stacked by the engine for 2 floors.
