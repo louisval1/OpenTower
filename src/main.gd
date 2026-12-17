@@ -9,7 +9,8 @@ extends Node
 const CATALOG_PATH := "res://assets/data/facilities.json"
 const SIM_CONFIG_PATH := "res://assets/data/simulation.json"
 const VARIANTS_PATH := "res://assets/data/room_variants.json"
-const SKY := Color("#9CC9E8")
+const DAY_NIGHT_PATH := "res://assets/data/day_night.json"
+const SKY := Color("#9CC9E8")  ## Fallback clear colour; equals the day horizon colour in day_night.json.
 const EVIDENCE_HOVER := Vector2i(36, 11)
 const EVIDENCE_QUEUE_MIN_WAITING := 8  ## people queuing at once before the queue capture holds
 
@@ -18,6 +19,11 @@ var catalog: FacilityCatalog
 var sim: Simulation
 var _people_view: PeopleView
 var _lift_view: LiftView
+var _day_night: DayNight
+var _sky: SkyBackdrop
+var _sky_step_minute: float = -1.0  ## Quantised minute of the last sky update.
+var _sky_step_dark: float = -1.0  ## Quantised darkness of the last sky update.
+var _ambient_minute: float = -1.0  ## Clock time of the last ambient update.
 
 @onready var _view: TowerView = %TowerView
 @onready var _camera: CameraRig = %CameraRig
@@ -48,6 +54,7 @@ func _ready() -> void:
 	_people_view.setup(sim, _camera)
 	_view.bind_dirty(func(uid: int) -> bool: return sim.room_state(uid) == FacilityState.Room.DIRTY, sim.minute_ticked)
 	_hud.bind_simulation(sim)
+	_setup_day_night()
 	_controller.shaft_selected.connect(_hud.show_shaft)
 
 	_hud.item_chosen.connect(func(id: String) -> void: _controller.select_tool(BuildController.Tool.PLACE, id))
@@ -73,6 +80,14 @@ func _ready() -> void:
 		_controller.select_tool(BuildController.Tool.PLACE, "floor")
 		_controller.set_hover_cell(EVIDENCE_HOVER)
 		print("[evidence] tower")
+	elif _evidence_daynight_minute(args) >= 0:
+		_camera.edge_scroll_enabled = false
+		_build_evidence_tower()
+		_fast_forward_to_rush(_evidence_daynight_minute(args))
+		var dcx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
+		_camera.set_zoom_index(0)  # wide: tower plus sky, sun/moon and skyline
+		_camera.center_on(Vector2(dcx, -5.0 * TowerGrid.FLOOR_H))
+		print("[evidence] daynight, %s" % sim.clock.time_text())
 	elif args.has("--evidence-people"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
@@ -213,6 +228,43 @@ func _process(delta: float) -> void:
 		return
 	sim.sync_with_model()
 	sim.advance(delta)
+	# Between minute ticks the clock's fractional time keeps the ambient tint drifting smoothly;
+	# while paused the time is constant, so the tint is frozen.
+	if _day_night != null and sim.clock.time_minutes() != _ambient_minute:
+		_apply_ambient()
+
+
+## Loads the day/night curve and builds the sky backdrop. A bad data file leaves the flat SKY colour.
+func _setup_day_night() -> void:
+	_day_night = DayNight.load_from_file(DAY_NIGHT_PATH)
+	if not _day_night.is_valid():
+		_day_night = null
+		return
+	_sky = SkyBackdrop.new()
+	_sky.name = "SkyBackdrop"
+	add_child(_sky)
+	_sky.setup(_day_night, _camera)
+	sim.minute_ticked.connect(_on_minute_ticked)
+	_on_minute_ticked(sim.clock.minute)
+
+
+## Sky and clear colour update on quantised steps (5 game minutes or a new 1/32 darkness step).
+func _on_minute_ticked(_minute: int) -> void:
+	var t := sim.clock.time_minutes()
+	var q := DayNight.quantize_minute(t, _day_night.sky_minute_step)
+	var sample := _day_night.sample(q)
+	if q != _sky_step_minute or sample.darkness != _sky_step_dark:
+		_sky_step_minute = q
+		_sky_step_dark = sample.darkness
+		RenderingServer.set_default_clear_color(sample.sky_horizon)
+		_sky.apply(sample, q)
+	_apply_ambient()
+
+
+## Structure tint from the smooth (unquantised) clock time; skipped jumps snap because it is a pure function.
+func _apply_ambient() -> void:
+	_ambient_minute = sim.clock.time_minutes()
+	_view.set_ambient(_day_night.sample(_ambient_minute).ambient)
 
 
 ## Steps the sim (no rendering) to a weekday ~08:30 so the morning rush is on screen.
@@ -490,6 +542,16 @@ func _fast_forward_to_lift_rush() -> void:
 
 ## Tab id for `--evidence-tab=<Work|Living|Food and Shops|Transport>` (matched by id or name,
 ## case-insensitive), else "" . `--evidence-tabs` alone opens the first non-structure tab (Work).
+## Minute of day from `--evidence-daynight=HH:MM`, or -1 when absent.
+func _evidence_daynight_minute(args: PackedStringArray) -> int:
+	for a in args:
+		if a.begins_with("--evidence-daynight="):
+			var parts := a.substr("--evidence-daynight=".length()).split(":")
+			if parts.size() == 2:
+				return int(parts[0]) * 60 + int(parts[1])
+	return -1
+
+
 func _evidence_tab(args: PackedStringArray) -> String:
 	for a in args:
 		if a.begins_with("--evidence-tab="):
