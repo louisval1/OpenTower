@@ -48,3 +48,7 @@ Commit `perf: lift shaft step skips idle expiry/dispatch passes and allocations`
 | day2_evening_1700_1900 | n/a | 9.23 | n/a | 21.75 |
 
 Rush mean improves about 3.5% (lift run 2.81 ms/min); p95 is within run noise (10.8 vs 10.9). A single run, so treat the gain as small. The lift sub-stepping is no longer the dominant allocation source.
+
+## After `_street_trip` / `_start_run` / `_run_legs` review
+
+Read the three functions: no per-call Array/Dictionary allocation beyond the required `route.legs.duplicate()` (the planner may share routes, so the copy is needed) and the `Run`, `Phase`, `Trip` objects the run keeps. The only repeated lookups were `config.queue_giveup_minutes` and `config.lifts.steps_per_minute()` (an integer division) inside the `_run_legs` loop. Hoisting them into locals passed `tests/unit/sim` (470/470) but the bench gave rush mean 7.11 ms / p95 12.4 ms against 6.39 / 10.9 for the previous run, i.e. run-to-run noise (about 10%) is larger than any gain. The change was not kept. The cost of these functions is object creation (`Trip`, `Seg`, `Phase`, `Run`) and the planner calls, not lookups; reducing it needs a design change (pooled segs or a lighter trip record) that is not behaviour-identical by inspection alone. Bench variance also means single-run comparisons under about 10% are not conclusive; use several runs.
