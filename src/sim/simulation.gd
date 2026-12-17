@@ -659,8 +659,14 @@ func _enqueue(minute: int, ev: Ev) -> void:
 func _process_events(minute: int) -> void:
 	var list: Array = _queue.get(minute, [])
 	var i: int = 0
+	var plans_at_start: int = planner.cold_plan_count
+	var budget: int = config.max_cold_plans_per_minute
 	while i < list.size():
-		_dispatch(list[i] as Ev)
+		var ev: Ev = list[i] as Ev
+		if budget > 0 and ev.kind == EvKind.SCHEDULE and planner.cold_plan_count - plans_at_start >= budget:
+			_enqueue(minute + 1, ev)  # over the route-search budget: try again next minute
+		else:
+			_dispatch(ev)
 		i += 1
 		if i == list.size():
 			list = _queue.get(minute, list)

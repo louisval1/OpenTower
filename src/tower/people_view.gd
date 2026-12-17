@@ -64,7 +64,11 @@ var _sheets: Dictionary = {}  ## sheet index -> Texture2D (or null when missing)
 var _overlays: Dictionary = {}  ## stress level (3/4) -> Texture2D (or null)
 var _head_tops: Dictionary = {}  ## sheet index -> PackedInt32Array of per-cell head-top rows
 var _overlay_pad: Dictionary = {}  ## stress level -> transparent rows under the overlay's lowest ink
-var _pending: Array = []  ## second pass: [foot, frame, level, flip, sheet_index] flattened per overlay
+var _pend_foot := PackedVector2Array()  ## second pass (stress overlays): foot position per overlay
+var _pend_info := PackedInt32Array()  ## second pass: head_top, level per overlay (2 ints each)
+var _order := PackedInt32Array()  ## row indices bucketed by lane, far lane first (reused)
+var _lane_start := PackedInt32Array()  ## scratch: write cursor per lane bucket (reused)
+var _last_t: float = -1.0  ## clock time at the last queued redraw; redraw only when it moves
 var _role_of: Dictionary = {}  ## uid -> role string (cached)
 var _facing_left: Dictionary = {}  ## uid -> bool, last horizontal direction of travel
 var _last_x: Dictionary = {}  ## uid -> last drawn x (cells)
@@ -80,12 +84,25 @@ var camera: CameraRig:
 func setup(p_sim: Simulation, p_camera: CameraRig) -> void:
 	sim = p_sim
 	camera = p_camera
+	sim.person_spawned.connect(_on_people_changed)
+	sim.person_removed.connect(_on_people_changed)
+	_last_t = sim.clock.time_minutes()
 	queue_redraw()
 
 
+## Figures move with the smooth clock time only, so redraw when it changes (not while paused/idle). Camera moves
+## are handled by CameraRig.moved, spawns/removals by the person signals.
 func _process(_delta: float) -> void:
-	if sim != null:
+	if sim == null:
+		return
+	var t := sim.clock.time_minutes()
+	if t != _last_t:
+		_last_t = t
 		queue_redraw()
+
+
+func _on_people_changed(_uid: int) -> void:
+	queue_redraw()
 
 
 ## Foot position (world) of a person: inside the walking band of the floor, lane 0 nearest the
@@ -244,39 +261,52 @@ func _draw() -> void:
 	var fh := float(TowerGrid.FLOOR_H)
 	var cells := Rect2(vis.position.x / cw - 1.0, -vis.end.y / fh - 1.0, vis.size.x / cw + 2.0, vis.size.y / fh + 2.0)
 	var n := sim.people_view_rows(cells, _rows)
-	_pending.clear()
-	# Far lanes first so nearer lanes overlap them.
-	for li in range(cfg.lane_count - 1, -1, -1):
-		for i in n:
-			var o := i * Simulation.VIEW_ROW_STRIDE
-			var lane := int(_rows[o + 2])
-			if lane % cfg.lane_count != li:
-				continue
-			var foot := foot_position(_rows[o], _rows[o + 1], lane, cfg.band_height_frac, cfg.lane_count)
-			if not vis.has_point(foot):
-				continue
-			var tint := int(_rows[o + 3]) as StressModel.Tint
-			var uid := int(_rows[o + 5])
-			var x := _rows[o]
-			if _last_x.has(uid):
-				var dx: float = x - float(_last_x[uid])
-				if absf(dx) > 0.0001:
-					_facing_left[uid] = dx < 0.0
-			_last_x[uid] = x
-			var sidx := _index_for_uid(uid)
-			var tex := _sheet(sidx)
-			if tex == null:
-				_draw_figure(foot, tint_color(tint), li)
-				continue
-			var travel := foot.x + _rows[o + 1] * float(TowerGrid.FLOOR_H)
-			var frame := frame_index(int(_rows[o + 4]) as Person.State, stress_level(tint), travel)
-			var level := stress_level(tint)
-			_draw_sprite(tex, foot, frame, bool(_facing_left.get(uid, false)), li)
-			if level >= 3:
-				_pending.append([foot, _head_top(sidx, tex, frame), level])
+	_pend_foot.clear()
+	_pend_info.clear()
+	# Bucket row indices by lane (counting sort, one cheap pass each), far lanes first so nearer lanes overlap them.
+	var lc := cfg.lane_count
+	_lane_start.resize(lc + 1)
+	_lane_start.fill(0)
+	for i in n:
+		_lane_start[(lc - 1 - int(_rows[i * Simulation.VIEW_ROW_STRIDE + 2]) % lc) + 1] += 1
+	for b in lc:
+		_lane_start[b + 1] += _lane_start[b]
+	_order.resize(n)
+	for i in n:
+		var bucket := lc - 1 - int(_rows[i * Simulation.VIEW_ROW_STRIDE + 2]) % lc
+		_order[_lane_start[bucket]] = i
+		_lane_start[bucket] += 1
+	for k in n:
+		var o := _order[k] * Simulation.VIEW_ROW_STRIDE
+		var lane := int(_rows[o + 2])
+		var li := lane % lc
+		var foot := foot_position(_rows[o], _rows[o + 1], lane, cfg.band_height_frac, lc)
+		if not vis.has_point(foot):
+			continue
+		var tint := int(_rows[o + 3]) as StressModel.Tint
+		var uid := int(_rows[o + 5])
+		var x := _rows[o]
+		if _last_x.has(uid):
+			var dx: float = x - float(_last_x[uid])
+			if absf(dx) > 0.0001:
+				_facing_left[uid] = dx < 0.0
+		_last_x[uid] = x
+		var sidx := _index_for_uid(uid)
+		var tex := _sheet(sidx)
+		if tex == null:
+			_draw_figure(foot, tint_color(tint), li)
+			continue
+		var travel := foot.x + _rows[o + 1] * float(TowerGrid.FLOOR_H)
+		var level := stress_level(tint)
+		var frame := frame_index(int(_rows[o + 4]) as Person.State, level, travel)
+		_draw_sprite(tex, foot, frame, bool(_facing_left.get(uid, false)), li)
+		if level >= 3:
+			_pend_foot.append(foot)
+			_pend_info.append(_head_top(sidx, tex, frame))
+			_pend_info.append(level)
 	# Second pass: every stress overlay after all sprites, so a nearer figure never hides another's overlay.
-	for p in _pending:
-		_draw_overlay(p[0] as Vector2, p[1] as int, p[2] as int)
+	for j in _pend_foot.size():
+		_draw_overlay(_pend_foot[j], _pend_info[j * 2], _pend_info[j * 2 + 1])
 
 
 func _draw_sprite(tex: Texture2D, foot: Vector2, frame: int, flip: bool, lane: int) -> void:
