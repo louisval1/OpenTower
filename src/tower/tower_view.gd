@@ -190,6 +190,8 @@ func _draw_facilities(vis: Rect2, font: Font, fsize: int, zoom_f: float) -> void
 		if not rect.intersects(vis):
 			continue
 		var def := model.catalog.get_def(p.def_id)
+		if def != null and def.is_shaft():
+			continue  # LiftView draws shafts
 		if _draw_facility_sprites(p):
 			continue
 		var col := def.color if def != null else Color.MAGENTA

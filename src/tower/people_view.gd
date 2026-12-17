@@ -72,6 +72,8 @@ func _draw() -> void:
 	for i in cfg.lane_count:
 		by_lane.append([])
 	for v: PersonView in sim.people_views():
+		if v.state == Person.State.LIFT_RIDE:
+			continue  # riders are a count badge inside the car (LiftView)
 		var foot := foot_position(v.x, v.floor_pos, v.lane, cfg.band_height_frac, cfg.lane_count)
 		if not vis.has_point(foot):
 			continue

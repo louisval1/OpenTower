@@ -100,3 +100,117 @@ static func facility_line(display_name: String, state: FacilityState, avg_stress
 			"" if n == 1 else "s", roundi(avg_stress)]
 	var cause: String = top_cause(scores)
 	return line + (", top cause: " + cause if cause != "" else "")
+
+
+# --- Milestone 3: lifts ------------------------------------------------------------------
+
+## Overlay band letters, indexed like LiftSystem.Level (grey, green, yellow, orange, red).
+const WAIT_LETTERS: Array[String] = ["-", "G", "Y", "O", "R"]
+
+
+## Player-facing lift mode name ("normal", "up_peak", "down_peak").
+static func mode_label(mode: String) -> String:
+	match mode:
+		"normal": return "Normal"
+		"up_peak": return "Up-peak"
+		"down_peak": return "Down-peak"
+	return mode.capitalize()
+
+
+## Player-facing time-block name, e.g. "weekday_morning" -> "Weekday morning".
+static func block_label(block_id: String) -> String:
+	return block_id.replace("_", " ").capitalize() if block_id != "" else ""
+
+
+## Wait in seconds as text: "45 s", "2 min 05 s"; "no data" when negative (nobody boarded).
+static func wait_text(seconds: float) -> String:
+	if seconds < 0.0:
+		return "no data"
+	var s: int = roundi(seconds)
+	if s < 60:
+		return "%d s" % s
+	return "%d min %02d s" % [s / 60, s % 60]
+
+
+## Overlay band for a mean wait: 0 = no data, 1..4 = below each threshold, then the worst band.
+## `thresholds` are the three ascending seconds values (spec: 30, 60, 120).
+static func wait_level(seconds: float, thresholds: Array[float]) -> int:
+	if seconds < 0.0:
+		return 0
+	for i: int in range(thresholds.size()):
+		if seconds < thresholds[i]:
+			return i + 1
+	return thresholds.size() + 1
+
+
+## Legend caption for a band, e.g. "G  < 30 s", "R  >= 120 s", "-  no boardings".
+static func wait_band_text(level: int, thresholds: Array[float]) -> String:
+	var letter: String = WAIT_LETTERS[clampi(level, 0, WAIT_LETTERS.size() - 1)]
+	if level <= 0 or thresholds.size() < 3:
+		return "%s  no boardings" % letter
+	if level == 1:
+		return "%s  < %d s" % [letter, roundi(thresholds[0])]
+	if level > thresholds.size():
+		return "%s  >= %d s" % [letter, roundi(thresholds[thresholds.size() - 1])]
+	return "%s  %d-%d s" % [letter, roundi(thresholds[level - 2]), roundi(thresholds[level - 1])]
+
+
+## Compact stop list: "All 25 floors" or "13 of 25 floors: 0, 2, 4, 6-8" (runs of 3+ collapse).
+## `stops` are absolute floors inside lo..hi; the list is shortened with "..." past 8 entries.
+static func stop_summary(stops: Array[int], lo: int, hi: int) -> String:
+	var total: int = hi - lo + 1
+	var sorted: Array[int] = stops.duplicate()
+	sorted.sort()
+	if sorted.size() >= total:
+		return "All %d floors" % total
+	var parts: PackedStringArray = PackedStringArray()
+	var i: int = 0
+	while i < sorted.size():
+		var j: int = i
+		while j + 1 < sorted.size() and sorted[j + 1] == sorted[j] + 1:
+			j += 1
+		if j - i >= 2:
+			parts.append("%d-%d" % [sorted[i], sorted[j]])
+		else:
+			for k: int in range(i, j + 1):
+				parts.append(str(sorted[k]))
+		i = j + 1
+	var text: String = ", ".join(parts.slice(0, 8))
+	if parts.size() > 8:
+		text += ", ..."
+	return "%d of %d floors: %s" % [sorted.size(), total, text]
+
+
+## Departure wait caption: "10 s" or "0 s (leaves at once)".
+static func depart_text(seconds: int) -> String:
+	return "0 s (leaves at once)" if seconds == 0 else "%d s" % seconds
+
+
+## Spec FL1: estimated round trip of one car in seconds. `height` = floors between lowest and highest
+## stop, `stop_count` = number of stops.
+static func round_trip_s(height: int, stop_count: int, floor_s: float, door_s: float, depart_s: float) -> float:
+	var t_stop: float = 2.0 * door_s + depart_s
+	return 2.0 * height * floor_s + 2.0 * maxi(stop_count - 1, 0) * t_stop
+
+
+## Spec FL1: mean wait at a stop = half the headway, RT / (2 N). 0 when there are no cars.
+static func est_wait_s(round_trip: float, cars: int) -> float:
+	return round_trip / (2.0 * cars) if cars > 0 else 0.0
+
+
+## Spec FL3 (design aid only): persons per minute = N * capacity * fill / (RT / 60).
+static func throughput_per_min(cars: int, capacity: int, fill: float, round_trip: float) -> float:
+	if round_trip <= 0.0:
+		return 0.0
+	return cars * capacity * fill / (round_trip / 60.0)
+
+
+## Message after a car-count change: "Added 2 cars for $16,000", "Removed 1 car, refund $4,000".
+static func car_change_text(delta: int, car_cost: int, refund_ratio: float) -> String:
+	var n: int = absi(delta)
+	var noun: String = "car" if n == 1 else "cars"
+	if delta > 0:
+		return "Added %d %s for %s" % [n, noun, money(n * car_cost)]
+	if delta < 0:
+		return "Removed %d %s, refund %s" % [n, noun, money(floori(n * car_cost * refund_ratio))]
+	return ""

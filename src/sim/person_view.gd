@@ -13,3 +13,5 @@ var stress: float = 0.0
 var tint: StressModel.Tint = StressModel.Tint.CALM
 var facing: int = 0  ## -1 left, 0 none, 1 right.
 var facility_uid: int = 0  ## Placement the person is using or queuing at (0 = none).
+var shaft_uid: int = 0  ## LIFT_WAIT / LIFT_RIDE: the shaft placement (also in facility_uid).
+var car_index: int = -1  ## LIFT_RIDE: car inside the shaft, -1 when unknown. floor_pos is the car's floor.

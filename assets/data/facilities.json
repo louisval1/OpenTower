@@ -13,6 +13,7 @@
 		{"id": "office", "name": "Office Suite", "kind": "facility", "tab": "work", "tier": 1, "width": 9, "floors_tall": 1, "cost": 18000, "floors": "above", "color": "#9CC9E8", "sim": {"role": "office_worker", "occupants": 6, "rent_per_quarter": 5000, "upkeep_per_quarter": 600}},
 		{"id": "apartment", "name": "Apartment", "kind": "facility", "tab": "living", "tier": 1, "width": 14, "floors_tall": 1, "cost": 30000, "floors": "above", "color": "#B5654A", "sim": {"role": "resident", "occupants": 2, "sale_price": 42000, "upkeep_per_quarter": 300}},
 		{"id": "snack_bar", "name": "Snack Bar", "kind": "facility", "tab": "food", "tier": 1, "width": 12, "floors_tall": 1, "cost": 12000, "floors": "any", "color": "#F2B33D", "sim": {"seats": 12, "price_per_visit": 30, "upkeep_per_quarter": 400}},
-		{"id": "stairs", "name": "Stairs", "kind": "facility", "tab": "transport", "tier": 1, "width": 6, "floors_tall": 2, "cost": 5000, "floors": "any", "color": "#5FA36A", "sim": {"upkeep_per_quarter": 100}}
+		{"id": "stairs", "name": "Stairs", "kind": "facility", "tab": "transport", "tier": 1, "width": 6, "floors_tall": 2, "cost": 5000, "floors": "any", "color": "#5FA36A", "sim": {"upkeep_per_quarter": 100}},
+		{"id": "lift", "name": "Lift", "kind": "shaft", "tab": "transport", "tier": 1, "width": 4, "floors_tall": 1, "floors_min": 2, "floors_max": 30, "cost": 2500, "floors": "any", "color": "#8A8FA3", "sim": {"cars_min": 1, "cars_max": 8, "car_cost": 8000, "upkeep_per_floor_per_quarter": 15, "upkeep_per_car_per_quarter": 150}}
 	]
 }
