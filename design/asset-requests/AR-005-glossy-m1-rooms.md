@@ -1,6 +1,7 @@
 # AR-005: Glossy 3D M1 rooms (office, apartment, snack bar, lobby, empty floor, stairs, build icons)
 
-- **Status:** in progress
+- **Status:** delivered
+- **Build icons:** delivered 2026-12-17. Verified 22 room PNGs, the stair-stack check and 18 icons. Each 64×64 icon has a 4 px transparent margin. Hover adds 8 HSL lightness points and disabled removes saturation. Rendered tile saturation varies from 40%, especially on empty floor and stairs.
 - **Lobby, empty floors and stairs:** delivered 2026-12-17 with the two-copy stair check. The left landing crosses the slab and the right landing turns within each module. Rendered wood lightness varies from the target tints.
 - **Snack bar batch:** delivered 2026-12-17. Four opaque 768x256 PNGs in `assets/sprites/glossy/rooms/`. Noodle counter and bakery case inset 1 px per side for clearance. Rendered tile varies in warmth, especially in coffee.
 - **Apartment batch:** delivered 2026-12-17. Six flattened 896x256 PNGs in `assets/sprites/glossy/rooms/`. Prop set B mirrors the furniture sides per director guidance. Furniture fits within approximate anchor zones to preserve walking clearance.
