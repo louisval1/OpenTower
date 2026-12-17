@@ -327,6 +327,19 @@ func floor_avg_wait_s(floor_index: int, minute: int) -> float:
 	return float(sum_steps * cfg.step_seconds) / float(count)
 
 
+## Mean wait in seconds of all boardings in the overlay window on every floor (-1.0 when none).
+func tower_avg_wait_s(minute: int) -> float:
+	var sum_steps: int = 0
+	var count: int = 0
+	for uid: int in _shafts:
+		var v: Vector2i = (_shafts[uid] as LiftShaft).window_stats_all(minute)
+		sum_steps += v.x
+		count += v.y
+	if count == 0:
+		return -1.0
+	return float(sum_steps * cfg.step_seconds) / float(count)
+
+
 ## Overlay colour step for a floor from the wait thresholds in data.
 func overlay_level(floor_index: int, minute: int) -> Level:
 	var w: float = floor_avg_wait_s(floor_index, minute)

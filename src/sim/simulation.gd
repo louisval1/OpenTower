@@ -20,6 +20,7 @@ signal room_dirty_changed(room_uid: int, dirty: bool)  ## A hotel room became di
 signal person_spawned(uid: int)
 signal person_removed(uid: int)
 signal speed_changed(speed: int)  ## The clock speed changed (0 = paused).
+signal reachability_changed(uid: int, reachable: bool)  ## A facility gained or lost its public route from the lobby (checked on tower edits and every REACH_TICK_MINUTES).
 signal lift_event(event: LiftEvent)  ## Every lift event, after the Simulation handled it (stats, tests, view effects).
 
 enum EvKind { SCHEDULE, LEG_START, LEG_END, PHASE_END, SERVED, CLEANED, VISIT_ARRIVE }
@@ -81,6 +82,7 @@ class Run extends RefCounted:
 
 const _OPEN_END: float = 1.0e9  ## t1 of a lift segment whose end is not known yet.
 const _MAX_REPLANS: int = 3
+const REACH_TICK_MINUTES: int = 15  ## Coarse refresh period of the per-facility reachable flag.
 
 var model: TowerModel
 var config: SimConfig
@@ -108,6 +110,8 @@ var _fsims: Dictionary = {}  ## def id -> FacilitySim
 var _queue: Dictionary = {}  ## absolute minute -> Array[Ev]
 var _next_person_uid: int = 1
 var _seen_version: int = -1
+var _reach: Dictionary = {}  ## placement uid -> bool, last known public reachability (not saved)
+var _reach_version: int = -1
 var _now: int = 0
 var _present: Dictionary = {}  ## placement uid -> people inside (see present_count)
 var _present_minute: int = -1
@@ -159,6 +163,8 @@ func step_minute() -> void:
 	var boundary: bool = clock.step()
 	_now = clock.minute
 	sync_with_model()
+	if _reach_version != model.version or _now % REACH_TICK_MINUTES == 0:
+		refresh_reachability()
 	var mpd: int = config.minutes_per_day
 	var day: int = _now / mpd
 	var mod: int = _now % mpd
@@ -501,13 +507,21 @@ func _move_in(pl: TowerModel.Placement, fs: FacilityState, fsim: FacilitySim) ->
 		person_spawned.emit(p.uid)
 
 
-func _vacate(fs: FacilityState, day: int) -> void:
+## Re-let delay in days after tenants leave: round(relet_days / demand(level)) (spec m5 3.9; low rent re-lets faster).
+## Normal is unchanged. Apartments sell once at move-in, so their rent level only affects sale price.
+func relet_delay_days(uid: int) -> int:
+	if uid < 0:
+		return config.relet_days
+	return roundi(float(config.relet_days) / maxf(rent_demand(uid), 0.01))
+
+
+func _vacate(fs: FacilityState, day: int, placement_uid: int = -1) -> void:
 	for uid: int in fs.tenants.duplicate():
 		_remove_person(uid)
 	fs.tenants.clear()
 	fs.occupied = false
 	fs.vacancy = FacilityState.Vacancy.RELET_WAIT
-	fs.relet_day = day + config.relet_days
+	fs.relet_day = day + relet_delay_days(placement_uid)
 	fs.red_streak = 0
 	fs.grade = FacilityState.Grade.GREY
 	model.set_population(_persons.size())
@@ -562,7 +576,7 @@ func _settle_quarter(day: int) -> void:
 		model.credit(owed)
 	ledger.closing_funds = model.funds
 	for fs3: FacilityState in leavers:
-		_vacate(fs3, day)
+		_vacate(fs3, day, fs3.uid)
 	_last_content = Vector2i(green, rated)
 	_tier_check(quarter)
 	_census_days.clear()
@@ -1273,6 +1287,41 @@ func lift_avg_wait_s(floor_index: int) -> float:
 	return lifts.floor_avg_wait_s(floor_index, _now)
 
 
+## Tower-wide mean lift wait in seconds over every floor and shaft within the overlay window (the last
+## game hour of boardings), 0.0 when nobody boarded. Sampleable by the tutorial's `wait_improved` check.
+func lift_avg_wait_tower_s() -> float:
+	return maxf(lifts.tower_avg_wait_s(_now), 0.0)
+
+
+## True when the facility has a public route from the lobby, as of the last refresh_reachability()
+## (false for unknown uids and shafts). Valid for every facility type, unlike FacilityState.unreachable.
+func is_facility_reachable(placement_uid: int) -> bool:
+	return bool(_reach.get(placement_uid, false))
+
+
+## Recomputes `reachable` for every non-shaft facility (FacilityState.reachable where a state exists)
+## and emits reachability_changed for each flip. Runs on model version changes and every
+## REACH_TICK_MINUTES; callable while paused. `FacilityState.unreachable` is still only the 16:00 hotel flag.
+func refresh_reachability() -> void:
+	_reach_version = model.version
+	var seen: Dictionary = {}
+	var changed: Array[Vector2i] = []
+	for pl: TowerModel.Placement in model.placements():
+		var def: FacilityDef = model.catalog.get_def(pl.def_id)
+		if def == null or def.is_shaft():
+			continue
+		var ok: bool = planner.is_reachable_from_street(pl)
+		seen[pl.uid] = ok
+		if bool(_reach.get(pl.uid, false)) != ok:
+			changed.append(Vector2i(pl.uid, int(ok)))
+		var fs: FacilityState = facility_state(pl.uid)
+		if fs != null:
+			fs.reachable = ok
+	_reach = seen
+	for c: Vector2i in changed:
+		reachability_changed.emit(c.x, c.y == 1)
+
+
 func _drop_run(p: Person) -> void:
 	if p.run != null:
 		lifts.cancel_ride(p.uid)
@@ -1537,6 +1586,7 @@ func _run_bookings(day: int) -> void:
 			continue
 		var fs: FacilityState = _state_for(pl)
 		fs.unreachable = not planner.is_reachable_from_street(pl)
+		fs.reachable = not fs.unreachable
 		if fs.unreachable:
 			continue
 		var pct: int = mini(100, roundi(float(config.booking_percent(int(fs.grade), weekend)) * rent_demand(pl.uid)))
@@ -2487,4 +2537,5 @@ func _facilities_load_dict(d: Dictionary) -> bool:
 	for pl: TowerModel.Placement in model.placements():
 		_live[pl.uid] = pl
 	_seen_version = model.version
+	_reach_version = -1
 	return true

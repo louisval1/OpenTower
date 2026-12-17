@@ -103,7 +103,7 @@ func _ready() -> void:
 	_people_view.name = "PeopleView"
 	_view.add_child(_people_view)  # child of the tower view: drawn in front of facilities
 	_people_view.setup(sim, _camera)
-	_view.bind_dirty(func(uid: int) -> bool: return sim.room_state(uid) == FacilityState.Room.DIRTY, sim.minute_ticked)
+	_view.bind_dirty(func(uid: int) -> bool: return sim.room_state(uid) == FacilityState.Room.DIRTY, sim.minute_ticked, sim.room_dirty_changed)
 	_hud.bind_simulation(sim)
 	_hud.attach_rent_panel()
 	_audio_hooks = AudioHooks.bind(Audio, _controller, model, sim, _hud)
