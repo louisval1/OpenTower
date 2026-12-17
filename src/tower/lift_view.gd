@@ -224,17 +224,25 @@ func _service_ready() -> bool:
 	return true
 
 
+## The glossy art is drawn for one shaft width (read from the shaft tile texture, not hardcoded);
+## other shaft types (express, 6 wide) use the generic procedural drawing, tinted by the def colour.
+func _glossy_fits(p: TowerModel.Placement) -> bool:
+	return _tex(TEX_SHAFT).get_width() == p.width * TowerGrid.CELL_W
+
+
 func _draw_shaft(p: TowerModel.Placement, vis: Rect2, font: Font, fsize: int, zoom_f: float) -> void:
 	var sh: LiftShaft = sim.lifts.shaft(p.uid)
-	if sh != null and _glossy_ready():
+	if sh != null and _glossy_ready() and _glossy_fits(p):
 		_draw_shaft_glossy(p, sh, vis, font, fsize, zoom_f)
 		return
 	var k := TowerGrid.LEGACY_SCALE
+	var def := model.catalog.get_def(p.def_id)
+	var wall_col := SHAFT_WALL if def == null else SHAFT_WALL.lerp(def.color, 0.35)
 	for f in range(p.cell.y, p.cell.y + p.floors_tall):
 		var r := segment_rect(p.cell.x, p.width, f)
 		if not r.intersects(vis):
 			continue
-		draw_rect(r, SHAFT_WALL)
+		draw_rect(r, wall_col)
 		draw_rect(r.grow(-1.0), Color(0, 0, 0, 0), false, 1.0 / zoom_f)
 		var is_stop := sh == null or sh.is_stop(f)
 		if is_stop:  # stop marker: amber landing bar and call lamp

@@ -96,6 +96,10 @@ var neighbours: NeighbourModel = NeighbourModel.new()  ## Matrix and FN1/FN2 (sp
 var rent_levels: RentLevels = RentLevels.new()  ## Level table (spec m5 3.9).
 
 var _persons: Dictionary = {}  ## uid -> Person (insertion order = ascending uid)
+const VIEW_SPAN_UNKNOWN := Vector2i(-(1 << 30), 1 << 30)
+var _moving: Dictionary = {}  ## uid -> Vector2i(min floor, max floor) of the trip, for people with a trip (view index)
+var _home_by_floor: Dictionary = {}  ## home floor -> Array of uids (view index, rebuilt when dirty)
+var _floor_index_dirty: bool = true
 var _states: Dictionary = {}  ## placement uid -> FacilityState
 var _live: Dictionary = {}  ## placement uid -> TowerModel.Placement
 var _stairs_pools: Dictionary = {}
@@ -306,41 +310,93 @@ const VIEW_ROW_STRIDE: int = 6
 ## Same positions and states as people_views(); lift riders keep their segment position (the view skips them).
 func people_view_rows(rect_cells: Rect2, out: PackedFloat32Array) -> int:
 	out.clear()
+	_ensure_floor_index()
 	var t: float = clock.time_minutes()
-	var x0: float = rect_cells.position.x
-	var x1: float = rect_cells.end.x
-	var y0: float = rect_cells.position.y
-	var y1: float = rect_cells.end.y
+	var n: int = 0
+	# Stationary people sit at their home floor: only the visible floors' buckets are touched.
+	var f0: int = int(floor(rect_cells.position.y))
+	var f1: int = int(floor(rect_cells.end.y))
+	for f: int in range(f0, f1 + 1):
+		var ids: Variant = _home_by_floor.get(f)
+		if ids == null:
+			continue
+		for uid: int in (ids as Array):
+			var p: Person = _persons[uid] as Person
+			if p.trip == null:
+				n += _append_view_row(p, t, rect_cells, out)
+	for uid: int in _moving:
+		var span: Vector2i = _moving[uid]
+		if span == VIEW_SPAN_UNKNOWN:  # trip was just assigned (segments are added after): measure once
+			span = _trip_span((_persons[uid] as Person).trip)
+			_moving[uid] = span
+		if span.y < f0 or span.x > f1:
+			continue
+		n += _append_view_row(_persons[uid] as Person, t, rect_cells, out)
+	return n
+
+
+## Reference implementation of people_view_rows: scans every person (kept for tests and benchmarks).
+func people_view_rows_scan(rect_cells: Rect2, out: PackedFloat32Array) -> int:
+	out.clear()
+	var t: float = clock.time_minutes()
 	var n: int = 0
 	for uid: int in _persons:
-		var p: Person = _persons[uid] as Person
-		var x: float
-		var fp: float
-		var state: int
-		if p.trip == null:
-			if p.loc != Person.Loc.HOME:
-				continue
-			x = p.home_x
-			fp = float(p.home_floor)
-			state = Person.State.USING
-		else:
-			var s: Person.Seg = p.trip.segment_at(t)
-			var f: float = clampf((t - s.t0) / (s.t1 - s.t0), 0.0, 1.0) if s.t1 > s.t0 else 1.0
-			x = lerpf(s.x0, s.x1, f)
-			fp = s.floor_index + f * (s.floor_to - s.floor_index)
-			state = s.kind
-		if state != Person.State.LIFT_RIDE and (x < x0 or x > x1 or fp < y0 or fp > y1):
-			continue
-		if state == Person.State.LIFT_RIDE:
-			continue  # riders are drawn as a count in the car; not part of the people rows
-		out.append(x)
-		out.append(fp)
-		out.append(float(p.lane))
-		out.append(float(stress.tint(current_stress(p, t))))
-		out.append(float(state))
-		out.append(float(uid))
-		n += 1
+		n += _append_view_row(_persons[uid] as Person, t, rect_cells, out)
 	return n
+
+
+func _trip_span(trip: Person.Trip) -> Vector2i:
+	var lo: int = 1 << 30
+	var hi: int = -(1 << 30)
+	for sg: Person.Seg in trip.segs:
+		lo = mini(lo, mini(sg.floor_index, sg.floor_to))
+		hi = maxi(hi, maxi(sg.floor_index, sg.floor_to))
+	return Vector2i(lo, hi)
+
+
+func _ensure_floor_index() -> void:
+	if not _floor_index_dirty:
+		return
+	_floor_index_dirty = false
+	_home_by_floor.clear()
+	_moving.clear()
+	for uid: int in _persons:
+		var p: Person = _persons[uid] as Person
+		if p.trip != null:
+			_moving[uid] = _trip_span(p.trip)
+		if not _home_by_floor.has(p.home_floor):
+			_home_by_floor[p.home_floor] = []
+		(_home_by_floor[p.home_floor] as Array).append(uid)
+
+
+## Appends p's row if it is drawn and inside rect; returns 1 or 0.
+func _append_view_row(p: Person, t: float, rect_cells: Rect2, out: PackedFloat32Array) -> int:
+	var x: float
+	var fp: float
+	var state: int
+	if p.trip == null:
+		if p.loc != Person.Loc.HOME:
+			return 0
+		x = p.home_x
+		fp = float(p.home_floor)
+		state = Person.State.USING
+	else:
+		var s: Person.Seg = p.trip.segment_at(t)
+		var f: float = clampf((t - s.t0) / (s.t1 - s.t0), 0.0, 1.0) if s.t1 > s.t0 else 1.0
+		x = lerpf(s.x0, s.x1, f)
+		fp = s.floor_index + f * (s.floor_to - s.floor_index)
+		state = s.kind
+	if state == Person.State.LIFT_RIDE:
+		return 0  # riders are drawn as a count in the car; not part of the people rows
+	if x < rect_cells.position.x or x > rect_cells.end.x or fp < rect_cells.position.y or fp > rect_cells.end.y:
+		return 0
+	out.append(x)
+	out.append(fp)
+	out.append(float(p.lane))
+	out.append(float(stress.tint(current_stress(p, t))))
+	out.append(float(state))
+	out.append(float(p.uid))
+	return 1
 
 
 ## Snapshot of one person, or null.
@@ -439,6 +495,7 @@ func _move_in(pl: TowerModel.Placement, fs: FacilityState, fsim: FacilitySim) ->
 		p.rest_since = float(_now)
 		p.rest_rate_per_hour = _rest_rate(p)
 		_persons[p.uid] = p
+		_floor_index_dirty = true
 		fs.tenants.append(p.uid)
 		_schedule_day_events(p, _now / config.minutes_per_day, _now)
 		person_spawned.emit(p.uid)
@@ -793,6 +850,7 @@ func _street_trip(p: Person, t: float, to_home: bool) -> void:
 		return
 	var trip := Person.Trip.new()
 	p.trip = trip
+	_moving[p.uid] = VIEW_SPAN_UNKNOWN
 	p.trip_id += 1
 	if route.lift_legs > 0:
 		_start_run(p, route, t, true, to_home)
@@ -839,6 +897,7 @@ func _lunch(p: Person, t: float) -> void:
 		return
 	var trip := Person.Trip.new()
 	p.trip = trip
+	_moving[p.uid] = VIEW_SPAN_UNKNOWN
 	p.trip_id += 1
 	if out_route.lift_legs > 0:
 		var run: Run = _start_run(p, out_route, t, false, false, false)
@@ -999,6 +1058,7 @@ func _on_phase_end(p: Person, ev: Ev) -> void:
 		return  # lunch: the person is still at the snack bar
 	_leave_bucket(p)
 	p.trip = null
+	_moving.erase(p.uid)
 	p.trip_id += 1
 	p.rest_since = ev.at
 	p.rest_rate_per_hour = _rest_rate(p)
@@ -1061,6 +1121,7 @@ func _abort_trip(p: Person, t: float) -> void:
 	_drop_run(p)
 	_apply_trip_stress(p, facility_state(p.home_uid), 0.0, 0.0, 0.0, true)
 	p.trip = null
+	_moving.erase(p.uid)
 	p.trip_id += 1
 	p.loc = Person.Loc.OFFSITE
 	p.rest_since = t
@@ -1091,6 +1152,8 @@ func _remove_person(uid: int) -> void:
 	if p.role == "visitor":
 		_visitor_count -= 1
 	_persons.erase(uid)
+	_floor_index_dirty = true
+	_moving.erase(uid)
 	person_removed.emit(uid)
 
 
@@ -1507,6 +1570,7 @@ func _spawn_guests(pl: TowerModel.Placement, fs: FacilityState, fsim: FacilitySi
 		p.rest_since = float(_now)
 		p.rest_rate_per_hour = _rest_rate(p)
 		_persons[p.uid] = p
+		_floor_index_dirty = true
 		fs.tenants.append(p.uid)
 		var cin := Ev.new()
 		cin.kind = EvKind.SCHEDULE
@@ -1609,6 +1673,7 @@ func _staff_trip(p: Person, route: RoutePlanner.Route, t: float, phase: int) -> 
 	_begin_event(p, t)
 	var trip := Person.Trip.new()
 	p.trip = trip
+	_moving[p.uid] = VIEW_SPAN_UNKNOWN
 	p.trip_id += 1
 	if route.lift_legs > 0:
 		_start_run(p, route, t, true, false)
@@ -1699,6 +1764,7 @@ func _staff_done(p: Person, failed: bool, t: float) -> void:
 	var trip := Person.Trip.new()
 	trip.add(Person.State.USING, t, finish, pl.cell.y, p.at_x, p.at_x, pl.uid)
 	p.trip = trip
+	_moving[p.uid] = VIEW_SPAN_UNKNOWN
 	p.trip_id += 1
 	var ev := Ev.new()
 	ev.kind = EvKind.CLEANED
@@ -1718,6 +1784,7 @@ func _on_cleaned(p: Person, ev: Ev) -> void:
 	if crew != null:
 		crew.completed += 1
 	p.trip = null
+	_moving.erase(p.uid)
 	p.trip_id += 1
 	p.job = 0
 	p.job_phase = 0
@@ -1798,6 +1865,7 @@ func _on_visit_arrive(ev: Ev) -> void:
 	p.rest_since = float(_now)
 	p.rest_rate_per_hour = _rest_rate(p)
 	_persons[p.uid] = p
+	_floor_index_dirty = true
 	_visitor_count += 1
 	person_spawned.emit(p.uid)
 	_apply_rent_start(p)
@@ -2355,6 +2423,7 @@ func _people_load_dict(d: Dictionary) -> bool:
 	if not new_crowd.load_dict(d["crowd"] as Dictionary):
 		return false
 	_persons = new_persons
+	_floor_index_dirty = true
 	_queue = new_queue
 	_next_person_uid = int(d["next_person_uid"])
 	crowd = new_crowd

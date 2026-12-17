@@ -424,3 +424,55 @@ static func to_date_line(quarter: int, ledger: Ledger) -> String:
 static func hotel_line(guests: int, dirty: int, unservable: int) -> String:
 	return "Hotel: %d guest%s, %d dirty room%s, %d unreachable" % [guests, "" if guests == 1 else "s",
 			dirty, "" if dirty == 1 else "s", unservable]
+
+
+# --- M5 rent level and neighbour text (spec m5 3.8, 3.9, section 10 B2) ---------------------
+
+## Display name of a rent level: "Low", "Normal", "High" (unknown ids are capitalised).
+static func rent_level_name(level: String) -> String:
+	return level.capitalize()
+
+
+## Colourblind-safe button caption: the name plus a text marker ("Low -", "Normal =", "High +"), "* " when selected.
+static func rent_button_text(level: String, selected: bool) -> String:
+	var mark: String = {"low": "-", "normal": "=", "high": "+"}.get(level, "") as String
+	return "%s%s %s" % ["* " if selected else "", rent_level_name(level), mark]
+
+
+## Effect line from the rent_levels.json row: "Rent x1.30, start stress +10, demand x0.80".
+static func rent_effect_text(income: float, start_stress: float, demand: float) -> String:
+	return "Rent x%.2f, start stress %s, demand x%.2f" % [income, _signed_num(start_stress), demand]
+
+
+## Message for a refused set_rent_level (sim returns false): "Cannot set rent level: this facility earns no rent".
+static func rent_fail_text(level: String) -> String:
+	return "Cannot set rent level %s: this facility earns no rent" % rent_level_name(level)
+
+
+## Neighbour hint lines from Simulation.neighbour_summary(); empty when not active.
+## Header "Neighbours: stress +1.8/day, rent x0.96, visits x0.90", then "Dislikes: Recycling Plant -1.5" and
+## "Likes: Bistro +0.8" lines. `names` maps def_id -> display name (falls back to the id).
+static func neighbour_lines(summary: Dictionary, names: Dictionary = {}) -> PackedStringArray:
+	var out := PackedStringArray()
+	if not bool(summary.get("active", false)):
+		return out
+	out.append("Neighbours: stress %s/day, rent x%.2f, visits x%.2f" % [
+			_signed_num(float(summary.get("stress_per_day", 0.0))), float(summary.get("rent_mult", 1.0)),
+			float(summary.get("visit_mult", 1.0))])
+	for key: String in ["dislikes", "likes"]:
+		var rows: Array = summary.get(key, []) as Array
+		if rows.is_empty():
+			continue
+		var parts := PackedStringArray()
+		for r: Variant in rows:
+			var row: Dictionary = r as Dictionary
+			var id: String = str(row.get("def_id", ""))
+			parts.append("%s %s%.1f" % [str(names.get(id, id)), "-" if key == "dislikes" else "+",
+					float(row.get("effect", 0.0))])
+		out.append("%s: %s" % [key.capitalize(), ", ".join(parts)])
+	return out
+
+
+static func _signed_num(v: float) -> String:
+	var s: String = _trim_num(absf(v))
+	return ("-" if v < 0.0 else "+") + s
