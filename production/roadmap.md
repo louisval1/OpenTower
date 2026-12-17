@@ -17,7 +17,7 @@ controls, tests, known issues), screenshots in `production/qa/evidence/`, a devl
 | 5 | Tier III: sky lobbies, express lifts, escalators, bistro, boutique, event hall, cinema, clinic, recycling, car park, neighbour likes and dislikes, rent levels | A 60-floor tower with sky lobbies works | Transfer routing; neighbour effects; rent vs stress | Do players rearrange for neighbours and transfers? |
 | 6 | Events: fire, pests, security scare, critic visit, power cut, time capsule; problem feed | Each event can be handled or lost | Event triggers and outcomes | Are events tense but fair? |
 | 7 | Tier IV–V and endgame: underground floors, Transit Hub, Sky Garden, Landmark status, 100 floors performance | A full run reaches Landmark | Population scale test (10k+ people at 60 fps target) | Full run playtest |
-| 8 | Save/load, autosave, options, main menu, sandbox mode, Windows build | Save → load is identical; `.exe` runs on a clean PC | Save round-trip; version migration | Fresh-PC install |
+| 8 | Save/load, autosave, options, main menu, sandbox mode, web build | Save → load is identical; web build saves and loads in the browser | Save round-trip; version migration | Fresh-browser save/load |
 | 9 | Final art from Codex, audio, UI polish, tutorial goals | Playtest list cleared | Regression suite | Outside playtesters |
 
 **Art forecast for Codex** (queued ahead of the code once GDD §12 is approved): M1 floor slab,

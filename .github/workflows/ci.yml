@@ -85,37 +85,6 @@ jobs:
         with:
           path: build/web
 
-  # A playable Windows build for local play (artifact opentower-windows). Never blocks the site.
-  export-windows:
-    continue-on-error: true
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Godot and export templates
-        run: |
-          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
-          curl -fsSL -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
-          curl -fsSL -o templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
-          unzip -q godot.zip
-          sudo mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
-          mkdir -p ~/.local/share/godot/export_templates
-          unzip -q templates.tpz -d /tmp/tpl
-          mv /tmp/tpl/templates ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
-      - name: Import project
-        run: godot --headless --import 2>&1 | tail -n 5 || true
-      - name: Export Windows build
-        run: |
-          mkdir -p build/windows
-          godot --headless --export-release "Windows Desktop" build/windows/OpenTower.exe 2>&1 | tee export.log || true
-          if [ ! -f build/windows/OpenTower.exe ]; then
-            echo "::error title=Windows export failed::$(tail -n 25 export.log | sed ':a;N;$!ba;s/\n/%0A/g')"
-            exit 1
-          fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: opentower-windows
-          path: build/windows
-
   deploy-pages:
     # Needs Settings > Pages > Source: GitHub Actions. Until then this job fails harmlessly.
     continue-on-error: true
