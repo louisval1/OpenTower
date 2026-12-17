@@ -1,5 +1,5 @@
 extends GdUnitTestSuite
-## 25-floor tower (floors 0-24) on the shipping data: one lobby, an office suite on each of floors 1-24,
+## 25-floor tower (floors 0-24) on the shipping data: one lobby, two office suites (one each side of the shaft) on each of floors 1-24,
 ## one shaft. Baseline (2 cars, every floor a stop, normal always) against tuned (4 cars, stops on 0 and
 ## even floors, odd floors by one stair flight, up-peak mornings and down-peak evenings).
 ## Spec: design/quick-specs/m3-lifts.md section 10. Story type: Integration (BLOCKING).
@@ -9,6 +9,9 @@ const SIM_PATH: String = "res://assets/data/simulation.json"
 const TOP: int = 24
 const SHAFT_X: int = 60
 const OFFICE_X: int = 30
+## Second office column. One office per floor (3 occupants at the shipping density) gave only ~280 boardings in
+## three days, below MIN_BOARDINGS; two per floor restores the lift load the tuning contrast needs.
+const OFFICE2_X: int = 70
 const STAIRS_X: int = 45
 const DAYS: int = 3  ## three weekdays (the weekend day is index 3 of each quarter)
 ## Measured on the first green run (see the report): baseline mean wait vs tuned mean wait.
@@ -24,6 +27,7 @@ func _tower(tuned: bool, with_shaft: bool = true) -> TowerModel:
 		m.place_many("floor", TowerFixtures.row(30, f, 60))
 	for f: int in range(1, TOP + 1):
 		assert_int(m.place("office", Vector2i(OFFICE_X, f))).is_equal(TowerModel.Result.OK)
+		assert_int(m.place("office", Vector2i(OFFICE2_X, f))).is_equal(TowerModel.Result.OK)
 	if not with_shaft:
 		return m
 	assert_int(m.place_shaft("lift", Vector2i(SHAFT_X, 0), TOP + 1)).is_equal(TowerModel.Result.OK)
@@ -89,5 +93,14 @@ func test_same_seed_twice_gives_identical_lift_state() -> void:
 func test_every_office_is_reachable_only_with_the_shaft() -> void:
 	var with_lift: Simulation = _run(_tower(false))
 	var control: Simulation = _run(_tower(false, false))
-	assert_int(with_lift.population()).is_equal(24 * 6)
-	assert_int(control.population()).is_less(24 * 6)
+	assert_int(with_lift.population()).is_equal(_expected_pop())
+	assert_int(control.population()).is_less(_expected_pop())
+
+
+## 24 floors x 2 offices x the catalog's office occupants (never a hardcoded head count).
+func _expected_pop() -> int:
+	var root: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(CATALOG_PATH))
+	for d: Dictionary in root["facilities"]:
+		if d["id"] == "office":
+			return TOP * 2 * int(d["sim"]["occupants"])
+	return -1

@@ -11,7 +11,7 @@ var _quarter_len: int = -1
 
 ## Floors 1..9 over the 60-cell lobby, a zigzag stairs chain to floor 4, 8 offices on floors 1-4,
 ## 4 apartments, and `bars` snack bars on the lobby floor.
-func _tower(bars: int = 1) -> TowerModel:
+func _tower(bars: int = 1, extra_offices: bool = false) -> TowerModel:
 	var m := TowerModel.new(FacilityCatalog.load_from_file(CATALOG_PATH))
 	for f: int in range(1, 10):
 		m.place_many("floor", TowerFixtures.row(30, f, 60))
@@ -21,6 +21,9 @@ func _tower(bars: int = 1) -> TowerModel:
 		assert_int(m.place("office", Vector2i(55, f))).is_equal(TowerModel.Result.OK)
 		assert_int(m.place("office", Vector2i(FLOOR4_OFFICE_X, f))).is_equal(TowerModel.Result.OK)
 		assert_int(m.place("apartment", Vector2i(75, f))).is_equal(TowerModel.Result.OK)
+	if extra_offices:  # lunch demand for the bar test: the lower density (3 per office) no longer overloads one bar
+		for f: int in range(1, 5):
+			assert_int(m.place("office", Vector2i(31, f))).is_equal(TowerModel.Result.OK)
 	assert_int(m.place("snack_bar", Vector2i(55, 0))).is_equal(TowerModel.Result.OK)
 	if bars > 1:
 		assert_int(m.place("snack_bar", Vector2i(70, 0))).is_equal(TowerModel.Result.OK)
@@ -36,6 +39,15 @@ func _ledger_text(sim: Simulation) -> String:
 	for l: Ledger in sim.ledgers():
 		parts.append("q%d:%d/%d/%d/%d" % [l.quarter, l.rent, l.snack_sales, l.apartment_sales, l.upkeep])
 	return "%s|funds=%d|pop=%d" % [";".join(parts), sim.model.funds, sim.population()]
+
+
+## Occupants of a facility, read from the shipping catalog (never a hardcoded head count).
+func _occ(def_id: String) -> int:
+	var root: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(CATALOG_PATH))
+	for d: Dictionary in root["facilities"]:
+		if d["id"] == def_id:
+			return int(d["sim"]["occupants"])
+	return -1
 
 
 ## Game minutes in one quarter, read from the shipping config (never a hardcoded day count).
@@ -67,7 +79,7 @@ func test_same_ledger_twice() -> void:
 	_run_minutes(b, _three_quarters_min() - 360)
 	assert_int(a.ledgers().size()).is_equal(3)
 	assert_str(_ledger_text(a)).is_equal(_ledger_text(b))
-	assert_int(a.population()).is_equal(8 * 6 + 4 * 2)
+	assert_int(a.population()).is_equal(8 * _occ("office") + 4 * _occ("apartment"))
 
 
 func test_same_ledger_at_different_step_slicing() -> void:
@@ -109,12 +121,12 @@ func test_removing_the_stairs_turns_floor_4_offices_red_then_vacant() -> void:
 	assert_bool(sim.facility_state(f4_uid).occupied).is_false()
 	assert_str(sim.facility_state(f4_uid).status_text()).is_not_empty()
 	assert_bool(sim.facility_state(f1_uid).occupied).is_true()
-	assert_int(sim.population()).is_equal(6 * 6 + 3 * 2)  # floor-4 offices and apartment all vacate
+	assert_int(sim.population()).is_equal(6 * _occ("office") + 3 * _occ("apartment"))  # floor-4 offices and apartment all vacate
 
 
 func test_a_second_snack_bar_improves_the_first_bars_served_ratio() -> void:
-	var one: TowerModel = _tower(1)
-	var two: TowerModel = _tower(2)
+	var one: TowerModel = _tower(1, true)
+	var two: TowerModel = _tower(2, true)
 	var sim_one: Simulation = _sim(one)
 	var sim_two: Simulation = _sim(two)
 	var bar_one: int = one.placement_at(Vector2i(55, 0)).uid

@@ -366,6 +366,7 @@ func _play_until(target: String) -> void:
 	var guard: int = 0
 	while _step() != target and _step() != "" and guard < 40:
 		var before: String = _step()
+		print("DBG start %s min=%d" % [before, _minute()])
 		_do(before)
 		assert_str(_step()).override_failure_message("step %s did not advance" % before).is_not_equal(before)
 		guard += 1

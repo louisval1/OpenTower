@@ -1,11 +1,15 @@
 extends GdUnitTestSuite
 ## M7 A5 (design/quick-specs/m7-endgame.md section 3.6): headless scale bench on the prebuilt 100-floor,
-## 10k+ person fixture (tests/unit/sim/scale_fixture.gd). Times one minute step and the culled people query.
+## ~4k-person fixture (the density-limited maximum of a 100-floor tower since the real-time-pace density change; was 10k) (tests/unit/sim/scale_fixture.gd). Times one minute step and the culled people query.
 ## Budgets come from assets/data/endgame.json "perf"; the asserted bounds are multiples of them so shared CI
 ## machines do not flake (the printed figures are the real record). No GPU: draw cost is not measured.
 ## Story type: Integration (BLOCKING).
 
 const ENDGAME_PATH: String = "res://assets/data/endgame.json"
+## Population the fixture must hold: 13 condos x 100 floors x 3 occupants less the sky-lobby gaps = 3,891 at the
+## shipping density. endgame.json "people_target" (10,000) predates the density change and is not used here; the
+## perf budgets (step_ms_mean, step_ms_p99, rows_ms) are unchanged and still read from endgame.json.
+const PEOPLE_TARGET: int = 3800
 const MEASURE_MINUTES: int = 1440
 const CI_SLACK: float = 3.0
 const CAMERA := Rect2(30.0, 40.0, 60.0, 10.0)
@@ -42,9 +46,9 @@ func _rows_ms(rect: Rect2) -> float:
 	return float(Time.get_ticks_usec() - t0) / 1000.0 / 5.0
 
 
-func test_fixture_is_100_floors_and_10k_people() -> void:
+func test_fixture_is_100_floors_and_about_4k_people() -> void:
 	assert_int(_bad).is_greater_equal(0)
-	assert_int(_sim.population()).is_greater_equal(int(_perf.get("people_target", 10000)))
+	assert_int(_sim.population()).is_greater_equal(PEOPLE_TARGET)
 	var top: int = 0
 	for pl: TowerModel.Placement in _sim.model.placements():
 		top = maxi(top, pl.cell.y)
