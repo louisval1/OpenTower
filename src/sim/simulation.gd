@@ -123,6 +123,7 @@ var _moving: Dictionary = {}  ## uid -> Vector2i(min floor, max floor) of the tr
 var _home_by_floor: Dictionary = {}  ## home floor -> Array of uids (view index, rebuilt when dirty)
 var _floor_index_dirty: bool = true
 var _states: Dictionary = {}  ## placement uid -> FacilityState
+var _reach_planned: bool = false  ## _reach holds the answers for _reach_version
 var _state_keys: Array[int] = []  ## sorted keys of _states (cache for the cleaner dispatch)
 var _state_keys_dirty: bool = true
 var _staff: Array[Person] = []  ## staff people in uid order (cache for the cleaner dispatch)
@@ -1365,7 +1366,16 @@ func is_facility_reachable(placement_uid: int) -> bool:
 ## and emits reachability_changed for each flip. Runs on model version changes and every
 ## REACH_TICK_MINUTES; callable while paused. `FacilityState.unreachable` is still only the 16:00 hotel flag.
 func refresh_reachability() -> void:
+	if _reach_version == model.version and _reach_planned:
+		# Same tower version: the planner answers from its per-version cache, so the answers cannot have
+		# changed. Only re-apply them (states may have been created or replaced since the last pass).
+		for uid: int in _reach:
+			var cached_fs: FacilityState = facility_state(uid)
+			if cached_fs != null:
+				cached_fs.reachable = bool(_reach[uid])
+		return
 	_reach_version = model.version
+	_reach_planned = true
 	var seen: Dictionary = {}
 	var changed: Array[Vector2i] = []
 	for pl: TowerModel.Placement in model.placements():
