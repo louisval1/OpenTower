@@ -16,6 +16,7 @@ signal quarter_settled(quarter: int, ledger: Ledger)  ## After evaluation and se
 signal tier_changed(new_tier: int, grant: int)  ## A tier was awarded at quarter end (unlock panel; the UI pauses). Fires once per tier.
 signal tier_checked(quarter: int, qualified: bool, hold_count: int)  ## After every tier check.
 signal census_taken(day: int, census: Dictionary)  ## Daily 22:00 census: {day, total, worker, resident, guest, visitor}.
+signal room_dirty_changed(room_uid: int, dirty: bool)  ## A hotel room became dirty (check-out, true) or clean (cleaned, false).
 signal person_spawned(uid: int)
 signal person_removed(uid: int)
 signal lift_event(event: LiftEvent)  ## Every lift event, after the Simulation handled it (stats, tests, view effects).
@@ -1507,6 +1508,7 @@ func _guest_done(p: Person, failed: bool) -> void:
 			fs.completed_stays += 1
 			fs.room = FacilityState.Room.DIRTY
 			fs.unservable = false
+			room_dirty_changed.emit(fs.uid, true)
 		_guest_leave(p, fs)
 
 
@@ -1669,6 +1671,7 @@ func _on_cleaned(p: Person, ev: Ev) -> void:
 	if fs != null and fs.room == FacilityState.Room.CLEANING:
 		fs.room = FacilityState.Room.CLEAN
 		fs.cleaner_uid = 0
+		room_dirty_changed.emit(fs.uid, false)
 	var crew: FacilityState = facility_state(p.home_uid)
 	if crew != null:
 		crew.completed += 1

@@ -116,3 +116,32 @@ func test_sold_apartment_never_reprices() -> void:
 	SimFixtures.run_to(sim, 2, sim.config.tenant_check_minute + 1)
 	assert_bool(sim.facility_state(apt).sold).is_true()
 	assert_int(sim.settlement.current.apartment_sales).is_equal(sales)
+
+
+## Mean tenant stress (recovery included) of a one-office tower at `hour` on `day`.
+func _tenant_stress_at(level: String, day: int, hour: int) -> float:
+	var m: TowerModel = NeighbourFixtures.tower(1)
+	var office: int = NeighbourFixtures.put(m, "office", 40, 1)
+	NeighbourFixtures.put(m, "stairs", 60, 0)
+	m.set_rent_level(office, level)
+	var sim: Simulation = NeighbourFixtures.sim(m)
+	SimFixtures.run_to(sim, day, hour * 60)
+	var fs: FacilityState = sim.facility_state(office)
+	assert_bool(fs.occupied).is_true()
+	var sum: float = 0.0
+	for t: int in fs.tenants:
+		sum += sim.current_stress(sim.person(t), sim.clock.time_minutes())
+	return sum / float(fs.tenants.size())
+
+
+func test_stress_monotonic_by_level_on_later_days() -> void:
+	var cfg: SimConfig = SimFixtures.make_config()
+	for day: int in range(1, 8):
+		if cfg.is_weekend(day):
+			continue  # at home all day: 3/h recovery erases the +10 by the afternoon
+		for hour: int in [7, 17]:
+			var low: float = _tenant_stress_at("low", day, hour)
+			var normal: float = _tenant_stress_at("normal", day, hour)
+			var high: float = _tenant_stress_at("high", day, hour)
+			assert_bool(low <= normal and normal < high).override_failure_message(
+				"day %d %02d:00 low=%s normal=%s high=%s" % [day, hour, low, normal, high]).is_true()

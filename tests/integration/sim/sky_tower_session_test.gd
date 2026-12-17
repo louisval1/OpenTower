@@ -43,6 +43,7 @@ var _failed_by_q: Array[int] = []
 var _served: Dictionary = {}
 var _stress_sum: float = 0.0
 var _stress_n: int = 0
+var _stress_from_day: int = 0
 var _shaft_waits: Array[String] = []
 
 
@@ -172,6 +173,8 @@ func _run_sampled(total: int, offset: int = 0) -> void:
 	for i: int in range(total):
 		if (i + offset) % mpd == mpd - 1:
 			_sample((i + offset) / mpd)
+		if (i + offset) % mpd == 17 * 60:
+			_sample_stress((i + offset) / mpd)
 		_sim.step_minute()
 
 
@@ -180,11 +183,6 @@ func _sample(day: int) -> void:
 		var fs: FacilityState = _sim.facility_state(pl.uid)
 		if fs != null and fs.visits_served > 0:
 			_served[pl.uid] = maxi(int(_served.get(pl.uid, 0)), fs.visits_served)
-	if day >= 8:
-		for po: TowerModel.Placement in _model.placements():
-			if po.def_id == "office" and po.cell.y >= 1 and po.cell.y <= 10:
-				_stress_sum += _mean_stress(po)
-				_stress_n += 1
 	var line: Array[String] = []
 	for uid: int in _sim.lifts.shaft_uids():
 		var sh: LiftShaft = _sim.lifts.shaft(uid)
@@ -193,6 +191,18 @@ func _sample(day: int) -> void:
 			line.append("%d@%d-%d:%.0fs/%d" % [uid, _model.shaft(uid).cell.x, sh.bottom, w, sh.peak_boardings])
 	if day % 4 == 2:
 		_shaft_waits.append("d%d " % day + ", ".join(line))
+
+
+## Defined stress sample: mean tenant stress (recovery included) of offices on floors 1-10 at 17:00 on a
+## weekday from `_stress_from_day`. The start-of-day rent stress mostly recovers at home overnight, so a
+## 23:59 or weekend sample would hide it.
+func _sample_stress(day: int) -> void:
+	if day < _stress_from_day or _sim.config.is_weekend(day):
+		return
+	for po: TowerModel.Placement in _model.placements():
+		if po.def_id == "office" and po.cell.y >= 1 and po.cell.y <= 10:
+			_stress_sum += _mean_stress(po)
+			_stress_n += 1
 
 
 func _run_quarters(quarters: int) -> void:
@@ -222,7 +232,7 @@ func _mean_stress(pl: TowerModel.Placement) -> float:
 	var fs: FacilityState = _sim.facility_state(pl.uid)
 	var sum: float = 0.0
 	for t: int in fs.tenants:
-		sum += _sim.person(t).stress
+		sum += _sim.current_stress(_sim.person(t), _sim.clock.time_minutes())
 	return 0.0 if fs.tenants.is_empty() else sum / float(fs.tenants.size())
 
 
@@ -321,6 +331,9 @@ func test_high_rent_on_floors_one_to_ten_raises_rent_and_stress() -> void:
 	var qlen: int = 4 * 1440
 	_setup()
 	qlen = _sim.config.days_per_quarter * _sim.config.minutes_per_day
+	_stress_from_day = _sim.config.days_per_quarter
+	_stress_sum = 0.0
+	_stress_n = 0
 	_run_sampled(3 * qlen)
 	var base_rent: int = _ledgers[2].rent
 	var base_stress: float = _stress_sum / float(maxi(_stress_n, 1))
@@ -335,4 +348,4 @@ func test_high_rent_on_floors_one_to_ten_raises_rent_and_stress() -> void:
 	var high_stress: float = _stress_sum / float(maxi(_stress_n, 1))
 	print("SKY rent normal=", base_rent, " high=", _ledgers[2].rent, " mean A ", base_stress, " -> ", high_stress)
 	assert_int(_ledgers[2].rent).is_greater(base_rent)
-	assert_float(high_stress).is_greater_equal(base_stress)
+	assert_float(high_stress).is_greater(base_stress)
