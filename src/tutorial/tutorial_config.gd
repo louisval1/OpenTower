@@ -19,6 +19,7 @@ var capabilities: Dictionary = {}  ## capability id -> {needs_milestone, probe_p
 var seeds: Dictionary = {}
 var preconditions: Dictionary = {}  ## precondition name -> description
 var budget: Dictionary = {}
+var staging: Dictionary = {}  ## precondition name -> how TutorialStager builds it (def ids and counts); absent = cannot stage
 var globals: Dictionary = {}  ## every top-level scalar (tutorial_start_funds, skip_after_s, ...)
 var _arrays: Dictionary = {}  ## top-level arrays (hint_ladder_multipliers)
 ## True while the game is in touch input mode (InputModeService is the single source; the host mirrors it).
@@ -48,6 +49,7 @@ static func from_dict(d: Dictionary) -> TutorialConfig:
 	c.seeds = (d.get("seeds", {}) as Dictionary).duplicate(true)
 	c.preconditions = (d.get("preconditions", {}) as Dictionary).duplicate()
 	c.budget = (d.get("budget", {}) as Dictionary).duplicate(true)
+	c.staging = (d.get("staging", {}) as Dictionary).duplicate(true)
 	for k: String in d:
 		var v: Variant = d[k]
 		if v is int or v is float or v is bool or v is String:

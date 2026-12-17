@@ -57,6 +57,10 @@ const HUD_CAPTION := &"HudCaptionLabel"
 const HUD_HEADING := &"HudHeadingLabel"
 const HUD_PAPER_TEXT := &"HudPaperText"
 const HUD_PAPER_HEAD := &"HudPaperHeadLabel"
+## Facility inspector: panel title on charcoal, body and bold label on cream wells.
+const HUD_PANEL_TITLE := &"HudPanelTitleLabel"
+const HUD_PAPER_LABEL := &"HudPaperLabel"
+const HUD_PAPER_HEAD_SMALL := &"HudPaperBoldLabel"
 ## Disabled text on the dark HUD plates (4.5:1 or better on CHARCOAL_LO).
 const HUD_TEXT_DISABLED := Color("#A29FB2")
 
@@ -226,6 +230,18 @@ static func build_hud() -> Theme:
 	t.set_font(&"font", HUD_PAPER_HEAD, display_font(700))
 	t.set_font_size(&"font_size", HUD_PAPER_HEAD, 22)
 	t.set_color(&"font_color", HUD_PAPER_HEAD, INK)
+	t.set_type_variation(HUD_PANEL_TITLE, &"Label")
+	t.set_font(&"font", HUD_PANEL_TITLE, display_font(700))
+	t.set_font_size(&"font_size", HUD_PANEL_TITLE, 22)
+	t.set_color(&"font_color", HUD_PANEL_TITLE, TEXT)
+	t.set_type_variation(HUD_PAPER_LABEL, &"Label")
+	t.set_font(&"font", HUD_PAPER_LABEL, ui_font())
+	t.set_font_size(&"font_size", HUD_PAPER_LABEL, 14)
+	t.set_color(&"font_color", HUD_PAPER_LABEL, INK)
+	t.set_type_variation(HUD_PAPER_HEAD_SMALL, &"Label")
+	t.set_font(&"font", HUD_PAPER_HEAD_SMALL, display_font(700))
+	t.set_font_size(&"font_size", HUD_PAPER_HEAD_SMALL, 15)
+	t.set_color(&"font_color", HUD_PAPER_HEAD_SMALL, INK)
 	t.set_type_variation(HUD_PAPER_TEXT, &"RichTextLabel")
 	t.set_color(&"default_color", HUD_PAPER_TEXT, INK)
 	t.set_font(&"normal_font", HUD_PAPER_TEXT, ui_font())

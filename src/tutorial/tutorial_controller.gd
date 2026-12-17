@@ -16,7 +16,7 @@ extends RefCounted
 
 signal step_started(step_id: String)
 signal step_completed(step_id: String)
-signal step_skipped(step_id: String, reason: String)  ## reason: "gated", "player" or "known"
+signal step_skipped(step_id: String, reason: String)  ## reason: "gated", "player", "known" or "needs:<precondition>"
 signal finished(status: String)  ## TutorialState.COMPLETED or TutorialState.LEFT
 
 var state: TutorialState
@@ -26,6 +26,9 @@ var _caps: TutorialCapabilities
 var _trigger: TutorialTrigger
 var _step_elapsed_s: float = 0.0
 var _known: Array[String] = []  ## Steps passed through without running on a fast replay.
+## Optional Callable(step_id: String) -> String. Returns "" when the step's `needs` hold (the stager may
+## build a missing one first) or a skip reason such as "needs:lift_shaft". Unset means no check.
+var precondition_gate: Callable = Callable()
 
 
 ## Injects the config, the event probe, the capability registry and (optionally) a saved state.
@@ -134,6 +137,11 @@ func _enter_next(from: int) -> void:
 			state.skipped.append(id)
 			step_skipped.emit(id, "gated")
 			continue
+		var blocked: String = _unmet_needs(id)
+		if not blocked.is_empty():
+			state.skipped.append(id)
+			step_skipped.emit(id, blocked)
+			continue
 		_enter(id)
 		return
 	state.status = TutorialState.COMPLETED
@@ -142,10 +150,33 @@ func _enter_next(from: int) -> void:
 	finished.emit(state.status)
 
 
+## "" when the step may start, else the skip reason from the precondition gate (e.g. "needs:lift_shaft").
+func _unmet_needs(id: String) -> String:
+	if not precondition_gate.is_valid() or (_cfg.step(id).get("needs", []) as Array).is_empty():
+		return ""
+	return str(precondition_gate.call(id))
+
+
 func _enter(id: String) -> void:
 	state.step_id = id
 	state.snapshot_id = ""
 	_step_elapsed_s = 0.0
 	var resolver: Callable = func(name: String) -> Variant: return _cfg.param(id, name)
-	_trigger = TutorialTrigger.build(_cfg.step(id).get("trigger", {}) as Dictionary, resolver)
+	_trigger = TutorialTrigger.build(_with_extra_triggers(id), resolver)
 	step_started.emit(id)
+
+
+## The step's trigger tree with every `extra_triggers` entry whose capability is available added as one
+## more required branch (spec 4, T09: "also toggle the Stress overlay"; without the capability the base
+## trigger alone completes the step).
+func _with_extra_triggers(id: String) -> Dictionary:
+	var s: Dictionary = _cfg.step(id)
+	var base: Dictionary = s.get("trigger", {}) as Dictionary
+	var kids: Array = []
+	for extra: Variant in s.get("extra_triggers", []):
+		var e: Dictionary = extra as Dictionary
+		if _caps.has(str(e.get("capability", ""))) and not (e.get("all", []) as Array).is_empty():
+			kids.append({"all": (e["all"] as Array).duplicate(true)})
+	if kids.is_empty():
+		return base
+	return {"all": [base] + kids}

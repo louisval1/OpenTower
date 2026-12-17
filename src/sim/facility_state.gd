@@ -38,6 +38,7 @@ var room: Room = Room.CLEAN
 var cleaner_uid: int = 0  ## Cleaner assigned to this dirty room (0 none).
 var unservable: bool = false  ## Dirty and no staff route reaches it.
 var unreachable: bool = false  ## No public route from the lobby: skipped by the booking roll.
+var reachable: bool = false  ## Public route from the lobby, any facility type (Simulation.refresh_reachability; not saved).
 var rolls_ok: int = 0  ## Successful booking rolls this quarter (incl. lost nights).
 var booked_nights: int = 0
 var lost_nights: int = 0
