@@ -60,6 +60,12 @@ var run: RefCounted = null  ## Simulation.Run while a trip with lift legs is in 
 var trip_id: int = 0  ## Bumped when a trip ends or is aborted; stale events carry the old id.
 var day_peak: float = 0.0
 var day_trips: int = 0
-var in_bucket: bool = false  ## True while counted in the CrowdMap.
-var bucket_floor: int = 0
-var bucket_x: float = 0.0
+var guest_phase: int = 0  ## Guests: 1 checking in, 2 in the room, 3 checking out.
+var job: int = 0  ## Staff: placement uid of the room being cleaned (0 none).
+var job_phase: int = 0  ## Staff: 1 walking to the room, 2 cleaning, 3 walking home.
+var at_floor: int = 0  ## Staff: where the person stands between trips.
+var at_x: float = 0.0
+## Crowd buckets this person is currently counted in, as Vector2(floor, x). Consecutive walking legs
+## overlap by up to a minute (a leg ends on the ceiling minute, the next starts on the floor), so
+## there can be two; each LEG_END releases exactly its own leg's bucket.
+var buckets: Array[Vector2] = []

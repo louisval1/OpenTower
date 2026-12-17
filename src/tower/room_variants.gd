@@ -1,0 +1,115 @@
+class_name RoomVariants
+extends RefCounted
+## Room sprite variants per facility id, loaded from assets/data/room_variants.json, plus the
+## deterministic pick used when a facility is placed.
+##
+## Implements design/art-bible.md section 7 (variant picked once at placement, seeded from the
+## placement and cell, never the same variant on adjacent floors) and AR-005 (sprite names).
+## Pure data and maths: no randomness, no drawing, no scene access.
+
+const SPRITE_DIR := "res://assets/sprites/glossy/rooms/"
+
+var _names: Dictionary = {}  ## def id -> Array[String] sprite basenames (variant order)
+var _dirty: Dictionary = {}  ## def id -> String infix of the dirty twin ("dirty"); absent = no dirty art
+var _tiles: Dictionary = {}  ## structure id -> {"sprite": String, "width_px": int}
+
+
+## Loads from a JSON file; returns an empty set (no variants, every pick 0) and logs on failure.
+static func load_from_file(path: String) -> RoomVariants:
+	var text: String = FileAccess.get_file_as_string(path)
+	if text.is_empty():
+		push_error("RoomVariants: cannot read %s" % path)
+		return RoomVariants.new()
+	var parsed: Variant = JSON.parse_string(text)
+	if not (parsed is Dictionary):
+		push_error("RoomVariants: invalid JSON in %s" % path)
+		return RoomVariants.new()
+	return from_dict(parsed as Dictionary)
+
+
+## Builds from a parsed dictionary ({"variants": {id: [names]}, "tiles": {id: {sprite, width_px}}}).
+static func from_dict(d: Dictionary) -> RoomVariants:
+	var rv := RoomVariants.new()
+	var vs: Dictionary = d.get("variants", {}) as Dictionary
+	for id: Variant in vs:
+		var list: Array[String] = []
+		for n: Variant in vs[id] as Array:
+			list.append(str(n))
+		rv._names[str(id)] = list
+	var ds: Dictionary = d.get("dirty_infix", {}) as Dictionary
+	for id: Variant in ds:
+		rv._dirty[str(id)] = str(ds[id])
+	var ts: Dictionary = d.get("tiles", {}) as Dictionary
+	for id: Variant in ts:
+		var t: Dictionary = ts[id] as Dictionary
+		rv._tiles[str(id)] = {"sprite": str(t.get("sprite", "")), "width_px": int(t.get("width_px", 0))}
+	return rv
+
+
+## Number of variants for a facility id (0 = none listed).
+func count(def_id: String) -> int:
+	return (_names.get(def_id, []) as Array).size()
+
+
+## Sprite basename of a variant ("" when out of range or unlisted).
+func sprite_name(def_id: String, variant: int) -> String:
+	var list: Array = _names.get(def_id, []) as Array
+	if variant < 0 or variant >= list.size():
+		return ""
+	return list[variant] as String
+
+
+## res:// path of a variant sprite for a footprint `width_px` wide ("" when unlisted).
+func sprite_path(def_id: String, variant: int, width_px: int) -> String:
+	var n: String = sprite_name(def_id, variant)
+	return "" if n == "" else "%s%s_%d.png" % [SPRITE_DIR, n, width_px]
+
+
+## True when the facility has a dirty twin sprite set (hotel rooms).
+func has_dirty(def_id: String) -> bool:
+	return _dirty.get(def_id, "") != ""
+
+
+## res:// path of the dirty twin of a variant ("" when the facility has none or the variant is unlisted).
+## Convention: <basename>_<infix>_<widthpx>.png, e.g. env_hotel_single_l1p1_dirty_256.png.
+func dirty_sprite_path(def_id: String, variant: int, width_px: int) -> String:
+	var n: String = sprite_name(def_id, variant)
+	if n == "" or not has_dirty(def_id):
+		return ""
+	return "%s%s_%s_%d.png" % [SPRITE_DIR, n, _dirty[def_id], width_px]
+
+
+## Tiled strip sprite for a structure id ("lobby", "floor"): {"path": String, "width_px": int}, or {}.
+func tile_info(structure_id: String) -> Dictionary:
+	if not _tiles.has(structure_id):
+		return {}
+	var t: Dictionary = _tiles[structure_id] as Dictionary
+	if (t["sprite"] as String) == "" or int(t["width_px"]) <= 0:
+		return {}
+	return {"path": "%s%s_%d.png" % [SPRITE_DIR, t["sprite"], int(t["width_px"])], "width_px": int(t["width_px"])}
+
+
+## Stable hash of (def id, cell). Independent of the engine RNG and of String.hash().
+static func placement_hash(def_id: String, cell: Vector2i) -> int:
+	var h: int = SimHash.mix32(0x0F7A11)
+	for i: int in def_id.length():
+		h = SimHash.combine(h, def_id.unicode_at(i))
+	h = SimHash.combine(h, cell.x)
+	h = SimHash.combine(h, cell.y)
+	return h
+
+
+## Variant index for a new placement: deterministic in (def id, cell), skipping the variants in
+## `avoid` (those of the same facility on the floors directly below and above) when another is left.
+## Returns 0 when `variant_count` <= 1.
+static func pick(def_id: String, cell: Vector2i, variant_count: int, avoid: Array[int]) -> int:
+	if variant_count <= 1:
+		return 0
+	var allowed: Array[int] = []
+	for v: int in variant_count:
+		if not avoid.has(v):
+			allowed.append(v)
+	if allowed.is_empty():
+		for v: int in variant_count:
+			allowed.append(v)
+	return allowed[placement_hash(def_id, cell) % allowed.size()]

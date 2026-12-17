@@ -6,7 +6,7 @@
 		"stairs_capacity": 6, "queue_giveup_minutes": 30,
 		"band_height_frac": 0.30, "lane_count": 3},
 	"stress": {"wait_rate": 1.5, "long_rate": 0.4, "trip_comfort": 25, "crowd_rate": 0.8,
-		"crowd_comfort": 6, "crowd_bucket_cells": 8, "unreachable_stress": 60,
+		"crowd_comfort": 12, "crowd_bucket_cells": 8, "unreachable_stress": 60,
 		"home_recovery_per_hour": 3.0, "idle_decay_per_hour": 0.5,
 		"lunch_relief": 12, "no_lunch_stress": 5, "tint_uneasy": 30, "tint_angry": 60},
 	"evaluation": {"w_stress": 0.6, "w_service": 0.4, "green_min": 65, "amber_min": 40,
@@ -32,6 +32,11 @@
 			]
 		}
 	},
+	"hotel": {"base_occupancy": 0.60, "p_max": 0.95, "booking_minute": 960, "min_samples_hotel": 2, "guest_start_stress": 0,
+		"grade_mult": {"green": 1.0, "amber": 0.75, "grey": 0.9, "red": 0.4}, "day_mult": {"weekday": 1.0, "weekend": 1.25},
+		"checkin": {"base": 1020, "span": 300}, "checkout": {"base": 540, "span": 120}, "booking_slot": 7},
+	"cleaning": {"shift_from": 480, "shift_to": 1020, "problem_feed_unservable": true},
+	"staff": {"stairs_only_plus_staff_shafts": true},
 	"lifts": {
 		"step_seconds": 5, "floor_steps": 1, "door_steps": 1, "board_per_step": 2, "alight_per_step": 3,
 		"car_capacity": 10, "default_depart_wait_s": 10, "peak_depart_wait_s": 20, "stop_prob": 0.5,

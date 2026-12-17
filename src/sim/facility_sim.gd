@@ -9,6 +9,8 @@ var rent_per_quarter: int = 0
 var sale_price: int = 0
 var price_per_visit: int = 0
 var upkeep_per_quarter: int = 0
+var price_per_night: int = 0  ## hotel rooms
+var clean_minutes: int = 0  ## hotel rooms
 var seats: int = 0
 var cars_min: int = 0  ## shafts
 var cars_max: int = 0
@@ -26,6 +28,8 @@ static func from_dict(d: Dictionary) -> FacilitySim:
 	s.sale_price = int(d.get("sale_price", 0))
 	s.price_per_visit = int(d.get("price_per_visit", 0))
 	s.upkeep_per_quarter = int(d.get("upkeep_per_quarter", 0))
+	s.price_per_night = int(d.get("price_per_night", 0))
+	s.clean_minutes = int(d.get("clean_minutes", 0))
 	s.seats = int(d.get("seats", 0))
 	s.cars_min = int(d.get("cars_min", 0))
 	s.cars_max = int(d.get("cars_max", 0))
@@ -44,7 +48,12 @@ static func from_def(def: FacilityDef) -> FacilitySim:
 
 ## True when the facility moves tenants in.
 func has_tenants() -> bool:
-	return role != "" and occupants > 0
+	return role != "" and role != "guest" and role != "guard" and occupants > 0
+
+
+## True for hotel rooms (guests come from bookings, not tenancy).
+func is_hotel() -> bool:
+	return role == "guest" and price_per_night > 0
 
 
 ## True when the facility serves lunch.

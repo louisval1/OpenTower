@@ -25,6 +25,10 @@ class Placement extends RefCounted:
 	## Shafts only: {"cars": int, "stops": Array[int] (absolute floors), "depart_wait_s": int (optional),
 	## "modes": {block id: mode} (optional overrides)}. Empty for other facilities.
 	var config: Dictionary = {}
+	## Sprite variant (index into RoomVariants for `def_id`), chosen once when placed and kept for the
+	## placement's life (design/art-bible.md section 7). 0 for facilities without variants. No save format
+	## exists yet; when one does, store this field with the placement.
+	var variant: int = 0
 
 	## True when the footprint covers the given cell.
 	func covers(c: Vector2i) -> bool:
@@ -36,9 +40,14 @@ var catalog: FacilityCatalog
 var version: int = 0
 var funds: int = 0
 var tier: int = 1
+## Money spent on building and money refunded (bulldoze, undo, car removal) since the last take_construction_totals().
+var construction_spent: int = 0
+var construction_refunded: int = 0
 var min_build_floor: int = 0  ## underground unlocks in M7
 ## Valid time-block ids for set_shaft_mode (the Simulation fills it from SimConfig); empty = not checked.
 var lift_block_ids: Array[String] = []
+## Room sprite variants used to choose Placement.variant; empty = every placement gets variant 0.
+var variants: RoomVariants = RoomVariants.new()
 
 var _structures: Dictionary = {}  ## Vector2i -> String (def id)
 var _placements: Dictionary = {}  ## uid -> Placement
@@ -270,6 +279,24 @@ func credit(amount: int) -> void:
 	funds_changed.emit(funds)
 
 
+## Returns the construction ledger totals {spent, refunded} and resets them (the Simulation calls it at quarter end).
+func take_construction_totals() -> Dictionary:
+	var out: Dictionary = {"spent": construction_spent, "refunded": construction_refunded}
+	construction_spent = 0
+	construction_refunded = 0
+	return out
+
+
+func _spend(amount: int) -> void:
+	funds -= amount
+	construction_spent += amount
+
+
+func _refund(amount: int) -> void:
+	funds += amount
+	construction_refunded += amount
+
+
 func _new_entry() -> Dictionary:
 	var structs: Array[Vector2i] = []
 	var uids: Array[int] = []
@@ -281,7 +308,7 @@ func _apply_place(def_id: String, cell: Vector2i, entry: Dictionary) -> void:
 	if def.is_shaft():
 		_apply_shaft_segment(def, cell, entry)
 		return
-	funds -= def.cost
+	_spend(def.cost)
 	entry["spent"] = int(entry["spent"]) + def.cost
 	if def.is_structure():
 		_structures[cell] = def_id
@@ -294,8 +321,24 @@ func _apply_place(def_id: String, cell: Vector2i, entry: Dictionary) -> void:
 	p.cell = cell
 	p.width = def.width
 	p.floors_tall = def.floors_tall
+	p.variant = _choose_variant(p)
 	_insert_placement(p)
 	(entry["uids"] as Array[int]).append(p.uid)
+
+
+## Variant for a new placement: deterministic in (def id, cell), avoiding the variants of the same
+## facility directly below and above its footprint when another is available.
+func _choose_variant(p: Placement) -> int:
+	var n: int = variants.count(p.def_id)
+	if n <= 1:
+		return 0
+	var avoid: Array[int] = []
+	for x: int in range(p.cell.x, p.cell.x + p.width):
+		for f: int in [p.cell.y - 1, p.cell.y + p.floors_tall]:
+			var q: Placement = placement_at(Vector2i(x, f))
+			if q != null and q.def_id == p.def_id and not avoid.has(q.variant):
+				avoid.append(q.variant)
+	return RoomVariants.pick(p.def_id, p.cell, n, avoid)
 
 
 func _insert_placement(p: Placement) -> void:
@@ -336,9 +379,9 @@ func _apply_shaft_segment(def: FacilityDef, cell: Vector2i, entry: Dictionary) -
 	var below: Placement = _shaft_neighbors(def.id, cell)["below"] as Placement
 	var above: Placement = _shaft_neighbors(def.id, cell)["above"] as Placement
 	var spent: int = def.cost
-	funds -= def.cost
+	_spend(def.cost)
 	if below == null and above == null:
-		funds -= fs.car_cost
+		_spend(fs.car_cost)
 		spent += fs.car_cost
 		var p := Placement.new()
 		p.uid = _next_uid
@@ -367,7 +410,7 @@ func _apply_shaft_segment(def: FacilityDef, cell: Vector2i, entry: Dictionary) -
 			cars += int(above.config["cars"])
 			floors += above.floors_tall
 			if cars > fs.cars_max:
-				funds += (cars - fs.cars_max) * fs.car_cost
+				_refund((cars - fs.cars_max) * fs.car_cost)
 				spent -= (cars - fs.cars_max) * fs.car_cost
 				cars = fs.cars_max
 			_remove_placement(above)
@@ -404,7 +447,7 @@ func _revert_entry(entry: Dictionary) -> void:
 		_insert_placement(q)
 	for cell: Vector2i in entry["structs"]:
 		_structures.erase(cell)
-	funds += int(entry["spent"])
+	_refund(int(entry["spent"]))
 
 
 func _remove_placement(p: Placement) -> void:
@@ -418,7 +461,7 @@ func _bulldoze_raw(cell: Vector2i) -> Result:
 	var p: Placement = placement_at(cell)
 	if p != null:
 		if p.config.is_empty():
-			funds += refund_for_placement(p)
+			_refund(refund_for_placement(p))
 			_remove_placement(p)
 		else:
 			_bulldoze_segment(p, cell.y)
@@ -429,7 +472,7 @@ func _bulldoze_raw(cell: Vector2i) -> Result:
 	var above: Vector2i = Vector2i(cell.x, cell.y + 1) if cell.y >= 0 else Vector2i(cell.x, cell.y - 1)
 	if _structures.has(above) or _owner.has(cell):
 		return Result.SUPPORTS_BUILDING
-	funds += catalog.refund_for(catalog.get_def(sid))
+	_refund(catalog.refund_for(catalog.get_def(sid)))
 	_structures.erase(cell)
 	return Result.OK
 
@@ -488,9 +531,9 @@ func set_shaft_cars(uid: int, cars: int) -> Result:
 	if cars > old:
 		if funds < (cars - old) * fs.car_cost:
 			return Result.NO_FUNDS
-		funds -= (cars - old) * fs.car_cost
+		_spend((cars - old) * fs.car_cost)
 	else:
-		funds += floori((old - cars) * fs.car_cost * catalog.refund_ratio)
+		_refund(floori((old - cars) * fs.car_cost * catalog.refund_ratio))
 	p.config["cars"] = cars
 	_config_changed()
 	funds_changed.emit(funds)
@@ -561,10 +604,10 @@ func _bulldoze_segment(p: Placement, f: int) -> void:
 	var lo: int = p.cell.y
 	var hi: int = lo + p.floors_tall - 1
 	if lo == hi:
-		funds += refund_for_placement(p)
+		_refund(refund_for_placement(p))
 		_remove_placement(p)
 		return
-	funds += floori(def.cost * catalog.refund_ratio)
+	_refund(floori(def.cost * catalog.refund_ratio))
 	var cars: int = int(p.config["cars"])
 	var base: Dictionary = p.config.duplicate(true)
 	var ranges: Array[Vector2i] = []

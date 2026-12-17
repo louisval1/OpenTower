@@ -44,6 +44,22 @@ static func evaluate(fs: FacilityState, is_snack_bar: bool, cfg: SimConfig) -> F
 	return grade_for_score(fs.last_score, cfg)
 
 
+## Hotel room grade (FH3): A = mean daily peak stress of its guests, service = completed stays /
+## (booked + lost nights); grey below hotel_min_samples successful rolls this quarter.
+static func evaluate_hotel(fs: FacilityState, cfg: SimConfig) -> FacilityState.Grade:
+	if fs.rolls_ok < cfg.hotel_min_samples:
+		fs.last_score = 0.0
+		fs.last_stress_avg = 0.0
+		fs.last_service = 0.0
+		return FacilityState.Grade.GREY
+	var avg: float = fs.peak_sum / fs.samples if fs.samples > 0 else 0.0
+	var scheduled: int = fs.booked_nights + fs.lost_nights
+	fs.last_stress_avg = avg
+	fs.last_service = float(fs.completed_stays) / float(scheduled) if scheduled > 0 else 0.0
+	fs.last_score = score(avg, fs.completed_stays, scheduled, cfg)
+	return grade_for_score(fs.last_score, cfg)
+
+
 ## Updates the red streak for a grade (+1 red, reset on green/amber, unchanged on grey).
 ## Returns true when the streak reached red_quarters_to_leave.
 static func apply_streak(fs: FacilityState, grade: FacilityState.Grade, cfg: SimConfig) -> bool:

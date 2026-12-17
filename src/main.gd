@@ -8,6 +8,7 @@ extends Node
 
 const CATALOG_PATH := "res://assets/data/facilities.json"
 const SIM_CONFIG_PATH := "res://assets/data/simulation.json"
+const VARIANTS_PATH := "res://assets/data/room_variants.json"
 const SKY := Color("#9CC9E8")
 const EVIDENCE_HOVER := Vector2i(36, 11)
 const EVIDENCE_QUEUE_MIN_WAITING := 8  ## people queuing at once before the queue capture holds
@@ -28,6 +29,7 @@ func _ready() -> void:
 	RenderingServer.set_default_clear_color(SKY)
 	catalog = FacilityCatalog.load_from_file(CATALOG_PATH)
 	model = TowerModel.new(catalog)
+	model.variants = RoomVariants.load_from_file(VARIANTS_PATH)
 	var args := evidence_args(OS.get_cmdline_user_args())
 
 	_view.camera = _camera
@@ -35,7 +37,7 @@ func _ready() -> void:
 	_controller.setup(model, _view, _camera, catalog)
 	_hud.setup(model, catalog)
 
-	sim = Simulation.new(model, SimConfig.load_from_file(SIM_CONFIG_PATH))
+	sim = Simulation.new(model, SimConfig.load_from_file(SIM_CONFIG_PATH), PrestigeConfig.load_from_file())
 	_lift_view = LiftView.new()
 	_lift_view.name = "LiftView"
 	_view.add_child(_lift_view)  # before PeopleView: figures draw in front of cars
@@ -44,6 +46,7 @@ func _ready() -> void:
 	_people_view.name = "PeopleView"
 	_view.add_child(_people_view)  # child of the tower view: drawn in front of facilities
 	_people_view.setup(sim, _camera)
+	_view.bind_dirty(func(uid: int) -> bool: return sim.room_state(uid) == FacilityState.Room.DIRTY, sim.minute_ticked)
 	_hud.bind_simulation(sim)
 	_controller.shaft_selected.connect(_hud.show_shaft)
 
@@ -62,11 +65,11 @@ func _ready() -> void:
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_camera.frame_rect(Rect2(
-			float(catalog.start_lobby_x * TowerGrid.CELL_W) - 96.0, float(-12 * TowerGrid.FLOOR_H),
-			float(catalog.start_lobby_width * TowerGrid.CELL_W) + 192.0, float(12 * TowerGrid.FLOOR_H)))
+			float(catalog.start_lobby_x * TowerGrid.CELL_W) - 96.0 * TowerGrid.LEGACY_SCALE, float(-12 * TowerGrid.FLOOR_H),
+			float(catalog.start_lobby_width * TowerGrid.CELL_W) + 192.0 * TowerGrid.LEGACY_SCALE, float(12 * TowerGrid.FLOOR_H)))
 		# The tower is taller than the screen at the smallest zoom; bias towards the top so the
 		# ghost on floor 11 stays visible above the HUD.
-		_camera.center_on(Vector2(_camera.position.x, -800.0))
+		_camera.center_on(Vector2(_camera.position.x, -800.0 * TowerGrid.LEGACY_SCALE))
 		_controller.select_tool(BuildController.Tool.PLACE, "floor")
 		_controller.set_hover_cell(EVIDENCE_HOVER)
 		print("[evidence] tower")
@@ -116,7 +119,7 @@ func _ready() -> void:
 		_build_evidence_lift_tower()
 		_fast_forward_to_lift_rush()
 		_lift_view.set_overlay(args.has("--evidence-lift-overlay"))
-		var lx := float(LIFT_EVIDENCE_X * TowerGrid.CELL_W) + 64.0
+		var lx := float(LIFT_EVIDENCE_X * TowerGrid.CELL_W) + 2.0 * TowerGrid.CELL_W
 		_camera.set_zoom_index(0)
 		_camera.center_on(Vector2(lx, -3.2 * TowerGrid.FLOOR_H))
 		var wait := 0
@@ -128,13 +131,55 @@ func _ready() -> void:
 		_camera.edge_scroll_enabled = false
 		_build_evidence_lift_tower()
 		_fast_forward_to_rush()
-		var ex := float(LIFT_EVIDENCE_X * TowerGrid.CELL_W) + 64.0
+		var ex := float(LIFT_EVIDENCE_X * TowerGrid.CELL_W) + 2.0 * TowerGrid.CELL_W
 		_camera.set_zoom_index(0)
 		_camera.center_on(Vector2(ex, -3.2 * TowerGrid.FLOOR_H))
 		var shaft := model.placement_at(Vector2i(LIFT_EVIDENCE_X, 0))
 		if shaft != null:
 			_hud.show_shaft(shaft.uid)
 		print("[evidence] lift editor, %s, shaft %d" % [sim.clock.time_text(), shaft.uid if shaft != null else -1])
+	elif args.has("--evidence-poses"):
+		_camera.edge_scroll_enabled = false
+		_build_evidence_tower(true)
+		_fast_forward_to_queue()
+		_force_evidence_stress()
+		var px := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(56.0 * TowerGrid.CELL_W, -1.0 * TowerGrid.FLOOR_H))
+		var counts := {}
+		for v in sim.people_views():
+			var k := "%s/%s" % [Person.State.keys()[v.state], StressModel.Tint.keys()[v.tint]]
+			counts[k] = int(counts.get(k, 0)) + 1
+		print("[evidence] poses, %s, state/tint counts %s" % [sim.clock.time_text(), counts])
+	elif _evidence_tab(args) != "":
+		_camera.edge_scroll_enabled = false
+		_build_evidence_tower()
+		_hud.show_tab(_evidence_tab(args))
+		print("[evidence] tab ", _evidence_tab(args))
+
+	elif args.has("--evidence-tower-report"):
+		_evidence_m4_tower(1)
+		_hud.set_tower_report(true)
+		print("[evidence] tower report, %s, quarters settled %d" % [sim.clock.time_text(), sim.ledgers().size()])
+	elif args.has("--evidence-finance-report"):
+		_evidence_m4_tower(3)
+		_hud.set_finance_report(true)
+		print("[evidence] finance report, %s, quarters settled %d" % [sim.clock.time_text(), sim.ledgers().size()])
+	elif args.has("--evidence-hotel"):
+		_camera.edge_scroll_enabled = false
+		_build_evidence_hotel_tower()
+		_fast_forward_to_hotel_evening()
+		var hx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
+		_camera.set_zoom_index(0)
+		_camera.center_on(Vector2(hx, -2.2 * TowerGrid.FLOOR_H))
+		print("[evidence] hotel, %s, population %d, dirty %d, cleaners %d" % [sim.clock.time_text(), sim.population(), sim.dirty_count(), sim.cleaner_ids().size()])
+	elif args.has("--evidence-tier-banner"):
+		_evidence_m4_tower(1)
+		# Force the award the quarter check would make once the tower qualifies.
+		sim.tier_state.current = 2
+		model.tier = 2
+		sim.tier_changed.emit(2, 150000)
+		print("[evidence] tier banner, tier %d" % sim.tier())
 	elif args.has("--evidence-title"):
 		print("[evidence] title screen")
 
@@ -196,16 +241,84 @@ func _cut_stairs_after_move_in() -> void:
 	sim.sync_with_model()
 
 
-## Steps the sim (no rendering) until the first quarter settles, then holds it paused.
-func _advance_through_quarter() -> void:
+## Steps the sim (no rendering) until `quarters` quarters have settled, then holds it paused.
+func _advance_through_quarter(quarters: int = 1) -> void:
 	sim.sync_with_model()
-	var settled := [false]
-	sim.quarter_settled.connect(func(_q: int, _l: Ledger) -> void: settled[0] = true)
-	var guard := sim.config.minutes_per_day * sim.config.days_per_quarter * 2
-	while guard > 0 and not settled[0]:
+	var settled := [0]
+	sim.quarter_settled.connect(func(_q: int, _l: Ledger) -> void: settled[0] += 1)
+	var guard := sim.config.minutes_per_day * sim.config.days_per_quarter * 2 * quarters
+	while guard > 0 and settled[0] < quarters:
 		sim.step_minute()
 		guard -= 1
 	sim.set_speed(0)
+
+
+const EVIDENCE_HOTEL_MINUTE := 1140  ## 19:00
+
+
+## Steps (from day 2) to the first minute with a dirty room, so guests and cleaners show; pauses.
+func _fast_forward_to_hotel_evening() -> void:
+	sim.sync_with_model()
+	var guard := sim.config.minutes_per_day * 8
+	while guard > 0:
+		sim.step_minute()
+		guard -= 1
+		if sim.clock.day() >= 1 and sim.dirty_count() > 0:
+			print("[evidence] dirty at ", sim.clock.time_text())
+			break
+	sim.set_speed(0)
+
+
+## Milestone 4 captures: the 10-floor offices/apartments tower stepped through `quarters` quarters.
+func _evidence_m4_tower(quarters: int) -> void:
+	_camera.edge_scroll_enabled = false
+	_build_evidence_tower()
+	_advance_through_quarter(quarters)
+	var cx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
+	_camera.set_zoom_index(1)
+	_camera.center_on(Vector2(cx, -3.0 * TowerGrid.FLOOR_H))
+
+
+## Tier II tower: floors 1-6, stairs chain, cleaning crew + offices on floor 1, hotel rooms above,
+## one service lift shaft. Forces tier 2 so the hotel facilities are placeable.
+func _build_evidence_hotel_tower() -> void:
+	sim.tier_state.current = 2
+	model.tier = 2
+	var saved_funds := model.funds
+	model.funds = saved_funds * 10
+	var x_lo := catalog.start_lobby_x
+	var x_hi := x_lo + catalog.start_lobby_width - 1
+	for f in range(1, 7):
+		var cells: Array[Vector2i] = []
+		for x in range(x_lo, x_hi + 1):
+			cells.append(Vector2i(x, f))
+		model.place_many("floor", cells)
+	for f in range(0, 6):
+		model.place("stairs", Vector2i(56 if f % 2 == 0 else 62, f))
+	model.place_shaft("service_lift", Vector2i(70, 0), 7)
+	var sp := model.placement_at(Vector2i(70, 0))
+	if sp != null:
+		model.set_shaft_cars(sp.uid, 2)
+	model.place("cleaning_crew", Vector2i(x_lo, 1))
+	model.place("office", Vector2i(x_lo + 14, 1))
+	model.place("office", Vector2i(x_lo + 23, 1))
+	var mix: Array[String] = ["hotel_single", "hotel_double", "hotel_single", "hotel_penthouse"]
+	for f in range(2, 7):
+		var i := 0
+		var x := x_lo
+		while x <= x_hi:
+			var existing := model.placement_at(Vector2i(x, f))
+			if existing != null:
+				x = existing.cell.x + existing.width
+				continue
+			var id := mix[i % mix.size()]
+			if model.place(id, Vector2i(x, f)) == TowerModel.Result.OK:
+				x += catalog.get_def(id).width
+				i += 1
+			else:
+				x += 1
+	model.funds = saved_funds
+	model.funds_changed.emit(model.funds)
 
 
 ## The placement with the lowest settled score among graded (non-grey) facilities, or null.
@@ -233,7 +346,7 @@ func _on_selection_changed(p: TowerModel.Placement) -> void:
 func _frame_start() -> void:
 	var cx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
 	_camera.set_zoom_index(1)
-	_camera.center_on(Vector2(cx, -160.0))
+	_camera.center_on(Vector2(cx, -160.0 * TowerGrid.LEGACY_SCALE))
 
 
 ## Deterministic 10-floor tower: lobby, floors 1..10, a stairs chain, greedy-filled rooms.
@@ -326,3 +439,34 @@ func _fast_forward_to_lift_rush() -> void:
 		if waiting >= 6 and sim.clock.minute_of_day() >= 510:
 			break
 	sim.set_speed(0)
+
+
+## Tab id for `--evidence-tab=<Work|Living|Food and Shops|Transport>` (matched by id or name,
+## case-insensitive), else "" . `--evidence-tabs` alone opens the first non-structure tab (Work).
+func _evidence_tab(args: PackedStringArray) -> String:
+	for a in args:
+		if a.begins_with("--evidence-tab="):
+			var want := a.substr("--evidence-tab=".length()).to_lower()
+			for t in catalog.tabs:
+				if String(t["id"]).to_lower() == want or String(t["name"]).to_lower() == want:
+					return String(t["id"])
+	if args.has("--evidence-tabs"):
+		return "work"
+	return ""
+
+
+## Evidence only: forces stress on the visible people so every pose and overlay shows. Cycles
+## calm / uneasy / angry (0, 40, 80) over the people sorted by uid, seated and queuing alike.
+func _force_evidence_stress() -> void:
+	var levels: Array[float] = [0.0, 40.0, 80.0]
+	var i := 0
+	var ids: Array[int] = []
+	for v in sim.people_views():
+		ids.append(v.uid)
+	ids.sort()
+	for uid in ids:
+		var p := sim.person(uid)
+		p.stress = levels[i % levels.size()]
+		p.rest_since = sim.clock.time_minutes()
+		p.rest_rate_per_hour = 0.0
+		i += 1

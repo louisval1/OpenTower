@@ -37,6 +37,8 @@ const FACILITY_SPRITES := {
 	"snack_bar": "snack_bar",
 }
 
+## Optional `func(placement_uid: int) -> bool`: true when that hotel room is dirty (set by main via bind_dirty).
+var dirty_source: Callable = Callable()
 var _textures: Dictionary = {}
 var _preview: Array[Dictionary] = []
 var _selected: TowerModel.Placement
@@ -47,6 +49,27 @@ func setup(m: TowerModel) -> void:
 	model = m
 	model.changed.connect(queue_redraw)
 	queue_redraw()
+
+
+## Wires the dirty-room lookup and a signal (e.g. Simulation.minute_ticked) that triggers a redraw.
+func bind_dirty(source: Callable, changed_signal: Signal) -> void:
+	dirty_source = source
+	if not changed_signal.is_connected(_on_dirty_tick):
+		changed_signal.connect(_on_dirty_tick)
+
+
+func _on_dirty_tick(_arg: Variant = null) -> void:
+	queue_redraw()
+
+
+## Sprite for a placement: the dirty twin when the room is dirty and its file exists, else the clean one.
+func _room_texture(p: TowerModel.Placement) -> Texture2D:
+	var w: int = p.width * TowerGrid.CELL_W
+	if dirty_source.is_valid() and model.variants.has_dirty(p.def_id) and bool(dirty_source.call(p.uid)):
+		var d := _abs_sprite(model.variants.dirty_sprite_path(p.def_id, p.variant, w))
+		if d != null:
+			return d
+	return _abs_sprite(model.variants.sprite_path(p.def_id, p.variant, w))
 
 
 ## Shows ghost rectangles: {cell:Vector2i, size:Vector2i, valid:bool, label:String}.
@@ -73,6 +96,15 @@ func _sprite(rel_path: String) -> Texture2D:
 		var path := SPRITE_DIR + rel_path
 		_textures[rel_path] = load(path) as Texture2D if ResourceLoader.exists(path) else null
 	return _textures[rel_path]
+
+
+## Like `_sprite` for a full res:// path ("" or a missing file gives null).
+func _abs_sprite(path: String) -> Texture2D:
+	if path == "":
+		return null
+	if not _textures.has(path):
+		_textures[path] = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	return _textures[path]
 
 
 func _visible_rect() -> Rect2:
@@ -111,8 +143,8 @@ func _draw() -> void:
 
 	# Floor labels at the left of the lot.
 	for f in range(f_lo, f_hi + 1):
-		var y := float(-f * TowerGrid.FLOOR_H) - 8.0
-		draw_string(font, Vector2(-64.0, y), TowerGrid.floor_label(f), HORIZONTAL_ALIGNMENT_RIGHT, 52.0, fsize, LABEL_TEXT)
+		var y := float(-f * TowerGrid.FLOOR_H) - 8.0 * TowerGrid.LEGACY_SCALE
+		draw_string(font, Vector2(-64.0 * TowerGrid.LEGACY_SCALE, y), TowerGrid.floor_label(f), HORIZONTAL_ALIGNMENT_RIGHT, 52.0 * TowerGrid.LEGACY_SCALE, fsize, LABEL_TEXT)
 
 	_draw_facilities(vis, font, fsize, zoom_f)
 
@@ -154,6 +186,8 @@ func _draw_structure(x0: int, x1: int, f_lo: int, f_hi: int) -> void:
 
 func _draw_run(xa: int, xb: int, f: int, kind: String) -> void:
 	var prefix := "structure/lobby_" if kind == "lobby" else "structure/empty_floor_"
+	if _draw_tiled_strip(xa, xb, f, kind):
+		return
 	var left := _sprite(prefix + "left_day.png")
 	var middle := _sprite(prefix + "middle_day.png")
 	var right := _sprite(prefix + "right_day.png")
@@ -164,13 +198,36 @@ func _draw_run(xa: int, xb: int, f: int, kind: String) -> void:
 				tile = left
 			elif x == xb - 1:
 				tile = right
-			draw_texture(tile, TowerGrid.cell_to_world(Vector2i(x, f)))
+			# Legacy sprites were drawn for 32 px cells: scale them to the current cell size.
+			draw_texture_rect(tile, Rect2(TowerGrid.cell_to_world(Vector2i(x, f)).round(),
+					tile.get_size() * TowerGrid.LEGACY_SCALE), false)
 		return
 	var p := TowerGrid.cell_to_world(Vector2i(xa, f))
 	var w := float((xb - xa) * TowerGrid.CELL_W)
 	var wall_h := float(TowerGrid.FLOOR_H - TowerGrid.SLAB_H)
 	draw_rect(Rect2(p, Vector2(w, wall_h)), LOBBY_WALL if kind == "lobby" else WALL)
 	draw_rect(Rect2(p + Vector2(0.0, wall_h), Vector2(w, TowerGrid.SLAB_H)), SLAB)
+
+
+## Draws the glossy lobby / empty-floor strip tiled across cells xa..xb-1 of floor `f`. The tile pattern is
+## anchored to absolute columns so neighbouring runs line up. False when the art is missing.
+func _draw_tiled_strip(xa: int, xb: int, f: int, kind: String) -> bool:
+	var info: Dictionary = model.variants.tile_info(kind)
+	if info.is_empty():
+		return false
+	var tex := _abs_sprite(info["path"] as String)
+	var tile_cells: int = int(info["width_px"]) / TowerGrid.CELL_W
+	if tex == null or tile_cells <= 0:
+		return false
+	var x := xa
+	while x < xb:
+		var offset := x % tile_cells
+		var n := mini(tile_cells - offset, xb - x)
+		var dst := Rect2(TowerGrid.cell_to_world(Vector2i(x, f)).round(), Vector2(n * TowerGrid.CELL_W, TowerGrid.FLOOR_H))
+		var src := Rect2(offset * TowerGrid.CELL_W, 0, n * TowerGrid.CELL_W, TowerGrid.FLOOR_H)
+		draw_texture_rect_region(tex, dst, src)
+		x += n
+	return true
 
 
 func _draw_grid(x0: int, x1: int, f_lo: int, f_hi: int) -> void:
@@ -208,12 +265,20 @@ func _draw_facilities(vis: Rect2, font: Font, fsize: int, zoom_f: float) -> void
 ## Draws the Codex sprites for a placement; false means no art exists, use the placeholder.
 func _draw_facility_sprites(p: TowerModel.Placement) -> bool:
 	var origin := TowerGrid.cell_to_world(Vector2i(p.cell.x, p.cell.y + p.floors_tall - 1))
+	var glossy := _room_texture(p)
+	if glossy != null:
+		# One flattened sprite per floor (slab baked in); stairs repeat per floor.
+		for i in p.floors_tall:
+			var pos := TowerGrid.cell_to_world(Vector2i(p.cell.x, p.cell.y + i)).round()
+			draw_texture_rect(glossy, Rect2(pos, Vector2(p.width * TowerGrid.CELL_W, TowerGrid.FLOOR_H)), false)
+		return true
 	if p.def_id == "stairs":
 		var stairs := _sprite("transport/stairs.png")
 		if stairs == null:
 			return false
 		for i in p.floors_tall:
-			draw_texture(stairs, TowerGrid.cell_to_world(Vector2i(p.cell.x, p.cell.y + i)))
+			draw_texture_rect(stairs, Rect2(TowerGrid.cell_to_world(Vector2i(p.cell.x, p.cell.y + i)).round(),
+					stairs.get_size() * TowerGrid.LEGACY_SCALE), false)
 		return true
 	if not FACILITY_SPRITES.has(p.def_id):
 		return false
@@ -222,8 +287,8 @@ func _draw_facility_sprites(p: TowerModel.Placement) -> bool:
 	var furniture := _sprite(base + "furniture.png")
 	if wall == null or furniture == null:
 		return false
-	draw_texture(wall, origin)
-	draw_texture(furniture, origin)
+	draw_texture_rect(wall, Rect2(origin.round(), wall.get_size() * TowerGrid.LEGACY_SCALE), false)
+	draw_texture_rect(furniture, Rect2(origin.round(), furniture.get_size() * TowerGrid.LEGACY_SCALE), false)
 	return true
 
 
