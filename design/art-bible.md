@@ -66,7 +66,7 @@ Variant = wall tint x layout x prop set. Every layout changes the silhouette; re
 - Codex ships batches per layout (3 layouts x 2 prop sets = 6 for office and apartment).
 
 ## 8. Day, night, occupancy
-- **Day** is baked. **Night** is done by the engine: a multiply tint of #5B6A9A at 55% on structure and facility draws, ceiling downlights as Light2D, and a window glow layer (warm #FFC477 additive sprite per window, 60% opacity, per-variant `_glow` mask).
+- **Day** is baked. **Night** is done by the engine: one ambient multiply on structure (night #5B6A9A at 55%; eight keyframes from pre-dawn to dusk), a sky backdrop with parallax skyline, stars, sun and moon, and one additive per-variant `_glow` mask per room (windows, downlight pools, lamps, screens; peak 60% opacity). No Light2D. Glow is occupancy-driven with per-placement deterministic switch-on and bedtime, so windows never all match. Full spec: design/quick-specs/day-night-lighting.md. Assets: design/asset-requests/AR-011-day-night-glow.md.
 - **Occupied** is the normal render. **Vacant** is the same room with a 35% desaturate, a dust veil, no `props_front` items except one boxed prop, and window glow off. Under construction is the vacant render plus a hazard-striped overlay.
 - Status uses icons and overlays, never colour alone.
 
@@ -103,6 +103,6 @@ HARD RULES: interior view only, no facade, no text or readable signage, no peopl
 ```
 
 ## 14. Open points
-1. Baked day plus engine night: night windows are the weakest part; revisit after a prototype.
+1. Baked day plus engine night: night windows are the weakest part; spec'd in design/quick-specs/day-night-lighting.md, still to be validated with the AR-011 office mask mock before the rest is generated.
 2. The walking band pushes furniture back, which may feel flatter than the samples.
 3. Zoom 2 and 3 upsample 64 px/m art; decide between accepting softness or authoring 128 px/m sources (technical artist's note).
