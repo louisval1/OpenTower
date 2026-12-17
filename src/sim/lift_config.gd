@@ -34,6 +34,7 @@ var default_depart_wait_s: int = 0
 var peak_depart_wait_s: int = 0
 var stop_prob: float = 0.0
 var max_lift_legs: int = 0
+var transfer_bias_min: float = 0.0  ## Planner tie-break minutes per lift leg beyond the first (FP1).
 var route_alternatives: int = 0
 var lift_giveup_minutes: int = 0
 var lift_wait_rate: float = 0.0
@@ -69,6 +70,7 @@ static func from_dict(d: Dictionary) -> LiftConfig:
 	c.peak_depart_wait_s = int(d.get("peak_depart_wait_s", 0))
 	c.stop_prob = float(d.get("stop_prob", 0.0))
 	c.max_lift_legs = int(d.get("max_lift_legs", 0))
+	c.transfer_bias_min = float(d.get("transfer_bias_min", 0.0))
 	c.route_alternatives = int(d.get("route_alternatives", 0))
 	c.lift_giveup_minutes = int(d.get("lift_giveup_minutes", 0))
 	var st: Dictionary = d.get("stress", {}) as Dictionary

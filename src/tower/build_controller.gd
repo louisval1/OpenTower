@@ -20,6 +20,11 @@ signal placed(def_id: String, count: int, kind: String)
 signal bulldozed(count: int)
 ## A build attempt was refused; `result` is a TowerModel.Result.
 signal build_denied(result: int)
+## A build succeeded at `cell` (first cell of a drag). `floor` is cell.y. Feeds Hud.notify_placement_committed.
+signal placement_committed(def_id: String, cell: Vector2i, floor: int)
+## A build attempt was refused; `reason` is the player-facing text (TowerModel.result_text).
+signal placement_rejected(def_id: String, reason: String)
+
 ## Pending placement (touch ghost awaiting Confirm) changed. `info` keys: valid (bool), reason (String), cost (int,
 ## negative = refund) and count (int). `active` false means no pending placement.
 signal pending_changed(active: bool, info: Dictionary)
@@ -154,14 +159,18 @@ func confirm() -> bool:
 	var applied := false
 	if tool == Tool.PLACE:
 		var def := catalog.get_def(def_id)
-		if def.is_structure():
+		if _is_sky_run(def):
+			var rs: TowerModel.Result = model.place_sky_run(def_id, _pending_cells)
+			_report_place(def, rs, _pending_cells.size() if rs == TowerModel.Result.OK else 0)
+			applied = rs == TowerModel.Result.OK
+		elif def.is_structure():
 			var n := model.place_many(def_id, _pending_cells)
 			var first := model.check_place(def_id, _pending_cells[0]) if n == 0 and not _pending_cells.is_empty() else TowerModel.Result.OK
-			_report_place(def, first, n)
+			_report_place(def, first, n, _pending_cells[0] if not _pending_cells.is_empty() else _hover)
 			applied = n > 0
 		else:
 			var r := model.place(def_id, _facility_cell(def, _hover))
-			_report_place(def, r, 1 if r == TowerModel.Result.OK else 0)
+			_report_place(def, r, 1 if r == TowerModel.Result.OK else 0, _facility_cell(def, _hover))
 			applied = r == TowerModel.Result.OK
 	elif tool == Tool.BULLDOZE:
 		_apply_bulldoze(_pending_cells)
@@ -472,7 +481,7 @@ func _left_pressed(screen_pos: Vector2) -> void:
 				_refresh_preview()
 			else:
 				var r := model.place(def_id, _facility_cell(def, _hover))
-				_report_place(def, r, 1 if r == TowerModel.Result.OK else 0)
+				_report_place(def, r, 1 if r == TowerModel.Result.OK else 0, _facility_cell(def, _hover))
 		Tool.BULLDOZE:
 			_dragging = true
 			_drag_start = _hover
@@ -489,12 +498,22 @@ func _finish_drag() -> void:
 		return
 	if tool == Tool.PLACE:
 		var def := catalog.get_def(def_id)
+		if _is_sky_run(def):
+			var rs: TowerModel.Result = model.place_sky_run(def_id, cells)
+			_report_place(def, rs, cells.size() if rs == TowerModel.Result.OK else 0)
+			_refresh_preview()
+			return
 		var n := model.place_many(def_id, cells)
 		var first := model.check_place(def_id, cells[0]) if n == 0 and not cells.is_empty() else TowerModel.Result.OK
-		_report_place(def, first, n)
+		_report_place(def, first, n, cells[0] if not cells.is_empty() else _hover)
 	elif tool == Tool.BULLDOZE:
 		_apply_bulldoze(cells)
 	_refresh_preview()
+
+
+## True for drag-sized sky lobby runs (placed all-or-nothing via `TowerModel.place_sky_run`).
+func _is_sky_run(def: FacilityDef) -> bool:
+	return def != null and def.is_structure() and def.floors == "sky"
 
 
 func _apply_bulldoze(cells: Array[Vector2i]) -> void:
@@ -586,12 +605,14 @@ func _drag_handle_to(pos: Vector2) -> void:
 	_refresh_preview(true)
 
 
-func _report_place(def: FacilityDef, r: TowerModel.Result, count: int) -> void:
+func _report_place(def: FacilityDef, r: TowerModel.Result, count: int, cell: Vector2i = Vector2i.ZERO) -> void:
 	if count > 0:
 		placed.emit(def.id, count, def.kind)
+		placement_committed.emit(def.id, cell, cell.y)
 		status_changed.emit("Built %s." % def.name if count == 1 else "Built %d x %s." % [count, def.name])
 	else:
 		build_denied.emit(r)
+		placement_rejected.emit(def.id, TowerModel.result_text(r))
 		status_changed.emit(TowerModel.result_text(r))
 
 
@@ -707,9 +728,13 @@ func _refresh_preview(report: bool = false) -> void:
 				cells = _drag_cells()
 			elif _pending and not _pending_cells.is_empty():
 				cells = _pending_cells
+			var run_ok: bool = true
+			if _is_sky_run(def) and (_dragging or _pending):
+				run_ok = model.check_place_sky_run(def_id, cells) == TowerModel.Result.OK
 			for c in cells:
 				var r := model.check_place(def_id, c)
-				rects.append({"cell": c, "size": Vector2i(1, 1), "valid": r == TowerModel.Result.OK, "label": ""})
+				var ok: bool = r == TowerModel.Result.OK and run_ok
+				rects.append({"cell": c, "size": Vector2i(1, 1), "valid": ok, "label": ""})
 			if not cells.is_empty():
 				var first := model.check_place(def_id, _hover)
 				if report:

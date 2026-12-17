@@ -7,6 +7,8 @@ var rent: int = 0
 var snack_sales: int = 0
 var apartment_sales: int = 0
 var hotel_stays: int = 0  ## Room income posted at check-out.
+var visit_sales: int = 0  ## Visitor income (FV1).
+var parking_fees: int = 0  ## Car park fees.
 var upkeep: int = 0
 var construction_spent: int = 0  ## Money spent building during the quarter.
 var construction_refunded: int = 0  ## Refunds (bulldoze, undo, removed cars) during the quarter.
@@ -16,11 +18,11 @@ var closing_funds: int = 0  ## Funds right after the quarter was posted.
 
 ## Operating net = rent + sales - upkeep (may be negative; construction is not included).
 func net() -> int:
-	return rent + snack_sales + apartment_sales + hotel_stays - upkeep
+	return income_total() - upkeep
 
 
 func income_total() -> int:
-	return rent + snack_sales + apartment_sales + hotel_stays
+	return rent + snack_sales + apartment_sales + hotel_stays + visit_sales + parking_fees
 
 
 func construction_net() -> int:

@@ -29,6 +29,7 @@ var _lift_view: LiftView
 var _day_night: DayNight
 var _sky: SkyBackdrop
 var _glow: GlowLayer
+var _tutorial: TutorialHost  ## Guide; starts on Help (or on launch when `tutorial/auto_start` is set).
 var _sky_step_minute: float = -1.0  ## Quantised minute of the last sky update.
 var _sky_step_dark: float = -1.0  ## Quantised darkness of the last sky update.
 var _ambient_minute: float = -1.0  ## Clock time of the last ambient update.
@@ -104,6 +105,7 @@ func _ready() -> void:
 	_people_view.setup(sim, _camera)
 	_view.bind_dirty(func(uid: int) -> bool: return sim.room_state(uid) == FacilityState.Room.DIRTY, sim.minute_ticked)
 	_hud.bind_simulation(sim)
+	_hud.attach_rent_panel()
 	_audio_hooks = AudioHooks.bind(Audio, _controller, model, sim, _hud)
 	save_session = SaveSession.new(model, sim, settings)
 	save_session.finished.connect(_on_save_finished)
@@ -120,9 +122,18 @@ func _ready() -> void:
 	_controller.selection_changed.connect(_on_selection_changed)
 
 	_hud.lift_overlay_toggled.connect(_lift_view.set_overlay)
+	_controller.placement_committed.connect(_hud.notify_placement_committed)
+	_controller.placement_rejected.connect(_hud.notify_placement_rejected)
+
+	_tutorial = TutorialHost.new()
+	_tutorial.name = "TutorialHost"
+	add_child(_tutorial)
+	_tutorial.setup(_hud, model, sim, _controller)
+	_hud.help_requested.connect(_tutorial.on_help_requested)
 
 	_setup_pause_menu()
 	_frame_start()
+	_tutorial.start_if_auto()
 	if SaveSession.pending_load_slot != "":
 		save_session.load_pending()  # the menu asked for a saved tower
 	elif big["enabled"]:
@@ -221,6 +232,37 @@ func _ready() -> void:
 		if shaft != null:
 			_hud.show_shaft(shaft.uid)
 		print("[evidence] lift editor, %s, shaft %d" % [sim.clock.time_text(), shaft.uid if shaft != null else -1])
+	elif args.has("--evidence-sky"):
+		_camera.edge_scroll_enabled = false
+		_build_evidence_sky_tower()
+		_fast_forward_to_rush()
+		var kx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
+		_camera.set_zoom_index(0)
+		_camera.center_on(Vector2(kx, -13.5 * TowerGrid.FLOOR_H))
+		var cnt := {}
+		for pl in model.placements():
+			cnt[pl.def_id] = int(cnt.get(pl.def_id, 0)) + 1
+		print("[evidence] sky placements ", cnt, " tier ", model.tier)
+		print("[evidence] sky, %s, population %d, visible %d" % [sim.clock.time_text(), sim.population(), sim.people_views().size()])
+	elif args.has("--evidence-m5-facilities"):
+		_camera.edge_scroll_enabled = false
+		_build_evidence_sky_tower()
+		sim.set_speed(0)
+		var fx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(fx, -16.0 * TowerGrid.FLOOR_H))
+		print("[evidence] m5 facilities")
+	elif args.has("--evidence-rent-panel"):
+		_camera.edge_scroll_enabled = false
+		_build_evidence_tower()
+		sim.set_speed(0)
+		var rp := model.placement_at(Vector2i(catalog.start_lobby_x, 1))
+		var rpx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(rpx, -2.0 * TowerGrid.FLOOR_H))
+		if rp != null:
+			_hud.inspect_placement(rp)
+		print("[evidence] rent panel, uid %d" % (rp.uid if rp != null else -1))
 	elif args.has("--evidence-poses"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower(true)
@@ -284,6 +326,9 @@ func _ready() -> void:
 		print("[evidence] pause menu, speed %d, prior %d" % [sim.speed(), _prior_speed])
 	elif args.has("--evidence-title"):
 		print("[evidence] title screen")
+	if args.has("--evidence-tutorial"):
+		_tutorial.on_help_requested()
+		print("[evidence] tutorial open, step %s" % _tutorial.controller.current_step())
 
 
 func _notification(what: int) -> void:
@@ -688,6 +733,55 @@ func _build_evidence_tower(crowded: bool = false) -> void:
 			if model.place(id, Vector2i(x, f)) == TowerModel.Result.OK:
 				x += catalog.get_def(id).width
 				i += 1
+			else:
+				x += 1
+	model.funds = saved_funds
+	model.funds_changed.emit(model.funds)
+
+
+const SKY_EVIDENCE_FLOORS := 35
+
+
+## Deterministic 35-floor tower: express shaft, escalator low, sky lobby on floor 15, visitor
+## facilities beside it, offices elsewhere. Tier is forced to 5 so every def is placeable.
+func _build_evidence_sky_tower() -> void:
+	var saved_funds := model.funds
+	model.funds = saved_funds * 1000
+	model.tier = 5
+	var x_lo := catalog.start_lobby_x
+	var x_hi := x_lo + catalog.start_lobby_width - 1
+	for f in range(1, SKY_EVIDENCE_FLOORS + 1):
+		var cells: Array[Vector2i] = []
+		for x in range(x_lo, x_hi + 1):
+			cells.append(Vector2i(x, f))
+		model.place_many("floor", cells)
+	var sky: Array[Vector2i] = []
+	for x in range(x_lo, x_hi + 1):
+		sky.append(Vector2i(x, 15))
+	model.place_many("sky_lobby", sky)
+	var er := model.place_shaft("express_lift", Vector2i(LIFT_EVIDENCE_X - 8, 0), SKY_EVIDENCE_FLOORS + 1)
+	if er == TowerModel.Result.OK:
+		model.set_shaft_cars(model.placement_at(Vector2i(LIFT_EVIDENCE_X - 8, 0)).uid, 3)
+	var lr := model.place_shaft("lift", Vector2i(LIFT_EVIDENCE_X + 4, 0), 30)
+	model.set_shaft_cars(model.placement_at(Vector2i(LIFT_EVIDENCE_X + 4, 0)).uid, 4) if lr == TowerModel.Result.OK else null
+	model.place("stairs", Vector2i(LIFT_EVIDENCE_X - 20, 0))
+	model.place("escalator", Vector2i(x_lo + 2, 13))
+	model.place("escalator", Vector2i(x_lo + 2, 1))
+	var visit: Array[String] = ["bistro", "boutique", "cinema", "clinic", "event_hall", "car_park", "recycling_plant"]
+	var vi := 0
+	for f in range(1, SKY_EVIDENCE_FLOORS + 1):
+		var x := x_lo
+		while x <= x_hi:
+			var existing := model.placement_at(Vector2i(x, f))
+			if existing != null:
+				x = existing.cell.x + existing.width
+				continue
+			var id := "office"
+			if f >= 14 and f <= 16:
+				id = visit[vi % visit.size()]
+				vi += 1
+			if model.place(id, Vector2i(x, f)) == TowerModel.Result.OK:
+				x += catalog.get_def(id).width
 			else:
 				x += 1
 	model.funds = saved_funds

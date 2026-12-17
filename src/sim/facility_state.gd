@@ -43,6 +43,12 @@ var booked_nights: int = 0
 var lost_nights: int = 0
 var completed_stays: int = 0
 var failed_checkins: int = 0
+# Visit facility (spec m5 3.5)
+var wanted: int = 0  ## Visits rolled this quarter (lost ones included).
+var visits_served: int = 0
+var visits_lost: int = 0  ## No route or trip failed.
+var visits_gave_up: int = 0  ## Stress at the threshold on the way.
+var visits_deferred: int = 0  ## Pushed to the next minute by the concurrent cap.
 
 
 ## Clears the quarter counters (keeps tenancy, streak and grade).
@@ -65,6 +71,11 @@ func reset_quarter() -> void:
 	lost_nights = 0
 	completed_stays = 0
 	failed_checkins = 0
+	wanted = 0
+	visits_served = 0
+	visits_lost = 0
+	visits_gave_up = 0
+	visits_deferred = 0
 
 
 ## Current cause counters for the inspector.

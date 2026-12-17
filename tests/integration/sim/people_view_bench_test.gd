@@ -22,9 +22,10 @@ func test_culled_rows_query_at_10k_people_is_cheap() -> void:
 	var culled_n := [0]
 	var culled := _time_ms(func() -> void: culled_n[0] = sim.people_view_rows(CAMERA, rows), 5)
 	var all_ms := _time_ms(func() -> void: sim.people_view_rows(Rect2(-10.0, -10.0, 500.0, 500.0), rows), 5)
+	var scan := _time_ms(func() -> void: sim.people_view_rows_scan(CAMERA, rows), 5)
 	var old := _time_ms(func() -> void: sim.people_views(), 3)
-	print("PEOPLE_BENCH people=%d camera_rows=%d culled_ms=%.2f all_rows_ms=%.2f old_people_views_ms=%.2f" % [
-		COUNT, culled_n[0], culled, all_ms, old])
+	print("PEOPLE_BENCH people=%d camera_rows=%d culled_ms=%.2f all_rows_ms=%.2f old_people_views_ms=%.2f scan_culled_ms=%.2f" % [
+		COUNT, culled_n[0], culled, all_ms, old, scan])
 	assert_int(culled_n[0]).is_greater(0)
 	assert_int(culled_n[0]).is_less(COUNT / 2)
 	assert_float(culled).is_less(MAX_ROWS_MS)

@@ -6,11 +6,13 @@ extends RefCounted
 ## `quarter_settled` argument, 0-indexed).
 
 const CONFIG_PATH: String = "res://tools/balance/balance_config.json"
+const DIAG_HEADER: String = "q,def_id,n,green,amber,red,grey,mean_stress,mean_service,wait_min,long_stress,crowd_stress,failed_trips"
 const VERDICT_HEADER: String = "strategy,seed,tier,award_q,band_lo,band_hi,verdict,delta_q"
 
 var cfg: Dictionary = {}
 var bands: BalanceBands
 var rows: Array[Dictionary] = []
+var diag_lines: PackedStringArray = PackedStringArray([DIAG_HEADER])
 
 var _stop: String = ""
 var _neg_streak: int = 0
@@ -115,6 +117,7 @@ func _columns(s: BalanceSession) -> Array[String]:
 
 func _on_quarter(quarter: int, ledger: Ledger, s: BalanceSession) -> void:
 	var row: Dictionary = s.sample_quarter(quarter, ledger)
+	_diag_quarter(quarter, s)
 	rows.append(row)
 	var now: int = Time.get_ticks_msec()
 	_wall_ms.append(now - _q_start_ms)
@@ -135,6 +138,33 @@ func _on_quarter(quarter: int, ledger: Ledger, s: BalanceSession) -> void:
 			_stop = "stuck"
 	print("[balance] q=%d tier=%d pop=%d funds=%d floors=%d wall=%dms" % [BalanceMetrics.report_quarter(quarter),
 			tier, int(row["population"]), s.model.funds, s.working_floor, _wall_ms.back()])
+
+
+## Per facility-def grade counts and stress-cause totals of the quarter just settled (diag.csv).
+func _diag_quarter(quarter: int, s: BalanceSession) -> void:
+	var agg: Dictionary = {}
+	for k: Variant in s.sim._states:
+		var fs: FacilityState = s.sim._states[k] as FacilityState
+		var a: Array = agg.get(fs.def_id, [0, 0, 0, 0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]) as Array
+		a[0] += 1
+		match fs.grade:
+			FacilityState.Grade.GREEN: a[1] += 1
+			FacilityState.Grade.AMBER: a[2] += 1
+			FacilityState.Grade.RED: a[3] += 1
+			_: a[4] += 1
+		if fs.grade != FacilityState.Grade.GREY:
+			a[5] += fs.last_stress_avg
+			a[6] += fs.last_service
+		a[7] += float(fs.last_causes.get("wait_minutes", 0.0))
+		a[8] += float(fs.last_causes.get("long_stress", 0.0))
+		a[9] += float(fs.last_causes.get("crowd_stress", 0.0))
+		a[10] += float(fs.last_causes.get("failed_trips", 0))
+		agg[fs.def_id] = a
+	for id: String in agg:
+		var a: Array = agg[id]
+		var rated: float = maxf(float(a[1] + a[2] + a[3]), 1.0)
+		diag_lines.append("%d,%s,%d,%d,%d,%d,%d,%.1f,%.3f,%.0f,%.0f,%.0f,%d" % [BalanceMetrics.report_quarter(quarter),
+				id, a[0], a[1], a[2], a[3], a[4], a[5] / rated, a[6] / rated, a[7], a[8], a[9], int(a[10])])
 
 
 ## Largest relative shortfall among unmet gates of the next tier (spec 4.2 stuck classifier).
@@ -225,6 +255,8 @@ func _write_files(out_dir: String, run_id: String, summary: Dictionary, cols: Ar
 	if not cols.is_empty():
 		_write(dir.path_join("quarters.csv"), csv_text(cols))
 	_write(dir.path_join("summary.json"), JSON.stringify(summary, "\t"))
+	if not cols.is_empty():
+		_write(dir.path_join("diag.csv"), "\n".join(diag_lines) + "\n")
 	_write(dir.path_join("verdict.csv"), verdict_text(summary))
 	summary["run_dir"] = dir
 

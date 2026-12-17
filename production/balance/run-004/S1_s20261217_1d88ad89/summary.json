@@ -1,0 +1,44 @@
+{
+	"awards": {
+		"2": 3,
+		"3": 13
+	},
+	"data_hash": "1d88ad89",
+	"end_reason": "tier_cap",
+	"first_size_met_q": {
+		"2": 2,
+		"3": 10
+	},
+	"lifts_state_hash": 2334547280,
+	"max_negative_streak": 0,
+	"min_funds": 0,
+	"peak_population": 1344,
+	"quarters_run": 14,
+	"run_id": "S1_s20261217_1d88ad89",
+	"seed": 20261217,
+	"strategy": "S1",
+	"strategy_name": "S1",
+	"verdicts": {
+		"2": "on_target",
+		"3": "on_target",
+		"4": "not_implemented"
+	},
+	"wall_ms_per_quarter": [
+		1132,
+		2012,
+		1989,
+		2886,
+		4333,
+		5106,
+		7010,
+		9228,
+		14116,
+		16360,
+		21442,
+		24795,
+		18636,
+		10449
+	],
+	"wall_seconds": 139.498,
+	"working_floor": 29
+}
