@@ -248,7 +248,7 @@ func _draw_grid(x0: int, x1: int, f_lo: int, f_hi: int) -> void:
 
 
 func _draw_facilities(vis: Rect2, font: Font, fsize: int, zoom_f: float) -> void:
-	for p in model.placements():
+	for p in model.placements_cached():
 		var rect := _placement_rect(p)
 		if not rect.intersects(vis):
 			continue
