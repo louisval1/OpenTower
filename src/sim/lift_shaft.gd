@@ -345,6 +345,14 @@ func window_stats(floor_index: int, minute: int) -> Vector2i:
 	return out
 
 
+## window_stats summed over every floor of this shaft.
+func window_stats_all(minute: int) -> Vector2i:
+	var out := Vector2i.ZERO
+	for f: int in _bins:
+		out += window_stats(f, minute)
+	return out
+
+
 ## Resets the peak-block statistics (called at quarter end).
 func reset_peak_stats() -> void:
 	peak_wait_steps = 0
