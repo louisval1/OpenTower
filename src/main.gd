@@ -148,6 +148,7 @@ func _ready() -> void:
 	_hud.help_requested.connect(_tutorial.on_help_requested)
 
 	_setup_pause_menu()
+	_hud.menu_requested.connect(_pause.open_menu)  # top bar menu button, same as Esc with nothing to cancel
 	_frame_start()
 	_tutorial.start_if_auto()
 	if SaveSession.pending_load_slot != "":

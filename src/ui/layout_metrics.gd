@@ -8,7 +8,11 @@ extends RefCounted
 const MARGIN: float = 16.0
 const BOTTOM_MARGIN: float = 24.0
 const GAP: float = 8.0
-const TOP_BAR_MIN: float = 56.0
+## Top bar height, desktop (design/ui/topbar-buildbar-redesign.md 2.1); touch uses TOP_BAR_TOUCH.
+const TOP_BAR_MIN: float = 48.0
+const TOP_BAR_TOUCH: float = 56.0
+## Height of the stat plates and buttons inside the top bar.
+const TOP_CONTROL_H: float = 36.0
 ## World-space area the inspect card may never shrink below.
 const CARD_MIN_H: float = 96.0
 
@@ -132,7 +136,7 @@ static func compute(viewport_size: Vector2, insets: Dictionary, p: Dictionary = 
 ## Virtual widths under this get the compact top bar (phones; spec: touch layout, narrow widths).
 const COMPACT_W: float = 600.0
 ## Top edge of the left tool rail: just below the top bar (never above `RAIL_MIN_TOP`).
-const RAIL_MIN_TOP: float = 76.0
+const RAIL_MIN_TOP: float = 60.0
 
 
 ## True when the top bar must use its compact form: a virtual width under COMPACT_W, or a touch portrait
@@ -148,13 +152,18 @@ static func rail_top(top_bar_bottom: float) -> float:
 	return maxf(RAIL_MIN_TOP, top_bar_bottom + GAP)
 
 
+## Top bar height for the input mode (touch gets 56 so 48 px hit-boxes fit).
+static func top_bar_height(touch: bool) -> float:
+	return TOP_BAR_TOUCH if touch else TOP_BAR_MIN
+
+
 ## Funds plate minimum width; the value label never ellipsizes, so the plate also grows with the text.
 static func funds_plate_w(compact: bool) -> float:
 	return 120.0 if compact else 128.0
 
 
 ## Top of the floor ruler: below the top bar (`top_bar_bottom`), never above `RULER_MIN_TOP`.
-const RULER_MIN_TOP: float = 88.0
+const RULER_MIN_TOP: float = 68.0
 
 
 static func ruler_top(top_bar_bottom: float) -> float:

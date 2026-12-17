@@ -51,6 +51,10 @@ const HUD_GOLD_BUTTON := &"HudGoldButton"
 ## Compact round brass-ring button for icon-only glyphs (Help "?", compact report buttons).
 const HUD_ICON_BUTTON := &"HudIconButton"
 const HUD_VALUE := &"HudValueLabel"
+## Single-line top bar value (18 px), design/ui/topbar-buildbar-redesign.md 2.3.
+const HUD_VALUE_SM := &"HudValueSmLabel"
+## Slim top bar panel: 12 px side, 4 px vertical padding.
+const HUD_TOPBAR := &"HudTopBar"
 const HUD_CLOCK := &"HudClockLabel"
 const HUD_BRAND := &"HudBrandLabel"
 const HUD_CAPTION := &"HudCaptionLabel"
@@ -188,6 +192,7 @@ static func build_hud() -> Theme:
 
 	t.set_stylebox(&"panel", &"PanelContainer", _hud_box(CHARCOAL, BRASS_LO, 10, 2, 12, 8, 6))
 	_panel_variation(t, HUD_BAR, _hud_box(CHARCOAL, BRASS, 12, 2, 14, 8, 8))
+	_panel_variation(t, HUD_TOPBAR, _hud_box(CHARCOAL, BRASS, 12, 2, 12, 4, 8))
 	_panel_variation(t, HUD_WINDOW, _hud_box(CHARCOAL, BRASS, 14, 3, 12, 10, 10))
 	_panel_variation(t, HUD_PAPER, _hud_box(CREAM, CREAM_LINE, 10, 1, 14, 10, 0))
 	_panel_variation(t, HUD_PLATE, _hud_box(CHARCOAL_LO, BRASS_LO, 8, 2, 12, 2, 0))
@@ -210,6 +215,10 @@ static func build_hud() -> Theme:
 	t.set_font(&"font", HUD_VALUE, display_font(700))
 	t.set_font_size(&"font_size", HUD_VALUE, 22)
 	t.set_color(&"font_color", HUD_VALUE, CREAM)
+	t.set_type_variation(HUD_VALUE_SM, &"Label")
+	t.set_font(&"font", HUD_VALUE_SM, display_font(700))
+	t.set_font_size(&"font_size", HUD_VALUE_SM, 18)
+	t.set_color(&"font_color", HUD_VALUE_SM, CREAM)
 	t.set_type_variation(HUD_CLOCK, &"Label")
 	t.set_font(&"font", HUD_CLOCK, display_font(700))
 	t.set_font_size(&"font_size", HUD_CLOCK, 19)
