@@ -25,6 +25,10 @@ class Placement extends RefCounted:
 	## Shafts only: {"cars": int, "stops": Array[int] (absolute floors), "depart_wait_s": int (optional),
 	## "modes": {block id: mode} (optional overrides)}. Empty for other facilities.
 	var config: Dictionary = {}
+	## Sprite variant (index into RoomVariants for `def_id`), chosen once when placed and kept for the
+	## placement's life (design/art-bible.md section 7). 0 for facilities without variants. No save format
+	## exists yet; when one does, store this field with the placement.
+	var variant: int = 0
 
 	## True when the footprint covers the given cell.
 	func covers(c: Vector2i) -> bool:
@@ -42,6 +46,8 @@ var construction_refunded: int = 0
 var min_build_floor: int = 0  ## underground unlocks in M7
 ## Valid time-block ids for set_shaft_mode (the Simulation fills it from SimConfig); empty = not checked.
 var lift_block_ids: Array[String] = []
+## Room sprite variants used to choose Placement.variant; empty = every placement gets variant 0.
+var variants: RoomVariants = RoomVariants.new()
 
 var _structures: Dictionary = {}  ## Vector2i -> String (def id)
 var _placements: Dictionary = {}  ## uid -> Placement
@@ -315,8 +321,24 @@ func _apply_place(def_id: String, cell: Vector2i, entry: Dictionary) -> void:
 	p.cell = cell
 	p.width = def.width
 	p.floors_tall = def.floors_tall
+	p.variant = _choose_variant(p)
 	_insert_placement(p)
 	(entry["uids"] as Array[int]).append(p.uid)
+
+
+## Variant for a new placement: deterministic in (def id, cell), avoiding the variants of the same
+## facility directly below and above its footprint when another is available.
+func _choose_variant(p: Placement) -> int:
+	var n: int = variants.count(p.def_id)
+	if n <= 1:
+		return 0
+	var avoid: Array[int] = []
+	for x: int in range(p.cell.x, p.cell.x + p.width):
+		for f: int in [p.cell.y - 1, p.cell.y + p.floors_tall]:
+			var q: Placement = placement_at(Vector2i(x, f))
+			if q != null and q.def_id == p.def_id and not avoid.has(q.variant):
+				avoid.append(q.variant)
+	return RoomVariants.pick(p.def_id, p.cell, n, avoid)
 
 
 func _insert_placement(p: Placement) -> void:

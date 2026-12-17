@@ -1,0 +1,13 @@
+{
+	"_comment": "Sprite basenames per facility id, in variant order (the variant stored on a placement is an index into the list). File = res://assets/sprites/glossy/rooms/<basename>_<widthpx>.png. Names from design/asset-requests/AR-005-glossy-m1-rooms.md.",
+	"variants": {
+		"office": ["env_office_l1p1", "env_office_l1p2", "env_office_l2p1", "env_office_l2p2", "env_office_l3p1", "env_office_l3p2"],
+		"apartment": ["env_apartment_l1p1", "env_apartment_l1p2", "env_apartment_l2p1", "env_apartment_l2p2", "env_apartment_l3p1", "env_apartment_l3p2"],
+		"snack_bar": ["env_snackbar_l1p1", "env_snackbar_l1p2", "env_snackbar_l2p1", "env_snackbar_l2p2"],
+		"stairs": ["env_stairs_main"]
+	},
+	"tiles": {
+		"lobby": {"sprite": "env_lobby_main", "width_px": 768},
+		"floor": {"sprite": "env_emptyfloor_t1", "width_px": 512}
+	}
+}

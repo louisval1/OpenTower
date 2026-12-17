@@ -3,9 +3,17 @@ extends RefCounted
 ## Grid constants and cell/world conversions. Floor 0 is ground; floor f occupies
 ## y in [-(f+1)*FLOOR_H, -f*FLOOR_H). Column x occupies [x*CELL_W, (x+1)*CELL_W).
 
-const CELL_W: int = 32
-const FLOOR_H: int = 128
-const SLAB_H: int = 16
+## Scale: 64 px per metre (design/art-bible.md section 2). A cell is 1 m wide, a floor module is 4 m
+## (256 px) with a 32 px slab at the bottom; a person is about 112 px (1.75 m).
+const PX_PER_M: int = 64
+const CELL_W: int = 64
+const FLOOR_H: int = 256
+const SLAB_H: int = 32
+## Pixel size of a person (1.75 m).
+const PERSON_H: int = 112
+## Factor from the old 32 px cell prototype to the current scale; placeholder drawing and legacy
+## sprites are multiplied by it instead of hardcoding new pixel literals.
+const LEGACY_SCALE: float = float(CELL_W) / 32.0
 const LOT_CELLS: int = 120
 const MAX_FLOOR: int = 100
 const MIN_FLOOR: int = -10

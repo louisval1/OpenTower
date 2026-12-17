@@ -3,14 +3,48 @@ extends Node2D
 ## Draws the simulation's people as placeholder figures (capsule body + head) in the walking
 ## band of each floor, in front of facility art. Child of TowerView so it draws after it.
 ##
+## Figures are the Glossy 3D sheets of AR-006 (assets/sprites/glossy/people/); when a sheet is missing
+## the placeholder capsule drawing is used instead.
+##
 ## Pure presentation: reads Simulation.people_view_rows() (culled, no per-person allocation), owns no game state, one canvas item for
 ## every person (no node per person). Off-camera people are culled. Art-agnostic: swap
-## _draw_figure for sprite drawing when the M2 people sheet lands.
+## the placeholder _draw_figure is the fallback when a sheet is missing.
 ## Implements design/quick-specs/m2-people-and-time.md section 3.2 (walking band, lanes) and 8 (view).
 
-const BODY_W := 8.0
-const BODY_H := 14.0
-const HEAD_R := 4.0
+## AR-006 sheet layout: 8 cells of 96x128 (stand, sit, walk_1..4, stand_slump, sit_slump), all facing right.
+const SHEET_PATH := "res://assets/sprites/glossy/people/char_body%d_cw%d_sheet_96x128.png"
+const OVERLAY_PATH := "res://assets/sprites/glossy/people/char_overlay_stress%d_64x48.png"
+const VARIANT_PATH := "res://assets/sprites/glossy/people/char_var%02d_sheet_96x128.png"  ## AR-008 extra sheets
+const BODY_COUNT := 4
+const COLOURWAY_COUNT := 3
+const BASE_SHEET_COUNT := BODY_COUNT * COLOURWAY_COUNT  ## 12 AR-006 sheets, pool indices 0..11
+const VARIANT_COUNT := 12  ## AR-008 sheets, pool indices 12..23
+const SHEET_COUNT := BASE_SHEET_COUNT + VARIANT_COUNT
+## Stride coprime with SHEET_COUNT (gcd(13, 24) = 1): every 24 consecutive uids hit all sheets once, and adjacent
+## uids never share a sheet (and alternate between the AR-006 and AR-008 groups).
+const SHEET_STRIDE := 13
+const CELL_SIZE := Vector2(96.0, 128.0)
+const FEET_Y := 124.0  ## baseline inside a cell; the sheet's 112 px figure equals TowerGrid.PERSON_H at scale 1
+const OVERLAY_SIZE := Vector2(64.0, 48.0)
+const OVERLAY_GAP := 8.0  ## px between the head top and the overlay (AR-006)
+const F_STAND := 0
+const F_SIT := 1
+const F_WALK_FIRST := 2
+const WALK_FRAMES := 4
+const F_STAND_SLUMP := 6
+const F_SIT_SLUMP := 7
+## Head-top row of each cell, for placing the stress overlay.
+const HEAD_TOP: PackedInt32Array = [12, 33, 14, 17, 13, 11, 18, 39]
+## One walk cycle (4 frames) spans this many world px of travel; frame phase follows distance, not time.
+const WALK_CYCLE_PX := 96.0
+## Stress tint that maps to AR-006 "stress 3" (slump + overlay 3) and "stress 4" (overlay 4).
+const STRESS3_TINT := StressModel.Tint.UNEASY
+const STRESS4_TINT := StressModel.Tint.ANGRY
+
+## Placeholder figure, scaled from the old 32 px prototype (about 44 px tall) until the people art lands (AR-006, 112 px).
+const BODY_W := 8.0 * TowerGrid.LEGACY_SCALE
+const BODY_H := 14.0 * TowerGrid.LEGACY_SCALE
+const HEAD_R := 4.0 * TowerGrid.LEGACY_SCALE
 const CALM := Color("#4C8DB5")
 const UNEASY := Color("#F2B33D")
 const ANGRY := Color("#D9534F")
@@ -18,6 +52,10 @@ const OUTLINE := Color(0.08, 0.1, 0.14, 0.9)
 
 var sim: Simulation
 var _rows := PackedFloat32Array()  ## reused row buffer for Simulation.people_view_rows
+var _sheets: Dictionary = {}  ## sheet index -> Texture2D (or null when missing)
+var _overlays: Dictionary = {}  ## stress level (3/4) -> Texture2D (or null)
+var _facing_left: Dictionary = {}  ## uid -> bool, last horizontal direction of travel
+var _last_x: Dictionary = {}  ## uid -> last drawn x (cells)
 ## Camera used for culling; if null the viewport canvas transform is used.
 var camera: CameraRig:
 	set(value):
@@ -57,6 +95,64 @@ static func tint_color(t: StressModel.Tint) -> Color:
 	return CALM
 
 
+## Deterministic sheet index 0..23 for a person id: (|uid| * SHEET_STRIDE) mod SHEET_COUNT.
+## 0..11 are the AR-006 body/colourway sheets (body * 3 + colourway), 12..23 the AR-008 variants.
+static func sheet_index(uid: int) -> int:
+	return (absi(uid) * SHEET_STRIDE) % SHEET_COUNT
+
+
+## Resource path of the pool sheet with the given index (0..23).
+static func sheet_path_for_index(index: int) -> String:
+	if index >= BASE_SHEET_COUNT:
+		return VARIANT_PATH % (index - BASE_SHEET_COUNT + 1)
+	return SHEET_PATH % [index / COLOURWAY_COUNT + 1, index % COLOURWAY_COUNT + 1]
+
+
+## Resource path of the sheet chosen for a person id.
+static func sheet_path(uid: int) -> String:
+	return sheet_path_for_index(sheet_index(uid))
+
+
+## Stress overlay level for a tint: 0 none, 3 uneasy, 4 angry.
+static func stress_level(t: StressModel.Tint) -> int:
+	if t == STRESS4_TINT:
+		return 4
+	if t == STRESS3_TINT:
+		return 3
+	return 0
+
+
+## Walk-cycle frame (0..3) from travelled distance in world px.
+static func walk_phase(travel_px: float) -> int:
+	return int(floorf(fposmod(travel_px, WALK_CYCLE_PX) / WALK_CYCLE_PX * float(WALK_FRAMES))) % WALK_FRAMES
+
+
+## Sheet cell for a person: sitting while USING (a stay inside a room), walking cycle while WALKING or
+## CLIMBING, otherwise standing; the slump cells are used at stress level 3 and 4.
+static func frame_index(state: Person.State, stress: int, travel_px: float) -> int:
+	var slump := stress >= 3
+	match state:
+		Person.State.USING:
+			return F_SIT_SLUMP if slump else F_SIT
+		Person.State.WALKING, Person.State.CLIMBING:
+			return F_WALK_FIRST + walk_phase(travel_px)
+	return F_STAND_SLUMP if slump else F_STAND
+
+
+func _sheet(index: int) -> Texture2D:
+	if not _sheets.has(index):
+		var path := sheet_path_for_index(index)
+		_sheets[index] = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	return _sheets[index] as Texture2D
+
+
+func _overlay(level: int) -> Texture2D:
+	if not _overlays.has(level):
+		var path := OVERLAY_PATH % level
+		_overlays[level] = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	return _overlays[level] as Texture2D
+
+
 func _visible_rect() -> Rect2:
 	if camera != null:
 		return camera.get_visible_world_rect()
@@ -66,7 +162,7 @@ func _visible_rect() -> Rect2:
 func _draw() -> void:
 	if sim == null:
 		return
-	var vis := _visible_rect().grow(32.0)
+	var vis := _visible_rect().grow(float(TowerGrid.CELL_W))
 	var cfg := sim.config
 	# Visible world rect -> cell space (x cells, y floors up), one floor and one cell of margin.
 	var cw := float(TowerGrid.CELL_W)
@@ -83,15 +179,42 @@ func _draw() -> void:
 			var foot := foot_position(_rows[o], _rows[o + 1], lane, cfg.band_height_frac, cfg.lane_count)
 			if not vis.has_point(foot):
 				continue
-			_draw_figure(foot, tint_color(int(_rows[o + 3]) as StressModel.Tint), li)
+			var tint := int(_rows[o + 3]) as StressModel.Tint
+			var uid := int(_rows[o + 5])
+			var x := _rows[o]
+			if _last_x.has(uid):
+				var dx: float = x - float(_last_x[uid])
+				if absf(dx) > 0.0001:
+					_facing_left[uid] = dx < 0.0
+			_last_x[uid] = x
+			var tex := _sheet(sheet_index(uid))
+			if tex == null:
+				_draw_figure(foot, tint_color(tint), li)
+				continue
+			var travel := foot.x + _rows[o + 1] * float(TowerGrid.FLOOR_H)
+			var frame := frame_index(int(_rows[o + 4]) as Person.State, stress_level(tint), travel)
+			_draw_sprite(tex, foot, frame, stress_level(tint), bool(_facing_left.get(uid, false)), li)
+
+
+func _draw_sprite(tex: Texture2D, foot: Vector2, frame: int, level: int, flip: bool, lane: int) -> void:
+	var shade := 1.0 - 0.06 * float(lane)
+	draw_set_transform(foot, 0.0, Vector2(-1.0 if flip else 1.0, 1.0))
+	var src := Rect2(CELL_SIZE.x * float(frame), 0.0, CELL_SIZE.x, CELL_SIZE.y)
+	draw_texture_rect_region(tex, Rect2(-CELL_SIZE.x * 0.5, -FEET_Y, CELL_SIZE.x, CELL_SIZE.y), src, Color(shade, shade, shade))
+	if level >= 3:
+		var ov := _overlay(level)
+		if ov != null:
+			var top := -FEET_Y + float(HEAD_TOP[frame]) - OVERLAY_GAP - OVERLAY_SIZE.y
+			draw_texture_rect(ov, Rect2(-OVERLAY_SIZE.x * 0.5, top, OVERLAY_SIZE.x, OVERLAY_SIZE.y), false)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_figure(foot: Vector2, col: Color, lane: int) -> void:
 	var shade := 1.0 - 0.06 * float(lane)
 	var c := Color(col.r * shade, col.g * shade, col.b * shade)
 	var body := Rect2(foot.x - BODY_W * 0.5, foot.y - BODY_H, BODY_W, BODY_H)
-	draw_rect(body.grow(1.0), OUTLINE)
+	draw_rect(body.grow(TowerGrid.LEGACY_SCALE), OUTLINE)
 	draw_rect(body, c)
-	var head := Vector2(foot.x, foot.y - BODY_H - HEAD_R + 1.0)
-	draw_circle(head, HEAD_R + 1.0, OUTLINE)
+	var head := Vector2(foot.x, foot.y - BODY_H - HEAD_R + TowerGrid.LEGACY_SCALE)
+	draw_circle(head, HEAD_R + TowerGrid.LEGACY_SCALE, OUTLINE)
 	draw_circle(head, HEAD_R, Color("#E8C9A0"))
