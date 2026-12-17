@@ -12,6 +12,7 @@ var floors_tall: int = 1
 var cost: int = 0  ## per cell for structures
 var floors: String = "any"  ## "ground", "above" or "any"
 var color: Color = Color.GRAY
+var sim: Dictionary = {}  ## optional per-facility simulation numbers (see FacilitySim)
 
 
 ## Builds a def from a parsed JSON dictionary; missing keys keep defaults.
@@ -27,6 +28,9 @@ static func from_dict(d: Dictionary) -> FacilityDef:
 	def.cost = int(d.get("cost", 0))
 	def.floors = str(d.get("floors", "any"))
 	def.color = Color.from_string(str(d.get("color", "#808080")), Color.GRAY)
+	var sim_value: Variant = d.get("sim", {})
+	if sim_value is Dictionary:
+		def.sim = (sim_value as Dictionary).duplicate()
 	return def
 
 

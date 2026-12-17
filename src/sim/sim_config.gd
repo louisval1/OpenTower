@@ -1,0 +1,209 @@
+class_name SimConfig
+extends RefCounted
+## Global simulation numbers, loaded from assets/data/simulation.json.
+## Every key is required; missing or out-of-range values are reported by validate().
+
+## One scheduled event of a role's day: `base` minute-of-day plus jitter in [0, span).
+class ScheduleEntry extends RefCounted:
+	var event: String = ""
+	var base: int = 0
+	var span: int = 0
+
+# time
+var real_seconds_per_day: float = 0.0
+var minutes_per_day: int = 0
+var days_per_quarter: int = 0
+var weekend_day_index: int = 0
+var start_minute_of_day: int = 0
+var speeds: Array[int] = []
+var max_steps_per_frame: int = 0
+# movement
+var walk_speed: float = 0.0
+var climb_minutes_per_floor: float = 0.0
+var stairs_max_floors: int = 0
+var stairs_capacity: int = 0
+var queue_giveup_minutes: float = 0.0
+var band_height_frac: float = 0.0
+var lane_count: int = 0
+# stress
+var wait_rate: float = 0.0
+var long_rate: float = 0.0
+var trip_comfort: float = 0.0
+var crowd_rate: float = 0.0
+var crowd_comfort: int = 0
+var crowd_bucket_cells: int = 0
+var unreachable_stress: float = 0.0
+var home_recovery_per_hour: float = 0.0
+var idle_decay_per_hour: float = 0.0
+var lunch_relief: float = 0.0
+var no_lunch_stress: float = 0.0
+var tint_uneasy: float = 0.0
+var tint_angry: float = 0.0
+# evaluation
+var w_stress: float = 0.0
+var w_service: float = 0.0
+var green_min: float = 0.0
+var amber_min: float = 0.0
+var min_samples: int = 0
+var red_quarters_to_leave: int = 0
+var relet_days: int = 0
+# schedules
+var rng_seed: int = 0
+var tenant_check_minute: int = 0
+var lunch_minutes: float = 0.0
+var seat_wait_max: float = 0.0
+
+var _schedules: Dictionary = {}  ## role -> {"weekday": Array[ScheduleEntry], "weekend": Array[ScheduleEntry]}
+var _problems: Array[String] = []
+
+const _REQUIRED: Dictionary = {
+	"time": ["real_seconds_per_day", "minutes_per_day", "days_per_quarter", "weekend_day_index",
+			"start_minute_of_day", "speeds", "max_steps_per_frame"],
+	"movement": ["walk_speed", "climb_minutes_per_floor", "stairs_max_floors", "stairs_capacity",
+			"queue_giveup_minutes", "band_height_frac", "lane_count"],
+	"stress": ["wait_rate", "long_rate", "trip_comfort", "crowd_rate", "crowd_comfort",
+			"crowd_bucket_cells", "unreachable_stress", "home_recovery_per_hour",
+			"idle_decay_per_hour", "lunch_relief", "no_lunch_stress", "tint_uneasy", "tint_angry"],
+	"evaluation": ["w_stress", "w_service", "green_min", "amber_min", "min_samples",
+			"red_quarters_to_leave", "relet_days"],
+	"schedules": ["rng_seed", "tenant_check_minute", "lunch_minutes", "seat_wait_max"],
+}
+
+
+## Loads from a JSON file; returns an empty (invalid) config and logs on failure.
+static func load_from_file(path: String) -> SimConfig:
+	var text: String = FileAccess.get_file_as_string(path)
+	if text.is_empty():
+		push_error("SimConfig: cannot read %s" % path)
+		return SimConfig.new()
+	var parsed: Variant = JSON.parse_string(text)
+	if not (parsed is Dictionary):
+		push_error("SimConfig: invalid JSON in %s" % path)
+		return SimConfig.new()
+	var cfg: SimConfig = from_dict(parsed as Dictionary)
+	for problem: String in cfg.validate():
+		push_error("SimConfig: %s" % problem)
+	return cfg
+
+
+## Builds from a parsed dictionary in the simulation.json shape.
+static func from_dict(d: Dictionary) -> SimConfig:
+	var c := SimConfig.new()
+	for section: String in _REQUIRED:
+		var sec_value: Variant = d.get(section, null)
+		if not (sec_value is Dictionary):
+			c._problems.append("missing section '%s'" % section)
+			continue
+		for key: String in _REQUIRED[section]:
+			if not (sec_value as Dictionary).has(key):
+				c._problems.append("missing key '%s.%s'" % [section, key])
+	var t: Dictionary = _sec(d, "time")
+	c.real_seconds_per_day = float(t.get("real_seconds_per_day", 0.0))
+	c.minutes_per_day = int(t.get("minutes_per_day", 0))
+	c.days_per_quarter = int(t.get("days_per_quarter", 0))
+	c.weekend_day_index = int(t.get("weekend_day_index", 0))
+	c.start_minute_of_day = int(t.get("start_minute_of_day", 0))
+	c.max_steps_per_frame = int(t.get("max_steps_per_frame", 0))
+	for s: Variant in t.get("speeds", []):
+		c.speeds.append(int(s))
+	var m: Dictionary = _sec(d, "movement")
+	c.walk_speed = float(m.get("walk_speed", 0.0))
+	c.climb_minutes_per_floor = float(m.get("climb_minutes_per_floor", 0.0))
+	c.stairs_max_floors = int(m.get("stairs_max_floors", 0))
+	c.stairs_capacity = int(m.get("stairs_capacity", 0))
+	c.queue_giveup_minutes = float(m.get("queue_giveup_minutes", 0.0))
+	c.band_height_frac = float(m.get("band_height_frac", 0.0))
+	c.lane_count = int(m.get("lane_count", 0))
+	var s: Dictionary = _sec(d, "stress")
+	c.wait_rate = float(s.get("wait_rate", 0.0))
+	c.long_rate = float(s.get("long_rate", 0.0))
+	c.trip_comfort = float(s.get("trip_comfort", 0.0))
+	c.crowd_rate = float(s.get("crowd_rate", 0.0))
+	c.crowd_comfort = int(s.get("crowd_comfort", 0))
+	c.crowd_bucket_cells = int(s.get("crowd_bucket_cells", 0))
+	c.unreachable_stress = float(s.get("unreachable_stress", 0.0))
+	c.home_recovery_per_hour = float(s.get("home_recovery_per_hour", 0.0))
+	c.idle_decay_per_hour = float(s.get("idle_decay_per_hour", 0.0))
+	c.lunch_relief = float(s.get("lunch_relief", 0.0))
+	c.no_lunch_stress = float(s.get("no_lunch_stress", 0.0))
+	c.tint_uneasy = float(s.get("tint_uneasy", 0.0))
+	c.tint_angry = float(s.get("tint_angry", 0.0))
+	var e: Dictionary = _sec(d, "evaluation")
+	c.w_stress = float(e.get("w_stress", 0.0))
+	c.w_service = float(e.get("w_service", 0.0))
+	c.green_min = float(e.get("green_min", 0.0))
+	c.amber_min = float(e.get("amber_min", 0.0))
+	c.min_samples = int(e.get("min_samples", 0))
+	c.red_quarters_to_leave = int(e.get("red_quarters_to_leave", 0))
+	c.relet_days = int(e.get("relet_days", 0))
+	var sch: Dictionary = _sec(d, "schedules")
+	c.rng_seed = int(sch.get("rng_seed", 0))
+	c.tenant_check_minute = int(sch.get("tenant_check_minute", 0))
+	c.lunch_minutes = float(sch.get("lunch_minutes", 0.0))
+	c.seat_wait_max = float(sch.get("seat_wait_max", 0.0))
+	for role: String in sch:
+		var role_value: Variant = sch[role]
+		if role_value is Dictionary:
+			var by_day: Dictionary = {}
+			for day_type: String in ["weekday", "weekend"]:
+				var entries: Array[ScheduleEntry] = []
+				for item: Variant in (role_value as Dictionary).get(day_type, []):
+					if item is Dictionary:
+						var entry := ScheduleEntry.new()
+						entry.event = str((item as Dictionary).get("event", ""))
+						entry.base = int((item as Dictionary).get("base", 0))
+						entry.span = int((item as Dictionary).get("span", 0))
+						entries.append(entry)
+				by_day[day_type] = entries
+			c._schedules[role] = by_day
+	return c
+
+
+static func _sec(d: Dictionary, name: String) -> Dictionary:
+	var v: Variant = d.get(name, {})
+	return v as Dictionary if v is Dictionary else {}
+
+
+## Validation problems (empty array when the config is usable).
+func validate() -> Array[String]:
+	var out: Array[String] = _problems.duplicate()
+	if not out.is_empty():
+		return out
+	if absf(w_stress + w_service - 1.0) > 0.000001:
+		out.append("w_stress + w_service must equal 1 (got %s)" % (w_stress + w_service))
+	if minutes_per_day <= 0 or days_per_quarter <= 0 or real_seconds_per_day <= 0.0:
+		out.append("time values must be positive")
+	if not speeds.has(0):
+		out.append("speeds must include 0 (pause)")
+	if green_min <= amber_min:
+		out.append("green_min must exceed amber_min")
+	if lane_count <= 0 or crowd_bucket_cells <= 0 or stairs_capacity <= 0 or walk_speed <= 0.0:
+		out.append("lane_count, crowd_bucket_cells, stairs_capacity and walk_speed must be positive")
+	for role: String in _schedules:
+		for day_type: String in ["weekday", "weekend"]:
+			for entry: ScheduleEntry in (_schedules[role] as Dictionary)[day_type]:
+				if entry.base < 0 or entry.span < 1 or entry.base + entry.span > minutes_per_day:
+					out.append("schedule %s/%s/%s must finish before %d" % [role, day_type, entry.event, minutes_per_day])
+	return out
+
+
+## Schedule entries for a role on a weekday or weekend day (empty for unknown roles).
+func events_for(role: String, weekend: bool) -> Array[ScheduleEntry]:
+	var by_day: Dictionary = _schedules.get(role, {})
+	var entries: Array[ScheduleEntry] = by_day.get("weekend" if weekend else "weekday", [] as Array[ScheduleEntry])
+	return entries
+
+
+## True when `day` is the weekend day of its quarter.
+func is_weekend(day: int) -> bool:
+	return day % days_per_quarter == weekend_day_index
+
+
+## Jitter in [0, span) for one scheduled event; identical for the same (seed, uid, day, slot).
+func jitter(person_uid: int, day: int, slot: int, span: int) -> int:
+	return SimHash.hash_range(rng_seed, person_uid, day, slot, span)
+
+
+## Absolute minute (since day 0, 00:00) at which a person's scheduled event fires.
+func event_minute(person_uid: int, day: int, slot: int, entry: ScheduleEntry) -> int:
+	return day * minutes_per_day + entry.base + jitter(person_uid, day, slot, entry.span)
