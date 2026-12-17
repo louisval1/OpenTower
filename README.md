@@ -1,6 +1,6 @@
 # OpenTower
 
-A 2D tower-building management sim in **Godot 4.8 / GDScript**, Windows first, with a Web playtest build.
+A 2D tower-building management sim in **Godot 4.8 / GDScript**, web based (Godot Web export), no desktop client for now.
 Concept and design: [design/game-brief.md](design/game-brief.md) and [design/GDD.md](design/GDD.md)
 (the GDD is the source of truth). Milestones: [production/roadmap.md](production/roadmap.md).
 
@@ -18,7 +18,7 @@ godot --headless -s -d --remote-debug tcp://127.0.0.1:0 res://addons/gdUnit4/bin
 ```
 
 See [tests/README.md](tests/README.md). CI (`.github/workflows/ci.yml`) runs the tests, exports the Web
-and Windows builds and deploys the Web build plus the [devlog](devlog/README.md) to GitHub Pages from `main`.
+build and deploys it plus the [devlog](devlog/README.md) to GitHub Pages from `main`.
 
 ## Screenshots without a GPU
 
