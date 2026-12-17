@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>OpenTower HUD chrome - frosted glass (Stage 2)</title>
+<style>
+:root{
+  --gold:#FFC070; --gold-hi:#FFD38A; --gold-lo:#F2A547; --alert:#FF5A3C; --ok:#6FD3A0; --warn:#FFC070;
+  --ink:#F4EEFA; --ink-2:rgba(244,238,250,.72); --ink-3:rgba(244,238,250,.46);
+  --hair:rgba(255,255,255,.10); --hair-hi:rgba(255,255,255,.16);
+  --glass:linear-gradient(180deg,rgba(40,35,72,.60),rgba(18,16,38,.58));
+  --elev:0 1px 1px rgba(0,0,0,.25),0 4px 8px rgba(0,0,0,.25),0 16px 32px rgba(0,0,0,.30),0 0 0 .5px rgba(255,255,255,.06);
+  --sans:'Inter','Inter Display',sans-serif; --serif:'Bitstream Charter','Charter',serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#1b1830}
+body{font-family:var(--sans);color:var(--ink);font-size:14px;font-feature-settings:'tnum','cv11','ss03';-webkit-font-smoothing:antialiased;position:relative}
+/* ---------- placeholder backdrop (hero tower art replaces this) ---------- */
+#bg{position:absolute;inset:0;overflow:hidden;
+ background:
+  radial-gradient(ellipse 900px 380px at 1080px 800px,rgba(255,241,201,.95),rgba(255,192,112,.75) 25%,rgba(255,183,101,0) 70%),
+  radial-gradient(ellipse 1500px 500px at 1100px 860px,rgba(255,150,90,.55),rgba(255,150,90,0) 70%),
+  linear-gradient(180deg,#2A3568 0%,#4a4a8c 22%,#5B5A9A 36%,#A5709F 54%,#C77A9A 66%,#F0A082 76%,#FFB765 84%,#c98a7a 100%);}
+#bg .cl{position:absolute;border-radius:50%;filter:blur(14px);mix-blend-mode:screen}
+#sky svg,#city{position:absolute;left:0;top:0}
+#bg .blur{position:absolute;inset:0;filter:blur(1.2px)}
+#note{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:10px 18px;border:1px dashed rgba(255,255,255,.28);border-radius:8px;color:rgba(255,255,255,.35);font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+/* ---------- glass ---------- */
+.glass{position:absolute;background:var(--glass);backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5);
+ border-radius:16px;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 -12px 24px -16px rgba(0,0,0,.45),var(--elev)}
+.glass::before{content:'';position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;
+ background:linear-gradient(160deg,rgba(255,255,255,.30),rgba(255,255,255,.07) 35%,rgba(255,255,255,.05) 70%,rgba(255,200,140,.16));
+ -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.glass::after{content:'';position:absolute;left:14px;right:14px;top:0;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);opacity:.55;pointer-events:none}
+/* ---------- icons ---------- */
+svg.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;overflow:visible}
+svg.ic.s18{width:18px;height:18px;stroke-width:2.333}
+svg.ic.s20{width:20px;height:20px;stroke-width:2.1}
+svg.ic.s40{width:40px;height:40px;stroke-width:1.05}
+svg.ic.s16{width:16px;height:16px;stroke-width:2.625}
+/* ---------- top bar ---------- */
+#top{left:12px;top:12px;width:1896px;height:60px;display:flex;align-items:stretch;padding:0 6px}
+.cl2{position:relative;display:flex;align-items:center;padding:0 22px;gap:14px}
+.cl2+.cl2::before{content:'';position:absolute;left:0;top:14px;bottom:14px;width:1px;background:linear-gradient(180deg,transparent,rgba(255,255,255,.16),transparent)}
+.lbl{font-size:10.5px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3)}
+.iconbtn{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--ink-2);position:relative;
+ background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.03));box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px rgba(255,255,255,.07),0 1px 2px rgba(0,0,0,.35)}
+.name{font-family:var(--serif);font-size:21px;font-weight:600;letter-spacing:.005em;line-height:1.05;
+ background:linear-gradient(180deg,#fff,#E6D9F2 70%,#c9b8dc);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{white-space:nowrap;font-size:11.5px;color:var(--ink-3);margin-top:3px;letter-spacing:.02em}
+.sub b{color:var(--gold);font-weight:600}
+.big{font-family:'Inter Display','Inter',sans-serif;font-size:28px;font-weight:600;line-height:1;letter-spacing:-.01em;
+ background:linear-gradient(180deg,#fff 10%,#D9CBEA);-webkit-background-clip:text;background-clip:text;color:transparent;font-feature-settings:'tnum','cv11'}
+.big small{font-size:15px;font-weight:400;color:var(--ink-3);-webkit-text-fill-color:var(--ink-3);margin-right:3px}
+/* date */
+.clock{display:flex;flex-direction:column;gap:5px}
+.qbar{position:relative;height:5px;width:210px;border-radius:3px;background:rgba(255,255,255,.09);box-shadow:inset 0 1px 1px rgba(0,0,0,.5)}
+.qbar i{position:absolute;left:0;top:0;bottom:0;width:57%;border-radius:3px;background:linear-gradient(90deg,#d58a52,var(--gold-hi));box-shadow:0 0 8px rgba(255,192,112,.55)}
+.qbar u{position:absolute;top:-2px;bottom:-2px;width:1px;background:rgba(255,255,255,.28)}
+.qbar em{position:absolute;top:-3px;left:57%;width:2px;height:11px;margin-left:-1px;background:#fff;border-radius:1px;box-shadow:0 0 6px #fff}
+.dayglyph{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--gold);background:radial-gradient(circle at 50% 80%,rgba(255,183,101,.35),rgba(255,183,101,0) 70%),rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+/* speed */
+.seg{display:flex;padding:3px;gap:2px;border-radius:13px;background:rgba(8,6,20,.38);box-shadow:inset 0 1px 3px rgba(0,0,0,.55),0 1px 0 rgba(255,255,255,.07)}
+.seg button{all:unset;position:relative;width:44px;height:36px;border-radius:10px;display:grid;place-items:center;color:var(--ink-2)}
+.seg button.on{color:#2a1a08;background:linear-gradient(180deg,var(--gold-hi),var(--gold-lo));box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 0 14px rgba(255,192,112,.45),0 1px 2px rgba(0,0,0,.4)}
+.seg button.on::after{content:'';position:absolute;left:12px;right:12px;bottom:3px;height:2px;border-radius:1px;background:rgba(42,26,8,.7)}
+.seg button .k{position:absolute;right:4px;top:2px;font-size:8.5px;font-weight:600;opacity:.45}
+/* funds etc */
+.delta{display:flex;align-items:center;gap:3px;color:var(--ok);font-size:11.5px;font-weight:600;margin-top:4px}
+.coin{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--gold);background:radial-gradient(circle at 35% 25%,rgba(255,211,138,.28),rgba(255,192,112,.05) 70%);box-shadow:inset 0 0 0 1px rgba(255,192,112,.35),0 0 12px rgba(255,192,112,.12)}
+.pop{color:#CFE4FF;background:radial-gradient(circle at 35% 25%,rgba(207,228,255,.25),rgba(207,228,255,.04) 70%);box-shadow:inset 0 0 0 1px rgba(207,228,255,.3)}
+.sparkline{width:54px;height:22px}
+/* prestige */
+.tier{position:relative;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-family:var(--serif);font-size:17px;font-weight:700;color:#2a1a08;
+ background:linear-gradient(160deg,var(--gold-hi),var(--gold-lo));box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 0 0 3px rgba(255,192,112,.14),0 0 18px rgba(255,192,112,.4)}
+.pbar{position:relative;height:6px;width:250px;border-radius:3px;background:rgba(255,255,255,.09);box-shadow:inset 0 1px 1px rgba(0,0,0,.5)}
+.pbar i{position:absolute;inset:0 auto 0 0;width:72%;border-radius:3px;background:linear-gradient(90deg,#d58a52,var(--gold-hi));box-shadow:0 0 10px rgba(255,192,112,.5)}
+.pbar i::after{content:'';position:absolute;right:0;top:-2px;bottom:-2px;width:5px;border-radius:3px;background:#fff6dc;box-shadow:0 0 8px 2px rgba(255,211,138,.8)}
+.pbar u{position:absolute;top:1px;bottom:1px;width:1px;background:rgba(0,0,0,.35)}
+.pips{display:flex;gap:6px}
+.pip{width:20px;height:20px;border-radius:7px;display:grid;place-items:center;color:var(--ink-3);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);background:rgba(255,255,255,.04)}
+.pip.ok{color:var(--ok);box-shadow:inset 0 0 0 1px rgba(111,211,160,.5);background:rgba(111,211,160,.1)}
+.pip.near{color:var(--gold);box-shadow:inset 0 0 0 1px rgba(255,192,112,.6),0 0 8px rgba(255,192,112,.3);background:rgba(255,192,112,.1)}
+/* ---------- rails ---------- */
+.rail{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px}
+.tbtn{position:relative;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:var(--ink-2)}
+.tbtn.on{color:var(--gold-hi);background:linear-gradient(180deg,rgba(255,192,112,.22),rgba(255,192,112,.07));box-shadow:inset 0 1px 0 rgba(255,255,255,.2),inset 0 0 0 1px rgba(255,192,112,.4),0 0 16px rgba(255,192,112,.18)}
+.tbtn.on::before{content:'';position:absolute;left:-8px;top:11px;bottom:11px;width:3px;border-radius:0 3px 3px 0;background:linear-gradient(180deg,var(--gold-hi),var(--gold-lo));box-shadow:0 0 8px var(--gold)}
+.tbtn.dis{opacity:.38}
+.tbtn .cnt{position:absolute;right:2px;bottom:2px;font-size:9px;font-weight:600;color:var(--ink-3)}
+.sep{width:24px;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.2),transparent);margin:2px 0}
+.dot{position:absolute;right:8px;top:8px;width:7px;height:7px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 2px rgba(18,16,38,.9),0 0 8px var(--gold)}
+#attn{left:12px;top:84px;width:48px;height:232px;display:flex;flex-direction:column;align-items:center;padding:10px 0 12px;gap:10px;border-radius:14px}
+#attn .badge{position:absolute;right:-8px;top:-8px;min-width:24px;height:24px;border-radius:12px;padding:0 7px;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;
+ background:linear-gradient(180deg,#ff7a5c,#e63e22);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 0 0 2px rgba(18,16,38,.85),0 0 14px rgba(255,90,60,.65),0 2px 4px rgba(0,0,0,.4)}
+#attn .vt{writing-mode:vertical-rl;transform:rotate(180deg);font-size:10.5px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-2);margin-top:2px}
+#attn .sev{display:flex;flex-direction:column;gap:6px;margin-top:auto;align-items:center}
+.sv{display:flex;align-items:center;gap:3px;font-size:10.5px;font-weight:600}
+.chev{position:absolute;right:-1px;top:50%;margin-top:-14px;width:14px;height:28px;border-radius:7px 0 0 7px;display:none}
+#tools{left:12px;top:332px;width:60px}
+#tools{left:72px;top:84px}
+#rrail{right:12px;top:84px;width:60px}
+/* ---------- toast ---------- */
+#toast{left:720px;top:86px;width:480px;height:60px;border-radius:16px;display:flex;align-items:center;gap:12px;padding:0 10px 0 12px;overflow:hidden;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 -12px 24px -16px rgba(0,0,0,.45),var(--elev),0 0 40px rgba(255,192,112,.18)}
+#toast .ti{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;color:#2a1a08;background:linear-gradient(160deg,var(--gold-hi),var(--gold-lo));box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 0 14px rgba(255,192,112,.5)}
+#toast .tt{flex:1;line-height:1.25}
+#toast .tt b{display:block;font-size:14px;font-weight:600}
+#toast .tt span{font-size:12px;color:var(--ink-2)}
+#toast .life{position:absolute;left:0;bottom:0;height:2px;width:64%;background:linear-gradient(90deg,transparent,var(--gold));opacity:.8}
+.btn{all:unset;box-sizing:border-box;height:32px;padding:0 14px;border-radius:10px;font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;gap:6px;color:var(--ink);
+ background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.05));box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 1px rgba(255,255,255,.08),0 1px 2px rgba(0,0,0,.35)}
+.btn.pri{color:#2a1a08;background:linear-gradient(180deg,var(--gold-hi),var(--gold-lo));box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 0 16px rgba(255,192,112,.4),0 1px 2px rgba(0,0,0,.4)}
+/* ---------- floor ruler ---------- */
+#ruler{right:84px;top:84px;width:56px;height:846px;border-radius:14px;padding:0}
+#ruler .hd{position:absolute;left:6px;right:6px;top:6px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:10px;font-weight:600;letter-spacing:.08em;color:var(--ink-3);background:rgba(8,6,20,.4);box-shadow:inset 0 1px 2px rgba(0,0,0,.5),0 1px 0 rgba(255,255,255,.06)}
+#ruler .hd kbd{font:inherit;color:var(--gold);border:1px solid rgba(255,192,112,.4);border-radius:4px;padding:0 4px}
+#rsvg{position:absolute;left:0;top:40px}
+/* ---------- build bar ---------- */
+#build{left:360px;top:866px;width:1200px;height:198px;border-radius:20px}
+#tabs{position:absolute;left:14px;right:60px;top:10px;height:44px;display:flex;gap:2px}
+.tab{position:relative;flex:1;display:flex;align-items:center;justify-content:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--ink-3);border-radius:10px}
+.tab.on{color:var(--gold-hi);background:linear-gradient(180deg,rgba(255,192,112,.14),rgba(255,192,112,0))}
+.tab.on::after{content:'';position:absolute;left:14px;right:14px;bottom:-1px;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,var(--gold-hi),transparent);box-shadow:0 0 10px var(--gold)}
+.tab .tn{font-size:9px;opacity:.6;font-weight:600;border:1px solid currentColor;border-radius:4px;padding:0 3px;line-height:12px}
+#tabline{position:absolute;left:16px;right:16px;top:55px;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.16) 8%,rgba(255,255,255,.16) 92%,transparent)}
+#collapse{position:absolute;right:14px;top:14px;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;color:var(--ink-2);background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.03));box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px rgba(255,255,255,.07)}
+#cards{position:absolute;left:16px;right:16px;top:64px;height:100px;display:flex;gap:10px}
+.card{position:relative;flex:1;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-top:2px;
+ background:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.025));box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 0 0 1px rgba(255,255,255,.06),0 2px 4px rgba(0,0,0,.28)}
+.card .ci{color:#E7DDF4;height:40px;display:grid;place-items:center;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+.card .cn{font-size:12.5px;font-weight:600;letter-spacing:.005em}
+.chip{display:inline-flex;align-items:center;gap:4px;height:19px;padding:0 8px;border-radius:10px;font-size:11px;font-weight:600;color:var(--ink-2);background:rgba(8,6,20,.45);box-shadow:inset 0 1px 2px rgba(0,0,0,.5),0 1px 0 rgba(255,255,255,.07)}
+.card.sel{background:linear-gradient(180deg,rgba(255,192,112,.30),rgba(255,192,112,.08));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 0 0 1.5px rgba(255,192,112,.75),0 0 22px rgba(255,192,112,.30),0 4px 10px rgba(0,0,0,.35);transform:translateY(-2px)}
+.card.sel .ci{color:var(--gold-hi);filter:drop-shadow(0 0 8px rgba(255,192,112,.6))}
+.card.sel .tag{position:absolute;top:-8px;left:50%;transform:translateX(-50%);font-size:9px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#2a1a08;background:linear-gradient(180deg,var(--gold-hi),var(--gold-lo));padding:2px 8px;border-radius:7px;box-shadow:0 0 10px rgba(255,192,112,.5)}
+.card.poor .chip{color:#ff9a84;background:rgba(255,90,60,.16);box-shadow:inset 0 0 0 1px rgba(255,90,60,.55),0 0 10px rgba(255,90,60,.25)}
+.card.lock{background:repeating-linear-gradient(135deg,rgba(255,255,255,.035) 0 6px,rgba(255,255,255,.012) 6px 12px)}
+.card.lock .ci,.card.lock .cn{opacity:.38}
+.card.lock .chip{color:var(--ink-3);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.card.lock .lk{position:absolute;right:8px;top:8px;color:var(--ink-2);width:22px;height:22px;border-radius:7px;display:grid;place-items:center;background:rgba(8,6,20,.55);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.card .ph{position:absolute;right:7px;top:7px;color:#ff8d76}
+.card .key{position:absolute;left:8px;top:6px;font-size:9.5px;font-weight:600;color:var(--ink-3)}
+.card.new .nw{position:absolute;left:8px;top:7px;font-size:8.5px;font-weight:700;letter-spacing:.1em;color:var(--ok);padding:1px 5px;border-radius:5px;box-shadow:inset 0 0 0 1px rgba(111,211,160,.55);background:rgba(111,211,160,.1)}
+#foot{position:absolute;left:20px;right:20px;bottom:0;height:30px;display:flex;align-items:center;gap:16px;font-size:11.5px;color:var(--ink-3);border-top:1px solid rgba(255,255,255,.07)}
+#foot .d{color:var(--ink-2);flex:1}
+#foot .d b{color:var(--ink);font-weight:600}
+#foot kbd{font:inherit;font-weight:600;font-size:10px;color:var(--ink-2);border-radius:4px;padding:1px 5px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+#mini{right:12px;top:944px;width:216px;height:36px;border-radius:12px;display:flex;align-items:center;gap:8px;padding:0 10px 0 12px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2)}
+</style></head><body>
+
+<!-- icon set: 24px grid, 1.75px stroke, round caps/joins, no fills -->
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5.5v13M15 5.5v13"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
+<symbol id="i-ff" viewBox="0 0 24 24"><path d="M5 6l6.5 6L5 18zM12.5 6l6.5 6-6.5 6z"/></symbol>
+<symbol id="i-fff" viewBox="0 0 24 24"><path d="M3.5 7l5 5-5 5M10 7l5 5-5 5M16.5 7l5 5-5 5"/></symbol>
+<symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.4c-.6-.8-1.6-1.2-2.8-1.2-1.6 0-2.7.8-2.7 2 0 2.8 5.5 1.3 5.5 4.1 0 1.2-1.1 2-2.8 2-1.2 0-2.2-.5-2.9-1.3M12 6.6v1.6M12 15.8v1.6"/></symbol>
+<symbol id="i-coinx" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></symbol>
+<symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c0-3.2 2.7-5.3 6-5.3s6 2.1 6 5.3"/><circle cx="17.2" cy="9.4" r="2.3"/><path d="M17 14.3c2.5.1 4.2 1.7 4.2 4.2"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.6l6.1-.8z"/></symbol>
+<symbol id="i-dusk" viewBox="0 0 24 24"><path d="M3 17.5h18M7 17.5a5 5 0 0 1 10 0M12 6v2.5M4.9 10.4l1.7 1.5M19.1 10.4l-1.7 1.5M8 21h8"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V6M6.5 11.5L12 6l5.5 5.5"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4.2M12 17.2v.01"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 2H4.4zM10 21.5h4"/></symbol>
+<symbol id="i-cursor" viewBox="0 0 24 24"><path d="M5.5 4l13 6.3-5.7 2-2 5.9z"/></symbol>
+<symbol id="i-bulldoze" viewBox="0 0 24 24"><path d="M4.5 7h15M9 7V4.5h6V7M6.8 7l1 13h8.4l1-13M10.2 11v5.5M13.8 11v5.5"/></symbol>
+<symbol id="i-pan" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 6.5L4 11.5l5 5M4 11.5h9.5a5.5 5.5 0 0 1 0 8H11"/></symbol>
+<symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 6.5l5 5-5 5M20 11.5h-9.5a5.5 5.5 0 0 0 0 8H13"/></symbol>
+<symbol id="i-report" viewBox="0 0 24 24"><path d="M4 4v16h16M8 15l4-4.5 3 3L20 7"/></symbol>
+<symbol id="i-ledger" viewBox="0 0 24 24"><path d="M6 3h8.5L19 7.5V21H6zM14 3v5h5M9.5 13h6M9.5 17h4"/></symbol>
+<symbol id="i-log" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6v.01M4.5 12v.01M4.5 18v.01"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5zM9 4v13.5M15 6.5V20"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.3"/><circle cx="9" cy="17" r="2.3"/></symbol>
+<symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9.5" rx="2.5"/><path d="M8.2 11V8a3.8 3.8 0 0 1 7.6 0v3"/></symbol>
+<symbol id="i-chevd" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></symbol>
+<symbol id="i-chevr" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5.2c0 4.8-3 8.2-7 9.8-4-1.6-7-5-7-9.8V6z"/><path d="M9 12l2.3 2.3L15.2 10"/></symbol>
+<symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3c.5 3.5 5.5 5.5 5.5 11a5.5 5.5 0 0 1-11 0c0-2 1-3.5 2-4.5.2 1.5 1 2.2 1.8 2.5C10 9 10.5 5.5 12 3z"/></symbol>
+<symbol id="i-lift" viewBox="0 0 24 24"><rect x="5.5" y="3" width="13" height="18" rx="2.5"/><path d="M9.5 9.5L12 7l2.5 2.5M9.5 14.5L12 17l2.5-2.5"/></symbol>
+<!-- tabs -->
+<symbol id="t-structure" viewBox="0 0 24 24"><path d="M3 8h18v8H3zM3 16l6-8M9 16l6-8M15 16l6-8"/></symbol>
+<symbol id="t-work" viewBox="0 0 24 24"><rect x="3" y="7.5" width="18" height="12.5" rx="2.5"/><path d="M9 7.5V5h6v2.5M3 13h18"/></symbol>
+<symbol id="t-living" viewBox="0 0 24 24"><path d="M3.5 11L12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5.5h4V20"/></symbol>
+<symbol id="t-hotel" viewBox="0 0 24 24"><path d="M3 18.5V6M3 15h18v3.5M21 15v-2.5a3 3 0 0 0-3-3h-7V15"/><circle cx="7" cy="11.5" r="1.8"/></symbol>
+<symbol id="t-food" viewBox="0 0 24 24"><path d="M5 9.5h11v4.5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10.5h1.5a2.5 2.5 0 0 1 0 5H16M8.5 3.5v3M12.5 3.5v3"/></symbol>
+<symbol id="t-landmark" viewBox="0 0 24 24"><path d="M12 2.5v5M9 21.5l1.6-14h2.8l1.6 14M5.5 21.5h13M10 14.5h4"/></symbol>
+<!-- build items (same grid, rendered at 40px with compensated stroke) -->
+<symbol id="b-lobby" viewBox="0 0 24 24"><path d="M2.5 21h19M4.5 21V8.5L12 4l7.5 4.5V21M9 21v-6.5a3 3 0 0 1 6 0V21"/></symbol>
+<symbol id="b-floor" viewBox="0 0 24 24"><path d="M3 14h18v4.5H3zM6 14v-4M10 14v-4M14 14v-4M18 14v-4M3 6.5h18"/></symbol>
+<symbol id="b-dig" viewBox="0 0 24 24"><path d="M3 7.5h18M5 11.5h2M17 11.5h2M12 10.5v9M8.2 16l3.8 3.8 3.8-3.8"/></symbol>
+<symbol id="b-found" viewBox="0 0 24 24"><path d="M3 7h18M6 7v11.5l-1.5 2.5M12 7v13.5M18 7v11.5l1.5 2.5M3 10.5h18"/></symbol>
+<symbol id="b-stairs" viewBox="0 0 24 24"><path d="M3 20h5v-4.8h5v-4.8h5V5.6h3M3 20h18"/></symbol>
+<symbol id="b-atrium" viewBox="0 0 24 24"><path d="M4 20v-6.5a8 8 0 0 1 16 0V20M4 20h16M12 5.5V20M8 8.5V20M16 8.5V20"/></symbol>
+<symbol id="b-sky" viewBox="0 0 24 24"><path d="M7 18.5a4 4 0 0 1 .4-8A5.5 5.5 0 0 1 18 11.8a3.3 3.3 0 0 1-.4 6.7zM9.5 14.5h5"/></symbol>
+<symbol id="b-column" viewBox="0 0 24 24"><path d="M6.5 3.5h11M8 6.5h8M10 6.5v11M14 6.5v11M8 17.5h8M6.5 20.5h11"/></symbol>
+</defs></svg>
+
+<div id="bg">
+  <div class="blur" id="sky"></div>
+  <div class="blur" id="city"></div>
+  <div id="note">hero tower art placeholder</div>
+</div>
+
+<!-- TOP BAR -->
+<div id="top" class="glass">
+  <div class="cl2" style="width:318px">
+    <div class="iconbtn"><svg class="ic s20"><use href="#i-menu"/></svg></div>
+    <div><div class="name">Meridian Tower</div><div class="sub">Tier <b>II</b> &middot; 38 floors &middot; Lobby open</div></div>
+  </div>
+  <div class="cl2" style="width:392px">
+    <div class="dayglyph"><svg class="ic s18"><use href="#i-dusk"/></svg></div>
+    <div class="clock">
+      <div style="display:flex;align-items:baseline;gap:10px"><span class="big">17:42</span><span style="font-weight:600;font-size:13px">Thursday</span><span class="sub" style="margin:0">Day 2 of 4 &middot; Q3 Y4</span></div>
+      <div class="qbar"><u style="left:25%"></u><u style="left:50%"></u><u style="left:75%"></u><em></em><i></i></div>
+    </div>
+  </div>
+  <div class="cl2" style="width:262px;justify-content:center">
+    <div class="seg">
+      <button><svg class="ic s20"><use href="#i-pause"/></svg><span class="k">Spc</span></button>
+      <button><svg class="ic s20"><use href="#i-play"/></svg><span class="k">1</span></button>
+      <button class="on"><svg class="ic s20"><use href="#i-ff"/></svg><span class="k">2</span></button>
+      <button><svg class="ic s20"><use href="#i-fff"/></svg><span class="k">3</span></button>
+    </div>
+  </div>
+  <div class="cl2" style="width:316px">
+    <div class="coin"><svg class="ic s18"><use href="#i-coin"/></svg></div>
+    <div><div class="lbl" style="margin-bottom:5px">Funds</div><div class="big"><small>$</small>1,284,500</div></div>
+    <div class="delta" style="margin:14px 0 0 2px"><svg class="ic s16"><use href="#i-up"/></svg>42,300</div>
+  </div>
+  <div class="cl2" style="width:214px">
+    <div class="coin pop"><svg class="ic s18"><use href="#i-people"/></svg></div>
+    <div><div class="lbl" style="margin-bottom:5px">Population</div><div class="big">3,412</div></div>
+  </div>
+  <div class="cl2" style="flex:1">
+    <div class="tier">II</div>
+    <div style="display:flex;flex-direction:column;gap:7px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;width:250px"><span style="font-weight:600;font-size:13px">Skyline</span><span class="sub" style="margin:0">72% to Tier III</span></div>
+      <div class="pbar"><u style="left:25%"></u><u style="left:50%"></u><u style="left:75%"></u><i></i></div>
+    </div>
+    <div class="pips">
+      <div class="pip ok" title="Security post"><svg class="ic s16"><use href="#i-shield"/></svg></div>
+      <div class="pip near"><svg class="ic s16"><use href="#i-star"/></svg></div>
+      <div class="pip"><svg class="ic s16"><use href="#i-lock"/></svg></div>
+    </div>
+  </div>
+</div>
+
+<!-- LEFT: collapsed attention rail + tool strip -->
+<div id="attn" class="glass">
+  <div class="badge">7</div>
+  <svg class="ic" style="color:var(--gold-hi);margin-top:4px"><use href="#i-bell"/></svg>
+  <div class="vt">Attention</div>
+  <div class="sev">
+    <div class="sv" style="color:var(--alert)"><svg class="ic s16"><use href="#i-flame"/></svg>2</div>
+    <div class="sv" style="color:var(--warn)"><svg class="ic s16"><use href="#i-alert"/></svg>4</div>
+    <div class="sv" style="color:var(--ink-3)"><svg class="ic s16"><use href="#i-lift"/></svg>1</div>
+  </div>
+</div>
+<div id="tools" class="glass rail">
+  <div class="tbtn on"><svg class="ic"><use href="#i-cursor"/></svg></div>
+  <div class="tbtn"><svg class="ic"><use href="#i-bulldoze"/></svg></div>
+  <div class="tbtn"><svg class="ic"><use href="#i-pan"/></svg></div>
+  <div class="tbtn"><svg class="ic"><use href="#i-layers"/></svg></div>
+  <div class="sep"></div>
+  <div class="tbtn"><svg class="ic"><use href="#i-undo"/></svg><span class="cnt">12</span></div>
+  <div class="tbtn dis"><svg class="ic"><use href="#i-redo"/></svg></div>
+</div>
+
+<!-- TOAST -->
+<div id="toast" class="glass">
+  <div class="ti"><svg class="ic s20"><use href="#i-star"/></svg></div>
+  <div class="tt"><b>Hotel Rooms unlocked</b><span>Skyline reached 72% &middot; 2 requirements left</span></div>
+  <span class="btn pri">Open build menu</span>
+  <div class="life"></div>
+</div>
+
+<!-- RIGHT RAIL + FLOOR RULER -->
+<div id="rrail" class="glass rail">
+  <div class="tbtn"><svg class="ic"><use href="#i-report"/></svg></div>
+  <div class="tbtn"><svg class="ic"><use href="#i-ledger"/></svg></div>
+  <div class="tbtn"><svg class="ic"><use href="#i-log"/></svg><span class="dot"></span></div>
+  <div class="sep"></div>
+  <div class="tbtn"><svg class="ic"><use href="#i-locate"/></svg></div>
+  <div class="tbtn"><svg class="ic"><use href="#i-sliders"/></svg></div>
+</div>
+<div id="ruler" class="glass"><div class="hd"><kbd>G</kbd> GO</div><svg id="rsvg" width="56" height="790"></svg></div>
+<div id="mini" class="glass"><svg class="ic s18"><use href="#i-map"/></svg><span style="flex:1">Minimap</span><svg class="ic s18"><use href="#i-chevr"/></svg></div>
+
+<!-- BUILD BAR -->
+<div id="build" class="glass">
+  <div id="tabs">
+    <div class="tab on"><svg class="ic s20"><use href="#t-structure"/></svg>Structure</div>
+    <div class="tab"><svg class="ic s20"><use href="#i-lift"/></svg>Transport</div>
+    <div class="tab"><svg class="ic s20"><use href="#t-work"/></svg>Work</div>
+    <div class="tab"><svg class="ic s20"><use href="#t-living"/></svg>Living</div>
+    <div class="tab"><svg class="ic s20"><use href="#t-hotel"/></svg>Hotel<span class="tn">II</span></div>
+    <div class="tab"><svg class="ic s20"><use href="#t-food"/></svg>Food</div>
+    <div class="tab"><svg class="ic s20"><use href="#i-shield"/></svg>Services</div>
+    <div class="tab"><svg class="ic s20"><use href="#t-landmark"/></svg>Landmark</div>
+  </div>
+  <div id="collapse"><svg class="ic s18"><use href="#i-chevd"/></svg></div>
+  <div id="tabline"></div>
+  <div id="cards">
+    <div class="card"><span class="key">1</span><div class="ci"><svg class="ic s40"><use href="#b-lobby"/></svg></div><div class="cn">Lobby</div><span class="chip">$ 40,000</span></div>
+    <div class="card sel"><span class="tag">Placing</span><span class="key" style="color:rgba(255,211,138,.8)">2</span><div class="ci"><svg class="ic s40"><use href="#b-floor"/></svg></div><div class="cn">Floor Slab</div><span class="chip">$ 1,200 / cell</span></div>
+    <div class="card"><span class="key">3</span><div class="ci"><svg class="ic s40"><use href="#b-dig"/></svg></div><div class="cn">Dig Down</div><span class="chip">$ 85,000</span></div>
+    <div class="card poor"><span class="key">4</span><span class="ph"><svg class="ic s16"><use href="#i-coinx"/></svg></span><div class="ci"><svg class="ic s40"><use href="#b-found"/></svg></div><div class="cn">Deep Foundation</div><span class="chip">$ 1,800,000</span></div>
+    <div class="card"><span class="key">5</span><div class="ci"><svg class="ic s40"><use href="#b-stairs"/></svg></div><div class="cn">Stairwell</div><span class="chip">$ 6,500</span></div>
+    <div class="card new"><span class="nw">NEW</span><div class="ci"><svg class="ic s40"><use href="#b-atrium"/></svg></div><div class="cn">Atrium Void</div><span class="chip">$ 210,000</span></div>
+    <div class="card lock"><span class="lk"><svg class="ic s16"><use href="#i-lock"/></svg></span><div class="ci"><svg class="ic s40"><use href="#b-sky"/></svg></div><div class="cn">Sky Lobby</div><span class="chip">Tier III</span></div>
+    <div class="card"><span class="key">8</span><div class="ci"><svg class="ic s40"><use href="#b-column"/></svg></div><div class="cn">Column Bay</div><span class="chip">$ 18,000</span></div>
+  </div>
+  <div id="foot"><span class="d"><b>Floor Slab</b> &middot; extends a floor, one cell at a time. Leaves <b>$1,284,500</b> &rarr; <b>$1,283,300</b></span><span><kbd>Click</kbd> place &nbsp; <kbd>Right-click</kbd> cancel &nbsp; <kbd>Q</kbd> inspect</span></div>
+</div>
+
+<script>
+// backdrop: busy, sharp-edged lights so the glass blur is legible
+function R(s){let x=s;return()=>(x=(x*16807)%2147483647)/2147483647}
+const r=R(7);
+let sky='<svg width="1920" height="1080">';
+[[200,60,700,40,.5,'#ffd0b0'],[1300,40,800,60,.45,'#f7b0c8'],[500,170,900,50,.4,'#ffc9a0'],[1100,240,700,40,.5,'#ff9fb0'],[100,330,600,40,.5,'#ffb48a'],[1450,360,700,36,.55,'#ffd49a'],[700,520,900,30,.5,'#ffe0b0']].forEach(([x,y,w,h,o,c])=>{
+ sky+=`<ellipse cx="${x+w/2}" cy="${y}" rx="${w/2}" ry="${h}" fill="${c}" opacity="${o}" filter="url(#bl)"/>`});
+for(let i=0;i<60;i++){sky+=`<circle cx="${r()*1920}" cy="${r()*320}" r="${.8+r()*1.6}" fill="#fff" opacity="${.35+r()*.5}"/>`}
+sky+='<defs><filter id="bl"><feGaussianBlur stdDeviation="14"/></filter></defs></svg>';
+document.getElementById('sky').innerHTML=sky;
+let c='<svg width="1920" height="1080">';
+[[700,'#C99AAE',.9,60,150],[760,'#8E7AA3',1,50,170],[830,'#4B4570',1,44,190]].forEach(([y0,col,o,minw,maxh],li)=>{
+ let x=-20;while(x<1940){const w=minw*.6+r()*minw*1.2,h=40+r()*maxh*(li?1:.8);
+  c+=`<rect x="${x}" y="${y0-h+(li*40)}" width="${w}" height="${1100-y0}" fill="${col}" opacity="${o}"/>`;
+  if(li>0){for(let wy=y0-h+(li*40)+8;wy<1080;wy+=11){for(let wx=x+5;wx<x+w-6;wx+=9){if(r()<.34)c+=`<rect x="${wx}" y="${wy}" width="4" height="5" fill="${r()<.8?'#FFC27A':'#CFE4FF'}" opacity="${.55+r()*.45}"/>`}}}
+  x+=w+2+r()*6}});
+c+='</svg>';document.getElementById('city').innerHTML=c;
+// floor ruler (110 floors over 790 px, B1..109)
+const H=790,n=110,px=(H-30)/n;let s='';
+const vis=[26,56];
+const y=f=>H-14-f*px;
+s+=`<rect x="4" y="${y(vis[1])}" width="48" height="${(vis[1]-vis[0])*px}" rx="5" fill="rgba(255,192,112,.14)" stroke="rgba(255,192,112,.55)" stroke-width="1"/>`;
+s+=`<rect x="4" y="${y(vis[1])}" width="3" height="${(vis[1]-vis[0])*px}" rx="1.5" fill="#FFD38A"/>`;
+for(let f=0;f<=n;f++){const yy=y(f),M=f%10==0,m=f%5==0,inV=f>=vis[0]&&f<=vis[1];
+ const len=M?14:m?9:5;const col=inV?'rgba(255,211,138,.85)':'rgba(255,255,255,'+(M?.5:m?.34:.2)+')';
+ s+=`<line x1="${52-len}" x2="52" y1="${yy}" y2="${yy}" stroke="${col}" stroke-width="1"/>`;
+ if(M||f==38)s+=`<text x="${f==38?12:13}" y="${yy+3.5}" font-family="Inter" font-size="${f==38?10:9.5}" font-weight="${f==38?700:600}" fill="${f==38?'#FFD38A':'rgba(244,238,250,.62)'}" letter-spacing=".02em" style="font-feature-settings:'tnum'">${f==0?'G':f}</text>`}
+// lobby / sky-lobby markers (diamond), top of tower
+[0,30].forEach(f=>s+=`<path d="M8 ${y(f)-4}l4 4-4 4-4-4z" fill="none" stroke="#CFE4FF" stroke-width="1.2"/>`);
+// problem pips (shape coded)
+s+=`<circle cx="11" cy="${y(12)}" r="3" fill="#FF5A3C" style="filter:drop-shadow(0 0 4px #FF5A3C)"/>`;
+s+=`<path d="M11 ${y(34)-4}l4 7h-8z" fill="#FFC070"/>`;
+s+=`<path d="M11 ${y(47)-4}l4 7h-8z" fill="#FFC070"/>`;
+s+=`<rect x="8" y="${y(21)-3}" width="6" height="6" rx="1" fill="#FF5A3C" style="filter:drop-shadow(0 0 4px #FF5A3C)"/>`;
+// top of tower cap
+s+=`<line x1="4" x2="52" y1="${y(38)}" y2="${y(38)}" stroke="rgba(255,255,255,.0)"/>`;
+document.getElementById('rsvg').innerHTML=s;
+</script>
+</body></html>
