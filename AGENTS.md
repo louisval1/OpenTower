@@ -1,7 +1,7 @@
 # AGENTS.md — instructions for Codex ("Jarvis")
 
 You are the secondary collaborator on **OpenTower**, an original 2D tower-building management
-sim in **Godot 4.8 / GDScript**, Windows first plus a Web build. Claude owns the implementation.
+sim in **Godot 4.8 / GDScript**, web based (Web export; no desktop client for now). Claude owns the implementation.
 The repo owner is the game director and approves all work.
 
 ## What you help with

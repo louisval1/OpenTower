@@ -7,8 +7,7 @@ Sources: `production/milestones/m2-report.md`, `m3-report.md`, `m4-report.md`, `
 
 ## 1. How to launch
 
-- **Windows build (CI artifact).** `ci.yml` job `export-windows` uploads an artifact named `opentower-windows` (contains `OpenTower.exe`) on every push to `main`, every PR and manual run. The job is `continue-on-error`, so it can fail without blocking CI. Download it from the Actions run page of the branch you want. The README does not mention the Windows artifact or a download location; the exact run to pick is **UNVERIFIED**.
-- **Web build.** Artifact `opentower-web`. The Pages deploy runs from `main` only, and `ci.yml` notes it needs Settings > Pages > Source: GitHub Actions, so whether a live Pages URL exists is **UNVERIFIED**.
+- **Web build (primary).** Artifact `opentower-web`. The Pages deploy runs from `main` only, and `ci.yml` notes it needs Settings > Pages > Source: GitHub Actions, so whether a live Pages URL exists is **UNVERIFIED**.
 - **From a checkout** (README): `godot --headless --import` once per fresh checkout or branch reset, then `godot --path . --windowed --resolution 1280x720`. Godot 4.8 is required. The M2-M4 reports use `res://src/main.tscn`, which is also the main scene.
 - Check that the build is from a branch containing M4 (`claude/m4-prestige` per the M4 report). The reports say each branch was uncommitted at writing time, so which CI build contains M2-M4 is **UNVERIFIED**.
 
@@ -80,7 +79,7 @@ Start funds are $1,000,000. Tier II needs Population 250 and Content 50 percent,
 
 ```
 Date / build (branch or CI run): 
-Played on: Windows exe / Godot from checkout / Web      Window size:
+Played on: Godot from checkout / Web      Window size:
 Speed used mostly (Space/1/2/3 = pause/1x/3x/10x): 
 Real minutes to tier II: ____   (game day/quarter at award: ____)
 Real minutes to tier III: ____  (or "not reached after __ min")

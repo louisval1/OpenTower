@@ -13,7 +13,7 @@ Research notes: [reference/genre-research-simtower.md](reference/genre-research-
 ## Genre and platform
 
 - Tower-building management sim, single player, real-time with pause.
-- Godot 4.8, GDScript. Windows first, plus a Web playtest build.
+- Godot 4.8, GDScript. Web based (Godot Web export); no Windows or other desktop client for now.
 - Perspective: 2D side-view cross-section (director, 2026-12-17).
 
 ## The fantasy
