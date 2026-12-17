@@ -305,6 +305,8 @@ func set_status(text: String) -> void:
 func set_active(tool: int, def_id: String) -> void:
 	_active_tool = tool
 	_active_item = def_id if tool == BuildController.Tool.PLACE else ""
+	if tool == BuildController.Tool.PLACE or tool == BuildController.Tool.BULLDOZE:
+		_fold_attention()  # building: the problem feed must not cover the tower (fold only, never re-expands)
 	if _active_item != "":
 		var def := _catalog.get_def(_active_item)
 		if def != null and def.tab != _tab:
@@ -468,6 +470,12 @@ func _layout_touch() -> void:
 		_bottom_bar.offset_right = off["right"]
 
 
+## Folds the left Attention dock when open (build mode started). No-op before it is attached.
+func _fold_attention() -> void:
+	if _events_ui != null:
+		_events_ui.fold()
+
+
 ## Keeps the Attention dock right of the tool rail and clear of the ruler, minimap and cluster.
 func _layout_attention() -> void:
 	if _events_ui == null or not is_inside_tree():
@@ -484,6 +492,7 @@ func _layout_attention() -> void:
 	if _rail != null and _rail.is_inside_tree():  # the rail's real right edge, not the nominal width
 		rail_w = maxf(rail_w, _rail.get_global_rect().end.x - float(ins["left"]))
 	var a := LayoutMetrics.attention_rect(vp, ins, bar_bottom, rail_w, blocked, _touch_px)
+	_events_ui.set_icon_side(_touch_px if _touch else LayoutMetrics.TOUCH_TARGET_PX)
 	_events_ui.set_dock_rect(a["rect"], a["collapsed"])
 
 
@@ -801,6 +810,7 @@ func _show_tab(tab_id: String) -> void:
 				return
 			if _allow(&"choose_item", StringName(HudTargets.ITEM_PREFIX + String(def.id))):
 				item_chosen.emit(def.id)
+				_fold_attention()
 				if _touch:
 					set_bar_collapsed(true)  # ghost must be visible (spec section 6)
 			else:
@@ -2148,6 +2158,9 @@ func attach_events_ui() -> EventsUi:
 		_events_ui.setup(_sim, _theme, _toast_stack)
 		_layout_attention.call_deferred()
 		_events_ui.problem_jump_requested.connect(problem_jump_requested.emit)
+		_events_ui.dock_collapsed_changed.connect(func(c: bool) -> void:
+			notify_dock_toggled(&"left", c)
+			_layout_attention())
 		_events_ui.pointer_over_changed.connect(
 				func(over: bool) -> void: if over: _pointer_entered() else: _pointer_exited())
 	return _events_ui

@@ -8,14 +8,27 @@ extends Control
 signal problem_jump_requested(floor_index: int, x_cell: int)
 ## Pointer entered/left a panel of this UI (Hud forwards to pointer_over_ui_changed).
 signal pointer_over_changed(over: bool)
+## The player folded or unfolded the dock (not emitted for layout-forced collapse). Hud forwards it as dock_toggled.
+signal dock_collapsed_changed(collapsed: bool)
 
 const DOCK_W: float = 320.0
+const MIN_TOUCH: float = 48.0
 const LOG_SIZE: Vector2 = Vector2(640, 600)
 
 var _sim: Simulation
 var _theme_ref: Theme
 var _dock: PanelContainer
-var _icon: Button  ## 48 px collapsed form of the dock (opens the log)
+var _icon: Button  ## Folded form of the dock: open-problem badge, expands the dock (opens the log if the layout forces it folded)
+var _fold_btn: Button  ## Header chevron that folds the dock again
+var _user_collapsed: bool = true  ## Folded by default on every platform; OR-ed with the layout's collapsed result
+var _layout_collapsed: bool = false
+var _last_rect: Rect2 = Rect2(8.0, 68.0, DOCK_W, 190.0)
+var _icon_side: float = MIN_TOUCH
+var _last_total: int = 0
+var _unseen: bool = false  ## A problem arrived while folded: badge shows "!N" until the dock is opened
+var _pulse: Tween
+## Reduce motion: no pulse on a new problem (the "!N" badge text is the cue either way).
+var reduce_motion: bool = false
 var _badge: Label
 var _rows: VBoxContainer
 var _empty: Label
@@ -68,7 +81,7 @@ func _build_dock() -> void:
 	_icon.visible = false
 	_icon.theme = _theme_ref
 	_icon.tooltip_text = tr("Attention")
-	_icon.pressed.connect(toggle_log)
+	_icon.pressed.connect(_on_icon_pressed)
 	_icon.mouse_entered.connect(func() -> void: pointer_over_changed.emit(true))
 	_icon.mouse_exited.connect(func() -> void: pointer_over_changed.emit(false))
 	add_child(_icon)
@@ -86,6 +99,12 @@ func _build_dock() -> void:
 	log_btn.text = tr("Log (E)")
 	log_btn.pressed.connect(toggle_log)
 	head.add_child(log_btn)
+	_fold_btn = Button.new()
+	_fold_btn.text = "<"  # chevron pointing at the left edge the dock folds toward
+	_fold_btn.tooltip_text = tr("Fold Attention")
+	_fold_btn.custom_minimum_size = Vector2(MIN_TOUCH, MIN_TOUCH)
+	_fold_btn.pressed.connect(func() -> void: set_user_collapsed(true))
+	head.add_child(_fold_btn)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -98,21 +117,109 @@ func _build_dock() -> void:
 	col.add_child(_empty)
 
 
-## Places the dock at `rect` (from LayoutMetrics.attention_rect) or, when `collapsed`, shows the icon there.
+## Places the dock at `rect` (from LayoutMetrics.attention_rect) or, when `collapsed` (layout too tight) or the
+## player has folded it, shows the icon at the rect's corner.
 func set_dock_rect(rect: Rect2, collapsed: bool) -> void:
 	if _dock == null:
 		return
-	_dock.visible = not collapsed
-	_icon.visible = collapsed
-	var target: Control = _icon if collapsed else _dock
+	_last_rect = rect
+	_layout_collapsed = collapsed
+	_apply_state()
+
+
+## Minimum side of the folded icon (virtual px that render >= 48 screen px; Hud passes its touch size).
+func set_icon_side(px: float) -> void:
+	_icon_side = maxf(px, MIN_TOUCH)
+	_apply_state()
+
+
+## Folds (true) or unfolds (false) the dock. Default folded. Unfolding does not open the Events log.
+func set_user_collapsed(on: bool) -> void:
+	if on == _user_collapsed:
+		return
+	_user_collapsed = on
+	if not on:
+		_unseen = false
+	_apply_state()
+	dock_collapsed_changed.emit(on)
+
+
+## True when the player folded the dock (the default).
+func is_user_collapsed() -> bool:
+	return _user_collapsed
+
+
+## True when only the icon shows (player fold or layout-forced).
+func is_dock_folded() -> bool:
+	return _user_collapsed or _layout_collapsed
+
+
+## Fold-only hook for build mode: folds if open and never re-expands.
+func fold() -> void:
+	set_user_collapsed(true)
+
+
+## The visible control that stands for the dock: the icon while folded, else the dock panel.
+func attention_control() -> Control:
+	return _icon if is_dock_folded() else _dock
+
+
+## Text on the folded icon: open problem count, "!N" while a new one has not been seen.
+func icon_text() -> String:
+	return _icon.text if _icon != null else ""
+
+
+func _apply_state() -> void:
+	var folded: bool = is_dock_folded()
+	_dock.visible = not folded
+	_icon.visible = folded
+	var rect: Rect2 = _last_rect
+	var target: Control = _dock
+	if folded:
+		target = _icon
+		var side: float = maxf(_icon_side, MIN_TOUCH)
+		rect = Rect2(_last_rect.position, Vector2(side, side))
+		_icon.custom_minimum_size = rect.size
+		_refresh_icon()
 	target.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	target.offset_left = rect.position.x
 	target.offset_top = rect.position.y
 	target.offset_right = rect.end.x
 	target.offset_bottom = rect.end.y
-	if collapsed:
-		_icon.text = _badge.text if _badge.text != "" else "!"
-		_icon.custom_minimum_size = rect.size
+
+
+func _on_icon_pressed() -> void:
+	if _layout_collapsed:  # no room to unfold: the icon keeps its old job of opening the log
+		toggle_log()
+	else:
+		set_user_collapsed(false)
+
+
+func _refresh_icon() -> void:
+	var total: int = _last_total
+	var t: String = str(total) if total > 0 else "0"
+	_icon.text = ("!" + t) if _unseen else t
+	_icon.tooltip_text = tr("Attention") + ": " + t
+
+
+func _note_total(total: int) -> void:
+	if total > _last_total and is_dock_folded():
+		_unseen = true
+		_pulse_icon()
+	_last_total = total
+	if _icon != null and _icon.visible:
+		_refresh_icon()
+
+
+func _pulse_icon() -> void:
+	if reduce_motion or _icon == null or not _icon.is_inside_tree():
+		return
+	if _pulse != null and _pulse.is_valid():
+		_pulse.kill()
+	_icon.pivot_offset = _icon.size * 0.5
+	_pulse = create_tween()
+	_pulse.tween_property(_icon, "scale", Vector2(1.25, 1.25), 0.15)
+	_pulse.tween_property(_icon, "scale", Vector2.ONE, 0.3)
 
 
 func _build_log() -> void:
@@ -231,8 +338,7 @@ func refresh_feed() -> void:
 		_rows.add_child(_make_row(row, now))
 	_empty.visible = ranked.is_empty()
 	_badge.text = HudFormat.feed_badge(_sim.problem_feed.urgent_count(now), ranked.size())
-	if _icon != null and _icon.visible:
-		_icon.text = _badge.text if _badge.text != "" else "!"
+	_note_total(ranked.size())
 
 
 ## Re-renders the row text (countdown) in place each game minute. Rows are otherwise rebuilt only when the
