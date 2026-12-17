@@ -28,6 +28,13 @@ var finance_history_quarters: int = 12
 var flat_band: float = 0.02
 var content_types: Array[String] = []
 var rows: Array[Row] = []
+## Landmark block (spec m7 3.5). `landmark_size` falls back to the legacy `landmark_population` key.
+var landmark_size: float = 9500.0
+var landmark_content: float = 0.80
+var landmark_hold_quarters: int = 4
+var landmark_sky_lobbies: int = 3
+var landmark_garden_min_floor: int = 50
+var landmark_ceremony_hour: int = 6
 
 
 static func load_from_file(path: String = DEFAULT_PATH) -> PrestigeConfig:
@@ -54,6 +61,13 @@ static func from_dict(d: Dictionary) -> PrestigeConfig:
 	c.flat_band = float(d.get("flat_band", 0.02))
 	for t: Variant in d.get("content_types", []):
 		c.content_types.append(str(t))
+	var lm: Dictionary = d.get("landmark", {}) as Dictionary
+	c.landmark_size = float(lm.get("size", d.get("landmark_population", c.landmark_size)))
+	c.landmark_content = float(lm.get("content", c.landmark_content))
+	c.landmark_hold_quarters = int(lm.get("hold_quarters", c.landmark_hold_quarters))
+	c.landmark_sky_lobbies = int(lm.get("sky_lobbies", c.landmark_sky_lobbies))
+	c.landmark_garden_min_floor = int(lm.get("garden_min_floor", c.landmark_garden_min_floor))
+	c.landmark_ceremony_hour = int(lm.get("ceremony_hour", c.landmark_ceremony_hour))
 	for item: Variant in d.get("tiers", []):
 		var it: Dictionary = item as Dictionary
 		var r := Row.new()
