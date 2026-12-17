@@ -1653,3 +1653,21 @@ func notify_placement_rejected(def_id: String, reason: String) -> void:
 ## Call when a dock collapses or expands (docks are not built yet). side is &"left" or &"right".
 func notify_dock_toggled(side: StringName, collapsed: bool) -> void:
 	dock_toggled.emit(side, collapsed)
+
+
+var _rent_panel: RentPanel
+
+
+## M5 inspector add-on: builds the rent level control and neighbour hint (right edge, below the top bar) and
+## shows it whenever a facility is selected through inspect_placement(). Call once after bind_simulation().
+func attach_rent_panel() -> RentPanel:
+	if _rent_panel == null:
+		_rent_panel = RentPanel.new()
+		_rent_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		_rent_panel.position.y = 120.0
+		_rent_panel.mouse_entered.connect(_pointer_entered)
+		_rent_panel.mouse_exited.connect(_pointer_exited)
+		add_child(_rent_panel)
+		facility_selected.connect(_rent_panel.show_for)
+	_rent_panel.bind(_sim, _catalog)
+	return _rent_panel
