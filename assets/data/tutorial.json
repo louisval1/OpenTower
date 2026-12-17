@@ -233,12 +233,6 @@
 			"trigger": {
 				"all": [
 					{
-						"event": "placed",
-						"match": {
-							"def_id": "stairs"
-						}
-					},
-					{
 						"event": "facility_reachable",
 						"match": {
 							"def_id": "office"
@@ -357,10 +351,21 @@
 						}
 					},
 					{
-						"event": "queue_seen",
-						"min": {
-							"length": "min_queued"
-						}
+						"any": [
+							{
+								"event": "queue_seen",
+								"min": {
+									"length": "min_queued"
+								}
+							},
+							{
+								"event": "clock_reached",
+								"after_clock": {
+									"day": "stop_day",
+									"minute": "stop_minute"
+								}
+							}
+						]
 					}
 				]
 			},
@@ -573,6 +578,11 @@
 				"tutorial.t11.hint2",
 				"tutorial.t11.hint3"
 			],
+			"replay_history": [
+				"quarter_settled",
+				"finance_report_toggled",
+				"tower_report_toggled"
+			],
 			"ff_wait_s": 10,
 			"ff_max_minutes": 6000,
 			"quarter": 0,
@@ -761,8 +771,10 @@
 		"tutorial.t03.done": "An Office Suite earns about {office_income} a quarter before upkeep.",
 		"tutorial.t04.title": "Stairs and the unreachable floor",
 		"tutorial.t04.body": "People cannot reach a floor with no route. Stairs are slow and cheap, and they reach at most {stairs_max_floors} floors.",
-		"tutorial.t04.action": "Add a second floor with an Office Suite, then link floors 1 and 2 with Stairs.",
-		"tutorial.t04.hint1": "Stairs link a floor to the one directly above it. Build them between floors 1 and 2.",
+		"tutorial.t04.action": "Add a second floor with an Office Suite, then link the lobby to floor 1 and floors 1 and 2 with Stairs.",
+		"tutorial.t04.action.touch": "Add a second floor with an Office Suite, then tap Stairs and link the lobby to floor 1, and floors 1 and 2, pressing Confirm each time.",
+		"tutorial.t04.hint1": "Stairs link a floor to the one directly above it. Build one from the lobby to floor 1 and another between floors 1 and 2.",
+		"tutorial.t04.hint1.touch": "Tap Stairs, then tap the lobby and floor 1 to link them. Repeat for floors 1 and 2.",
 		"tutorial.t04.hint2": "The outline shows the stairs footprint.",
 		"tutorial.t04.hint3": "Press the assist chip and I will place the stairs for you.",
 		"tutorial.t04.done": "Reachable. The 'No tenants: unreachable' line is gone.",
@@ -791,6 +803,7 @@
 		"tutorial.t07.hint3": "Run at 10x until the morning peak ends.",
 		"tutorial.t07.done": "That wait is what your tenants feel every morning.",
 		"tutorial.t07.noqueue": "No queue formed. Your lift is keeping up, and that is fine.",
+		"tutorial.t07.noqueue.touch": "No queue formed. Your lift is keeping up, and that is fine.",
 		"tutorial.t08.title": "Tune the lift",
 		"tutorial.t08.body": "Cars, stops and modes change waits. The lowest and highest floors are always stops.",
 		"tutorial.t08.action": "Open the lift editor and add one car.",

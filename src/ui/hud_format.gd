@@ -35,6 +35,11 @@ static func speed_label(speed: int) -> String:
 	return "||" if speed == 0 else "%dx" % speed
 
 
+## Icon-only speed glyph for the compact top bar: "||" for pause, then one more ">" per speed rank (max 3).
+static func speed_glyph(speed: int, rank: int) -> String:
+	return "||" if speed == 0 else ">".repeat(clampi(rank, 1, 3))
+
+
 ## Signed money for ledger lines: "+$1,200" / "-$300" / "$0".
 static func signed_money(value: int) -> String:
 	if value > 0:

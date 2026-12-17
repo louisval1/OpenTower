@@ -37,6 +37,10 @@ signal dock_toggled(side: StringName, collapsed: bool)
 signal camera_moved(rect: Rect2)
 ## Emitted when the Help button or F1 is used and the input filter allows it.
 signal help_requested
+## Floor ruler jump request (floor); main.gd routes it to CameraRig.jump_to_floor.
+signal floor_jump_requested(floor: int)
+## Minimap pan request (world point); main.gd routes it to CameraRig.pan_to_world.
+signal minimap_pan_requested(world_pos: Vector2)
 
 ## Touch Confirm bar buttons (routed to BuildController by Main).
 signal confirm_pressed
@@ -81,7 +85,6 @@ const HANDLE_H := 48.0
 var _theme: Theme
 var _touch: bool = false
 var _cluster: TouchCluster
-var _card: InspectCard
 var _bottom_bar: PanelContainer
 var _brand: Label
 var _bar_handle: Button
@@ -119,6 +122,9 @@ var _preview_label: Label
 var _tab_buttons: Dictionary = {}
 var _tab_digits: Dictionary = {}  ## tab id -> hotkey digit, restored when touch mode ends
 var _top_row: HBoxContainer
+var _top_row2: HBoxContainer  ## Second top-bar row, shown only in the compact (phone) bar: lift, report and finance buttons.
+var _top_bar: Control
+var _row2_home: Dictionary = {}  ## Button -> index in _top_row, captured when it moves to the second row.
 var _sim: Simulation
 var _ruler: FloorRuler
 var _minimap: Minimap
@@ -152,6 +158,10 @@ var _fin_next: Button
 var _fin_index: int = -1  ## Selected closed-quarter index; -1 follows the latest.
 var _title_label: Label
 var _help_button: Button
+var _rail: PanelContainer
+var _funds_plate: Control
+var _pop_plate: Control
+var _compact: bool = false  ## Compact top bar (LayoutMetrics.is_compact)
 var _speed_box: HBoxContainer
 var _input_filter: Callable = Callable()
 var _ev_card_state := Vector2i(-1, -1)  ## Evidence only: (funds, tier) the cards show instead of the model's.
@@ -194,10 +204,14 @@ func _build_navigation() -> void:
 	_ruler.theme = _theme
 	add_child(_ruler)
 	_ruler.bind(_model, provider)
+	_ruler.drive_camera = false
+	_ruler.floor_jump_requested.connect(func(f: int) -> void: floor_jump_requested.emit(f))
 	_minimap = Minimap.new()
 	_minimap.theme = _theme
 	add_child(_minimap)
 	_minimap.bind(_model, provider)
+	_minimap.drive_camera = false
+	_minimap.minimap_pan_requested.connect(func(w: Vector2) -> void: minimap_pan_requested.emit(w))
 	camera_moved.connect(func(r: Rect2) -> void:
 		_ruler.set_view_rect(r)
 		_minimap.set_view_rect(r))
@@ -284,14 +298,12 @@ func set_touch_mode(on: bool) -> void:
 	_refresh_touch_px()
 	_layout_inspector()
 	var floor_px := _touch_px if on else 0.0
-	var sized: Array[Control] = [_undo_button, _report_button, _fin_button, _lift_button, _fin_prev, _fin_next]
+	var sized: Array[Control] = [_help_button, _undo_button, _report_button, _fin_button, _lift_button, _fin_prev, _fin_next]
 	sized.append_array(_speed_buttons.values())
 	sized.append_array(_tool_buttons.values())
 	for c in sized:
 		if c != null:
 			c.custom_minimum_size = Vector2(floor_px, floor_px)
-	if not on:
-		_card.close()
 	for id: String in _item_buttons:
 		(_item_buttons[id] as BuildCard).show_number = not on
 		(_item_buttons[id] as BuildCard).touch_mode = on
@@ -309,7 +321,6 @@ func _refresh_touch_px() -> void:
 			get_viewport().get_visible_rect().size if is_inside_tree() else Vector2.ZERO)
 	_touch_px = LayoutMetrics.min_touch_size(scale, LayoutMetrics.target_px_for(LayoutMetrics.TOUCH_TARGET_PX, _device_pixel_ratio()))
 	_cluster.set_target_px(_touch_px)
-	_card.set_target_px(_touch_px)
 	if _lift_editor != null:
 		_lift_editor.set_target_px(_touch_px)
 
@@ -342,44 +353,16 @@ func set_touch_toggles(hand_on: bool, quick_on: bool) -> void:
 	_cluster.set_toggles(hand_on, quick_on)
 
 
-## Opens the long-press detail card for the cell: name, floor, size, cost, upkeep, tier and the sim line.
-## When the FacilityInspector is attached it wins for placements: the card is closed and the inspector
-## opens instead, so the two never show at once. Structures (stairs, lifts) still use the card.
+## Long-press on a cell: opens the facility inspector for a placement. Empty cells and structures
+## (stairs, lifts) show nothing; the old InspectCard is gone.
 func show_cell_card(cell: Vector2i) -> void:
-	var p := _model.placement_at(cell)
-	if p != null and show_inspector_at(cell):
-		return
-	var lines := PackedStringArray()
-	if p != null:
-		var def := _catalog.get_def(p.def_id)
-		if def == null:
-			return
-		lines.append(tr("Floor %s, %s") % [TowerGrid.floor_label(p.cell.y), HudFormat.size_text(p.width, p.floors_tall)])
-		lines.append(tr("Cost %s, refund %s") % [HudFormat.money(def.cost), HudFormat.money(_model.refund_for_placement(p))])
-		var upkeep := FacilitySim.from_def(def).upkeep_per_quarter
-		if upkeep > 0:
-			lines.append(tr("Upkeep %s per quarter") % HudFormat.money(upkeep))
-		if def.tier > 1:
-			lines.append(tr("Needs tier %d") % def.tier)
-		var live := facility_text(p)
-		if live != "":
-			lines.append(live)
-		_card.show_card(tr(def.name), lines)
-	else:
-		var kind := _model.structure_at(cell)
-		if kind == "":
-			_card.close()
-			return
-		var sdef := _catalog.get_def(kind)
-		lines.append(tr("Floor %s") % TowerGrid.floor_label(cell.y))
-		lines.append(tr("Refund %s") % HudFormat.money(_catalog.refund_for(sdef)))
-		_card.show_card(tr(sdef.name), lines)
-	_layout_touch()
+	show_inspector_at(cell)
 
 
-## Closes the long-press detail card.
+## Closes the facility inspector (tap on empty world, tool change).
 func close_card() -> void:
-	_card.close()
+	if _inspector != null:
+		_inspector.close()  # emits closed -> _on_inspector_closed
 
 
 func _build_touch_ui() -> void:
@@ -393,10 +376,6 @@ func _build_touch_ui() -> void:
 	_cluster.zoom_pressed.connect(func(step: int) -> void: zoom_pressed.emit(step))
 	_cluster.hand_toggled.connect(func(on: bool) -> void: hand_toggled.emit(on))
 	_cluster.quick_build_toggled.connect(func(on: bool) -> void: quick_build_toggled.emit(on))
-	_card = InspectCard.new()
-	_card.theme = _theme
-	_card.theme_type_variation = ThemeBuilder.HUD_WINDOW
-	add_child(_card)
 	_bottom_bar.resized.connect(_layout_touch)
 	get_viewport().size_changed.connect(_layout_touch)
 
@@ -410,8 +389,9 @@ func _layout_touch() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	var portrait := vp.y > vp.x
 	if _brand != null:
-		_brand.visible = not (_touch and portrait)
+		_brand.visible = not _compact and not (_touch and portrait)
 	_apply_bar_state(_touch and portrait)
+	_layout_rail()
 	if not _touch:
 		if _bottom_bar != null:
 			_bottom_bar.offset_left = 0.0
@@ -430,16 +410,11 @@ func _layout_touch() -> void:
 		var off := LayoutMetrics.bar_offsets(LayoutMetrics.display_insets())
 		_bottom_bar.offset_left = off["left"]
 		_bottom_bar.offset_right = off["right"]
-	if _card.visible:
-		var r: Rect2 = m["card"]
-		var x := r.position.x if not left_handed else (m["safe"] as Rect2).end.x - r.size.x
-		_card.fit(r.size.x, r.size.y)
-		_card.position = Vector2(x, r.position.y)
 
 
 ## Top bar height (the first full-width top panel), or 0 when not built.
 func _top_bar_height() -> float:
-	return _top_row.get_parent().size.y if _top_row != null and _top_row.get_parent() is Control else 0.0
+	return _top_bar.size.y if _top_bar != null else 0.0
 
 
 ## Portrait touch: handle visible, hint strip hidden, card row only when expanded.
@@ -482,8 +457,17 @@ func _build_top_bar() -> void:
 	var bar := _panel(false)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)  # 24 pushed the Finance button off a 1280 wide screen
-	bar.add_child(row)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 4)
+	bar.add_child(stack)
+	stack.add_child(row)
+	_top_bar = bar
 	_top_row = row
+	_top_row2 = HBoxContainer.new()
+	_top_row2.add_theme_constant_override("separation", 6)
+	_top_row2.visible = false
+	stack.add_child(_top_row2)
+	bar.resized.connect(_layout_rail)
 	var title := Label.new()
 	title.text = tr("OpenTower")
 	title.theme_type_variation = ThemeBuilder.HUD_BRAND
@@ -506,8 +490,12 @@ func _build_top_bar() -> void:
 	_funds_label = Label.new()
 	_pop_label = Label.new()
 	_tier_label = Label.new()
-	row.add_child(_stat_plate("Funds", _funds_label, 128.0))
-	row.add_child(_stat_plate("Population", _pop_label, 84.0))
+	_funds_label.clip_text = true
+	_funds_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_funds_plate = _stat_plate("Funds", _funds_label, 128.0)
+	_pop_plate = _stat_plate("Population", _pop_label, 84.0)
+	row.add_child(_funds_plate)
+	row.add_child(_pop_plate)
 	_tier_label.theme_type_variation = ThemeBuilder.HUD_HEADING
 	_tier_label.add_theme_color_override("font_color", ThemeTokens.INK)
 	_tier_plate = PanelContainer.new()
@@ -590,7 +578,8 @@ func _build_bottom_bar() -> void:
 	rail.mouse_filter = Control.MOUSE_FILTER_STOP
 	rail.theme = _theme
 	rail.theme_type_variation = ThemeBuilder.HUD_BAR
-	rail.position = Vector2(8, 76)
+	rail.position = Vector2(8, LayoutMetrics.RAIL_MIN_TOP)
+	_rail = rail
 	rail.mouse_entered.connect(_pointer_entered)
 	rail.mouse_exited.connect(_pointer_exited)
 	add_child(rail)
@@ -971,6 +960,8 @@ func _refresh_sim() -> void:
 	if _fin.visible:
 		_refresh_finance()
 	_refresh_inspector()
+	if _compact:
+		_refresh_report_tooltip()
 	for s: int in _speed_buttons:
 		(_speed_buttons[s] as Button).set_pressed_no_signal(s == _sim.speed())
 	_note_speed(_sim.speed())
@@ -1363,9 +1354,89 @@ func set_finance_report(on: bool) -> void:
 func _fit_top_bar() -> void:
 	if _report_button == null or _fin_button == null or not is_inside_tree():
 		return
+	_apply_compact_top_bar(LayoutMetrics.is_compact(get_viewport().get_visible_rect().size, _touch))
 	_set_report_buttons_compact(false)
 	var avail := get_viewport().get_visible_rect().size.x - 40.0  # bar margins
 	_set_report_buttons_compact(_top_row.get_combined_minimum_size().x > avail)
+
+
+## Compact (phone) top bar: icon-only speed buttons, a narrower ellipsized Funds plate, and the secondary
+## pills (population, tier, tier meter, date) collapsed into the report buttons' tooltips and windows.
+func _apply_compact_top_bar(on: bool) -> void:
+	_compact = on
+	if _funds_plate != null:
+		_funds_plate.custom_minimum_size.x = LayoutMetrics.funds_plate_w(on)
+	for c: Control in [_pop_plate, _tier_plate, _tier_bar, _quarter_label, _clock_label]:
+		if c != null:
+			c.visible = not on
+	var rank := 0
+	for s: int in _speed_buttons:
+		var b := _speed_buttons[s] as Button
+		if s != 0:
+			rank += 1
+		b.text = HudFormat.speed_glyph(s, rank) if on else HudFormat.speed_label(s)
+	if _brand != null:
+		_brand.visible = not on and not (_touch and _is_portrait())
+	_move_buttons_to_row2(on)
+	_refresh_report_tooltip()
+	_layout_rail()
+
+
+func _is_portrait() -> bool:
+	if not is_inside_tree():
+		return false
+	var vp := get_viewport().get_visible_rect().size
+	return vp.y > vp.x
+
+
+## Compact bar only: lift, report and finance buttons live on a second row so row one (help, speeds,
+## funds) fits a phone width; the full bar restores them to their original slots in the single row.
+func _move_buttons_to_row2(on: bool) -> void:
+	if _top_row2 == null:
+		return
+	var btns: Array[Control] = []
+	for b: Control in [_lift_button, _report_button, _fin_button]:
+		if b != null:
+			btns.append(b)
+	if on:
+		for b in btns:
+			if b.get_parent() == _top_row:
+				_row2_home[b] = b.get_index()
+				_top_row.remove_child(b)
+				_top_row2.add_child(b)
+	else:
+		var back: Array[Control] = []
+		for b in btns:
+			if b.get_parent() == _top_row2:
+				back.append(b)
+		back.sort_custom(func(x: Control, y: Control) -> bool: return int(_row2_home.get(x, 0)) < int(_row2_home.get(y, 0)))
+		for b in back:
+			_top_row2.remove_child(b)
+			_top_row.add_child(b)
+			_top_row.move_child(b, int(_row2_home.get(b, 0)))
+	_top_row2.visible = on
+
+
+## Report button tooltip; in the compact bar it carries the population and tier the bar dropped.
+func _refresh_report_tooltip() -> void:
+	if _report_button == null:
+		return
+	var base := tr("Population and tier progress (T)")
+	if _compact and _model != null:
+		var pop := _sim.population() if _sim != null else _model.population()
+		var tier := _sim.tier() if _sim != null else _model.tier
+		base = "%s\n%s %d, %s" % [base, tr("Population"), pop, tr(HudFormat.tier_badge(tier))]
+	_report_button.tooltip_text = base
+
+
+## Puts the tool rail just below the top bar (LayoutMetrics.rail_top).
+func _layout_rail() -> void:
+	if _rail == null:
+		return
+	var bar_bottom: float = 0.0
+	if _top_bar != null:
+		bar_bottom = _top_bar.position.y + _top_bar.size.y
+	_rail.position.y = LayoutMetrics.rail_top(bar_bottom)
 
 
 func _set_report_buttons_compact(compact: bool) -> void:
@@ -1763,7 +1834,7 @@ func bind_build_controller(controller: BuildController) -> void:
 	_controller_bound = true
 
 
-## Opens the facility inspector for the placement at `cell`, closing the InspectCard. Returns false
+## Opens the facility inspector for the placement at `cell`, Returns false
 ## (and does nothing) when no inspector is attached or the cell holds no placement.
 func show_inspector_at(cell: Vector2i) -> bool:
 	if _inspector == null or _model == null:
@@ -1771,7 +1842,6 @@ func show_inspector_at(cell: Vector2i) -> bool:
 	var p := _model.placement_at(cell)
 	if p == null:
 		return false
-	_card.close()
 	facility_selected.emit(p.uid)
 	return true
 
@@ -1788,8 +1858,6 @@ func _on_facility_selected(uid: int) -> void:
 	if uid < 0 or _model.placement(uid) == null:
 		_inspector.visible = false
 		return
-	if _card != null:
-		_card.close()  # inspector wins over the long-press card
 	_refresh_inspector()
 	_layout_inspector()
 

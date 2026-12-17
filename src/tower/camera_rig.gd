@@ -12,6 +12,11 @@ signal moved
 
 const TOUCH_CONFIG_PATH := "res://assets/data/touch_input.json"
 
+## Ease rate (1/s) of a smooth pan_to_world / jump_to_floor; the remaining distance decays as exp(-rate * t).
+const SMOOTH_PAN_RATE: float = 14.0
+## A smooth pan snaps to its target once closer than this many world px.
+const SMOOTH_PAN_SNAP: float = 1.0
+
 ## Allowed zoom factors. At 64 px/m, 0.5 shows what 1.0 showed at 32 px/m, so the old indices keep their framing.
 const ZOOM_STEPS: Array[float] = [0.25, 0.5, 1.0, 2.0]
 const DEFAULT_ZOOM_INDEX: int = 1
@@ -26,6 +31,8 @@ const DEFAULT_ZOOM_INDEX: int = 1
 
 var _zoom_index: int = DEFAULT_ZOOM_INDEX
 var _mid_dragging: bool = false
+var _pan_target: Vector2 = Vector2.ZERO
+var _panning: bool = false
 
 ## Touch vs Mouse detection (design/ui/touch-controls-spec.md section 1).
 var input_mode: InputModeService = InputModeService.new()
@@ -49,17 +56,45 @@ func get_visible_world_rect() -> Rect2:
 
 ## Moves the camera by a screen-space delta (positive moves the view right/down).
 func pan_by_screen(delta: Vector2) -> void:
+	_panning = false
 	_set_center(position + delta / zoom.x)
 
 
 ## Centres the camera on a world point.
 func center_on(p: Vector2) -> void:
+	_panning = false
 	_set_center(p)
 
 
 ## Centres on the middle of a grid cell (problem feed Jump, Events log Jump).
 func focus_cell(cell: Vector2i) -> void:
 	_set_center(TowerGrid.cell_to_world(cell) + Vector2(TowerGrid.CELL_W, TowerGrid.FLOOR_H) * 0.5)
+
+## Centres the camera on a world point; eased unless `smooth` is false (reduced motion, tests).
+## Any manual pan or center_on cancels a running ease.
+func pan_to_world(p: Vector2, smooth: bool = true) -> void:
+	if not smooth:
+		center_on(p)
+		return
+	_pan_target = p
+	_panning = true
+
+
+## Centres the camera vertically on floor `f`, keeping the current x (FloorRuler's jump).
+func jump_to_floor(f: int, smooth: bool = true) -> void:
+	pan_to_world(jump_target(f, _pan_target.x if _panning else position.x), smooth)
+
+
+## Camera centre for a jump to floor `f`, keeping x.
+static func jump_target(f: int, cam_x: float) -> Vector2:
+	return Vector2(cam_x, -(float(f) + 0.5) * float(TowerGrid.FLOOR_H))
+
+
+## One ease step from `current` towards `target` over `dt` seconds; returns `target` once within SMOOTH_PAN_SNAP.
+static func ease_step(current: Vector2, target: Vector2, dt: float, rate: float = SMOOTH_PAN_RATE) -> Vector2:
+	if current.distance_to(target) <= SMOOTH_PAN_SNAP:
+		return target
+	return current.lerp(target, 1.0 - exp(-rate * maxf(dt, 0.0)))
 
 
 ## Sets zoom by index into ZOOM_STEPS (clamped).
@@ -98,6 +133,11 @@ func _input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	touch_router.update(Time.get_ticks_msec())
+	if _panning:
+		_set_center(ease_step(position, _pan_target, delta))
+		if position.distance_to(_pan_target) <= SMOOTH_PAN_SNAP or position == _clamped(_pan_target):
+			_set_center(_pan_target)  # land exactly on the target
+			_panning = false
 	var dir := Input.get_vector(&"cam_left", &"cam_right", &"cam_up", &"cam_down")
 	dir += _edge_direction()
 	if dir != Vector2.ZERO:
@@ -156,13 +196,17 @@ func _apply_zoom() -> void:
 	zoom = Vector2(z, z)
 
 
-func _set_center(p: Vector2) -> void:
+func _clamped(p: Vector2) -> Vector2:
 	var lo := Vector2(-clamp_margin, float(-(TowerGrid.MAX_FLOOR + 1) * TowerGrid.FLOOR_H) - clamp_margin)
 	var hi := Vector2(
 		float(TowerGrid.LOT_CELLS * TowerGrid.CELL_W) + clamp_margin,
 		float(-TowerGrid.MIN_FLOOR * TowerGrid.FLOOR_H) + clamp_margin
 	)
-	position = p.clamp(lo, hi)
+	return p.clamp(lo, hi)
+
+
+func _set_center(p: Vector2) -> void:
+	position = _clamped(p)
 	moved.emit()
 
 
