@@ -199,7 +199,8 @@ func test_group_order_stable_and_reusable_buffers() -> void:
 
 
 func test_use_dots_only_for_tiny_people() -> void:
-	assert_bool(PeopleView.use_dots(0.25)).is_false()
+	assert_bool(PeopleView.use_dots(0.25)).is_true()
+	assert_bool(PeopleView.use_dots(0.5)).is_false()
 	assert_bool(PeopleView.use_dots(0.05)).is_true()
 
 
