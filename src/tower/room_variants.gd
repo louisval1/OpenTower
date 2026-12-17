@@ -10,6 +10,7 @@ extends RefCounted
 const SPRITE_DIR := "res://assets/sprites/glossy/rooms/"
 
 var _names: Dictionary = {}  ## def id -> Array[String] sprite basenames (variant order)
+var _dirty: Dictionary = {}  ## def id -> String infix of the dirty twin ("dirty"); absent = no dirty art
 var _tiles: Dictionary = {}  ## structure id -> {"sprite": String, "width_px": int}
 
 
@@ -35,6 +36,9 @@ static func from_dict(d: Dictionary) -> RoomVariants:
 		for n: Variant in vs[id] as Array:
 			list.append(str(n))
 		rv._names[str(id)] = list
+	var ds: Dictionary = d.get("dirty_infix", {}) as Dictionary
+	for id: Variant in ds:
+		rv._dirty[str(id)] = str(ds[id])
 	var ts: Dictionary = d.get("tiles", {}) as Dictionary
 	for id: Variant in ts:
 		var t: Dictionary = ts[id] as Dictionary
@@ -59,6 +63,20 @@ func sprite_name(def_id: String, variant: int) -> String:
 func sprite_path(def_id: String, variant: int, width_px: int) -> String:
 	var n: String = sprite_name(def_id, variant)
 	return "" if n == "" else "%s%s_%d.png" % [SPRITE_DIR, n, width_px]
+
+
+## True when the facility has a dirty twin sprite set (hotel rooms).
+func has_dirty(def_id: String) -> bool:
+	return _dirty.get(def_id, "") != ""
+
+
+## res:// path of the dirty twin of a variant ("" when the facility has none or the variant is unlisted).
+## Convention: <basename>_<infix>_<widthpx>.png, e.g. env_hotel_single_l1p1_dirty_256.png.
+func dirty_sprite_path(def_id: String, variant: int, width_px: int) -> String:
+	var n: String = sprite_name(def_id, variant)
+	if n == "" or not has_dirty(def_id):
+		return ""
+	return "%s%s_%s_%d.png" % [SPRITE_DIR, n, _dirty[def_id], width_px]
 
 
 ## Tiled strip sprite for a structure id ("lobby", "floor"): {"path": String, "width_px": int}, or {}.

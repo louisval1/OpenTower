@@ -32,6 +32,11 @@ const TEX_DOOR_CLOSED := "env_lift_door_closed_256x256.png"
 const TEX_DOOR_OPEN := "env_lift_door_open_0%d_256x256.png"
 const TEX_CABS: Array[String] = ["env_lift_cab_empty_224x160.png", "env_lift_cab_pax2_224x160.png",
 		"env_lift_cab_pax4_224x160.png", "env_lift_cab_pax6_224x160.png"]
+## Service lift (staff only) art: same anchors, different shaft/door/cab set; cab_cart while carrying anyone.
+const TEX_SERVICE_SHAFT := "env_servicelift_shaft_256x256.png"
+const TEX_SERVICE_DOOR_CLOSED := "env_servicelift_door_closed_256x256.png"
+const TEX_SERVICE_DOOR_OPEN := "env_servicelift_door_open_0%d_256x256.png"
+const TEX_SERVICE_CABS: Array[String] = ["env_servicelift_cab_empty_224x160.png", "env_servicelift_cab_cart_224x160.png"]
 const TEX_LAMP_CALL := {1: "ui_lift_lamp_call_up_16x32.png", -1: "ui_lift_lamp_call_down_16x32.png", 0: "ui_lift_lamp_call_off_16x32.png"}
 const TEX_LAMP_STRIP := "ui_lift_lamp_strip_%d_48x12.png"
 ## Pixel anchors inside one 256 px floor module (AR-007 delivery note: cab docks at (16, 64)).
@@ -110,6 +115,11 @@ static func cab_variant(riders: int, capacity: int) -> int:
 	if frac <= 2.0 / 3.0 + 0.0001:
 		return 2
 	return 3
+
+
+## Service cab sprite: 0 empty, 1 cart when carrying anyone.
+static func service_cab_variant(riders: int) -> int:
+	return 1 if riders > 0 else 0
 
 
 ## Door sprite frame for an opening fraction: 0 closed, 1..DOOR_FRAMES open_01..open_04.
@@ -199,6 +209,17 @@ func _glossy_ready() -> bool:
 	return true
 
 
+## True when the service-lift art set is complete (else service shafts use the passenger set).
+func _service_ready() -> bool:
+	for f in [TEX_SERVICE_SHAFT, TEX_SERVICE_DOOR_CLOSED, TEX_SERVICE_CABS[0], TEX_SERVICE_CABS[1]]:
+		if _tex(f) == null:
+			return false
+	for i in range(1, DOOR_FRAMES + 1):
+		if _tex(TEX_SERVICE_DOOR_OPEN % i) == null:
+			return false
+	return true
+
+
 func _draw_shaft(p: TowerModel.Placement, vis: Rect2, font: Font, fsize: int, zoom_f: float) -> void:
 	var sh: LiftShaft = sim.lifts.shaft(p.uid)
 	if sh != null and _glossy_ready():
@@ -239,10 +260,14 @@ func _draw_shaft_glossy(p: TowerModel.Placement, sh: LiftShaft, vis: Rect2, font
 	var w := float(p.width * TowerGrid.CELL_W)
 	var x0 := float(p.cell.x * TowerGrid.CELL_W)
 	var top_f := p.cell.y + p.floors_tall - 1
+	var svc: bool = sh.staff_only and _service_ready()
+	var t_shaft := TEX_SERVICE_SHAFT if svc else TEX_SHAFT
+	var t_closed := TEX_SERVICE_DOOR_CLOSED if svc else TEX_DOOR_CLOSED
+	var t_open := TEX_SERVICE_DOOR_OPEN if svc else TEX_DOOR_OPEN
 	for f in range(p.cell.y, top_f + 1):
 		var pos := Vector2(x0, -float(f + 1) * float(TowerGrid.FLOOR_H))
 		if Rect2(pos, Vector2(w, TowerGrid.FLOOR_H)).intersects(vis):
-			draw_texture_rect(_tex(TEX_SHAFT), Rect2(pos, Vector2(w, TowerGrid.FLOOR_H)), false)
+			draw_texture_rect(_tex(t_shaft), Rect2(pos, Vector2(w, TowerGrid.FLOOR_H)), false)
 	var top_pos := Vector2(x0, -float(top_f + 1) * float(TowerGrid.FLOOR_H) - 128.0)
 	draw_texture_rect(_tex(TEX_CAP_TOP), Rect2(top_pos, Vector2(w, 128.0)), false)
 	var pit_pos := Vector2(x0, -float(p.cell.y) * float(TowerGrid.FLOOR_H))
@@ -274,7 +299,7 @@ func _draw_shaft_glossy(p: TowerModel.Placement, sh: LiftShaft, vis: Rect2, font
 				open = door_open_frac(car.state, car.timer, lc.door_steps)
 			if not passing.has(f) or car != null:
 				var frame := door_frame(open)
-				draw_texture(_tex(TEX_DOOR_CLOSED if frame == 0 else TEX_DOOR_OPEN % frame), pos.round())
+				draw_texture(_tex(t_closed if frame == 0 else t_open % frame), pos.round())
 			var load_idx := strip_index(car.riders.size(), lc.car_capacity) if car != null else 0
 			draw_texture(_tex(TEX_LAMP_STRIP % load_idx), (pos + STRIP_POS).round())
 			draw_texture(_tex(TEX_LAMP_CALL[1 if q_up > 0 else 0]), (pos + LAMP_UP_POS).round())

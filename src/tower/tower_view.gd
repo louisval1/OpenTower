@@ -37,6 +37,8 @@ const FACILITY_SPRITES := {
 	"snack_bar": "snack_bar",
 }
 
+## Optional `func(placement_uid: int) -> bool`: true when that hotel room is dirty (set by main via bind_dirty).
+var dirty_source: Callable = Callable()
 var _textures: Dictionary = {}
 var _preview: Array[Dictionary] = []
 var _selected: TowerModel.Placement
@@ -47,6 +49,27 @@ func setup(m: TowerModel) -> void:
 	model = m
 	model.changed.connect(queue_redraw)
 	queue_redraw()
+
+
+## Wires the dirty-room lookup and a signal (e.g. Simulation.minute_ticked) that triggers a redraw.
+func bind_dirty(source: Callable, changed_signal: Signal) -> void:
+	dirty_source = source
+	if not changed_signal.is_connected(_on_dirty_tick):
+		changed_signal.connect(_on_dirty_tick)
+
+
+func _on_dirty_tick(_arg: Variant = null) -> void:
+	queue_redraw()
+
+
+## Sprite for a placement: the dirty twin when the room is dirty and its file exists, else the clean one.
+func _room_texture(p: TowerModel.Placement) -> Texture2D:
+	var w: int = p.width * TowerGrid.CELL_W
+	if dirty_source.is_valid() and model.variants.has_dirty(p.def_id) and bool(dirty_source.call(p.uid)):
+		var d := _abs_sprite(model.variants.dirty_sprite_path(p.def_id, p.variant, w))
+		if d != null:
+			return d
+	return _abs_sprite(model.variants.sprite_path(p.def_id, p.variant, w))
 
 
 ## Shows ghost rectangles: {cell:Vector2i, size:Vector2i, valid:bool, label:String}.
@@ -242,7 +265,7 @@ func _draw_facilities(vis: Rect2, font: Font, fsize: int, zoom_f: float) -> void
 ## Draws the Codex sprites for a placement; false means no art exists, use the placeholder.
 func _draw_facility_sprites(p: TowerModel.Placement) -> bool:
 	var origin := TowerGrid.cell_to_world(Vector2i(p.cell.x, p.cell.y + p.floors_tall - 1))
-	var glossy := _abs_sprite(model.variants.sprite_path(p.def_id, p.variant, p.width * TowerGrid.CELL_W))
+	var glossy := _room_texture(p)
 	if glossy != null:
 		# One flattened sprite per floor (slab baked in); stairs repeat per floor.
 		for i in p.floors_tall:

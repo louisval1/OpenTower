@@ -46,6 +46,7 @@ func _ready() -> void:
 	_people_view.name = "PeopleView"
 	_view.add_child(_people_view)  # child of the tower view: drawn in front of facilities
 	_people_view.setup(sim, _camera)
+	_view.bind_dirty(func(uid: int) -> bool: return sim.room_state(uid) == FacilityState.Room.DIRTY, sim.minute_ticked)
 	_hud.bind_simulation(sim)
 	_controller.shaft_selected.connect(_hud.show_shaft)
 

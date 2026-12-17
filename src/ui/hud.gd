@@ -28,6 +28,8 @@ const GLOSSY_ICON_DIR := "res://assets/sprites/glossy/ui/"
 const GLOSSY_NAMES := {
 	"floor": "emptyfloor", "snack_bar": "snackbar", "lobby": "lobby", "office": "office",
 	"apartment": "apartment", "stairs": "stairs", "lift": "lift",
+	"hotel_single": "hotel_single", "hotel_double": "hotel_double", "hotel_penthouse": "penthouse",
+	"cleaning_crew": "cleaning", "security_post": "security", "service_lift": "servicelift",
 }
 const ITEM_ICON_PX := 64
 const TOOL_ICON_PX := 24
