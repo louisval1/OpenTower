@@ -58,6 +58,14 @@ var seat_wait_max: float = 0.0
 
 ## Lift numbers ("lifts" section). Optional: a config without the section keeps `lifts.loaded == false`.
 var lifts: LiftConfig = LiftConfig.new()
+# Sky lobbies ("sky" section, optional; defaults are the spec's)
+var sky_lobby_every: int = 15
+var sky_lobby_min_width: int = 20
+var concourse_walk_mult: float = 3.0  ## Walk speed factor between sky lobby cells on a sky floor.
+var escalator_capacity: int = 20  ## Persons per escalator piece ("escalator" section).
+var escalator_climb_min_floor: float = 1.0  ## Minutes per floor on an escalator.
+var escalator_max_floors: int = 6  ## Escalator floors per trip, counted apart from the stairs budget.
+var queue_counts_in_crowd_on: Array[String] = ["sky_lobby"]  ## Structure ids whose floors count queued persons in crowd buckets.
 # Hotel and cleaning (spec m4 section 8; defaults mirror assets/data/simulation.json)
 var hotel_base_occupancy: float = 0.60
 var hotel_p_max: float = 0.95
@@ -72,6 +80,21 @@ var checkin_span: int = 300
 var checkout_base: int = 540
 var checkout_span: int = 120
 var booking_slot: int = 7
+var visit_pop_ref: float = 1200.0  ## Visits (spec m5 3.5 / FV1)
+var visit_pull_min: float = 0.3
+var visit_pull_max: float = 2.0
+var min_samples_visits: int = 20
+var visitor_pop_weight: float = 0.25
+var visitors_max_concurrent: int = 400
+var visit_giveup_threshold: float = 100.0
+var visit_grade_mult: Array[float] = [0.95, 1.0, 0.85, 0.5]  ## indexed by FacilityState.Grade
+var park_bonus: float = 0.25
+var park_ref: float = 120.0
+var visit_jitter_slot: int = 9
+var growth_rate: float = 0.05  ## Upkeep growth (FU1)
+var growth_free_pop: float = 1200.0
+var plant_pop: float = 4000.0
+var recycling_cut_max: float = 0.5
 var shift_from: int = 480
 var shift_to: int = 1020
 var _schedules: Dictionary = {}  ## role -> {"weekday": Array[ScheduleEntry], "weekend": Array[ScheduleEntry]}
@@ -160,6 +183,18 @@ static func from_dict(d: Dictionary) -> SimConfig:
 	c.min_samples = int(e.get("min_samples", 0))
 	c.red_quarters_to_leave = int(e.get("red_quarters_to_leave", 0))
 	c.relet_days = int(e.get("relet_days", 0))
+	var esc: Dictionary = _sec(d, "escalator")
+	c.escalator_capacity = int(esc.get("capacity", c.escalator_capacity))
+	c.escalator_climb_min_floor = float(esc.get("climb_min_floor", c.escalator_climb_min_floor))
+	c.escalator_max_floors = int(esc.get("escalator_max_floors", c.escalator_max_floors))
+	var sk: Dictionary = _sec(d, "sky")
+	c.sky_lobby_every = int(sk.get("sky_lobby_every", c.sky_lobby_every))
+	c.sky_lobby_min_width = int(sk.get("sky_lobby_min_width", c.sky_lobby_min_width))
+	c.concourse_walk_mult = float(sk.get("concourse_walk_mult", c.concourse_walk_mult))
+	if sk.has("queue_counts_in_crowd_on"):
+		c.queue_counts_in_crowd_on.clear()
+		for q: Variant in sk["queue_counts_in_crowd_on"]:
+			c.queue_counts_in_crowd_on.append(str(q))
 	var h: Dictionary = _sec(d, "hotel")
 	c.hotel_base_occupancy = float(h.get("base_occupancy", c.hotel_base_occupancy))
 	c.hotel_p_max = float(h.get("p_max", c.hotel_p_max))
@@ -180,6 +215,25 @@ static func from_dict(d: Dictionary) -> SimConfig:
 	c.checkout_base = int(co.get("base", c.checkout_base))
 	c.checkout_span = int(co.get("span", c.checkout_span))
 	c.booking_slot = int(h.get("booking_slot", c.booking_slot))
+	var vs: Dictionary = _sec(d, "visits")
+	c.visit_pop_ref = float(vs.get("pop_ref", c.visit_pop_ref))
+	c.visit_pull_min = float(vs.get("pull_min", c.visit_pull_min))
+	c.visit_pull_max = float(vs.get("pull_max", c.visit_pull_max))
+	c.min_samples_visits = int(vs.get("min_samples_visits", c.min_samples_visits))
+	c.visitor_pop_weight = float(vs.get("visitor_pop_weight", c.visitor_pop_weight))
+	c.visitors_max_concurrent = int(vs.get("visitors_max_concurrent", c.visitors_max_concurrent))
+	c.visit_giveup_threshold = float(vs.get("giveup_threshold", c.visit_giveup_threshold))
+	c.park_bonus = float(vs.get("park_bonus", c.park_bonus))
+	c.park_ref = float(vs.get("park_ref", c.park_ref))
+	c.visit_jitter_slot = int(_sec(vs, "hash_slots").get("jitter", c.visit_jitter_slot))
+	var vgm: Dictionary = _sec(vs, "grade_mult")
+	for vi: int in range(gnames.size()):
+		c.visit_grade_mult[vi] = float(vgm.get(gnames[vi], c.visit_grade_mult[vi]))
+	var ug: Dictionary = _sec(d, "upkeep_growth")
+	c.growth_rate = float(ug.get("growth_rate", c.growth_rate))
+	c.growth_free_pop = float(ug.get("growth_free_pop", c.growth_free_pop))
+	c.plant_pop = float(ug.get("plant_pop", c.plant_pop))
+	c.recycling_cut_max = float(ug.get("recycling_cut_max", c.recycling_cut_max))
 	var cl: Dictionary = _sec(d, "cleaning")
 	c.shift_from = int(cl.get("shift_from", c.shift_from))
 	c.shift_to = int(cl.get("shift_to", c.shift_to))
@@ -226,6 +280,10 @@ func validate() -> Array[String]:
 		out.append("green_min must exceed amber_min")
 	if lane_count <= 0 or crowd_bucket_cells <= 0 or stairs_capacity <= 0 or walk_speed <= 0.0:
 		out.append("lane_count, crowd_bucket_cells, stairs_capacity and walk_speed must be positive")
+	if sky_lobby_every < 1 or sky_lobby_min_width < 1 or concourse_walk_mult < 1.0:
+		out.append("sky: every and min width must be >= 1 and concourse_walk_mult >= 1")
+	if escalator_capacity < 1 or escalator_climb_min_floor <= 0.0 or escalator_max_floors < 0:
+		out.append("escalator: capacity >= 1, climb_min_floor > 0 and escalator_max_floors >= 0")
 	if lifts.loaded:
 		out.append_array(lifts.validate(minutes_per_day))
 	for role: String in _schedules:
@@ -263,3 +321,13 @@ func jitter(person_uid: int, day: int, slot: int, span: int) -> int:
 ## Absolute minute (since day 0, 00:00) at which a person's scheduled event fires.
 func event_minute(person_uid: int, day: int, slot: int, entry: ScheduleEntry) -> int:
 	return day * minutes_per_day + entry.base + jitter(person_uid, day, slot, entry.span)
+
+
+## Persons per minute one stairs piece (2 floors) moves: capacity / (floors_per_piece * climb_min_floor) (FE1).
+func stairs_flow_per_min() -> float:
+	return float(stairs_capacity) / (2.0 * climb_minutes_per_floor)
+
+
+## Persons per minute one escalator piece moves (FE1).
+func escalator_flow_per_min() -> float:
+	return float(escalator_capacity) / (2.0 * escalator_climb_min_floor)

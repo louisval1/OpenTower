@@ -29,6 +29,8 @@ func _init(p_model: TowerModel, p_config: SimConfig) -> void:
 	model = p_model
 	config = p_config
 	cfg = p_config.lifts
+	model.sky_lobby_every = config.sky_lobby_every
+	model.sky_lobby_min_width = config.sky_lobby_min_width
 	for b: LiftConfig.Block in cfg.blocks:
 		if not model.lift_block_ids.has(b.id):
 			model.lift_block_ids.append(b.id)
@@ -44,8 +46,8 @@ func sync() -> void:
 	_seen_version = model.version
 	var live: Dictionary = {}
 	for p: TowerModel.Placement in model.placements():
-		if model.shaft(p.uid) == null or p.floors_tall < 2:
-			continue  # a lone segment is not usable until a second one joins
+		if model.shaft(p.uid) == null or unusable_reason(p) != "":
+			continue  # a lone segment, or an express shaft without a valid stop at an end, is not usable
 		live[p.uid] = p
 		var sh: LiftShaft = _shafts.get(p.uid, null) as LiftShaft
 		if sh != null and (sh.bottom != p.cell.y or sh.top != p.cell.y + p.floors_tall - 1):
@@ -53,19 +55,57 @@ func sync() -> void:
 			_shafts.erase(p.uid)
 			_abort_pending_for(p.uid)
 			sh = null
+		var sdef: FacilityDef = model.catalog.get_def(p.def_id)
+		var fs: FacilitySim = FacilitySim.from_def(sdef)
 		if sh == null:
-			sh = LiftShaft.new(p.uid, p.cell.y, p.floors_tall, float(p.cell.x) + 2.0, cfg, _events, _release)
+			sh = LiftShaft.new(p.uid, p.cell.y, p.floors_tall, float(p.cell.x) + p.width / 2.0, cfg, _events, _release)
 			_shafts[p.uid] = sh
 			_mode_minute = -1
-		var sdef: FacilityDef = model.catalog.get_def(p.def_id)
 		sh.staff_only = sdef != null and sdef.staff_only
-		sh.apply_config(p.config)
+		sh.speed_mult = maxf(fs.speed_mult, 0.1)
+		if fs.car_capacity > 0:
+			sh.car_capacity = fs.car_capacity
+		if fs.default_depart_wait_s >= 0:
+			sh.default_depart_wait_s = fs.default_depart_wait_s
+		var conf: Dictionary = p.config.duplicate(true)
+		if not fs.stop_floor_kind.is_empty():
+			var valid: Array[int] = []
+			for f: Variant in conf.get("stops", []):
+				if stop_floor_valid(p, int(f)):
+					valid.append(int(f))
+			conf["stops"] = valid
+		sh.apply_config(conf)
 	for uid: int in _sorted_keys(_shafts):
 		if not live.has(uid):
 			(_shafts[uid] as LiftShaft).abort_all(_next_step)
 			_shafts.erase(uid)
 			_abort_pending_for(uid)
 	_shafts = _sorted_dict(_shafts)
+
+
+## True when floor `f` may be a stop of shaft placement `p`: every cell of the segment on that floor holds one
+## of the shaft type's `stop_floor_kind` structures (any floor when the type has none; spec 3.2).
+func stop_floor_valid(p: TowerModel.Placement, f: int) -> bool:
+	return model.stop_floor_valid(p, f)
+
+
+## Why a shaft placement cannot run: "too_short" (under 2 floors or the type's floors_min), "no_stop_at_end"
+## (express shaft whose lowest or highest floor is not a valid stop), or "" when usable.
+func unusable_reason(p: TowerModel.Placement) -> String:
+	var def: FacilityDef = model.catalog.get_def(p.def_id)
+	if def == null or not def.is_shaft():
+		return "not_a_shaft"
+	if p.floors_tall < maxi(2, def.floors_min):
+		return "too_short"
+	if not stop_floor_valid(p, p.cell.y) or not stop_floor_valid(p, p.cell.y + p.floors_tall - 1):
+		return "no_stop_at_end"
+	return ""
+
+
+## Same as unusable_reason for a placement uid ("not_a_shaft" for anything else).
+func unusable_reason_of(uid: int) -> String:
+	var p: TowerModel.Placement = model.shaft(uid)
+	return "not_a_shaft" if p == null else unusable_reason(p)
 
 
 func _abort_pending_for(shaft_uid: int) -> void:
@@ -255,7 +295,13 @@ func rider_car(person_uid: int) -> LiftCar:
 ## Floor of a car as a float (fractional while moving between floors).
 func car_floor_pos(car: LiftCar) -> float:
 	if car.state == LiftCar.State.MOVING and car.dir != 0:
-		return float(car.floor) + car.dir * float(car.timer) / float(cfg.floor_steps)
+		var sh: LiftShaft = null
+		for uid: int in _shafts:
+			if (_shafts[uid] as LiftShaft).cars.has(car):
+				sh = _shafts[uid] as LiftShaft
+				break
+		var ticks: int = cfg.floor_steps if sh == null else sh.floor_ticks()
+		return float(car.floor) + car.dir * float(car.timer) / float(ticks)
 	return float(car.floor)
 
 
