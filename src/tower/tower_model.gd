@@ -5,6 +5,7 @@ extends RefCounted
 
 signal changed
 signal funds_changed(funds: int)
+signal undone  ## A successful undo() finished (after changed and funds_changed).
 signal rent_level_changed(uid: int, level: String)  ## A placement's rent level was set (no re-plan, `version` is untouched).
 
 enum Result {
@@ -298,6 +299,7 @@ func undo() -> bool:
 	version += 1
 	changed.emit()
 	funds_changed.emit(funds)
+	undone.emit()
 	return true
 
 

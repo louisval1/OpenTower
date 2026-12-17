@@ -25,6 +25,7 @@ signal event_started(record: EventRecord)  ## An event began (warning phase).
 signal event_phase_changed(record: EventRecord, old_phase: int, new_phase: int)  ## EventRecord.Phase values.
 signal event_ended(record: EventRecord)  ## An event ended; `record.outcome` is handled, lost or found.
 signal problem_feed_changed  ## The problem feed changed (UI redraw).
+signal lunch_served(uid: int, def_id: String)  ## A person finished a lunch visit at a food facility (once per served visit; uid = facility placement uid).
 signal lift_event(event: LiftEvent)  ## Every lift event, after the Simulation handled it (stats, tests, view effects).
 
 enum EvKind { SCHEDULE, LEG_START, LEG_END, PHASE_END, SERVED, CLEANED, VISIT_ARRIVE }
@@ -1145,6 +1146,7 @@ func _on_served(p: Person, ev: Ev) -> void:
 	var snack: int = roundi(float(_fsim(bar.def_id).price_per_visit) * rent_income(bar.uid))
 	settlement.record_snack_sale(snack)
 	_post_income(bar.uid, snack)
+	lunch_served.emit(bar.uid, bar.def_id)
 
 
 func _apply_trip_stress(p: Person, fs: FacilityState, wait: float, trip_min: float,
