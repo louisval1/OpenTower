@@ -278,6 +278,7 @@ func set_touch_mode(on: bool) -> void:
 	_touch = on
 	_cluster.visible = on
 	_refresh_touch_px()
+	_layout_inspector()
 	var floor_px := _touch_px if on else 0.0
 	var sized: Array[Control] = [_undo_button, _report_button, _fin_button, _lift_button, _fin_prev, _fin_next]
 	sized.append_array(_speed_buttons.values())
@@ -330,8 +331,12 @@ func set_touch_toggles(hand_on: bool, quick_on: bool) -> void:
 
 
 ## Opens the long-press detail card for the cell: name, floor, size, cost, upkeep, tier and the sim line.
+## When the FacilityInspector is attached it wins for placements: the card is closed and the inspector
+## opens instead, so the two never show at once. Structures (stairs, lifts) still use the card.
 func show_cell_card(cell: Vector2i) -> void:
 	var p := _model.placement_at(cell)
+	if p != null and show_inspector_at(cell):
+		return
 	var lines := PackedStringArray()
 	if p != null:
 		var def := _catalog.get_def(p.def_id)
@@ -870,17 +875,62 @@ func facility_text(p: TowerModel.Placement) -> String:
 	var fs: FacilityState = _sim.facility_state(p.uid)
 	if fs == null:
 		return ""
+	var avg: float = _avg_stress(fs)
+	var scores := HudFormat.cause_scores(fs, _sim.config.wait_rate, _sim.config.unreachable_stress)
+	var def := _catalog.get_def(p.def_id)
+	return HudFormat.facility_line(tr(def.name) if def != null else p.def_id, fs, avg, scores,
+			FacilitySim.from_def(def).has_tenants() if def != null else true)
+
+
+func _avg_stress(fs: FacilityState) -> float:
 	var total := 0.0
 	var t: float = _sim.clock.time_minutes()
 	for uid: int in fs.tenants:
 		var person: Person = _sim.person(uid)
 		if person != null:
 			total += _sim.current_stress(person, t)
-	var avg: float = total / fs.tenants.size() if not fs.tenants.is_empty() else 0.0
-	var scores := HudFormat.cause_scores(fs, _sim.config.wait_rate, _sim.config.unreachable_stress)
-	var def := _catalog.get_def(p.def_id)
-	return HudFormat.facility_line(tr(def.name) if def != null else p.def_id, fs, avg, scores,
-			FacilitySim.from_def(def).has_tenants() if def != null else true)
+	return total / fs.tenants.size() if not fs.tenants.is_empty() else 0.0
+
+
+## Info Dictionary for FacilityInspector.show_info(): only keys the model or sim really has (no invented
+## numbers). Empty when the placement or its state is unknown.
+func facility_info(p: TowerModel.Placement) -> Dictionary:
+	var def := _catalog.get_def(p.def_id) if _catalog != null else null
+	if def == null or _sim == null:
+		return {}
+	var fs: FacilityState = _sim.facility_state(p.uid)
+	var fsim := FacilitySim.from_def(def)
+	var info := {"name": tr(def.name), "grade": "grey",
+			"location": "%s  |  %s" % [tr("Floor %s") % TowerGrid.floor_label(p.cell.y), HudFormat.size_text(p.width, p.floors_tall)]}
+	if fsim.upkeep_per_quarter > 0:
+		info["upkeep"] = fsim.upkeep_per_quarter
+	if fsim.rent_per_quarter > 0 and _model.rent_level_applies(p.uid):
+		info["income"] = roundi(float(fsim.rent_per_quarter) * _sim.rent_income(p.uid))
+	if fs == null:
+		return info
+	info["grade"] = HudFormat.grade_name(fs.grade)
+	info["detail"] = facility_text(p)
+	if fsim.has_tenants():
+		if fsim.occupants > 0:
+			info["occupancy_now"] = fs.tenants.size()
+			info["occupancy_max"] = fsim.occupants
+		if not fs.tenants.is_empty():
+			var avg := _avg_stress(fs)
+			if avg >= 0.5:  # a flat 0 means nothing has accrued: omit rather than show a fake zero
+				info["stress"] = avg
+			info["people"] = fs.tenants.size()
+		if fs.grade != FacilityState.Grade.GREY:
+			info["service"] = fs.last_service
+	else:
+		info["visits_served"] = fs.served
+		info["visits_total"] = fs.served + fs.turned_away
+	if fs.grade in [FacilityState.Grade.AMBER, FacilityState.Grade.RED]:
+		var cause := HudFormat.top_cause(HudFormat.cause_scores(fs, _sim.config.wait_rate, _sim.config.unreachable_stress))
+		if cause != "":
+			info["problem"] = "Main cause of stress: %s." % cause
+		elif fs.status_text() != "":
+			info["problem"] = fs.status_text()
+	return info
 
 
 func _process(_delta: float) -> void:
@@ -906,6 +956,7 @@ func _refresh_sim() -> void:
 		_refresh_report(prog)
 	if _fin.visible:
 		_refresh_finance()
+	_refresh_inspector()
 	for s: int in _speed_buttons:
 		(_speed_buttons[s] as Button).set_pressed_no_signal(s == _sim.speed())
 	_note_speed(_sim.speed())
@@ -1656,18 +1707,110 @@ func notify_dock_toggled(side: StringName, collapsed: bool) -> void:
 
 
 var _rent_panel: RentPanel
+var _inspector: FacilityInspector
+var _inspected_uid: int = -1
+var _controller_bound: bool = false
 
-
-## M5 inspector add-on: builds the rent level control and neighbour hint (right edge, below the top bar) and
-## shows it whenever a facility is selected through inspect_placement(). Call once after bind_simulation().
+## M5 inspector: builds the FacilityInspector (themed panel; the RentPanel is embedded in it) and shows it
+## whenever a facility is selected through inspect_placement() or long-pressed in the world. Call once after
+## bind_simulation(). Also hooks BuildController.inspect_card_requested when a BuildController is found
+## among the Hud's siblings (see bind_build_controller).
 func attach_rent_panel() -> RentPanel:
 	if _rent_panel == null:
 		_rent_panel = RentPanel.new()
-		_rent_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-		_rent_panel.position.y = 120.0
-		_rent_panel.mouse_entered.connect(_pointer_entered)
-		_rent_panel.mouse_exited.connect(_pointer_exited)
-		add_child(_rent_panel)
+		_inspector = FacilityInspector.new()
+		_inspector.theme = _theme
+		_inspector.mouse_entered.connect(_pointer_entered)
+		_inspector.mouse_exited.connect(_pointer_exited)
+		_inspector.closed.connect(_on_inspector_closed)
+		add_child(_inspector)
+		_inspector.embed_rent_panel(_rent_panel)
+		register_target(&"hud.inspector", _inspector)
 		facility_selected.connect(_rent_panel.show_for)
+		facility_selected.connect(_on_facility_selected)
+		get_viewport().size_changed.connect(_layout_inspector)
+		if _bottom_bar != null:
+			_bottom_bar.resized.connect(_layout_inspector)
 	_rent_panel.bind(_sim, _catalog)
+	var parent := get_parent()
+	if parent != null and not _controller_bound:
+		for n: Node in parent.get_children():
+			if n is BuildController:
+				bind_build_controller(n as BuildController)
+				break
 	return _rent_panel
+
+
+## Connects a controller's long-press request to the inspector (idempotent). Needs no controller edits:
+## main.gd also routes the signal to show_cell_card, which defers to the inspector.
+func bind_build_controller(controller: BuildController) -> void:
+	if not controller.inspect_card_requested.is_connected(show_inspector_at):
+		controller.inspect_card_requested.connect(show_inspector_at)
+	_controller_bound = true
+
+
+## Opens the facility inspector for the placement at `cell`, closing the InspectCard. Returns false
+## (and does nothing) when no inspector is attached or the cell holds no placement.
+func show_inspector_at(cell: Vector2i) -> bool:
+	if _inspector == null or _model == null:
+		return false
+	var p := _model.placement_at(cell)
+	if p == null:
+		return false
+	_card.close()
+	facility_selected.emit(p.uid)
+	return true
+
+
+## The inspector panel, or null before attach_rent_panel().
+func get_inspector() -> FacilityInspector:
+	return _inspector
+
+
+func _on_facility_selected(uid: int) -> void:
+	_inspected_uid = uid
+	if _inspector == null:
+		return
+	if uid < 0 or _model.placement(uid) == null:
+		_inspector.visible = false
+		return
+	if _card != null:
+		_card.close()  # inspector wins over the long-press card
+	_refresh_inspector()
+	_layout_inspector()
+
+
+func _on_inspector_closed() -> void:
+	_inspected_uid = -1
+	facility_selected.emit(-1)
+	set_status("")
+
+
+func _refresh_inspector() -> void:
+	if _inspector == null or _inspected_uid < 0:
+		return
+	var p := _model.placement(_inspected_uid)
+	if p == null:
+		_inspector.visible = false
+		_inspected_uid = -1
+		return
+	var def := _catalog.get_def(p.def_id)
+	_inspector.set_target_px(_touch_px)
+	_inspector.show_info(facility_info(p), _item_icon(def.id, "normal") if def != null else null)
+	_layout_inspector()
+
+
+func _layout_inspector() -> void:
+	if _inspector == null or not _inspector.visible or not is_inside_tree():
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var top_y := maxf(_top_bar_height(), LayoutMetrics.TOP_BAR_MIN)
+	var reserve := _bottom_bar.size.y if _bottom_bar != null and _bottom_bar.visible else 0.0
+	if _minimap != null and _minimap.visible and FacilityInspector.layout_mode(vp, _touch) != FacilityInspector.Mode.SHEET:
+		reserve += _minimap.size.y + Minimap.DOCK_GAP  # keep the dock off the right-hand minimap
+	if _touch and _cluster != null and not left_handed and FacilityInspector.layout_mode(vp, true) == FacilityInspector.Mode.SIDE:
+		reserve += _cluster.size.y + LayoutMetrics.GAP
+	var r := FacilityInspector.panel_rect(vp, LayoutMetrics.display_insets(), top_y, reserve,
+			_inspector.desired_height(), _touch)
+	_inspector.position = r.position
+	_inspector.size = r.size

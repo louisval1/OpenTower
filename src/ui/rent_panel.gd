@@ -15,11 +15,12 @@ var _msg: Label
 func _init() -> void:
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	theme_type_variation = ThemeBuilder.HUD_WINDOW
+	theme_type_variation = ThemeBuilder.HUD_PAPER  # cream well inside the facility inspector
 	var col := VBoxContainer.new()
 	add_child(col)
 	var title := Label.new()
 	title.text = tr("Rent level")
+	title.theme_type_variation = ThemeBuilder.HUD_PAPER_HEAD_SMALL
 	col.add_child(title)
 	var row := HBoxContainer.new()
 	col.add_child(row)
@@ -27,7 +28,7 @@ func _init() -> void:
 		var b := Button.new()
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_ALL
-		b.custom_minimum_size = Vector2(72.0, 32.0)
+		b.custom_minimum_size = Vector2(88.0, 48.0)  # >= 48 px touch target
 		b.pressed.connect(_on_level_pressed.bind(level))
 		row.add_child(b)
 		_buttons[level] = b
@@ -38,7 +39,8 @@ func _init() -> void:
 
 func _wrapped(parent: Control) -> Label:
 	var l := Label.new()
-	l.custom_minimum_size.x = 240.0
+	l.custom_minimum_size.x = 120.0
+	l.theme_type_variation = ThemeBuilder.HUD_PAPER_LABEL
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(l)
 	return l
