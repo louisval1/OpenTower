@@ -22,7 +22,14 @@ const _DIRS: Array[int] = [UP, DOWN]  ## shared direction list (avoids a literal
 var cars: Array[LiftCar] = []
 var up_q: Dictionary = {}  ## floor -> LiftQueue (only non-empty queues exist = hall calls)
 var down_q: Dictionary = {}
-var wake: bool = false
+var wake: bool = false:
+	set(v):
+		wake = v
+		if v:
+			quiet = false
+## Set by LiftSystem when is_active() was false; cleared by anything that can make the shaft busy (wake, join, load).
+## Lets the per-tick loop skip a sleeping shaft in O(1). Never saved, never hashed.
+var quiet: bool = false
 # counters
 var boardings: int = 0
 var gave_up: int = 0
@@ -303,19 +310,16 @@ func r_est_s(a: int, b: int) -> float:
 	return absi(a - b) * floor_s() + mid * _t_stop_s() * _cfg.stop_prob
 
 
-## Seconds one floor of travel takes in this shaft type (FX1: floor_s / speed_mult).
+## Seconds one floor of travel takes in this shaft type (express: express_floor_s, else floor_s / speed_mult).
 func floor_s() -> float:
+	if speed_mult > 1.0 and _cfg.express_floor_seconds > 0.0:
+		return _cfg.express_floor_seconds
 	return _cfg.floor_s() / speed_mult
 
 
-## Steps a car needs to cover one floor (at least 1).
-func floor_ticks() -> int:
-	return maxi(1, ceili(float(_cfg.floor_steps) / speed_mult - 0.000001))
-
-
-## Floors a car covers per step (1 unless the shaft is faster than one floor per step).
-func floors_per_step() -> int:
-	return maxi(1, floori(speed_mult / float(_cfg.floor_steps) + 0.000001))
+## Milli-floors a moving car gains per tick (integer, so motion is deterministic): 400 local, 1250 express.
+func progress_per_tick() -> int:
+	return maxi(1, roundi(1000.0 * float(_cfg.step_seconds) / floor_s()))
 
 
 func _t_stop_s() -> float:
@@ -365,7 +369,7 @@ func fold_hash(h: int) -> int:
 	h = SimHash.combine(h, uid)
 	for c: LiftCar in cars:
 		h = SimHash.combine(h, c.idx * 1000 + c.floor + 500)
-		h = SimHash.combine(h, c.state * 100 + (c.dir + 1) * 10 + c.timer)
+		h = SimHash.combine(h, c.state * 100 + (c.dir + 1) * 10 + c.timer + c.progress)
 		h = SimHash.combine(h, c.dwell + c.target * 7)
 		for r: LiftCar.Rider in c.riders:
 			h = SimHash.combine(h, r.uid * 64 + r.dest)
@@ -490,14 +494,13 @@ func _tick_car(car: LiftCar, step: int) -> void:
 		LiftCar.State.IDLE:
 			_tick_idle(car)
 		LiftCar.State.MOVING:
-			car.timer += 1
-			if car.timer >= floor_ticks():
-				car.timer = 0
-				for i: int in range(floors_per_step()):
-					car.floor += car.dir
-					_arrive(car)
-					if car.state != LiftCar.State.MOVING:
-						break
+			car.progress += progress_per_tick()
+			while car.progress >= 1000 and car.state == LiftCar.State.MOVING:
+				car.progress -= 1000
+				car.floor += car.dir
+				_arrive(car)
+			if car.state != LiftCar.State.MOVING:
+				car.progress = 0
 		LiftCar.State.DOORS_OPENING:
 			car.timer += 1
 			if car.timer >= _cfg.door_steps:
@@ -538,6 +541,7 @@ func _start_move(car: LiftCar, dir: int) -> void:
 	car.dir = dir
 	car.state = LiftCar.State.MOVING
 	car.timer = 0
+	car.progress = 0
 
 
 func _open_doors(car: LiftCar, dir: int) -> void:
@@ -917,6 +921,7 @@ func load_dict(d: Dictionary) -> bool:
 	staff_only = bool(d["staff_only"])
 	peak_block = bool(d["peak_block"])
 	wake = bool(d["wake"])
+	quiet = false
 	boardings = int(d["boardings"])
 	gave_up = int(d["gave_up"])
 	full_skips = int(d["full_skips"])

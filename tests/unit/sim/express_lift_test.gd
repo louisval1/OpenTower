@@ -72,7 +72,7 @@ func test_speed_and_capacity_come_from_the_type() -> void:
 	var sh: LiftShaft = _world()["shaft"] as LiftShaft
 	assert_float(sh.speed_mult).is_equal(3.0)
 	assert_int(sh.car_capacity).is_equal(16)
-	assert_int(sh.floors_per_step()).is_equal(3)
+	assert_int(sh.progress_per_tick()).is_equal(3000)  # 3 floors per 5 s step (legacy fixture, 1000 milli-floors each)
 	assert_int(sh.depart_wait_s).is_equal(10)
 
 

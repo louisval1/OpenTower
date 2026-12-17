@@ -254,14 +254,14 @@ func step_once() -> void:
 				(_pending[nxt] as Array).append_array(moved)
 		_next_step = nxt
 		return
-	sync()
-	var spm: int = cfg.steps_per_minute()
-	var minute: int = _next_step / spm
+	if _seen_version != model.version:
+		sync()
+	var minute: int = _next_step / (60 / cfg.step_seconds)
 	if minute != _mode_minute:
 		_mode_minute = minute
 		_refresh_modes(minute)
-	var due: Array = _pending.get(_next_step, []) as Array
-	if not due.is_empty():
+	if not _pending.is_empty() and _pending.has(_next_step):
+		var due: Array = _pending[_next_step] as Array
 		_pending.erase(_next_step)
 		due.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) < int(b[0]))
 		for entry: Array in due:
@@ -272,10 +272,13 @@ func step_once() -> void:
 				ev.reason = "replan"
 				_events.append(ev)
 				_ride_shaft.erase(int(entry[0]))
-	for uid: int in _shafts:
-		var s: LiftShaft = _shafts[uid] as LiftShaft
+	for s: LiftShaft in _shafts.values():
+		if s.quiet:
+			continue
 		if s.is_active():
 			s.tick(_next_step)
+		else:
+			s.quiet = true
 	_next_step += 1
 
 
@@ -320,15 +323,16 @@ func rider_car(person_uid: int) -> LiftCar:
 
 
 ## Floor of a car as a float (fractional while moving between floors).
-func car_floor_pos(car: LiftCar) -> float:
+## `sub` (0..1) is the fraction of the current tick already elapsed, for drawing between ticks.
+func car_floor_pos(car: LiftCar, sub: float = 0.0) -> float:
 	if car.state == LiftCar.State.MOVING and car.dir != 0:
 		var sh: LiftShaft = null
 		for uid: int in _shafts:
 			if (_shafts[uid] as LiftShaft).cars.has(car):
 				sh = _shafts[uid] as LiftShaft
 				break
-		var ticks: int = cfg.floor_steps if sh == null else sh.floor_ticks()
-		return float(car.floor) + car.dir * float(car.timer) / float(ticks)
+		var inc: int = 1000 if sh == null else sh.progress_per_tick()
+		return float(car.floor) + car.dir * (float(car.progress) + float(inc) * clampf(sub, 0.0, 1.0)) / 1000.0
 	return float(car.floor)
 
 

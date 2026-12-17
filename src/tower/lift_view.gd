@@ -336,7 +336,7 @@ func _draw_shaft_glossy(p: TowerModel.Placement, sh: LiftShaft, vis: Rect2, font
 	var docked: Dictionary = {}  ## floor -> car with doors in a door phase there
 	var passing: Dictionary = {}  ## floor -> true while a moving car overlaps it
 	for car: LiftCar in sh.cars:
-		var fp := sim.lifts.car_floor_pos(car)
+		var fp := sim.lifts.car_floor_pos(car, sim.clock.sub_fraction())
 		var origin := cab_origin(p.cell.x, fp)
 		var cab_tex := _tex(cabs[cab_variant(car.riders.size(), cap)])
 		draw_texture(cab_tex, origin.round())
@@ -397,7 +397,7 @@ func _draw_car_marks(car: LiftCar, origin: Vector2, font: Font, fsize: int, righ
 func _draw_car(p: TowerModel.Placement, car: LiftCar, font: Font, fsize: int) -> void:
 	var lc: LiftConfig = sim.config.lifts
 	var k := TowerGrid.LEGACY_SCALE
-	var r := car_rect(p.cell.x, p.width, sim.lifts.car_floor_pos(car))
+	var r := car_rect(p.cell.x, p.width, sim.lifts.car_floor_pos(car, sim.clock.sub_fraction()))
 	draw_rect(r.grow(1.0), OUTLINE)
 	draw_rect(r, CAR_BODY)
 	var open := door_open_frac(car.state, car.timer, lc.door_steps)
@@ -410,6 +410,13 @@ func _draw_car(p: TowerModel.Placement, car: LiftCar, font: Font, fsize: int) ->
 	draw_rect(Rect2(r.end.x - door_w, r.position.y + 4.0 * k, door_w, r.size.y - 4.0 * k), CAR_DOOR)
 	# Occupancy bar along the bottom of the car and a count badge.
 	var n := car.riders.size()
+	# Rider figures standing in the car (up to car_capacity), drawn over the interior.
+	var shown := mini(n, lc.car_capacity)
+	if shown > 0 and open > 0.0:
+		var slot_w := r.size.x / float(maxi(lc.car_capacity, 1))
+		for i in range(shown):
+			var fx := r.position.x + slot_w * (float(i) + 0.5)
+			draw_circle(Vector2(fx, r.end.y - 14.0 * k), maxf(slot_w * 0.3, 2.0 * k), Color("#3A3A4A"))
 	var frac := clampf(float(n) / float(maxi(lc.car_capacity, 1)), 0.0, 1.0)
 	draw_rect(Rect2(r.position.x, r.end.y - 5.0 * k, r.size.x, 5.0 * k), OUTLINE)
 	draw_rect(Rect2(r.position.x, r.end.y - 5.0 * k, r.size.x * frac, 5.0 * k), CAR_FILL if n < lc.car_capacity else Color("#D9534F"))
