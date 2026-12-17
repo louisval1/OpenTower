@@ -61,11 +61,11 @@ func test_from_dict_empty_gives_empty_catalog() -> void:
 	assert_int(cat.start_funds).is_equal(0)
 
 
-func test_real_data_file_loads_fourteen_items() -> void:
+func test_real_data_file_loads_sixteen_items() -> void:
 	var cat: FacilityCatalog = FacilityCatalog.load_from_file(REAL_PATH)
-	assert_int(cat.all_defs().size()).is_equal(14)
+	assert_int(cat.all_defs().size()).is_equal(16)
 	for id: String in ["lobby", "floor", "office", "apartment", "snack_bar", "stairs", "lift",
-			"hotel_single", "hotel_double", "hotel_penthouse", "cleaning_crew", "service_lift", "security_post", "sky_lobby"]:
+			"hotel_single", "hotel_double", "hotel_penthouse", "cleaning_crew", "service_lift", "security_post", "sky_lobby", "express_lift", "escalator"]:
 		assert_object(cat.get_def(id)).is_not_null()
 	assert_int(cat.tabs.size()).is_equal(7)
 	assert_int(cat.get_def("stairs").floors_tall).is_equal(2)

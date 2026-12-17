@@ -827,7 +827,8 @@ func _walk_route(trip: Person.Trip, route: RoutePlanner.Route, t0: float) -> Pha
 			t += leg.minutes
 			continue
 		var pool: ServerPool = _stairs_pool(leg.stairs_uid)
-		var wait: float = pool.peek_wait(t, leg.minutes)
+		var hold: float = leg.hold_minutes if leg.hold_minutes > 0.0 else leg.minutes
+		var wait: float = pool.peek_wait(t, hold)
 		if wait > config.queue_giveup_minutes:
 			trip.add(Person.State.QUEUING, t, t + config.queue_giveup_minutes, leg.floor_index,
 					leg.x0, leg.x0, leg.stairs_uid)
@@ -835,7 +836,7 @@ func _walk_route(trip: Person.Trip, route: RoutePlanner.Route, t0: float) -> Pha
 			t += config.queue_giveup_minutes
 			ph.failed = true
 			break
-		pool.reserve(t, leg.minutes)
+		pool.reserve(t, hold)
 		if wait > 0.0:
 			trip.add(Person.State.QUEUING, t, t + wait, leg.floor_index, leg.x0, leg.x0, leg.stairs_uid)
 			ph.wait += wait
@@ -1036,7 +1037,9 @@ func _state_for(pl: TowerModel.Placement) -> FacilityState:
 func _stairs_pool(uid: int) -> ServerPool:
 	var pool: ServerPool = _stairs_pools.get(uid, null) as ServerPool
 	if pool == null:
-		pool = ServerPool.new(config.stairs_capacity)
+		var pl: TowerModel.Placement = _live.get(uid, null) as TowerModel.Placement
+		var escalator: bool = pl != null and pl.def_id == RoutePlanner.ESCALATOR_ID
+		pool = ServerPool.new(config.escalator_capacity if escalator else config.stairs_capacity)
 		_stairs_pools[uid] = pool
 	return pool
 
@@ -1152,14 +1155,15 @@ func _run_legs(p: Person, run: Run, t0: float) -> void:
 				_run_replan(p, run, t, leg.floor_index, leg.x0)
 				return
 			var pool: ServerPool = _stairs_pool(leg.stairs_uid)
-			var wait: float = pool.peek_wait(t, leg.minutes)
+			var hold: float = leg.hold_minutes if leg.hold_minutes > 0.0 else leg.minutes
+			var wait: float = pool.peek_wait(t, hold)
 			if wait > config.queue_giveup_minutes:
 				trip.add(Person.State.QUEUING, t, t + config.queue_giveup_minutes, leg.floor_index,
 						leg.x0, leg.x0, leg.stairs_uid)
 				ph.wait += config.queue_giveup_minutes
 				_run_finish(p, run, t + config.queue_giveup_minutes, true)
 				return
-			pool.reserve(t, leg.minutes)
+			pool.reserve(t, hold)
 			if wait > 0.0:
 				trip.add(Person.State.QUEUING, t, t + wait, leg.floor_index, leg.x0, leg.x0, leg.stairs_uid)
 				ph.wait += wait
@@ -1260,7 +1264,8 @@ func _handle_lift_events() -> void:
 				var w: float = e.wait_steps * step_min
 				run.ph.lift_wait += w
 				run.ph.wait += w
-				run.load = float(e.load) / float(config.lifts.car_capacity)
+				var ride_sh: LiftShaft = lifts.shaft(run.shaft_uid)
+				run.load = float(e.load) / float(ride_sh.car_capacity if ride_sh != null else config.lifts.car_capacity)
 				p.trip.add(Person.State.LIFT_RIDE, run.wait_seg.t1, _OPEN_END, e.floor, leg.x0, leg.x0,
 						run.shaft_uid, leg.floor_to)
 				run.ride_seg = p.trip.segs[p.trip.segs.size() - 1]

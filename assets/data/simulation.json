@@ -35,6 +35,7 @@
 	"hotel": {"base_occupancy": 0.60, "p_max": 0.95, "booking_minute": 960, "min_samples_hotel": 2, "guest_start_stress": 0,
 		"grade_mult": {"green": 1.0, "amber": 0.75, "grey": 0.9, "red": 0.4}, "day_mult": {"weekday": 1.0, "weekend": 1.25},
 		"checkin": {"base": 1020, "span": 300}, "checkout": {"base": 540, "span": 120}, "booking_slot": 7},
+	"escalator": {"capacity": 20, "climb_min_floor": 1.0, "escalator_max_floors": 6},
 	"sky": {"sky_lobby_every": 15, "sky_lobby_min_width": 20, "concourse_walk_mult": 3.0, "queue_counts_in_crowd_on": ["sky_lobby"]},
 	"cleaning": {"shift_from": 480, "shift_to": 1020, "problem_feed_unservable": true},
 	"staff": {"stairs_only_plus_staff_shafts": true},

@@ -59,6 +59,9 @@ var lifts: LiftConfig = LiftConfig.new()
 var sky_lobby_every: int = 15
 var sky_lobby_min_width: int = 20
 var concourse_walk_mult: float = 3.0  ## Walk speed factor between sky lobby cells on a sky floor.
+var escalator_capacity: int = 20  ## Persons per escalator piece ("escalator" section).
+var escalator_climb_min_floor: float = 1.0  ## Minutes per floor on an escalator.
+var escalator_max_floors: int = 6  ## Escalator floors per trip, counted apart from the stairs budget.
 var queue_counts_in_crowd_on: Array[String] = ["sky_lobby"]  ## Structure ids whose floors count queued persons in crowd buckets.
 # Hotel and cleaning (spec m4 section 8; defaults mirror assets/data/simulation.json)
 var hotel_base_occupancy: float = 0.60
@@ -161,6 +164,10 @@ static func from_dict(d: Dictionary) -> SimConfig:
 	c.min_samples = int(e.get("min_samples", 0))
 	c.red_quarters_to_leave = int(e.get("red_quarters_to_leave", 0))
 	c.relet_days = int(e.get("relet_days", 0))
+	var esc: Dictionary = _sec(d, "escalator")
+	c.escalator_capacity = int(esc.get("capacity", c.escalator_capacity))
+	c.escalator_climb_min_floor = float(esc.get("climb_min_floor", c.escalator_climb_min_floor))
+	c.escalator_max_floors = int(esc.get("escalator_max_floors", c.escalator_max_floors))
 	var sk: Dictionary = _sec(d, "sky")
 	c.sky_lobby_every = int(sk.get("sky_lobby_every", c.sky_lobby_every))
 	c.sky_lobby_min_width = int(sk.get("sky_lobby_min_width", c.sky_lobby_min_width))
@@ -237,6 +244,8 @@ func validate() -> Array[String]:
 		out.append("lane_count, crowd_bucket_cells, stairs_capacity and walk_speed must be positive")
 	if sky_lobby_every < 1 or sky_lobby_min_width < 1 or concourse_walk_mult < 1.0:
 		out.append("sky: every and min width must be >= 1 and concourse_walk_mult >= 1")
+	if escalator_capacity < 1 or escalator_climb_min_floor <= 0.0 or escalator_max_floors < 0:
+		out.append("escalator: capacity >= 1, climb_min_floor > 0 and escalator_max_floors >= 0")
 	if lifts.loaded:
 		out.append_array(lifts.validate(minutes_per_day))
 	for role: String in _schedules:
@@ -274,3 +283,13 @@ func jitter(person_uid: int, day: int, slot: int, span: int) -> int:
 ## Absolute minute (since day 0, 00:00) at which a person's scheduled event fires.
 func event_minute(person_uid: int, day: int, slot: int, entry: ScheduleEntry) -> int:
 	return day * minutes_per_day + entry.base + jitter(person_uid, day, slot, entry.span)
+
+
+## Persons per minute one stairs piece (2 floors) moves: capacity / (floors_per_piece * climb_min_floor) (FE1).
+func stairs_flow_per_min() -> float:
+	return float(stairs_capacity) / (2.0 * climb_minutes_per_floor)
+
+
+## Persons per minute one escalator piece moves (FE1).
+func escalator_flow_per_min() -> float:
+	return float(escalator_capacity) / (2.0 * escalator_climb_min_floor)

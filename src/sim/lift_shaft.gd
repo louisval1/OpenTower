@@ -13,6 +13,9 @@ var anchor_x: float = 0.0
 var stops: Array[int] = []
 var depart_wait_s: int = 0
 var mode: String = LiftConfig.MODE_NORMAL
+var speed_mult: float = 1.0  ## Car speed factor of the shaft type (express 3.0, FX1).
+var car_capacity: int = 0  ## Riders per car of the shaft type.
+var default_depart_wait_s: int = 0
 var staff_only: bool = false  ## Service lift: staff only, never feeds the Wait figure.
 var peak_block: bool = false  ## Current time block counts as a peak block for statistics.
 var cars: Array[LiftCar] = []
@@ -46,6 +49,8 @@ func _init(p_uid: int, p_bottom: int, floors: int, p_anchor_x: float, p_cfg: Lif
 	_events = p_events
 	_release = p_release
 	depart_wait_s = p_cfg.default_depart_wait_s
+	default_depart_wait_s = p_cfg.default_depart_wait_s
+	car_capacity = p_cfg.car_capacity
 	for f: int in range(bottom, top + 1):
 		stops.append(f)
 		_stop_set[f] = true
@@ -55,7 +60,7 @@ func _init(p_uid: int, p_bottom: int, floors: int, p_anchor_x: float, p_cfg: Lif
 
 ## Applies a model config ({cars, stops, depart_wait_s}); reconciles cars, queues and riders.
 func apply_config(config: Dictionary) -> void:
-	depart_wait_s = int(config.get("depart_wait_s", _cfg.default_depart_wait_s))
+	depart_wait_s = int(config.get("depart_wait_s", default_depart_wait_s))
 	var new_stops: Array[int] = []
 	for f: Variant in config.get("stops", stops):
 		new_stops.append(int(f))
@@ -277,7 +282,7 @@ func is_active() -> bool:
 ## Planning round trip in seconds (FL1): 2*H*floor_s + 2*(S-1)*t_stop.
 func round_trip_s() -> float:
 	var h: int = stops[stops.size() - 1] - stops[0]
-	return 2.0 * h * _cfg.floor_s() + 2.0 * (stops.size() - 1) * _t_stop_s()
+	return 2.0 * h * floor_s() + 2.0 * (stops.size() - 1) * _t_stop_s()
 
 
 ## Planning mean wait at a stop in seconds (FL1): RT / (2N).
@@ -294,7 +299,22 @@ func r_est_s(a: int, b: int) -> float:
 	for s: int in stops:
 		if s > lo and s < hi:
 			mid += 1
-	return absi(a - b) * _cfg.floor_s() + mid * _t_stop_s() * _cfg.stop_prob
+	return absi(a - b) * floor_s() + mid * _t_stop_s() * _cfg.stop_prob
+
+
+## Seconds one floor of travel takes in this shaft type (FX1: floor_s / speed_mult).
+func floor_s() -> float:
+	return _cfg.floor_s() / speed_mult
+
+
+## Steps a car needs to cover one floor (at least 1).
+func floor_ticks() -> int:
+	return maxi(1, ceili(float(_cfg.floor_steps) / speed_mult - 0.000001))
+
+
+## Floors a car covers per step (1 unless the shaft is faster than one floor per step).
+func floors_per_step() -> int:
+	return maxi(1, floori(speed_mult / float(_cfg.floor_steps) + 0.000001))
 
 
 func _t_stop_s() -> float:
@@ -420,7 +440,7 @@ func _assign(car: LiftCar, f: int, dir: int) -> void:
 
 func _committed(f: int, dir: int, exclude: LiftCar) -> bool:
 	for c: LiftCar in cars:
-		if c == exclude or c.retiring or c.riders.size() >= _cfg.car_capacity:
+		if c == exclude or c.retiring or c.riders.size() >= car_capacity:
 			continue
 		if c.target >= 0 and c.target_dir == dir and ((dir < 0 and f <= c.target) or (dir > 0 and f >= c.target)):
 			return true
@@ -443,10 +463,13 @@ func _tick_car(car: LiftCar, step: int) -> void:
 			_tick_idle(car)
 		LiftCar.State.MOVING:
 			car.timer += 1
-			if car.timer >= _cfg.floor_steps:
+			if car.timer >= floor_ticks():
 				car.timer = 0
-				car.floor += car.dir
-				_arrive(car)
+				for i: int in range(floors_per_step()):
+					car.floor += car.dir
+					_arrive(car)
+					if car.state != LiftCar.State.MOVING:
+						break
 		LiftCar.State.DOORS_OPENING:
 			car.timer += 1
 			if car.timer >= _cfg.door_steps:
@@ -513,7 +536,7 @@ func _arrive(car: LiftCar) -> void:
 					break
 			if not stop_here and not car.retiring and _boards_dir(car, car.dir):
 				if _queues(car.dir).has(f):
-					if car.riders.size() < _cfg.car_capacity:
+					if car.riders.size() < car_capacity:
 						stop_here = true
 					else:
 						full_skips += 1
@@ -567,7 +590,7 @@ func _tick_loading(car: LiftCar, step: int) -> void:
 			car.dir = -car.dir
 		var qd: Dictionary = _queues(car.dir)
 		var q: LiftQueue = qd.get(f, null) as LiftQueue
-		while q != null and boarded < _cfg.board_per_step and car.riders.size() < _cfg.car_capacity:
+		while q != null and boarded < _cfg.board_per_step and car.riders.size() < car_capacity:
 			var e: LiftQueue.Entry = q.pop()
 			if e == null:
 				break
@@ -581,7 +604,7 @@ func _tick_loading(car: LiftCar, step: int) -> void:
 	else:
 		car.dwell += 1
 	var more: bool = not car.retiring and _queues(car.dir).has(f)
-	if car.riders.size() >= _cfg.car_capacity:
+	if car.riders.size() >= car_capacity:
 		if more:
 			full_skips += 1
 		_close(car)

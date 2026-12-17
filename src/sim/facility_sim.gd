@@ -17,6 +17,10 @@ var cars_max: int = 0
 var car_cost: int = 0
 var upkeep_per_floor_per_quarter: int = 0
 var upkeep_per_car_per_quarter: int = 0
+var speed_mult: float = 1.0  ## shafts: car speed factor (express 3.0)
+var car_capacity: int = 0  ## shafts: riders per car, 0 = the lifts.car_capacity default
+var default_depart_wait_s: int = -1  ## shafts: door hold default, -1 = the lifts default
+var stop_floor_kind: Array[String] = []  ## shafts: structure ids a stop floor must have under all cells, empty = any
 
 
 ## Builds from the parsed "sim" dictionary (empty dictionary gives the all-zero defaults).
@@ -36,6 +40,11 @@ static func from_dict(d: Dictionary) -> FacilitySim:
 	s.car_cost = int(d.get("car_cost", 0))
 	s.upkeep_per_floor_per_quarter = int(d.get("upkeep_per_floor_per_quarter", 0))
 	s.upkeep_per_car_per_quarter = int(d.get("upkeep_per_car_per_quarter", 0))
+	s.speed_mult = float(d.get("speed_mult", 1.0))
+	s.car_capacity = int(d.get("car_capacity", 0))
+	s.default_depart_wait_s = int(d.get("default_depart_wait_s", -1))
+	for k: Variant in d.get("stop_floor_kind", []):
+		s.stop_floor_kind.append(str(k))
 	return s
 
 

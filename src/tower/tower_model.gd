@@ -623,6 +623,18 @@ func set_shaft_cars(uid: int, cars: int) -> Result:
 	return Result.OK
 
 
+## True when floor `f` may be a stop of shaft placement `p`: every cell of the segment on that floor holds one
+## of the shaft type's `stop_floor_kind` structures (always true for types without one; spec 3.2).
+func stop_floor_valid(p: Placement, f: int) -> bool:
+	var fs: FacilitySim = FacilitySim.from_def(catalog.get_def(p.def_id))
+	if fs.stop_floor_kind.is_empty():
+		return true
+	for x: int in range(p.cell.x, p.cell.x + p.width):
+		if not fs.stop_floor_kind.has(structure_at(Vector2i(x, f))):
+			return false
+	return true
+
+
 ## Sets the stop floors (absolute floor numbers inside the shaft; lowest and highest are always added).
 func set_shaft_stops(uid: int, stops: Array[int]) -> Result:
 	var p: Placement = shaft(uid)
@@ -634,7 +646,7 @@ func set_shaft_stops(uid: int, stops: Array[int]) -> Result:
 	var hi: int = p.cell.y + p.floors_tall - 1
 	var seen: Dictionary = {lo: true, hi: true}
 	for f: int in stops:
-		if f < lo or f > hi:
+		if f < lo or f > hi or not stop_floor_valid(p, f):
 			return Result.INVALID_VALUE
 		seen[f] = true
 	var out: Array[int] = []
