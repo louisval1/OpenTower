@@ -20,7 +20,7 @@ signal person_spawned(uid: int)
 signal person_removed(uid: int)
 signal lift_event(event: LiftEvent)  ## Every lift event, after the Simulation handled it (stats, tests, view effects).
 
-enum EvKind { SCHEDULE, LEG_START, LEG_END, PHASE_END, SERVED, CLEANED }
+enum EvKind { SCHEDULE, LEG_START, LEG_END, PHASE_END, SERVED, CLEANED, VISIT_ARRIVE }
 
 ## Queued simulation event (internal).
 class Ev extends RefCounted:
@@ -105,6 +105,11 @@ var _census_days: Array[Dictionary] = []  ## This quarter's 22:00 censuses.
 var _last_census: Dictionary = {}
 var _pending_grant: int = 0  ## Credited at the next tenant_check_minute (06:00).
 var _last_content: Vector2i = Vector2i.ZERO  ## (green, rated) of the last settled quarter.
+var _visitor_count: int = 0  ## Visitor persons alive (concurrency cap).
+var _visitors_served_day: int = 0  ## Distinct visitors served today (census weight).
+var _park_mult: float = 1.0  ## Car park effect, refreshed at each daily roll.
+var _park_fee: int = 0
+var _park_acc: float = 0.0  ## Fractional parking fees not posted yet.
 var _enq_floor: int = 0  ## Earliest minute _enqueue may use (now + 1 while lift events are handled).
 
 
@@ -311,8 +316,11 @@ func current_stress(p: Person, t: float) -> float:
 # --- time-driven work ------------------------------------------------------------------
 
 func _on_midnight(day: int) -> void:
+	_visitors_served_day = 0
 	for uid: int in _persons:
 		var p: Person = _persons[uid] as Person
+		if p.role == "visitor":
+			continue  # sampled when the visit ends
 		if p.day_trips > 0:
 			var fs: FacilityState = facility_state(p.home_uid)
 			if fs != null:
@@ -330,6 +338,7 @@ func _on_midnight(day: int) -> void:
 			fs2.occupied_days += 1
 	for uid: int in _persons:
 		_schedule_day_events(_persons[uid] as Person, day, _now - 1)
+	_roll_visits(day)
 
 
 func _schedule_day_events(p: Person, day: int, after_minute: int) -> void:
@@ -414,8 +423,13 @@ func _settle_quarter(day: int) -> void:
 		if pl == null:
 			continue
 		var fsim: FacilitySim = _fsim(pl.def_id)
-		var grade: FacilityState.Grade = Evaluation.evaluate_hotel(fs, config) if fsim.is_hotel() \
-				else Evaluation.evaluate(fs, fsim.is_snack_bar(), config)
+		var grade: FacilityState.Grade
+		if fsim.is_visit_facility():
+			grade = Evaluation.evaluate_visit(fs, config)
+		elif fsim.is_hotel():
+			grade = Evaluation.evaluate_hotel(fs, config)
+		else:
+			grade = Evaluation.evaluate(fs, fsim.is_snack_bar(), config)
 		var leaves: bool = Evaluation.apply_streak(fs, grade, config)
 		if fsim.has_tenants():
 			rent_total += Settlement.rent_for(fsim.rent_per_quarter, fs.occupied_days, config.days_per_quarter)
@@ -427,8 +441,17 @@ func _settle_quarter(day: int) -> void:
 			if grade == FacilityState.Grade.GREEN:
 				green += 1
 		fs.reset_quarter()
+	var plant_upkeep: int = 0
+	var plants: int = 0
 	for pl2: TowerModel.Placement in model.placements():
+		if pl2.def_id == "recycling_plant":
+			plant_upkeep += _fsim(pl2.def_id).upkeep_per_quarter  # the plant itself is not scaled
+			if planner.is_reachable_from_street(pl2):
+				plants += 1
+			continue
 		upkeep_total += _fsim(pl2.def_id).upkeep_per_quarter + model.shaft_upkeep(pl2)
+	var size_now: float = float(_last_census.get("total", 0))
+	upkeep_total = roundi(float(upkeep_total) * VisitModel.upkeep_mult(size_now, plants, config)) + plant_upkeep
 	var ledger: Ledger = settlement.close_quarter(quarter, rent_total, upkeep_total, model.take_construction_totals())
 	var owed: int = Settlement.amount_to_post(ledger)
 	if owed != 0:
@@ -478,8 +501,9 @@ func _count_roles() -> Dictionary:
 			"office_worker": workers += 1
 			"resident": residents += 1
 	var guests: int = _guests_booked_tonight()
-	return {"total": workers + residents + guests, "worker": workers, "resident": residents,
-			"guest": guests, "visitor": 0}
+	var visitors: int = roundi(config.visitor_pop_weight * float(_visitors_served_day))
+	return {"total": workers + residents + guests + visitors, "worker": workers, "resident": residents,
+			"guest": guests, "visitor": visitors}
 
 
 ## Hook for the hotel (Part A2): guests holding a booking tonight.
@@ -531,6 +555,13 @@ func _build_met_map(row: PrestigeConfig.Row) -> Dictionary:
 		present[pl.def_id] = true
 	if present.has("security_post") and not security_active():
 		present.erase("security_post")
+	for pl3: TowerModel.Placement in model.placements():
+		if (pl3.def_id == "clinic" or pl3.def_id == "recycling_plant") and not planner.is_reachable_from_street(pl3) \
+				and present.has(pl3.def_id):
+			present.erase(pl3.def_id)  # tier IV: placed and reachable (a second, reachable one restores it below)
+	for pl4: TowerModel.Placement in model.placements():
+		if (pl4.def_id == "clinic" or pl4.def_id == "recycling_plant") and planner.is_reachable_from_street(pl4):
+			present[pl4.def_id] = true
 	var out: Dictionary = {}
 	for b: String in row.build:
 		out[b] = present.has(b)
@@ -634,6 +665,9 @@ func _process_events(minute: int) -> void:
 
 
 func _dispatch(ev: Ev) -> void:
+	if ev.kind == EvKind.VISIT_ARRIVE:
+		_on_visit_arrive(ev)
+		return
 	var p: Person = person(ev.person_uid)
 	if p == null:
 		return
@@ -671,6 +705,9 @@ func _on_schedule(p: Person, label: String) -> void:
 		"lunch":
 			if p.loc == Person.Loc.HOME:
 				_lunch(p, t)
+		"visit_end":
+			if p.role == "visitor" and p.guest_phase == 2:
+				_visit_end(p, t)
 		"checkin":
 			if p.guest_phase == 1:
 				_guest_trip(p, t, true)
@@ -912,6 +949,8 @@ func _on_phase_end(p: Person, ev: Ev) -> void:
 	p.rest_rate_per_hour = _rest_rate(p)
 	if p.role == "guest":
 		_guest_done(p, ev.failed)
+	elif p.role == "visitor":
+		_visitor_done(p, ev.failed)
 	elif p.role == "staff":
 		_staff_done(p, ev.failed, float(_now))
 
@@ -973,6 +1012,8 @@ func _abort_trip(p: Person, t: float) -> void:
 	p.rest_rate_per_hour = _rest_rate(p)
 	if p.role == "guest":
 		_guest_done(p, true)
+	elif p.role == "visitor":
+		_visitor_done(p, true)
 	elif p.role == "staff":
 		_staff_done(p, true, t)
 
@@ -992,6 +1033,8 @@ func _remove_person(uid: int) -> void:
 			jf.cleaner_uid = 0
 			if jf.room == FacilityState.Room.CLEANING:
 				jf.room = FacilityState.Room.DIRTY
+	if p.role == "visitor":
+		_visitor_count -= 1
 	_persons.erase(uid)
 	person_removed.emit(uid)
 
@@ -1631,3 +1674,125 @@ func _on_cleaned(p: Person, ev: Ev) -> void:
 			p.loc = Person.Loc.OFFSITE
 		else:
 			_staff_go_home(p, float(_now))
+
+
+# --- visitors (spec m5 3.5, FV1) ------------------------------------------------------
+
+## Daily roll: decides every visit facility's visits and queues their arrival minutes.
+func _roll_visits(day: int) -> void:
+	var weekend: bool = config.is_weekend(day)
+	var size: float = float(_last_census.get("total", _count_roles()["total"]))
+	var spaces_total: int = 0
+	var fee_weighted: int = 0
+	for pl: TowerModel.Placement in model.placements():
+		var cs: FacilitySim = _fsim(pl.def_id)
+		if cs.spaces > 0 and planner.is_reachable_from_street(pl):
+			spaces_total += cs.spaces
+			fee_weighted += cs.spaces * cs.fee_per_visit
+	_park_mult = VisitModel.park_mult(spaces_total, config)
+	_park_fee = fee_weighted / spaces_total if spaces_total > 0 else 0
+	var mpd: int = config.minutes_per_day
+	for pl2: TowerModel.Placement in model.placements():
+		var fsim: FacilitySim = _fsim(pl2.def_id)
+		if not fsim.is_visit_facility():
+			continue
+		var fs: FacilityState = _state_for(pl2)
+		var vday: int = VisitModel.v_day(fsim, size, weekend, int(fs.grade), _park_mult, config)
+		for w: Dictionary in fsim.windows_for(weekend):
+			var n: int = VisitModel.window_visits(fsim, vday, w)
+			var from: int = int(w["from"])
+			var span: int = int(w["to"]) - from
+			for i: int in range(n):
+				var ev := Ev.new()
+				ev.kind = EvKind.VISIT_ARRIVE
+				ev.fac_uid = pl2.uid
+				_enqueue(day * mpd + from + SimHash.hash_range(config.rng_seed, pl2.uid, day * 1024 + i,
+						config.visit_jitter_slot, span), ev)
+			fs.wanted += n
+
+
+func _on_visit_arrive(ev: Ev) -> void:
+	var pl: TowerModel.Placement = _live.get(ev.fac_uid, null) as TowerModel.Placement
+	var fs: FacilityState = facility_state(ev.fac_uid)
+	if pl == null or fs == null:
+		return  # bulldozed before the visit
+	if _visitor_count >= config.visitors_max_concurrent:
+		if not ev.failed:
+			fs.visits_deferred += 1
+			ev.failed = true  # counted once
+		_enqueue(_now + 1, ev)
+		return
+	if not planner.is_reachable_from_street(pl):
+		fs.visits_lost += 1
+		return
+	var p := Person.new()
+	p.uid = _next_person_uid
+	_next_person_uid += 1
+	p.role = "visitor"
+	p.home_uid = pl.uid
+	p.home_floor = pl.cell.y
+	p.home_x = pl.cell.x + pl.width * 0.5
+	p.lane = p.uid % config.lane_count
+	p.loc = Person.Loc.OFFSITE
+	p.stress = 0.0
+	p.day_peak = 0.0
+	p.guest_phase = 1
+	p.rest_since = float(_now)
+	p.rest_rate_per_hour = _rest_rate(p)
+	_persons[p.uid] = p
+	_visitor_count += 1
+	person_spawned.emit(p.uid)
+	_street_trip(p, float(_now), true)
+	if p.trip == null:
+		_visitor_done(p, true)
+	model.set_population(_persons.size())
+
+
+## A visitor trip ended. Phase 1 (to the facility): dwell on success; phase 3 (back): leave.
+func _visitor_done(p: Person, failed: bool) -> void:
+	var fs: FacilityState = facility_state(p.home_uid)
+	if p.guest_phase == 1:
+		if failed:
+			if fs != null:
+				fs.visits_lost += 1
+		elif p.stress >= config.visit_giveup_threshold:
+			if fs != null:
+				fs.visits_gave_up += 1
+		else:
+			p.guest_phase = 2
+			p.loc = Person.Loc.OFFSITE  # inside the facility: not drawn
+			var ev := Ev.new()
+			ev.person_uid = p.uid
+			ev.label = "visit_end"
+			_enqueue(_now + maxi(1, _fsim(fs.def_id).dwell_min), ev)
+			return
+	_visitor_leave(p, fs)
+
+
+## Dwell over: income, relief, then the walk back.
+func _visit_end(p: Person, t: float) -> void:
+	var fs: FacilityState = facility_state(p.home_uid)
+	if fs == null:
+		return
+	var fsim: FacilitySim = _fsim(fs.def_id)
+	fs.visits_served += 1
+	_visitors_served_day += 1
+	settlement.record_visit_sale(fsim.price_per_visit)  # rent_level_mult 1.0 until A4
+	_park_acc += (1.0 - 1.0 / _park_mult) * float(_park_fee)
+	if _park_acc >= 1.0:
+		var whole: int = floori(_park_acc)
+		settlement.record_parking_fee(whole)
+		_park_acc -= float(whole)
+	p.stress = stress.clamp_stress(p.stress - fsim.relief)
+	p.guest_phase = 3
+	_street_trip(p, t, false)
+	if p.trip == null:
+		_visitor_done(p, true)
+
+
+func _visitor_leave(p: Person, fs: FacilityState) -> void:
+	if fs != null:
+		fs.samples += 1
+		fs.peak_sum += p.day_peak
+	_remove_person(p.uid)
+	model.set_population(_persons.size())

@@ -60,6 +60,21 @@ static func evaluate_hotel(fs: FacilityState, cfg: SimConfig) -> FacilityState.G
 	return grade_for_score(fs.last_score, cfg)
 
 
+## Visit facility grade (spec m5 3.5): A = mean daily peak stress of its visitors, service = served /
+## wanted visits; grey below min_samples_visits wanted visits this quarter.
+static func evaluate_visit(fs: FacilityState, cfg: SimConfig) -> FacilityState.Grade:
+	if fs.wanted < cfg.min_samples_visits:
+		fs.last_score = 0.0
+		fs.last_stress_avg = 0.0
+		fs.last_service = 0.0
+		return FacilityState.Grade.GREY
+	var avg: float = fs.peak_sum / fs.samples if fs.samples > 0 else 0.0
+	fs.last_stress_avg = avg
+	fs.last_service = float(fs.visits_served) / float(fs.wanted)
+	fs.last_score = score(avg, fs.visits_served, fs.wanted, cfg)
+	return grade_for_score(fs.last_score, cfg)
+
+
 ## Updates the red streak for a grade (+1 red, reset on green/amber, unchanged on grey).
 ## Returns true when the streak reached red_quarters_to_leave.
 static func apply_streak(fs: FacilityState, grade: FacilityState.Grade, cfg: SimConfig) -> bool:

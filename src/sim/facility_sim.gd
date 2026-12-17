@@ -20,6 +20,16 @@ var upkeep_per_car_per_quarter: int = 0
 var speed_mult: float = 1.0  ## shafts: car speed factor (express 3.0)
 var car_capacity: int = 0  ## shafts: riders per car, 0 = the lifts.car_capacity default
 var default_depart_wait_s: int = -1  ## shafts: door hold default, -1 = the lifts default
+var group: String = ""  ## Neighbour/visit group id
+var visit_seats: int = 0  ## Visit facilities: seats per sitting (cap_w)
+var dwell_min: int = 0
+var relief: float = 0.0  ## Stress taken off a served visitor
+var v_day: int = 0  ## Visits per day at pull 1.0
+var weekend_mult: float = 1.0
+var windows: Array[Dictionary] = []  ## Weekday windows {from, to, weight}
+var weekend_windows: Array[Dictionary] = []  ## Empty = the weekday windows
+var spaces: int = 0  ## Car park
+var fee_per_visit: int = 0  ## Car park
 var stop_floor_kind: Array[String] = []  ## shafts: structure ids a stop floor must have under all cells, empty = any
 
 
@@ -43,6 +53,18 @@ static func from_dict(d: Dictionary) -> FacilitySim:
 	s.speed_mult = float(d.get("speed_mult", 1.0))
 	s.car_capacity = int(d.get("car_capacity", 0))
 	s.default_depart_wait_s = int(d.get("default_depart_wait_s", -1))
+	s.group = str(d.get("group", ""))
+	s.visit_seats = int(d.get("visit_seats", 0))
+	s.dwell_min = int(d.get("dwell_min", 0))
+	s.relief = float(d.get("relief", 0.0))
+	s.v_day = int(d.get("v_day", 0))
+	s.weekend_mult = float(d.get("weekend_mult", 1.0))
+	s.spaces = int(d.get("spaces", 0))
+	s.fee_per_visit = int(d.get("fee_per_visit", 0))
+	for w: Variant in d.get("windows", []):
+		s.windows.append(w as Dictionary)
+	for w2: Variant in d.get("weekend_windows", []):
+		s.weekend_windows.append(w2 as Dictionary)
 	for k: Variant in d.get("stop_floor_kind", []):
 		s.stop_floor_kind.append(str(k))
 	return s
@@ -63,6 +85,16 @@ func has_tenants() -> bool:
 ## True for hotel rooms (guests come from bookings, not tenancy).
 func is_hotel() -> bool:
 	return role == "guest" and price_per_night > 0
+
+
+## True for visit facilities (bistro, boutique, event hall, cinema, clinic): external visitors.
+func is_visit_facility() -> bool:
+	return v_day > 0 and dwell_min > 0 and not windows.is_empty()
+
+
+## Windows of the day type (weekend falls back to the weekday windows).
+func windows_for(weekend: bool) -> Array[Dictionary]:
+	return weekend_windows if weekend and not weekend_windows.is_empty() else windows
 
 
 ## True when the facility serves lunch.
