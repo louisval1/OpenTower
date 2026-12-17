@@ -107,6 +107,20 @@ static func seat_x(x: float, origin_cell_x: int, width_cells: int, anchors: Pack
 	return float(origin_cell_x) + px / float(TowerGrid.CELL_W)
 
 
+## Anchor index for the `rank`-th seated person (ordered by uid) of a placement: a per-room base offset plus
+## the rank, so up to `anchor_count` people take distinct chairs and only the overflow shares. 0 when no anchors.
+static func seat_index(rank: int, placement_uid: int, anchor_count: int) -> int:
+	if anchor_count <= 0:
+		return 0
+	return (SimHash.mix32(placement_uid) % anchor_count + maxi(rank, 0)) % anchor_count
+
+
+## Drawn x (cells) of anchor `index` in a room at `origin_cell_x` that is `width_cells` wide.
+static func seat_x_at(origin_cell_x: int, width_cells: int, anchors: PackedFloat32Array, index: int) -> float:
+	var px: float = clampf(anchors[index % anchors.size()], 0.0, float(width_cells * TowerGrid.CELL_W))
+	return float(origin_cell_x) + px / float(TowerGrid.CELL_W)
+
+
 ## Number of variants for a facility id (0 = none listed).
 func count(def_id: String) -> int:
 	return (_names.get(def_id, []) as Array).size()
