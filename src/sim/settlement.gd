@@ -53,6 +53,18 @@ static func amount_to_post(ledger: Ledger) -> int:
 	return ledger.net() - ledger.apartment_sales
 
 
+func record_event_cost(amount: int) -> void:
+	current.event_costs += amount
+
+
+func record_event_loss(amount: int) -> void:
+	current.event_losses += amount
+
+
+func record_event_bonus(amount: int) -> void:
+	current.event_bonus += amount
+
+
 func record_grant(amount: int) -> void:
 	current.grants += amount
 

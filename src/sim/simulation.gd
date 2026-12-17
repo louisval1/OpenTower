@@ -21,6 +21,10 @@ signal person_spawned(uid: int)
 signal person_removed(uid: int)
 signal speed_changed(speed: int)  ## The clock speed changed (0 = paused).
 signal reachability_changed(uid: int, reachable: bool)  ## A facility gained or lost its public route from the lobby (checked on tower edits and every REACH_TICK_MINUTES).
+signal event_started(record: EventRecord)  ## An event began (warning phase).
+signal event_phase_changed(record: EventRecord, old_phase: int, new_phase: int)  ## EventRecord.Phase values.
+signal event_ended(record: EventRecord)  ## An event ended; `record.outcome` is handled, lost or found.
+signal problem_feed_changed  ## The problem feed changed (UI redraw).
 signal lift_event(event: LiftEvent)  ## Every lift event, after the Simulation handled it (stats, tests, view effects).
 
 enum EvKind { SCHEDULE, LEG_START, LEG_END, PHASE_END, SERVED, CLEANED, VISIT_ARRIVE }
@@ -96,6 +100,10 @@ var prestige: PrestigeConfig  ## Tier data; a config without rows disables the t
 var tier_state: TierState = TierState.new()
 var neighbours: NeighbourModel = NeighbourModel.new()  ## Matrix and FN1/FN2 (spec m5 3.8); tests may replace it.
 var rent_levels: RentLevels = RentLevels.new()  ## Level table (spec m5 3.9).
+var event_config: EventConfig  ## events.json numbers (spec m6).
+var events: EventDirector  ## Event framework; read-only for the UI (use queries and orders only).
+var problem_feed: ProblemFeed = ProblemFeed.new()  ## Ranked attention list (read-only for the UI).
+var event_log: EventLog = EventLog.new()
 
 var _persons: Dictionary = {}  ## uid -> Person (insertion order = ascending uid)
 const VIEW_SPAN_UNKNOWN := Vector2i(-(1 << 30), 1 << 30)
@@ -139,6 +147,15 @@ func _init(p_model: TowerModel, p_config: SimConfig, p_prestige: PrestigeConfig 
 	clock = SimClock.new(config)
 	neighbours = NeighbourModel.load_default()
 	rent_levels = RentLevels.load_default()
+	event_config = EventConfig.load_default()
+	problem_feed.capacity = event_config.feed_capacity
+	problem_feed.snooze_minutes = event_config.snooze_game_hours * 60
+	event_log.capacity = event_config.log_capacity
+	events = EventDirector.new(event_config, config.rng_seed, config.days_per_quarter, problem_feed, event_log)
+	events.event_started.connect(func(r: EventRecord) -> void: event_started.emit(r))
+	events.event_phase_changed.connect(func(r: EventRecord, o: int, n: int) -> void: event_phase_changed.emit(r, o, n))
+	events.event_ended.connect(func(r: EventRecord) -> void: event_ended.emit(r))
+	problem_feed.changed.connect(func() -> void: problem_feed_changed.emit())
 	lifts = LiftSystem.new(model, config)
 	lifts.peak_windows = prestige.peak_windows
 	planner = RoutePlanner.new(model, config, lifts)
@@ -187,6 +204,7 @@ func step_minute() -> void:
 		_shift_end(float(_now))
 	if prestige.loaded and mod == prestige.census_minute:
 		_take_census(day)
+	events.tick(self, _now)
 	_process_events(_now)
 	if _in_shift(mod):
 		_dispatch_cleaners(float(_now))
@@ -2191,7 +2209,8 @@ func to_dict() -> Dictionary:
 			"tier_state": tier_state.to_dict(), "now": _now,
 			"census_days": _census_days_to_array(), "last_census": _census_to_dict(_last_census),
 			"pending_grant": _pending_grant, "last_content": [_last_content.x, _last_content.y],
-			"enq_floor": _enq_floor,
+			"enq_floor": _enq_floor, "events": events.to_dict(), "event_log": event_log.to_dict(),
+			"problem_feed": problem_feed.to_dict(),
 			"people": _people_to_dict(), "lifts": _lifts_to_dict(), "facilities": _facilities_to_dict()}
 
 
@@ -2217,12 +2236,24 @@ func load_dict(d: Dictionary) -> bool:
 		days.append(_census_to_dict(row))
 	if not (d["last_census"] as Dictionary).is_empty() and not _census_valid(d["last_census"]):
 		return false
+	for key: String in ["events", "event_log", "problem_feed"]:  # optional: saves from before M6 have none
+		if d.has(key) and not (d[key] is Dictionary):
+			return false
+	var ev_backup: Dictionary = {"events": events.to_dict(), "event_log": event_log.to_dict(),
+			"problem_feed": problem_feed.to_dict()}
 	var backup: Dictionary = {"clock": clock.to_dict(), "settlement": settlement.to_dict(),
 			"tier_state": tier_state.to_dict(), "people": _people_to_dict(),
 			"lifts": _lifts_to_dict(), "facilities": _facilities_to_dict()}
 	var ok: bool = clock.load_dict(d["clock"]) and settlement.load_dict(d["settlement"]) \
 			and tier_state.load_dict(d["tier_state"]) and _people_load_dict(d["people"]) \
 			and _lifts_load_dict(d["lifts"]) and _facilities_load_dict(d["facilities"])
+	if ok and d.has("events"):
+		ok = events.load_dict(d["events"]) and event_log.load_dict(d.get("event_log", {"rows": []})) \
+				and problem_feed.load_dict(d.get("problem_feed", {"entries": []}))
+		if not ok:
+			events.load_dict(ev_backup["events"])
+			event_log.load_dict(ev_backup["event_log"])
+			problem_feed.load_dict(ev_backup["problem_feed"])
 	if not ok:
 		clock.load_dict(backup["clock"])
 		settlement.load_dict(backup["settlement"])
