@@ -89,27 +89,36 @@ func save_to_slot(slot_id: String, slot_name: String = "") -> Result:
 ## Writes the oldest autosave slot (a missing one first). Returns an Result.
 func autosave() -> Result:
 	_prune_autosaves()
+	return _write_slot(_pick_autosave_slot(), tower_name)
+
+
+## Slot id of the oldest autosave (a missing one first).
+func _pick_autosave_slot() -> String:
 	var pick: String = AUTO_PREFIX + "1"
 	var oldest: int = 1 << 62
 	for i: int in range(1, autosave_slots + 1):
 		var id: String = AUTO_PREFIX + str(i)
 		var meta: Dictionary = _read_meta(id)
 		if meta.is_empty():
-			pick = id
-			break
+			return id
 		var t: int = int(meta.get("saved_at", 0))
 		if t < oldest:
 			oldest = t
 			pick = id
-	return _write_slot(pick, tower_name)
+	return pick
 
 
 ## Call when a quarterly settlement completes with its running quarter number (1-based);
 ## saves when the interval says it is due. Returns OK, SKIPPED or a write error.
 func on_quarter_settled(quarter_index: int) -> Result:
-	if autosave_interval <= 0 or quarter_index % autosave_interval != 0:
+	if not is_autosave_due(quarter_index):
 		return Result.SKIPPED
 	return autosave()
+
+
+## True when the interval setting says an autosave is due after the 1-based quarter `quarter_index`.
+func is_autosave_due(quarter_index: int) -> bool:
+	return autosave_interval > 0 and quarter_index % autosave_interval == 0
 
 
 ## Metadata for every readable-or-not file, newest first, without applying any state.
@@ -236,11 +245,16 @@ func _clean_name(n: String) -> String:
 func _write_slot(id: String, display_name: String) -> Result:
 	if _sections.is_empty():
 		return Result.NO_SECTIONS
+	return _write_file(id, _snapshot(display_name))
+
+
+## Builds the full save document (calls every section's to_dict).
+func _snapshot(display_name: String) -> Dictionary:
 	var state: Dictionary = {}
 	for key: String in _section_order:
 		state[key] = _sections[key].to_dict()
 	var summary: Dictionary = _summary()
-	var data: Dictionary = {
+	return {
 		"save_version": current_version,
 		"game_version": game_version,
 		"saved_at": int(time_provider.call()),
@@ -250,7 +264,56 @@ func _write_slot(id: String, display_name: String) -> Result:
 		"thumbnail": str(thumbnail_provider.call()) if thumbnail_provider.is_valid() else "",
 		"state": state,
 	}
-	return _write_file(id, data)
+
+
+## Starts an autosave that is written in time slices: the state is captured now, then call
+## `step(budget_usec)` on the returned job every frame until it returns true; `job.result` holds the
+## Result. Same slot choice and file contents as `autosave()`. Null when there are no sections.
+func begin_autosave_job() -> SaveJob:
+	if _sections.is_empty():
+		return null
+	_prune_autosaves()
+	var pick: String = _pick_autosave_slot()
+	var job := SaveJob.new()
+	job.system = self
+	job.slot_id = pick
+	job.start(_snapshot(tower_name))
+	return job
+
+
+## One time-sliced save (see `begin_autosave_job`).
+class SaveJob extends RefCounted:
+	var system: SaveSystem
+	var slot_id: String = ""
+	var result: Result = Result.OK
+	var _file: FileAccess
+	var _tmp: String = ""
+	var _json: IncrementalJson
+
+	func start(data: Dictionary) -> void:
+		if DirAccess.make_dir_recursive_absolute(system.base_dir) != OK:
+			result = Result.WRITE_FAILED
+			return
+		_tmp = system._path(slot_id) + ".tmp"
+		_file = FileAccess.open(_tmp, FileAccess.WRITE)
+		if _file == null:
+			result = Result.WRITE_FAILED
+			return
+		_json = IncrementalJson.new(data, _file.store_string)
+
+	## Encodes and writes for about `budget_usec`. Returns true when the job is over (check `result`).
+	func step(budget_usec: int) -> bool:
+		if _json == null:
+			return true
+		if not _json.step(budget_usec):
+			return false
+		var ok: bool = _file.get_error() == OK
+		_file.close()
+		_json = null
+		result = system._commit_tmp(slot_id, _tmp) if ok else Result.WRITE_FAILED
+		if not ok:
+			DirAccess.remove_absolute(_tmp)
+		return true
 
 
 func _summary() -> Dictionary:
@@ -278,6 +341,11 @@ func _write_file(id: String, data: Dictionary) -> Result:
 	if not ok:
 		DirAccess.remove_absolute(tmp)
 		return Result.WRITE_FAILED
+	return _commit_tmp(id, tmp)
+
+
+## Moves a finished temp file over the slot file.
+func _commit_tmp(id: String, tmp: String) -> Result:
 	if DirAccess.rename_absolute(tmp, _path(id)) != OK:
 		DirAccess.remove_absolute(_path(id))
 		if DirAccess.rename_absolute(tmp, _path(id)) != OK:

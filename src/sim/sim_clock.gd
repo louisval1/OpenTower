@@ -40,6 +40,12 @@ func advance(real_delta: float) -> int:
 	return steps
 
 
+## Hands `steps` unrun minute steps back to the clock (a frame ran out of time budget); they are
+## re-issued by later advance() calls. The backlog is bounded by max_steps_per_frame.
+func defer_steps(steps: int) -> void:
+	_acc = minf(_acc + float(maxi(steps, 0)), float(config.max_steps_per_frame))
+
+
 ## Advances one game minute. Returns true when the new minute is a quarter boundary.
 func step() -> bool:
 	minute += 1
@@ -54,7 +60,7 @@ func is_quarter_boundary(m: int) -> bool:
 
 ## Smooth time for rendering: whole minutes plus the unstepped fraction.
 func time_minutes() -> float:
-	return float(minute) + _acc
+	return float(minute) + minf(_acc, 1.0)
 
 
 func day() -> int:
@@ -86,7 +92,8 @@ func time_text() -> String:
 
 ## Save state as JSON-safe data: {minute, speed, acc}.
 func to_dict() -> Dictionary:
-	return {"minute": minute, "speed": speed, "acc": _acc}
+	# The deferred-step backlog (acc >= 1) is pacing only and is not saved; load_dict requires acc in [0, 1).
+	return {"minute": minute, "speed": speed, "acc": fposmod(_acc, 1.0)}
 
 
 ## Restores `to_dict()` data. Returns false and changes nothing on malformed data

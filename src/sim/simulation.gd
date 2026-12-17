@@ -86,6 +86,10 @@ class Run extends RefCounted:
 	var back: RoutePlanner.Route = null
 	var staff: bool = false  ## Planned with the staff graph (stairs and staff shafts).
 
+## Per-frame wall-clock budget for advance(), ms; 0 = unlimited (default, so tests are timing independent).
+## The game view sets it from `config.frame_budget_ms`.
+var frame_budget_ms: float = 0.0
+
 const _OPEN_END: float = 1.0e9  ## t1 of a lift segment whose end is not known yet.
 const _MAX_REPLANS: int = 3
 const REACH_TICK_MINUTES: int = 15  ## Coarse refresh period of the per-facility reachable flag.
@@ -288,10 +292,18 @@ func _on_basement_floor_built(floor_index: int) -> void:
 # --- public API ------------------------------------------------------------------------
 
 ## Frame driver: converts real seconds to minute steps (capped) and runs them. Returns steps run.
+## With `frame_budget_ms` > 0 a frame stops stepping once that much wall time is spent (at least one
+## step always runs) and carries the remaining steps to the next frame, so fast speeds slow down
+## instead of producing one very long frame. Step results do not depend on how steps are grouped.
 func advance(real_delta: float) -> int:
 	var steps: int = clock.advance(real_delta)
+	var budget_usec: int = int(frame_budget_ms * 1000.0)
+	var t0: int = Time.get_ticks_usec() if budget_usec > 0 else 0
 	for i: int in range(steps):
 		step_minute()
+		if budget_usec > 0 and i < steps - 1 and Time.get_ticks_usec() - t0 >= budget_usec:
+			clock.defer_steps(steps - i - 1)
+			return i + 1
 	return steps
 
 
