@@ -507,13 +507,21 @@ func _move_in(pl: TowerModel.Placement, fs: FacilityState, fsim: FacilitySim) ->
 		person_spawned.emit(p.uid)
 
 
-func _vacate(fs: FacilityState, day: int) -> void:
+## Re-let delay in days after tenants leave: round(relet_days / demand(level)) (spec m5 3.9; low rent re-lets faster).
+## Normal is unchanged. Apartments sell once at move-in, so their rent level only affects sale price.
+func relet_delay_days(uid: int) -> int:
+	if uid < 0:
+		return config.relet_days
+	return roundi(float(config.relet_days) / maxf(rent_demand(uid), 0.01))
+
+
+func _vacate(fs: FacilityState, day: int, placement_uid: int = -1) -> void:
 	for uid: int in fs.tenants.duplicate():
 		_remove_person(uid)
 	fs.tenants.clear()
 	fs.occupied = false
 	fs.vacancy = FacilityState.Vacancy.RELET_WAIT
-	fs.relet_day = day + config.relet_days
+	fs.relet_day = day + relet_delay_days(placement_uid)
 	fs.red_streak = 0
 	fs.grade = FacilityState.Grade.GREY
 	model.set_population(_persons.size())
@@ -568,7 +576,7 @@ func _settle_quarter(day: int) -> void:
 		model.credit(owed)
 	ledger.closing_funds = model.funds
 	for fs3: FacilityState in leavers:
-		_vacate(fs3, day)
+		_vacate(fs3, day, fs3.uid)
 	_last_content = Vector2i(green, rated)
 	_tier_check(quarter)
 	_census_days.clear()

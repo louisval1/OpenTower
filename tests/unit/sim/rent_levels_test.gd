@@ -145,3 +145,17 @@ func test_stress_monotonic_by_level_on_later_days() -> void:
 			var high: float = _tenant_stress_at("high", day, hour)
 			assert_bool(low <= normal and normal < high).override_failure_message(
 				"day %d %02d:00 low=%s normal=%s high=%s" % [day, hour, low, normal, high]).is_true()
+
+
+func test_relet_delay_by_level() -> void:
+	var m: TowerModel = NeighbourFixtures.tower(1)
+	var office: int = NeighbourFixtures.put(m, "office", 40, 1)
+	var sim: Simulation = NeighbourFixtures.sim(m)
+	sim.config.relet_days = 10
+	assert_int(sim.relet_delay_days(office)).is_equal(10)  # normal unchanged
+	sim.set_rent_level(office, "low")
+	assert_int(sim.relet_delay_days(office)).is_equal(9)  # round(10 / 1.15)
+	sim.set_rent_level(office, "high")
+	assert_int(sim.relet_delay_days(office)).is_equal(13)  # round(10 / 0.8) = 12.5 -> 13
+	sim.config.relet_days = 0
+	assert_int(sim.relet_delay_days(office)).is_equal(0)
