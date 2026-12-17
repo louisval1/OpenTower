@@ -223,7 +223,8 @@ func fast_forward() -> int:
 		# No per-press cap in the data: a minute stop is a finite distance, so go all the way to it.
 		limit = int(_target["minute"]) - int(_sim.clock.minute)
 	var stepped: int = 0
-	while stepped < limit and not bool(_target["hit"]):
+	# The step may complete mid-loop (a settlement satisfies its trigger), which clears _target.
+	while stepped < limit and not _target.is_empty() and not bool(_target["hit"]):
 		_sim.step_minute()
 		stepped += 1
 	return stepped
@@ -232,12 +233,19 @@ func fast_forward() -> int:
 # --- 5 / 10 funds floor ----------------------------------------------------------------------
 
 func _on_step_left(id: String, _reason: String = "") -> void:
+	# A step whose trigger completes on its stop minute (T07 `noqueue`) can leave before this stager's own
+	# minute handler runs; the run_until pause at that stop still happens, once.
+	if not _target.is_empty() and not bool(_target["hit"]) and int(_target["minute"]) >= 0 \
+			and _sim != null and int(_sim.clock.minute) >= int(_target["minute"]):
+		_reach_target()
 	_target = {}
 	_window_armed = false
 	if probe != null and str(_cfg.step(id).get("on_end_sample", "")) == "wait_baseline":
 		probe.sample_wait_baseline()  # T07's peak window is measured: the T08 comparison base
 	if id != _last_step_id:  # the hand-over card is not a build step
 		check_funds_floor(id)
+	else:
+		top_up_handover()
 
 
 ## Spec 5: below `tutorial_funds_floor` the script grants `tutorial_regrant_amount` through a
@@ -263,6 +271,23 @@ func check_funds_floor(step_id: String) -> bool:
 		_default_grant(amount)
 	scripted_log.append({"kind": "grant", "scripted": true, "line": GRANT_LINE, "amount": amount, "step": step_id})
 	funds_regranted.emit(amount, step_id)
+	return true
+
+
+## Spec T15: the player takes the tower over with at least `handover_min_funds`; the difference is posted
+## as a `tutorial_grant` line (not counted against the re-grant cap). Returns true when a grant was posted.
+func top_up_handover() -> bool:
+	if _model == null:
+		return false
+	var missing: int = int(_cfg.globals.get("handover_min_funds", 0)) - _model.funds
+	if missing <= 0:
+		return false
+	if grant_sink.is_valid():
+		grant_sink.call(missing, GRANT_LINE)
+	else:
+		_default_grant(missing)
+	scripted_log.append({"kind": "grant", "scripted": true, "line": GRANT_LINE, "amount": missing, "step": _last_step_id})
+	funds_regranted.emit(missing, _last_step_id)
 	return true
 
 
