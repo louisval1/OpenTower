@@ -123,6 +123,10 @@ var _moving: Dictionary = {}  ## uid -> Vector2i(min floor, max floor) of the tr
 var _home_by_floor: Dictionary = {}  ## home floor -> Array of uids (view index, rebuilt when dirty)
 var _floor_index_dirty: bool = true
 var _states: Dictionary = {}  ## placement uid -> FacilityState
+var _state_keys: Array[int] = []  ## sorted keys of _states (cache for the cleaner dispatch)
+var _state_keys_dirty: bool = true
+var _staff: Array[Person] = []  ## staff people in uid order (cache for the cleaner dispatch)
+var _staff_key: Vector2i = Vector2i(-1, -1)  ## (_persons.size(), _next_person_uid) the cache was built for
 var _live: Dictionary = {}  ## placement uid -> TowerModel.Placement
 var _stairs_pools: Dictionary = {}
 var _seat_pools: Dictionary = {}
@@ -248,6 +252,7 @@ func sync_with_model() -> void:
 	for uid: int in _sorted_keys(_states):
 		if not _live.has(uid):
 			_states.erase(uid)
+			_state_keys_dirty = true
 			_stairs_pools.erase(uid)
 			_seat_pools.erase(uid)
 	for uid: int in _persons.keys():
@@ -1262,6 +1267,7 @@ func _state_for(pl: TowerModel.Placement) -> FacilityState:
 		fs.uid = pl.uid
 		fs.def_id = pl.def_id
 		_states[pl.uid] = fs
+		_state_keys_dirty = true
 	return fs
 
 
@@ -1986,15 +1992,24 @@ func _staff_trip(p: Person, route: RoutePlanner.Route, t: float, phase: int) -> 
 ## Each shift minute: idle cleaners (uid order) take the nearest unassigned dirty room (floor distance,
 ## then x distance, then room uid) that a staff route reaches; with no job they walk home.
 func _dispatch_cleaners(t: float) -> void:
+	if _staff_key != Vector2i(_persons.size(), _next_person_uid):
+		_staff_key = Vector2i(_persons.size(), _next_person_uid)
+		_staff.clear()
+		for uid: int in _persons:
+			var sp: Person = _persons[uid] as Person
+			if sp.role == "staff":
+				_staff.append(sp)
 	var idle: Array[Person] = []
-	for uid: int in _persons:
-		var p: Person = _persons[uid] as Person
-		if p.role == "staff" and p.trip == null and p.job_phase == 0 and p.loc == Person.Loc.HOME:
+	for p: Person in _staff:
+		if p.trip == null and p.job_phase == 0 and p.loc == Person.Loc.HOME:
 			idle.append(p)
 	if idle.is_empty():
 		return
+	if _state_keys_dirty:
+		_state_keys = _sorted_keys(_states)
+		_state_keys_dirty = false
 	var dirty: Array[FacilityState] = []
-	for uid: int in _sorted_keys(_states):
+	for uid: int in _state_keys:
 		var fs: FacilityState = _states[uid] as FacilityState
 		if fs.room == FacilityState.Room.DIRTY and fs.cleaner_uid == 0 and _live.has(uid):
 			fs.unservable = true
@@ -2788,6 +2803,7 @@ func _people_load_dict(d: Dictionary) -> bool:
 	if not new_crowd.load_dict(d["crowd"] as Dictionary):
 		return false
 	_persons = new_persons
+	_staff_key = Vector2i(-1, -1)
 	_floor_index_dirty = true
 	_queue = new_queue
 	_next_person_uid = int(d["next_person_uid"])
@@ -2846,6 +2862,7 @@ func _facilities_load_dict(d: Dictionary) -> bool:
 				return false
 			pools[i][int(row2[0])] = pool
 	_states = new_states
+	_state_keys_dirty = true
 	_stairs_pools = pools[0]
 	_seat_pools = pools[1]
 	_live.clear()
