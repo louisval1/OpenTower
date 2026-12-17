@@ -116,7 +116,11 @@ func is_running() -> bool:
 
 func _process(delta: float) -> void:
 	# Unpaused real seconds with no relevant input drive the hint ladder (the layer ticks the controller).
-	if is_running() and _sim != null and _sim.speed() > 0:
+	# A `paused` step holds the sim at speed 0 while the player builds, so its idle time counts too (TP-8).
+	if not is_running():
+		return
+	var paused_step: bool = str(config.step(controller.current_step()).get("pause", "")) == "paused"
+	if paused_step or (_sim != null and _sim.speed() > 0):
 		layer.note_idle(delta)
 
 
