@@ -7,6 +7,7 @@ const OFFICE: String = "office"
 const BAR: String = "snack_bar"
 const SECURITY: String = "security_post"
 const CREW: String = "cleaning_crew"
+const SUITE: String = "penthouse_critic"
 
 
 func id() -> String:
@@ -123,3 +124,55 @@ func _guest_rooms(s: BalanceSession) -> int:
 func _crew_step(s: BalanceSession) -> bool:
 	var want: int = BalanceRules.crews_wanted(s.count("penthouse_critic"), _guest_rooms(s), int(s.cfg["rooms_per_crew"]))
 	return s.count(CREW) < want and s.place_anywhere(CREW)
+
+
+## Critic Suite (run-008): built once the last settled Size is >= `critic_size_frac` x the tier size, so it is clean
+## and vacant at the first eligible quarter-start check. It sits on a low floor (<= `critic_max_floor`) beside its
+## cleaning crew, which is built first (a visited suite is DIRTY and only a crew cleans it). With no low slot the
+## suite waits until Size reaches the tier size, then goes anywhere.
+func _critic_step(s: BalanceSession, tier_size: float) -> bool:
+	if not _size_near(s, tier_size):
+		return false
+	var cap: int = mini(int(s.cfg.get("critic_max_floor", 20)), s.working_floor)
+	if s.count(CREW) == 0:
+		var cf: int = _low_floor_for_both(s, cap)
+		if cf < 0:
+			cf = _low_floor_with(s, CREW, cap)
+		if cf >= 0:
+			return s.place(CREW, Vector2i(s.find_slot(CREW, cf), cf))
+		return s.place_anywhere(CREW)
+	for f: int in range(1, cap + 1):
+		var x: int = s.find_slot(SUITE, f)
+		if x >= 0:
+			return s.place(SUITE, Vector2i(x, f))
+	if _last_size(s) >= tier_size:
+		return s.place_anywhere(SUITE)
+	return false
+
+
+func _last_size(s: BalanceSession) -> float:
+	var hist: Array = s.sim.tier_state.history
+	return float((hist.back() as Dictionary).get("size", 0.0)) if not hist.is_empty() else 0.0
+
+
+func _size_near(s: BalanceSession, tier_size: float) -> bool:
+	return _last_size(s) >= float(s.cfg.get("critic_size_frac", 0.85)) * tier_size
+
+
+func _low_floor_with(s: BalanceSession, id: String, cap: int) -> int:
+	for f: int in range(1, cap + 1):
+		if s.find_slot(id, f) >= 0:
+			return f
+	return -1
+
+
+## Lowest floor <= cap with disjoint free slots for the crew and the suite (so both fit on one floor).
+func _low_floor_for_both(s: BalanceSession, cap: int) -> int:
+	var wc: int = s.model.catalog.get_def(CREW).width
+	var ws: int = s.model.catalog.get_def(SUITE).width
+	for f: int in range(1, cap + 1):
+		var xc: int = s.find_slot(CREW, f)
+		var xs: int = s.find_slot(SUITE, f)
+		if xc >= 0 and xs >= 0 and (xs + ws <= xc or xc + wc <= xs):
+			return f
+	return -1

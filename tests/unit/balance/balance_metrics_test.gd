@@ -4,12 +4,13 @@ extends GdUnitTestSuite
 const IDS: Array[String] = ["office", "apartment"]
 
 
-func test_columns_start_with_spec_fields_and_end_with_bot_counters() -> void:
+func test_columns_start_with_spec_fields_and_end_with_bot_counters_then_critic_columns() -> void:
 	var cols: Array[String] = BalanceMetrics.columns(IDS)
 	assert_str(cols[0]).is_equal("q")
 	assert_bool(cols.has("size_gate")).is_true()
 	assert_bool(cols.has("lift_wait_max_s")).is_true()
-	assert_str(cols[cols.size() - 1]).is_equal("actions")
+	assert_str(cols[cols.size() - 1]).is_equal("dirty_count")
+	assert_int(cols.find("critic_floor")).is_equal(cols.find("actions") + 1)
 
 
 func test_facility_columns_are_sorted_after_fixed_fields() -> void:
