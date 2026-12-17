@@ -1,6 +1,6 @@
 # AR-016: Glossy 3D Lobby run (seamless ground lobby)
 
-- **Status:** requested
+- **Status:** in progress
 - **Why:** playtest feedback (Tsuda, 2026-12-17): the lobby reads as separate tiles and pieces. It must be ONE continuous, seamless, real lobby with signage, advertisements and varied art along its length, not a repeated pattern. It is the first thing the player sees: make it grand.
 - **Intended use:** the ground-floor `lobby` structure, drawn as a run like the sky lobby: left endcap, a sequence of 512 x 256 tiles, mirrored right endcap. The game picks tiles per position (never the same tile twice in a row) so the run reads as a varied hall. Glossy 3D style (design/art-bible.md), same rules as AR-005: interior cutaway, straight-on orthographic, 64 px/m, key light upper left, fully opaque PNG, slab band at the bottom 32 px, 110 px walking band clear (nothing tall on the floor in front of the wall except low planters and benches), no people.
 - **Seamless rule (most important):** every tile has the IDENTICAL left and right edge columns: same marble floor pattern phase, same skirting height, same wall panel colour and wainscot line, same ceiling cove and light strip height, same ceiling-to-wall transition. Draw a continuous architectural frame (cove, wainscot, floor) across the tile and put the content (art, signs, desks) inside the tile, never cut by an edge, so any tile can sit next to any other tile (including itself) with no visible seam. Check by pasting each tile next to every other tile and next to itself.
