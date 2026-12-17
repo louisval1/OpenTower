@@ -182,6 +182,11 @@ func _finish_drag() -> void:
 	_dragging = false
 	if tool == Tool.PLACE:
 		var def := catalog.get_def(def_id)
+		if _is_sky_run(def):
+			var rs: TowerModel.Result = model.place_sky_run(def_id, cells)
+			_report_place(def, rs, cells.size() if rs == TowerModel.Result.OK else 0)
+			_refresh_preview()
+			return
 		var n := model.place_many(def_id, cells)
 		var first := model.check_place(def_id, cells[0]) if n == 0 and not cells.is_empty() else TowerModel.Result.OK
 		_report_place(def, first, n)
@@ -189,6 +194,11 @@ func _finish_drag() -> void:
 		var first := model.bulldoze_many(cells)
 		status_changed.emit("Removed %d item(s)." % first if first > 0 else TowerModel.result_text(TowerModel.Result.NOTHING_THERE))
 	_refresh_preview()
+
+
+## True for drag-sized sky lobby runs (placed all-or-nothing via `TowerModel.place_sky_run`).
+func _is_sky_run(def: FacilityDef) -> bool:
+	return def != null and def.is_structure() and def.floors == "sky"
 
 
 func _report_place(def: FacilityDef, r: TowerModel.Result, count: int) -> void:
@@ -281,9 +291,13 @@ func _refresh_preview(report: bool = false) -> void:
 			var cells: Array[Vector2i] = [_hover]
 			if _dragging:
 				cells = _drag_cells()
+			var run_ok: bool = true
+			if _is_sky_run(def) and _dragging:
+				run_ok = model.check_place_sky_run(def_id, cells) == TowerModel.Result.OK
 			for c in cells:
 				var r := model.check_place(def_id, c)
-				rects.append({"cell": c, "size": Vector2i(1, 1), "valid": r == TowerModel.Result.OK, "label": ""})
+				var ok: bool = r == TowerModel.Result.OK and run_ok
+				rects.append({"cell": c, "size": Vector2i(1, 1), "valid": ok, "label": ""})
 			if not cells.is_empty():
 				var first := model.check_place(def_id, _hover)
 				if report:

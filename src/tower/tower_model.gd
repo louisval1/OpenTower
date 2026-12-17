@@ -9,9 +9,11 @@ signal funds_changed(funds: int)
 enum Result {
 	OK, UNKNOWN_ITEM, LOCKED, NO_FUNDS, OUT_OF_LOT, WRONG_FLOOR, NO_SUPPORT,
 	NO_FLOOR, OCCUPIED, ALREADY_BUILT, NOTHING_THERE, SUPPORTS_BUILDING,
-	TOO_SHORT, TOO_TALL, INVALID_VALUE,
+	TOO_SHORT, TOO_TALL, INVALID_VALUE, BAD_FLOOR, TOO_NARROW,
 }
 
+const SKY_LOBBY_ID: String = "sky_lobby"
+const SLAB_ID: String = "floor"
 const SHAFT_DEPART_MAX_S: int = 60
 const SHAFT_DEPART_STEP_S: int = 5
 
@@ -46,6 +48,9 @@ var construction_refunded: int = 0
 var min_build_floor: int = 0  ## underground unlocks in M7
 ## Valid time-block ids for set_shaft_mode (the Simulation fills it from SimConfig); empty = not checked.
 var lift_block_ids: Array[String] = []
+## Sky lobby rules (sim config "sky" section; the Simulation overwrites these from SimConfig).
+var sky_lobby_every: int = 15
+var sky_lobby_min_width: int = 20
 ## Room sprite variants used to choose Placement.variant; empty = every placement gets variant 0.
 var variants: RoomVariants = RoomVariants.new()
 
@@ -82,6 +87,8 @@ static func result_text(r: Result) -> String:
 		Result.TOO_SHORT: return "Shaft is too short."
 		Result.TOO_TALL: return "Shaft is too tall."
 		Result.INVALID_VALUE: return "Invalid setting."
+		Result.BAD_FLOOR: return "Sky lobbies go on floors 15, 30, 45 and so on."
+		Result.TOO_NARROW: return "Sky lobby is too narrow."
 	return ""
 
 
@@ -114,12 +121,19 @@ func check_place(def_id: String, cell: Vector2i) -> Result:
 		"above":
 			if cell.y < 1:
 				return Result.WRONG_FLOOR
+		"sky":
+			if not is_sky_floor(cell.y):
+				return Result.BAD_FLOOR
 		_:
 			if cell.y < 0:
 				return Result.WRONG_FLOOR
 	if def.is_structure():
 		if _structures.has(cell):
-			return Result.ALREADY_BUILT
+			if not _is_convertible(def, cell):
+				return Result.ALREADY_BUILT
+			if _owner.has(cell):
+				return Result.OCCUPIED
+			cost = _net_cost(def, cell)
 		if cell.y > 0 and not _structures.has(Vector2i(cell.x, cell.y - 1)):
 			return Result.NO_SUPPORT
 		if cell.y < 0 and not _structures.has(Vector2i(cell.x, cell.y + 1)):
@@ -174,6 +188,9 @@ func place(def_id: String, cell: Vector2i) -> Result:
 
 ## Places several items in order (failures skipped) as ONE undo entry. Returns count placed.
 func place_many(def_id: String, cells: Array[Vector2i]) -> int:
+	var sky_def: FacilityDef = catalog.get_def(def_id)
+	if sky_def != null and sky_def.floors == "sky":
+		return cells.size() if place_sky_run(def_id, cells) == Result.OK else 0
 	var entry: Dictionary = _new_entry()
 	var count: int = 0
 	for cell: Vector2i in cells:
@@ -211,6 +228,61 @@ func bulldoze_many(cells: Array[Vector2i]) -> int:
 		changed.emit()
 		funds_changed.emit(funds)
 	return count
+
+
+## True when `f` may hold a sky lobby: a multiple of `sky_lobby_every` and at least that high.
+func is_sky_floor(f: int) -> bool:
+	return sky_lobby_every > 0 and f >= sky_lobby_every and f % sky_lobby_every == 0
+
+
+## Checks a drag-sized sky lobby run (cells of one floor, already built sky lobby cells count toward the
+## width). Order of refusals: LOCKED, BAD_FLOOR, TOO_NARROW, first bad cell, NO_FUNDS (net of slab refunds).
+func check_place_sky_run(def_id: String, cells: Array[Vector2i]) -> Result:
+	var def: FacilityDef = catalog.get_def(def_id)
+	if def == null:
+		return Result.UNKNOWN_ITEM
+	if def.tier > tier:
+		return Result.LOCKED
+	if cells.is_empty():
+		return Result.TOO_NARROW
+	var floor_y: int = cells[0].y
+	var seen: Dictionary = {}
+	for c: Vector2i in cells:
+		if c.y != floor_y or c.x < 0 or c.x >= TowerGrid.LOT_CELLS or not is_sky_floor(c.y):
+			return Result.BAD_FLOOR
+		seen[c] = true
+	if seen.size() < sky_lobby_min_width:
+		return Result.TOO_NARROW
+	var total: int = 0
+	for c: Vector2i in seen:
+		if _structures.get(c, "") == def_id:
+			continue
+		var r: Result = check_place(def_id, c)
+		if r != Result.OK and r != Result.NO_FUNDS:
+			return r
+		total += _net_cost(def, c)
+	if funds < total:
+		return Result.NO_FUNDS
+	return Result.OK
+
+
+## Places a sky lobby run as one undo entry (all or nothing); slab cells are converted with a full slab refund.
+func place_sky_run(def_id: String, cells: Array[Vector2i]) -> Result:
+	var r: Result = check_place_sky_run(def_id, cells)
+	if r != Result.OK:
+		return r
+	var entry: Dictionary = _new_entry()
+	var done: Dictionary = {}
+	for c: Vector2i in cells:
+		if done.has(c) or _structures.get(c, "") == def_id:
+			continue
+		done[c] = true
+		_apply_place(def_id, c, entry)
+	_undo_stack.append(entry)
+	version += 1
+	changed.emit()
+	funds_changed.emit(funds)
+	return Result.OK
 
 
 ## Reverses the last place/place_many, refunding exactly what it spent.
@@ -300,13 +372,22 @@ func _refund(amount: int) -> void:
 func _new_entry() -> Dictionary:
 	var structs: Array[Vector2i] = []
 	var uids: Array[int] = []
-	return {"structs": structs, "uids": uids, "spent": 0, "before": []}
+	var converted: Array[Vector2i] = []
+	return {"structs": structs, "uids": uids, "spent": 0, "before": [], "converted": converted}
 
 
 func _apply_place(def_id: String, cell: Vector2i, entry: Dictionary) -> void:
 	var def: FacilityDef = catalog.get_def(def_id)
 	if def.is_shaft():
 		_apply_shaft_segment(def, cell, entry)
+		return
+	if def.is_structure() and def.floors == "sky" and _structures.get(cell, "") == SLAB_ID:
+		var slab: int = catalog.get_def(SLAB_ID).cost
+		_spend(def.cost)
+		_refund(slab)
+		entry["spent"] = int(entry["spent"]) + def.cost - slab
+		_structures[cell] = def_id
+		(entry["converted"] as Array[Vector2i]).append(cell)
 		return
 	_spend(def.cost)
 	entry["spent"] = int(entry["spent"]) + def.cost
@@ -447,6 +528,8 @@ func _revert_entry(entry: Dictionary) -> void:
 		_insert_placement(q)
 	for cell: Vector2i in entry["structs"]:
 		_structures.erase(cell)
+	for cell: Vector2i in entry["converted"]:
+		_structures[cell] = SLAB_ID
 	_refund(int(entry["spent"]))
 
 
@@ -588,6 +671,16 @@ func set_shaft_mode(uid: int, block_id: String, mode: String) -> Result:
 	p.config["modes"] = modes
 	_config_changed()
 	return Result.OK
+
+
+## True when `def` is a sky structure that may replace the slab cell `cell`.
+func _is_convertible(def: FacilityDef, cell: Vector2i) -> bool:
+	return def.floors == "sky" and _structures.get(cell, "") == SLAB_ID
+
+
+## Money a structure cell really costs: converting a slab cell refunds the slab in full.
+func _net_cost(def: FacilityDef, cell: Vector2i) -> int:
+	return def.cost - (catalog.get_def(SLAB_ID).cost if _is_convertible(def, cell) else 0)
 
 
 func _config_changed() -> void:

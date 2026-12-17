@@ -31,6 +31,7 @@ class Route extends RefCounted:
 	var distance_cells: float = 0.0
 	var stair_floors: int = 0
 	var lift_legs: int = 0
+	var plan_cost: float = 0.0  ## Planning cost: minutes plus transfer bias (FP1); route choice minimises this.
 	var minutes: float = 0.0  ## F1 base minutes (walk + climb + lift estimates, no queueing).
 	var start_floor: int = 0
 	var start_x: float = 0.0
@@ -93,6 +94,21 @@ func is_reachable_from_street(dest: TowerModel.Placement, staff: bool = false) -
 	return plan_from_street(dest, staff).ok
 
 
+## True when some sky lobby is served: a public shaft stops on a sky floor at an anchor over a sky lobby cell
+## and that stop can be reached from the street (spec 3.1 `sky_lobby_active`).
+func sky_lobby_active() -> bool:
+	_refresh()
+	for uid: int in _lifts.shaft_uids():
+		var sh: LiftShaft = _lifts.shaft(uid)
+		if sh.staff_only or sh.living_cars() < 1:
+			continue
+		for f: int in sh.stops:
+			if _model.is_sky_floor(f) and _model.structure_at(Vector2i(floori(sh.anchor_x), f)) == TowerModel.SKY_LOBBY_ID \
+					and plan(RoutePlanner.STREET, 0.0, f, sh.anchor_x).ok:
+				return true
+	return false
+
+
 ## True when every cell between xa and xb on a floor has structure (no gap in the floor).
 func walk_ok(floor_index: int, xa: float, xb: float) -> bool:
 	for c: int in range(floori(minf(xa, xb)), floori(maxf(xa, xb)) + 1):
@@ -137,6 +153,17 @@ func _lobby_entry(wx: float) -> float:
 	return entry
 
 
+## Walk speed between two x on a floor: `concourse_walk_mult` times faster when both cells are sky lobby
+## cells of a sky floor (FP1), else `walk_speed`.
+func walk_speed_between(floor_index: int, xa: float, xb: float) -> float:
+	if floor_index < _cfg.sky_lobby_every or floor_index % _cfg.sky_lobby_every != 0:
+		return _cfg.walk_speed
+	if _model.structure_at(Vector2i(floori(xa), floor_index)) == TowerModel.SKY_LOBBY_ID \
+			and _model.structure_at(Vector2i(floori(xb), floor_index)) == TowerModel.SKY_LOBBY_ID:
+		return _cfg.walk_speed * _cfg.concourse_walk_mult
+	return _cfg.walk_speed
+
+
 ## Edge (minutes, distance, stair floors) between two nodes, minutes < 0 when none. Lift edges are
 ## handled by the static adjacency, never here.
 func _edge(nf: Array[int], nx: Array[float], ns: Array[int], a: int, b: int) -> Vector3:
@@ -159,7 +186,7 @@ func _edge(nf: Array[int], nx: Array[float], ns: Array[int], a: int, b: int) -> 
 	if nf[a] != nf[b] or not walk_ok(nf[a], nx[a], nx[b]):
 		return none
 	var d: float = absf(nx[a] - nx[b])
-	return Vector3(d / _cfg.walk_speed, d, 0.0)
+	return Vector3(d / walk_speed_between(nf[a], nx[a], nx[b]), d, 0.0)
 
 
 ## Builds the static nodes (stairs ends, lift stops) and their adjacency once per tower version.
@@ -315,7 +342,7 @@ func _search(from_floor: int, from_x: float, to_floor: int, to_x: float, staff: 
 			var s2: int = b * layers + nsu * lmax + nlu
 			if done[s2] == 1:
 				continue
-			var nd: float = dist[cur] + minutes
+			var nd: float = dist[cur] + minutes + (_cfg.lifts.transfer_bias_min if is_lift == 1 and lu >= 1 else 0.0)
 			if nd < dist[s2] - 0.000000001:
 				dist[s2] = nd
 				prev[s2] = cur
@@ -331,6 +358,7 @@ func _search(from_floor: int, from_x: float, to_floor: int, to_x: float, staff: 
 		chain.push_front(state / layers)
 		state = prev[state]
 	route.ok = true
+	route.plan_cost = dist[found]
 	route.start_floor = from_floor
 	route.start_x = from_x
 	route.end_floor = to_floor
@@ -378,7 +406,7 @@ func _search(from_floor: int, from_x: float, to_floor: int, to_x: float, staff: 
 				leg.x1 = nx[b]
 			leg.floor_to = leg.floor_index
 			var d: float = absf(leg.x1 - leg.x0)
-			leg.minutes = d / _cfg.walk_speed
+			leg.minutes = d / walk_speed_between(leg.floor_index, leg.x0, leg.x1)
 			route.distance_cells += d
 			if d <= 0.0:
 				continue

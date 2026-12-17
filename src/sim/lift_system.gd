@@ -29,6 +29,8 @@ func _init(p_model: TowerModel, p_config: SimConfig) -> void:
 	model = p_model
 	config = p_config
 	cfg = p_config.lifts
+	model.sky_lobby_every = config.sky_lobby_every
+	model.sky_lobby_min_width = config.sky_lobby_min_width
 	for b: LiftConfig.Block in cfg.blocks:
 		if not model.lift_block_ids.has(b.id):
 			model.lift_block_ids.append(b.id)

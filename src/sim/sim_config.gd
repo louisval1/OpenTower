@@ -55,6 +55,11 @@ var seat_wait_max: float = 0.0
 
 ## Lift numbers ("lifts" section). Optional: a config without the section keeps `lifts.loaded == false`.
 var lifts: LiftConfig = LiftConfig.new()
+# Sky lobbies ("sky" section, optional; defaults are the spec's)
+var sky_lobby_every: int = 15
+var sky_lobby_min_width: int = 20
+var concourse_walk_mult: float = 3.0  ## Walk speed factor between sky lobby cells on a sky floor.
+var queue_counts_in_crowd_on: Array[String] = ["sky_lobby"]  ## Structure ids whose floors count queued persons in crowd buckets.
 # Hotel and cleaning (spec m4 section 8; defaults mirror assets/data/simulation.json)
 var hotel_base_occupancy: float = 0.60
 var hotel_p_max: float = 0.95
@@ -156,6 +161,14 @@ static func from_dict(d: Dictionary) -> SimConfig:
 	c.min_samples = int(e.get("min_samples", 0))
 	c.red_quarters_to_leave = int(e.get("red_quarters_to_leave", 0))
 	c.relet_days = int(e.get("relet_days", 0))
+	var sk: Dictionary = _sec(d, "sky")
+	c.sky_lobby_every = int(sk.get("sky_lobby_every", c.sky_lobby_every))
+	c.sky_lobby_min_width = int(sk.get("sky_lobby_min_width", c.sky_lobby_min_width))
+	c.concourse_walk_mult = float(sk.get("concourse_walk_mult", c.concourse_walk_mult))
+	if sk.has("queue_counts_in_crowd_on"):
+		c.queue_counts_in_crowd_on.clear()
+		for q: Variant in sk["queue_counts_in_crowd_on"]:
+			c.queue_counts_in_crowd_on.append(str(q))
 	var h: Dictionary = _sec(d, "hotel")
 	c.hotel_base_occupancy = float(h.get("base_occupancy", c.hotel_base_occupancy))
 	c.hotel_p_max = float(h.get("p_max", c.hotel_p_max))
@@ -222,6 +235,8 @@ func validate() -> Array[String]:
 		out.append("green_min must exceed amber_min")
 	if lane_count <= 0 or crowd_bucket_cells <= 0 or stairs_capacity <= 0 or walk_speed <= 0.0:
 		out.append("lane_count, crowd_bucket_cells, stairs_capacity and walk_speed must be positive")
+	if sky_lobby_every < 1 or sky_lobby_min_width < 1 or concourse_walk_mult < 1.0:
+		out.append("sky: every and min width must be >= 1 and concourse_walk_mult >= 1")
 	if lifts.loaded:
 		out.append_array(lifts.validate(minutes_per_day))
 	for role: String in _schedules:

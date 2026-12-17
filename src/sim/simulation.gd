@@ -63,6 +63,8 @@ class Run extends RefCounted:
 	var dest_x: float = 0.0
 	var est_total: float = 1.0
 	var waiting: bool = false
+	var queue_floor: int = 0  ## Floor and x of the lift queue the person waits in.
+	var queue_x: float = 0.0
 	var riding: bool = false
 	var wait_seg: Person.Seg = null
 	var ride_seg: Person.Seg = null
@@ -1174,6 +1176,11 @@ func _run_legs(p: Person, run: Run, t0: float) -> void:
 			trip.add(Person.State.LIFT_WAIT, t, _OPEN_END, leg.floor_index, leg.x0, leg.x0, leg.shaft_uid)
 			run.wait_seg = trip.segs[trip.segs.size() - 1]
 			run.waiting = true
+			run.queue_x = leg.x0
+			run.queue_floor = leg.floor_index
+			if queue_counts_in_crowd(leg.floor_index, leg.x0):
+				crowd.enter(leg.floor_index, leg.x0)
+				p.buckets.append(Vector2(leg.floor_index, leg.x0))
 			run.shaft_uid = leg.shaft_uid
 			return
 	_run_finish(p, run, t, false)
@@ -1210,6 +1217,23 @@ func _run_replan(p: Person, run: Run, t: float, floor_index: int, x: float) -> v
 	_run_legs(p, run, t)
 
 
+## True when persons queueing for a lift at (floor, x) count in the crowd bucket (FS1): the cell is a structure
+## listed in `queue_counts_in_crowd_on` on a sky floor.
+func queue_counts_in_crowd(floor_index: int, x: float) -> bool:
+	if not model.is_sky_floor(floor_index):
+		return false
+	return config.queue_counts_in_crowd_on.has(model.structure_at(Vector2i(floori(x), floor_index)))
+
+
+## Inspector aid (FS1): persons a sky lobby of `cells` cells holds comfortably, `cells * crowd_comfort / crowd_bucket_cells`.
+func sky_comfort_capacity(cells: int) -> float:
+	return float(cells) * float(config.crowd_comfort) / float(config.crowd_bucket_cells)
+
+
+func _leave_queue_bucket(p: Person, run: Run) -> void:
+	_leave_leg_bucket(p, run.queue_floor, run.queue_x)
+
+
 func _handle_lift_events() -> void:
 	var events: Array[LiftEvent] = lifts.drain_events()
 	if events.is_empty():
@@ -1229,6 +1253,7 @@ func _handle_lift_events() -> void:
 				if not run.waiting or e.shaft_uid != run.shaft_uid:
 					continue
 				var leg: RoutePlanner.Leg = run.legs[run.idx]
+				_leave_queue_bucket(p, run)
 				run.wait_seg.t1 = maxf(te, run.wait_seg.t0)
 				run.waiting = false
 				run.riding = true
@@ -1255,6 +1280,7 @@ func _handle_lift_events() -> void:
 			LiftEvent.Kind.GAVE_UP:
 				if not run.waiting:
 					continue
+				_leave_queue_bucket(p, run)
 				var tg: float = maxf(te, run.wait_seg.t0)
 				run.wait_seg.t1 = tg
 				run.waiting = false
@@ -1265,6 +1291,8 @@ func _handle_lift_events() -> void:
 				var open_seg: Person.Seg = run.wait_seg if run.waiting else run.ride_seg
 				if not (run.waiting or run.riding):
 					continue
+				if run.waiting:
+					_leave_queue_bucket(p, run)
 				var tf: float = maxf(te, open_seg.t0)
 				open_seg.t1 = tf
 				if run.waiting:
