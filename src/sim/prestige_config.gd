@@ -29,7 +29,7 @@ var flat_band: float = 0.02
 var content_types: Array[String] = []
 var rows: Array[Row] = []
 ## Landmark block (spec m7 3.5). `landmark_size` falls back to the legacy `landmark_population` key.
-var landmark_size: float = 9500.0
+var landmark_size: float = 1900.0
 var landmark_content: float = 0.80
 var landmark_hold_quarters: int = 4
 var landmark_sky_lobbies: int = 3
