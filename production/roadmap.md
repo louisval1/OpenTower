@@ -1,4 +1,4 @@
-# OpenTower — Milestone Roadmap (draft v0.1, for director review)
+# OpenTower — Milestone Roadmap (draft v0.2, for director review)
 
 > **Current design lives in [the GDD](../design/GDD.md).** If this file disagrees with the GDD, the GDD wins.
 
@@ -7,19 +7,24 @@ a short report in `production/milestones/m<N>-report.md` (what was built, how to
 controls, tests, known issues), screenshots in `production/qa/evidence/`, a devlog post, and
 **the director's playtest sign-off before the next milestone starts**.
 
-| # | Goal | Done when (acceptance) | Automated tests | Playtest gate |
+| # | Goal | Done when | Automated tests | Playtest gate |
 |---|---|---|---|---|
-| 0 | Studio, Godot 4.8, tests, CI, devlog, art pipeline; brief, GDD and roadmap drafted | Project opens; tests pass in CI; brief and GDD approved | gdUnit4 boot tests | Director approves brief and GDD |
-| 1 | Tower view: lot, camera (pan, zoom), build empty floors bottom-up, place and remove units by click and drag with validation and costs | A 10-floor shell with units can be built and edited; money changes correctly | Grid ↔ world; placement rules; cost and refund math | Does building feel good on its own? |
-| 2 | People and stairs: tenants move in, daily schedules, walking and stairs, stress from long trips | Tenants commute between home, work and shops over stairs | Schedules; path planning across floors; stress math | Can you read where people are going? |
-| 3 | Lifts: shafts, cars, stop zoning, queues, dispatch | A 20-floor tower with 2 shafts runs without permanent jams | Dispatch rules; capacity; queue times | Is lift planning the fun puzzle we want? (kill check) |
-| 4 | Economy and rating: rent, sales, upkeep, rating unlocks, tenants leaving | A session has a clear money curve and unlocks | Rent and upkeep ticks; rating formula; move-out rule | Is a 30-minute session readable and tense enough? |
-| 5 | Neighbour effects and overlays: noise, smell, footfall, dirt; cleaning and plant rooms | Layout choices visibly change satisfaction | Effect propagation; overlay data | Do players rearrange because of neighbours? |
-| 6 | Save/load, settings, Windows build polish | Save → quit → load is identical; `.exe` runs on a clean PC | Save round-trip; version migration | Fresh-PC install |
-| 7 | Final art from Codex, audio, UI polish, tutorial goals | Playtest list cleared | Regression suite | Outside playtesters |
+| 0 | Studio, Godot 4.8, tests, CI, devlog, art pipeline; brief, GDD, roadmap | CI green; brief and GDD approved | Boot tests | Director approves GDD v0.2 |
+| 1 | Tower view and building: lot, camera, lobby, floors, place and bulldoze tier I facilities, stairs, funds, top bar and build bar | A 10-floor tower of offices, apartments and snack bars can be built and edited | Grid ↔ world; placement and neighbour-gap rules; cost and refund | Does building feel good on its own? |
+| 2 | People and time: clock, days and quarters, schedules, walking and stairs, stress, evaluations, quarterly income | Office workers commute and lunch; evaluations change with layout | Schedules; floor path planning; stress math; quarter settlement | Can you read where people go and why they are unhappy? |
+| 3 | Lifts: standard lifts, cars, stops, waiting, dispatch, lift editor, lift overlay | A 25-floor tower runs with lifts; tuning stops visibly fixes queues | Dispatch; capacity; queue times | Is lift planning the fun puzzle? (kill check) |
+| 4 | Prestige and tier II: population tiers, hotel rooms, Cleaning Crew, service lift, Security Post, Tower report, finance report | Reach tier III in a normal session | Tier gates; hotel stay cycle; cleaning | 30-minute session pacing |
+| 5 | Tier III: sky lobbies, express lifts, escalators, bistro, boutique, event hall, cinema, clinic, recycling, car park, neighbour likes and dislikes, rent levels | A 60-floor tower with sky lobbies works | Transfer routing; neighbour effects; rent vs stress | Do players rearrange for neighbours and transfers? |
+| 6 | Events: fire, pests, security scare, critic visit, power cut, time capsule; problem feed | Each event can be handled or lost | Event triggers and outcomes | Are events tense but fair? |
+| 7 | Tier IV–V and endgame: underground floors, Transit Hub, Sky Garden, Landmark status, 100 floors performance | A full run reaches Landmark | Population scale test (10k+ people at 60 fps target) | Full run playtest |
+| 8 | Save/load, autosave, options, main menu, sandbox mode, Windows build | Save → load is identical; `.exe` runs on a clean PC | Save round-trip; version migration | Fresh-PC install |
+| 9 | Final art from Codex, audio, UI polish, tutorial goals | Playtest list cleared | Regression suite | Outside playtesters |
 
-Art forecast for Codex (queued ahead of code): M1 floor slab and unit shells, build toolbar icons;
-M2 tenant characters and stairs; M3 lift shaft and car; M4 money and rating UI; M5 overlay icons.
-Requests are written once the art direction (GDD §10) is approved.
+**Art forecast for Codex** (queued ahead of the code once GDD §12 is approved): M1 floor slab,
+lobby, office, apartment, snack bar, stairs, build-bar icons; M2 people sprite sheet (walk, wait,
+stress tints); M3 lift shaft and car; M4 hotel rooms, cleaning, security; M5 tier III facilities;
+M6 event effects (fire, pests); M7 transit hub, Sky Garden, skyline backdrop.
 
-Risks: lift simulation cost with many people; readability of a busy cross-section; scope growth.
+Risks: simulation cost at 10,000+ people (agents must be cheap: schedule-driven, no per-frame
+pathfinding); readability of a busy cross-section; session pacing (the genre's classic weakness
+is long waits to save money).

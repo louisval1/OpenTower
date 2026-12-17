@@ -18,7 +18,7 @@ OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "build/web/devlog"
 GAME = "OpenTower"
 SITE = f"{GAME} devlog"
 # One or two sentences on the game, shown at the top of the devlog home page.
-PITCH = "OpenTower is a game in early development."
+PITCH = "OpenTower is a tower-building sim: raise a skyscraper floor by floor and keep thousands of people moving through it."
 
 CSS = """
 :root{--bg:#14110f;--card:#1e1915;--ink:#e9dfd0;--dim:#a39683;--gold:#e0a944;--teal:#4fb3a9;--line:#3a3027}

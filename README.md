@@ -1,6 +1,6 @@
 # OpenTower
 
-An original game in **Godot 4.8 / GDScript**, Windows first, with a Web playtest build.
+A 2D tower-building management sim in **Godot 4.8 / GDScript**, Windows first, with a Web playtest build.
 Concept and design: [design/game-brief.md](design/game-brief.md) and [design/GDD.md](design/GDD.md)
 (the GDD is the source of truth). Milestones: [production/roadmap.md](production/roadmap.md).
 

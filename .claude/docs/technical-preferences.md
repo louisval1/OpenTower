@@ -13,7 +13,7 @@
 - **Engine**: Godot 4.8
 - **Language**: GDScript
 - **Rendering**: Compatibility (gl_compatibility; the Web build must run everywhere the game ships)
-- **Physics**: [TO BE CONFIGURED — set once 2D vs 2.5D is decided]
+- **Physics**: Godot Physics 2D (gameplay is grid logic; physics barely used)
 
 ## Input & Platform
 
@@ -21,11 +21,11 @@
 <!-- to scope interaction specs, test helpers, and implementation to the correct input methods. -->
 
 - **Target Platforms**: PC (Windows first) plus a Web playtest build
-- **Input Methods**: [TO BE CONFIGURED — e.g., Keyboard/Mouse, Gamepad, Touch, Mixed]
-- **Primary Input**: [TO BE CONFIGURED — the dominant input for this game]
-- **Gamepad Support**: [TO BE CONFIGURED — Full / Partial / None]
-- **Touch Support**: [TO BE CONFIGURED — Full / Partial / None]
-- **Platform Notes**: [TO BE CONFIGURED — any platform-specific UX constraints]
+- **Input Methods**: Keyboard/Mouse
+- **Primary Input**: Mouse (management sim)
+- **Gamepad Support**: None for now
+- **Touch Support**: None
+- **Platform Notes**: No hover-only actions; 1280x720 minimum window, layout also tested at 1024x600.
 
 ## Naming Conventions
 

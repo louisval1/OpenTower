@@ -38,7 +38,7 @@ engine:
   version: "4.8"
   language: "GDScript"
   rendering: "Compatibility"
-  physics: "[TO BE CONFIGURED]"
+  physics: "Godot Physics 2D"
 
 specialists:
   code: "godot-gdscript-specialist"

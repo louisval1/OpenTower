@@ -4,13 +4,17 @@
 
 ## One line
 
-Build a living tower floor by floor, and keep the people inside it moving, housed, fed and happy as it climbs into the sky.
+Build a skyscraper floor by floor, keep thousands of people moving through it, and raise it from an empty lot to a city Landmark.
+
+Inspired by the classic tower sims the director grew up with: it plays like them (lobbies, offices,
+hotels, lifts, stress, tiered unlocks, a crowning landmark), with its own name, facilities, art and UI.
+Research notes: [reference/genre-research-simtower.md](reference/genre-research-simtower.md).
 
 ## Genre and platform
 
 - Tower-building management sim, single player, real-time with pause.
 - Godot 4.8, GDScript. Windows first, plus a Web playtest build.
-- Perspective: **[pending: 2D side view or 2.5D]**.
+- Perspective: 2D side-view cross-section (director, 2026-12-17).
 
 ## The fantasy
 
@@ -40,7 +44,7 @@ stairs and floor layout decide whether the tower hums or jams.
 
 - No combat, no disasters as a main mechanic (maybe later as optional events).
 - No multiplayer.
-- Not a recreation of any existing tower game: original names, rules, art and UI.
+- Not a copy: own names, art, music and UI layout; mechanics follow genre conventions.
 
 ## Audience
 
@@ -48,6 +52,5 @@ Players who enjoy cozy-to-mid-depth management sims and logistics puzzles, in se
 
 ## Open questions for the director
 
-- 2D side view or 2.5D? (card pending)
-- Setting and tone: modern city, retro-future, fantasy spire, or something else?
-- Is there a win state (reach a height or rating) or is it sandbox with goals?
+- Setting: modern city (current draft), or something else?
+- Win state: Landmark status at 15,000 people (draft), plus a sandbox mode with unlimited funds.
