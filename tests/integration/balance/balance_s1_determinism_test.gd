@@ -23,6 +23,39 @@ func test_s1_four_quarters_twice_is_identical() -> void:
 	assert_int(int(a["peak_population"])).is_greater(0)
 
 
+func test_files_exist_after_first_quarter_and_final_matches_old_format() -> void:
+	# Arrange
+	var runner := BalanceRunner.new()
+	var snap: Dictionary = {}
+	runner.on_quarter_flushed = func(n: int) -> void:
+		if n != 1:
+			return
+		var dir: String = OUT.path_join("S1_partial_probe")
+		for d: String in DirAccess.get_directories_at(OUT):
+			if d.begins_with("S1_s%d_" % SEED):
+				dir = OUT.path_join(d)
+		for f: String in ["quarters.csv", "diag.csv", "summary.json", "verdict.csv"]:
+			snap[f] = FileAccess.get_file_as_string(dir.path_join(f))
+	# Act
+	var summary: Dictionary = runner.run(BalanceStrategy.create("S1"), SEED, 2, OUT)
+	var dir: String = str(summary["run_dir"])
+	# Assert: after quarter 1 header + 1 row, partial summary says running
+	assert_int(str(snap["quarters.csv"]).split("\n", false).size()).is_equal(2)
+	assert_int(str(snap["diag.csv"]).split("\n", false).size()).is_greater(1)
+	var partial: Dictionary = JSON.parse_string(str(snap["summary.json"])) as Dictionary
+	assert_str(str(partial["end_reason"])).is_equal("running")
+	assert_int(int(partial["quarters_run"])).is_equal(1)
+	assert_str(str(snap["verdict.csv"])).starts_with(BalanceRunner.VERDICT_HEADER)
+	# Final files equal the old single-write format
+	var cols: Array[String] = runner._columns(BalanceSession.create(SEED, runner.cfg))
+	assert_str(FileAccess.get_file_as_string(dir.path_join("quarters.csv"))).is_equal(runner.csv_text(cols))
+	assert_str(FileAccess.get_file_as_string(dir.path_join("diag.csv"))).is_equal("\n".join(runner.diag_lines) + "\n")
+	var final: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("summary.json"))) as Dictionary
+	assert_str(str(final["end_reason"])).is_not_equal("running")
+	assert_int(int(final["quarters_run"])).is_equal(2)
+	assert_str(FileAccess.get_file_as_string(dir.path_join("verdict.csv"))).is_equal(runner.verdict_text(summary))
+
+
 func after() -> void:
 	_remove_recursive(OUT)
 
