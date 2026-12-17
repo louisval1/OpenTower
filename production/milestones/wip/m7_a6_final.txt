@@ -1,0 +1,6 @@
+M7 A6 final: STOPPED after 3 layouts; tenants still leave. Measured (probe: failed trips/day, avg person stress, after day 0; 1 day=1440 min):
+L1 centered cores x48/58, 12 condos/floor, 100 floors: pop 2784 (not 9600), ~2500 fails/day, stress ~99, all leave day 7.
+L2 4 condos/floor (x32,40,68,76), 100 floors: pop 928, ~730-960 fails/day, stress 94-99, leave day 7.
+L3 floor-limited: 4 condos x15 floors pop 480: ~260 fails, stress 63-68. 2 condos x15 floors pop 240: ~94 fails, stress ~47. 2 condos x10 floors pop 160: ~25 fails, stress ~23. 1 condo x15 floors (x68) pop 120: ~20 fails, stress ~21-28. 2 condos x5 floors pop 80: 0 fails, stress ~1.5.
+Failures scale with floor height and population per shaft, not just walking (a 14-cell walk still fails on floors 6-15). Sustainable today: roughly 80-160 residents per core within ~5-10 floors; nowhere near 9,500 (~95/floor, ~8 condos x 4 people per floor... 12 condos/floor). Max sustainable per 120-cell floor measured: ~2 condos (16 residents) per floor at low floors; effectively ~1-2 condos/floor tower-wide.
+Conclusion: Landmark at 9,500 needs a design decision (lift throughput/boarding rates, condo occupancy, or threshold).

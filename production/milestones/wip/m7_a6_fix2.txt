@@ -1,0 +1,5 @@
+step12: wrote tests/unit/sim/zz_probe.gd (delete at end) + ScaleFixture.build_with(condo_xs). Probing baseline
+step13: baseline (12 condos, cores x48/58): pop 2784 (not 9600) fails ~2500/day avgstress ~99 -> all leave day 7
+step14: 4 condos/floor (x32,40,68,76) pop 928, still ~900 fails/day -> not just walk/capacity; testing floor-height dependence (MAXF)
+step15: MAXF=15 w/ 4 condos (480 pop) still ~260 fails/day, avg stress 63-68; MAXF30 same as 100 (pop 928). Suspect per-shaft lift capacity (board 2/5s, car 10). testing 2 condos/floor MAXF15 and MAXF 5
+step16: 2 condos/floor (x40,x68): MAXF5 pop80 fails 0 stress~1.5 (OK); MAXF15 pop240 fails ~94/day stress ~47 (borderline). probing MAXF10 and 1 condo MAXF15
