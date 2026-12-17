@@ -101,7 +101,8 @@ func test_build_controller_emits_placement_signals() -> void:
 	var cat := FacilityCatalog.load_from_file("res://assets/data/facilities.json")
 	var m := TowerModel.new(cat)
 	var bc: BuildController = auto_free(BuildController.new())
-	bc.setup(m, null, null, cat)
+	bc.model = m  # setup() now needs a camera (touch router); _report_place only emits signals
+	bc.catalog = cat
 	var got: Array = []
 	bc.placement_committed.connect(func(d: String, c: Vector2i, f: int) -> void: got.append([d, c, f]))
 	bc.placement_rejected.connect(func(d: String, r: String) -> void: got.append([d, r]))
