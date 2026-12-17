@@ -6,6 +6,7 @@ extends BalanceStrategy
 const OFFICE: String = "office"
 const BAR: String = "snack_bar"
 const SECURITY: String = "security_post"
+const CREW: String = "cleaning_crew"
 
 
 func id() -> String:
@@ -87,6 +88,8 @@ func _want_early_security(s: BalanceSession) -> bool:
 ## is unlocked, is not yet placed and whose population gate (security_pop_frac x size) is near. `sky_lobby` is
 ## built by the session at floor 30. Ids absent from facilities.json are recorded in `s.missing_ids` (data gap).
 func _build_step(s: BalanceSession) -> bool:
+	if crew_rule_enabled() and _crew_step(s):
+		return true
 	var row: PrestigeConfig.Row = s.sim.prestige.row_for(s.sim.tier() + 1)
 	if row == null or float(s.sim.population()) < float(s.cfg["security_pop_frac"]) * row.size:
 		return false
@@ -101,3 +104,22 @@ func _build_step(s: BalanceSession) -> bool:
 		if s.place_anywhere(id):
 			return true
 	return false
+
+
+## False for the hotel bot, which sizes its own crews (and service lift) from its hotel rooms.
+func crew_rule_enabled() -> bool:
+	return true
+
+
+## Critic/hotel rooms placed (the rooms a cleaning crew serves).
+func _guest_rooms(s: BalanceSession) -> int:
+	var n: int = 0
+	for id: String in ["hotel_single", "hotel_double", "hotel_penthouse"]:
+		n += s.count(id)
+	return n
+
+
+## Builds a cleaning crew while fewer than BalanceRules.crews_wanted exist (above ground, first floor with a slot).
+func _crew_step(s: BalanceSession) -> bool:
+	var want: int = BalanceRules.crews_wanted(s.count("penthouse_critic"), _guest_rooms(s), int(s.cfg["rooms_per_crew"]))
+	return s.count(CREW) < want and s.place_anywhere(CREW)
