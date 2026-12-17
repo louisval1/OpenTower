@@ -148,7 +148,7 @@ func test_role_sheet_index_by_role() -> void:
 
 
 func test_other_roles_keep_pool_sheet() -> void:
-	for role in ["office_worker", "resident", "visitor", ""]:
+	for role in ["office_worker", "resident", ""]:
 		for uid in 30:
 			assert_int(PeopleView.sheet_index_for(role, uid)).is_equal(PeopleView.sheet_index(uid))
 
@@ -201,3 +201,20 @@ func test_group_order_stable_and_reusable_buffers() -> void:
 func test_use_dots_only_for_tiny_people() -> void:
 	assert_bool(PeopleView.use_dots(0.25)).is_false()
 	assert_bool(PeopleView.use_dots(0.05)).is_true()
+
+
+func test_visitor_sheet_index_in_visitor_pool_and_deterministic() -> void:
+	var seen := {}
+	for uid in 40:
+		var i := PeopleView.sheet_index_for("visitor", uid)
+		assert_int(i).is_between(PeopleView.VISITOR_SHEET_FIRST, PeopleView.ROLE_SHEET_TOTAL - 1)
+		assert_int(i).is_equal(PeopleView.sheet_index_for("visitor", uid))
+		seen[i] = true
+	assert_int(seen.size()).is_equal(PeopleView.VISITOR_SHEET_COUNT)
+
+
+func test_visitor_sheet_paths_and_files_exist() -> void:
+	assert_str(PeopleView.sheet_path_for_index(30)).ends_with("char_visitor01_sheet_96x128.png")
+	assert_str(PeopleView.sheet_path_for_index(39)).ends_with("char_visitor10_sheet_96x128.png")
+	for i in range(PeopleView.VISITOR_SHEET_FIRST, PeopleView.ROLE_SHEET_TOTAL):
+		assert_bool(ResourceLoader.exists(PeopleView.sheet_path_for_index(i))).is_true()

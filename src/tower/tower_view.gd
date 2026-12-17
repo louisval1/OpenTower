@@ -44,6 +44,8 @@ const FACILITY_SPRITES := {
 ## Optional `func(placement_uid: int) -> bool`: true when that hotel room is dirty (set by main via bind_dirty).
 var dirty_source: Callable = Callable()
 var _textures: Dictionary = {}
+var _anim_frame: int = 0  ## current escalator tread frame (see RoomVariants.anim_frame)
+var _anim_clock: Callable = Callable()  ## optional `func() -> float` seconds; tests/evidence may override
 var _preview: Array[Dictionary] = []
 var _selected: TowerModel.Placement
 var _handle_edges: PackedVector2Array = PackedVector2Array()  ## [left, right] world edge points, or empty.
@@ -91,6 +93,23 @@ func bind_dirty(source: Callable, changed_signal: Signal, immediate_signal: Sign
 ## people and lifts are not affected). `Color.WHITE` is the untouched day art.
 func set_ambient(color: Color) -> void:
 	self_modulate = color
+
+
+## Escalator treads loop at the fps in room_variants.json (always, ~6 fps). Redraws only when the
+## frame index changes and the tower has an escalator, so an idle tower costs one cheap check a frame.
+func _process(_delta: float) -> void:
+	if model == null or model.variants.anim_frame_count("escalator") <= 0:
+		return
+	var t: float = _anim_clock.call() if _anim_clock.is_valid() else float(Time.get_ticks_msec()) / 1000.0
+	var f: int = RoomVariants.anim_frame(t, model.variants.anim_fps("escalator"), model.variants.anim_frame_count("escalator"))
+	if f == _anim_frame:
+		return
+	_anim_frame = f
+	for p in model.placements_cached():
+		if p.def_id == "escalator":
+			queue_redraw()
+			return
+
 
 
 func _on_dirty_tick(_a: Variant = null, _b: Variant = null) -> void:
@@ -279,8 +298,9 @@ func _draw_structure(x0: int, x1: int, f_lo: int, f_hi: int) -> void:
 
 
 func _draw_run(xa: int, xb: int, f: int, kind: String) -> void:
-	if kind == "sky_lobby":
-		_draw_sky_lobby_run(xa, xb, f)
+	if kind == TowerModel.SKY_LOBBY_ID:
+		if not _draw_sky_lobby_run(xa, xb, f):
+			_draw_sky_lobby_fallback(xa, xb, f)
 		return
 	var prefix := "structure/lobby_" if kind == "lobby" else "structure/empty_floor_"
 	if _draw_tiled_strip(xa, xb, f, kind):
@@ -309,7 +329,7 @@ func _draw_run(xa: int, xb: int, f: int, kind: String) -> void:
 ## Draws the glossy lobby / empty-floor strip tiled across cells xa..xb-1 of floor `f`. The tile pattern is
 ## anchored to absolute columns so neighbouring runs line up. False when the art is missing.
 ## Sky lobby floor strip: warm wall, gold slab and a thin trim line, so it reads apart from lobby and empty floor.
-func _draw_sky_lobby_run(xa: int, xb: int, f: int) -> void:
+func _draw_sky_lobby_fallback(xa: int, xb: int, f: int) -> void:
 	var def := model.catalog.get_def("sky_lobby")
 	var base: Color = def.color if def != null else Color("#F4EBD8")
 	var p := TowerGrid.cell_to_world(Vector2i(xa, f))
@@ -338,6 +358,30 @@ func _draw_tiled_strip(xa: int, xb: int, f: int, kind: String) -> bool:
 		var src := Rect2(offset * TowerGrid.CELL_W, 0, n * TowerGrid.CELL_W, TowerGrid.FLOOR_H)
 		draw_texture_rect_region(tex, dst, src)
 		x += n
+	return true
+
+
+## Glossy sky lobby run: endcap, 512 px tiles from the run start, mirrored endcap. One art variant (t1/t2)
+## per run, deterministic in (floor, run start). False when the art is missing, so the caller uses the old fallback.
+func _draw_sky_lobby_run(xa: int, xb: int, f: int) -> bool:
+	var rv: RoomVariants = model.variants
+	var v: int = RoomVariants.sky_variant(f, xa, rv.sky_variant_count())
+	var tile := _abs_sprite(rv.sky_tile_path(v))
+	var cap := _abs_sprite(rv.sky_endcap_path(v))
+	var tile_cells: int = rv.sky_tile_cells()
+	if tile == null or tile_cells <= 0:
+		return false
+	var cap_cells: int = rv.sky_endcap_cells() if cap != null else 0
+	for seg: Dictionary in RoomVariants.sky_segments(xa, xb, tile_cells, cap_cells):
+		var n: int = int(seg["n"])
+		var dst := Rect2(TowerGrid.cell_to_world(Vector2i(int(seg["x"]), f)).round(), Vector2(n * TowerGrid.CELL_W, TowerGrid.FLOOR_H))
+		match seg["kind"]:
+			"endcap_l":
+				draw_texture_rect(cap, dst, false)
+			"endcap_r":
+				draw_texture_rect(cap, Rect2(dst.position, Vector2(-dst.size.x, dst.size.y)), false)  # negative width mirrors, rect stays at dst
+			_:
+				draw_texture_rect_region(tile, dst, Rect2(0, 0, n * TowerGrid.CELL_W, TowerGrid.FLOOR_H))
 	return true
 
 
@@ -377,6 +421,15 @@ func _draw_facilities(vis: Rect2, font: Font, fsize: int, zoom_f: float) -> void
 func _draw_facility_sprites(p: TowerModel.Placement) -> bool:
 	var origin := TowerGrid.cell_to_world(Vector2i(p.cell.x, p.cell.y + p.floors_tall - 1))
 	var glossy := _room_texture(p)
+	if glossy != null and model.variants.is_whole_footprint(p.def_id):
+		# One image over the whole multi-floor footprint (cinema, escalator); escalator treads animate.
+		if p.def_id == "escalator":
+			var step := _abs_sprite(model.variants.anim_frame_path(p.def_id, _anim_frame))
+			if step != null:
+				glossy = step
+		var top := TowerGrid.cell_to_world(Vector2i(p.cell.x, p.cell.y + p.floors_tall - 1)).round()
+		draw_texture_rect(glossy, Rect2(top, Vector2(p.width * TowerGrid.CELL_W, p.floors_tall * TowerGrid.FLOOR_H)), false)
+		return true
 	if glossy != null:
 		# One flattened sprite per floor (slab baked in); stairs repeat per floor.
 		for i in p.floors_tall:

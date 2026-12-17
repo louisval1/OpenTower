@@ -313,6 +313,20 @@ func _ready() -> void:
 		for pl in model.placements():
 			ids[pl.def_id] = int(ids.get(pl.def_id, 0)) + 1
 		print("[evidence] m4 rooms, placements %s" % ids)
+	elif args.has("--evidence-m5-rooms") or args.has("--evidence-m5-rooms-wide"):
+		_camera.edge_scroll_enabled = false
+		_build_evidence_m5_rooms_tower()
+		sim.set_speed(0)
+		if args.has("--evidence-m5-rooms-wide"):  # 0.25x: whole tower
+			_camera.set_zoom_index(0)
+			_camera.center_on(Vector2(float(60 * TowerGrid.CELL_W), -3.0 * TowerGrid.FLOOR_H))
+		else:  # 0.5x: left half, floors 1-4 (bistro, boutique, cinema, recycling plant)
+			_camera.set_zoom_index(1)
+			_camera.center_on(Vector2(float(50 * TowerGrid.CELL_W), -3.0 * TowerGrid.FLOOR_H))
+		var m5ids := {}
+		for pl in model.placements():
+			m5ids[pl.def_id] = int(m5ids.get(pl.def_id, 0)) + 1
+		print("[evidence] m5 rooms, placements %s, sky lobby cells %d" % [m5ids, _count_structure("sky_lobby")])
 	elif args.has("--evidence-tier-banner"):
 		_evidence_m4_tower(1)
 		# Force the award the quarter check would make once the tower qualifies.
@@ -669,6 +683,48 @@ func _build_evidence_m4_rooms_tower() -> void:
 		for id in rows[f]:
 			if model.place(id, Vector2i(x, f)) == TowerModel.Result.OK:
 				x += catalog.get_def(id).width
+	model.funds = saved_funds
+	model.funds_changed.emit(model.funds)
+
+
+func _count_structure(id: String) -> int:
+	var n := 0
+	var all: Dictionary = model.structure_cells()
+	for k: Variant in all:
+		if all[k] == id:
+			n += 1
+	return n
+
+
+## Evidence tower for the milestone 5 rooms (Tier III): slabs on floors 1-5, sky floor every 5 for the capture,
+## floor 1 bistro + boutique + car park, floors 2-3 cinema (2 floors) + event hall + clinic, floor 4 recycling plant,
+## escalators at the right edge, a 60-cell sky lobby run on floor 5.
+func _build_evidence_m5_rooms_tower() -> void:
+	sim.tier_state.current = 3
+	model.tier = 3
+	model.sky_lobby_every = 5
+	var saved_funds := model.funds
+	model.funds = saved_funds * 100
+	var x_lo := catalog.start_lobby_x
+	var x_hi := x_lo + catalog.start_lobby_width - 1
+	for f in range(1, 6):
+		var cells: Array[Vector2i] = []
+		for x in range(x_lo, x_hi + 1):
+			cells.append(Vector2i(x, f))
+		model.place_many("floor", cells)
+	var sky: Array[Vector2i] = []
+	for x in range(x_lo, x_hi + 1):
+		sky.append(Vector2i(x, 5))
+	var results := {}
+	results["sky_lobby"] = TowerModel.result_text(model.place_sky_run("sky_lobby", sky))
+	var plan: Array = [
+		["bistro", Vector2i(x_lo, 1)], ["boutique", Vector2i(x_lo + 20, 1)], ["car_park", Vector2i(x_lo + 32, 1)],
+		["cinema", Vector2i(x_lo, 2)], ["event_hall", Vector2i(x_lo + 30, 2)], ["clinic", Vector2i(x_lo + 30, 3)],
+		["recycling_plant", Vector2i(x_lo, 4)], ["escalator", Vector2i(x_hi - 5, 0)], ["escalator", Vector2i(x_hi - 5, 2)],
+	]
+	for e: Array in plan:
+		results[e[0]] = TowerModel.result_text(model.place(e[0] as String, e[1] as Vector2i))
+	print("[evidence] m5 place results %s" % results)
 	model.funds = saved_funds
 	model.funds_changed.emit(model.funds)
 
