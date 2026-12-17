@@ -107,6 +107,20 @@ func _build_step(s: BalanceSession) -> bool:
 	return false
 
 
+## Critic Suite and its crew on the slots reserved on a low floor (`critic_reserve`): crew first, then the suite.
+## False when nothing is reserved or the slot is gone, so the caller falls back to `place_anywhere`.
+func _reserved_critic_step(s: BalanceSession) -> bool:
+	if s.count(CREW) == 0:
+		var rc: Dictionary = s.reserved_slot(CREW)
+		if not rc.is_empty() and s.place(CREW, Vector2i(int(rc["x"]), int(rc["floor"]))):
+			return true
+		return s.place_anywhere(CREW)
+	var rs: Dictionary = s.reserved_slot(SUITE)
+	if rs.is_empty() or int(rs["floor"]) > s.working_floor:
+		return false
+	return s.place(SUITE, Vector2i(int(rs["x"]), int(rs["floor"])))
+
+
 ## False for the hotel bot, which sizes its own crews (and service lift) from its hotel rooms.
 func crew_rule_enabled() -> bool:
 	return true

@@ -211,12 +211,31 @@ func find_slot(def_id: String, f: int) -> int:
 		var gx: int = int((g as Array)[0])
 		var gw: int = int((g as Array)[1])
 		for x: int in range(gx, gx + gw - w + 1):
-			if _slot_free(x, f, w):
+			if _slot_free(x, f, w, def_id):
 				return x
 	return -1
 
 
-func _slot_free(x: int, f: int, w: int) -> bool:
+## Reserved low-floor slot {floor, x, w} of `def_id` (`penthouse_critic` / `cleaning_crew`, config `critic_reserve`)
+## while none is built, else an empty Dictionary. Other rooms keep off it so the Critic Suite and its crew land on
+## a floor <= `critic_max_floor` even after the low floors fill (run-010).
+func reserved_slot(def_id: String) -> Dictionary:
+	var rc: Dictionary = cfg.get("critic_reserve", {}) as Dictionary
+	if rc.is_empty() or count(def_id) > 0:
+		return {}
+	var key: String = "suite_x" if def_id == "penthouse_critic" else ("crew_x" if def_id == "cleaning_crew" else "")
+	if key == "" or not rc.has(key):
+		return {}
+	return {"floor": int(rc["floor"]), "x": int(rc[key]), "w": model.catalog.get_def(def_id).width}
+
+
+func _slot_free(x: int, f: int, w: int, def_id: String = "") -> bool:
+	for rid: String in ["penthouse_critic", "cleaning_crew"]:
+		if rid == def_id:
+			continue
+		var r: Dictionary = reserved_slot(rid)
+		if not r.is_empty() and int(r["floor"]) == f and x < int(r["x"]) + int(r["w"]) and x + w > int(r["x"]):
+			return false
 	if int(cfg.get("h_max_sky", 0)) > 0 and f >= 1:
 		for ex: int in express_xs():
 			if x < ex + int(cfg["express_w"]) and x + w > ex:
