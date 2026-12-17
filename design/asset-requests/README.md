@@ -13,7 +13,7 @@ Deliver files to the request's `Deliver to` path, on a `codex/<topic>` branch.
 
 | ID | Asset | Milestone | Status |
 |---|---|---|---|
-| AR-001 | Floor slab, empty floor and lobby | M1 | requested |
-| AR-002 | Tier I facilities: Office Suite, Apartment, Snack Bar | M1 | requested |
-| AR-003 | Stairs and escalator | M1 / M5 | requested |
-| AR-004 | Build bar and tool icons (set 1) | M1 | requested |
+| AR-001 | Floor slab, empty floor and lobby | M1 | delivered |
+| AR-002 | Tier I facilities: Office Suite, Apartment, Snack Bar | M1 | delivered |
+| AR-003 | Stairs and escalator | M1 / M5 | delivered |
+| AR-004 | Build bar and tool icons (set 1) | M1 | delivered |
