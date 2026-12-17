@@ -1,6 +1,6 @@
 # AR-003: Stairs and escalator
 
-- **Status:** requested
+- **Status:** delivered
 - **Intended use:** transport between adjacent floors (M1 stairs, M5 escalator).
 - **Dimensions:** 6 m wide (192 px) × one floor (128 px); the flight connects this floor to the one above.
 - **Grid footprint:** 6 × 1 floor
@@ -12,3 +12,5 @@
 - **Variants / states:** stairs; escalator (4-frame step animation)
 - **References (original only):** real-world stairwells and escalators
 - **Notes:** —
+
+- **Delivery:** Checked alpha and 192 x 128 frames. Escalator sheet runs left to right in four phases sliced from the generated tread strip. Stair rail crops at ceiling.

@@ -1,6 +1,6 @@
 # AR-001: Floor slab, empty floor and lobby
 
-- **Status:** requested
+- **Status:** delivered
 - **Intended use:** the basic tower structure (M1). Empty built floors, the ground-floor lobby and the slab between floors.
 - **Dimensions:** tileable 1 m wide segments (32 px) × one floor (128 px, of which the bottom 16 px is slab). Lobby segment same size.
 - **Grid footprint:** 1 × 1 tileable
@@ -12,3 +12,5 @@
 - **Variants / states:** empty floor (left end, middle, right end), lobby (left, middle, right), day and night lighting for each
 - **References (original only):** modern concrete office tower cut open; clean flat shading
 - **Notes:** must tile seamlessly horizontally.
+
+- **Delivery:** 12 opaque 32 x 128 sRGB tiles with 16 px slabs. Verified matching join pixels and inspected repeated runs.
