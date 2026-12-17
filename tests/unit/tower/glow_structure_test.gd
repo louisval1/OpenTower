@@ -23,7 +23,9 @@ func test_runs_group_by_floor_and_kind() -> void:
 
 
 func test_lobby_tiles_anchor_to_absolute_columns() -> void:
-	var v := _variants()
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/data/room_variants.json")) as Dictionary
+	d.erase("lobby_run")  # old single-tile fallback path
+	var v := RoomVariants.from_dict(d)
 	var tc: int = int(v.tile_info("lobby")["width_px"]) / TowerGrid.CELL_W
 	var segs := GlowLayer.structure_mask_segments(v, "lobby", tc - 2, tc + 3, 0)
 	assert_int(segs.size()).is_equal(2)

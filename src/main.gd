@@ -163,6 +163,24 @@ func _ready() -> void:
 		overlay.setup(sim)
 		add_child(overlay)
 		print("[evidence] bigtower, %s, population %d, speed %d" % [sim.clock.time_text(), sim.population(), sim.speed()])
+	elif args.has("--evidence-lobby") or args.has("--evidence-lobby-zoom1") or args.has("--evidence-lobby-wide"):
+		# Default starting tower: full 60-cell ground lobby run plus ten floors; ground floor in view.
+		_camera.edge_scroll_enabled = false
+		_build_evidence_tower()
+		sim.set_speed(0)
+		if _evidence_daynight_minute(args) >= 0:
+			_fast_forward_to_rush(_evidence_daynight_minute(args))
+		var lcx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
+		if args.has("--evidence-lobby-wide"):  # 0.25x: about two thirds of the run
+			_camera.set_zoom_index(0)
+			_camera.center_on(Vector2(lcx - 8.0 * TowerGrid.CELL_W, 0.83 * TowerGrid.FLOOR_H))
+		elif args.has("--evidence-lobby-zoom1"):
+			_camera.set_zoom_index(2)
+			_camera.center_on(Vector2(lcx, -0.13 * TowerGrid.FLOOR_H))
+		else:
+			_camera.set_zoom_index(1)
+			_camera.center_on(Vector2(lcx, 0.16 * TowerGrid.FLOOR_H))
+		print("[evidence] lobby run, %d lobby cells" % _count_structure("lobby"))
 	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
