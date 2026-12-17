@@ -1,12 +1,15 @@
 class_name SimClock
 extends RefCounted
-## Game clock. Time advances only in whole game minutes (step()); advance() converts real
-## seconds into a capped number of minute steps so results never depend on frame rate or speed.
+## Game clock. The sim runs in ticks (`ticks_per_minute` per game minute, one lift step each);
+## advance() converts real seconds into a capped number of ticks so results never depend on frame
+## rate or speed. step() begins the next game minute; `ticks_done` counts the ticks run inside it.
 
 var config: SimConfig
 var minute: int = 0  ## Whole game minutes since day 0, 00:00.
 var speed: int = 1
-var _acc: float = 0.0  ## Fractional game minutes not yet stepped, in [0, 1).
+var ticks_per_minute: int = 1  ## Ticks in one game minute (the lift steps per minute; 1 = minute stepping).
+var ticks_done: int = 0  ## Ticks run in the current minute, 0..ticks_per_minute (full = minute finished).
+var _acc: float = 0.0  ## Fractional ticks not yet run, in [0, 1) after advance().
 
 
 func _init(p_config: SimConfig) -> void:
@@ -27,28 +30,40 @@ func minutes_per_real_second() -> float:
 	return speed * float(config.minutes_per_day) / config.real_seconds_per_day
 
 
-## Converts real seconds to whole minute steps (at most max_steps_per_frame; surplus is dropped).
-## The caller then calls step() that many times.
+## Converts real seconds to whole ticks (at most max_steps_per_frame minutes of ticks; surplus is
+## dropped). The caller then runs that many ticks. With one tick per minute this is whole minutes.
 func advance(real_delta: float) -> int:
 	if speed == 0 or real_delta <= 0.0:
 		return 0
-	_acc += real_delta * minutes_per_real_second()
+	_acc += real_delta * minutes_per_real_second() * float(ticks_per_minute)
 	var steps: int = floori(_acc)
 	_acc -= steps
-	if steps > config.max_steps_per_frame:
-		steps = config.max_steps_per_frame
+	var cap: int = config.max_steps_per_frame * ticks_per_minute
+	if steps > cap:
+		steps = cap
 	return steps
 
 
-## Hands `steps` unrun minute steps back to the clock (a frame ran out of time budget); they are
-## re-issued by later advance() calls. The backlog is bounded by max_steps_per_frame.
+## Hands `steps` unrun ticks back to the clock (a frame ran out of time budget); they are
+## re-issued by later advance() calls. The backlog is bounded by max_steps_per_frame minutes.
 func defer_steps(steps: int) -> void:
-	_acc = minf(_acc + float(maxi(steps, 0)), float(config.max_steps_per_frame))
+	_acc = minf(_acc + float(maxi(steps, 0)), float(config.max_steps_per_frame * ticks_per_minute))
 
 
-## Advances one game minute. Returns true when the new minute is a quarter boundary.
+## True when the next tick opens a new game minute (no minute in progress).
+func at_minute_start() -> bool:
+	return ticks_done == 0 or ticks_done >= ticks_per_minute
+
+
+## Records one finished tick of the current minute.
+func tick_done() -> void:
+	ticks_done += 1
+
+
+## Advances one game minute and resets the tick count. Returns true when the new minute is a quarter boundary.
 func step() -> bool:
 	minute += 1
+	ticks_done = 0
 	return is_quarter_boundary(minute)
 
 
@@ -60,7 +75,9 @@ func is_quarter_boundary(m: int) -> bool:
 
 ## Smooth time for rendering: whole minutes plus the unstepped fraction.
 func time_minutes() -> float:
-	return float(minute) + minf(_acc, 1.0)
+	var tpm: float = float(ticks_per_minute)
+	var td: int = ticks_done if ticks_done < ticks_per_minute else 0
+	return float(minute) + (float(td) + minf(_acc, 1.0)) / tpm
 
 
 func day() -> int:
@@ -93,7 +110,10 @@ func time_text() -> String:
 ## Save state as JSON-safe data: {minute, speed, acc}.
 func to_dict() -> Dictionary:
 	# The deferred-step backlog (acc >= 1) is pacing only and is not saved; load_dict requires acc in [0, 1).
-	return {"minute": minute, "speed": speed, "acc": fposmod(_acc, 1.0)}
+	var d: Dictionary = {"minute": minute, "speed": speed, "acc": fposmod(_acc, 1.0) / float(ticks_per_minute)}
+	if ticks_done != 0 and ticks_done < ticks_per_minute:  # a finished minute is the same state as old
+		d["ticks_done"] = ticks_done
+	return d
 
 
 ## Restores `to_dict()` data. Returns false and changes nothing on malformed data
@@ -107,9 +127,13 @@ func load_dict(d: Dictionary) -> bool:
 	var a: float = float(d["acc"])
 	if m < 0 or not config.speeds.has(s) or a < 0.0 or a >= 1.0:
 		return false
+	var td: int = int(d.get("ticks_done", 0))
+	if td < 0 or td > ticks_per_minute:
+		return false
 	minute = m
 	speed = s
-	_acc = a
+	_acc = a * float(ticks_per_minute)
+	ticks_done = td
 	return true
 
 
