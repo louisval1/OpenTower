@@ -315,3 +315,67 @@ Caveats:
 - Clock rates come from two screenshots and the time between them; under throttle they are rough.
 - One run per cell. 4x throttle at 10x, 6x throttle, small towers, memory and tablet gestures were not re-measured.
 - CPU throttle does not slow the GPU, and tablet emulation is not real hardware.
+
+## After PR 100
+
+PR #100 ("incremental autosave and per-frame sim step budget", `d1e3b9f`), deployed to Pages at 17:25:09 UTC. The site redeployed several times during the session, so the builds are:
+
+- Desktop 1x and 3x: `d1e3b9f` (`index.pck` Last-Modified 17:25:17).
+- Desktop 10x, the 3-minute run and 4x throttle 1x: `0c07a4c` (17:27:34; adds Plant Room art).
+- 4x throttle 3x: `1c06644` (17:37:23; adds M7 landmark check and scale test).
+
+All of these also contain the M7 work merged since the previous section (#96, #98), so differences from "before" are not due to PR #100 alone. Same machine, browser and method as "After PR 94"; "before" is that section (`afdc873`). 9,650 people, new browser profile per run. Window: at least 30 s, starting 3 s after the first tower frame. Times in ms.
+
+| Run | Frames | Frame mean / p95 / max | Before: mean / p95 / max | CPU mean / p95 / max | Over 100 ms (before) | Draw calls mean / max |
+|---|---|---|---|---|---|---|
+| Desktop 1x | 2999 | 10 / 22 / 45 | 10 / 22 / 47 | 8 / 23 / 47 | 0 (0) | 358 / 458 |
+| Desktop 3x | 1789 | 17 / 62 / 118 | 14 / 31 / 320 | 15 / 61 / 113 | 5 (30) | 339 / 532 |
+| Desktop 10x | 978 | 31 / 79 / 115 | 20 / 23 / 891 | 29 / 79 / 113 | 11 (21) | 425 / 2077 |
+| 4x throttle 1x | 111 | 271 / 315 / 347 | 250 / 315 / 358 | 212 / 253 / 272 | 111 of 111 (120 of 120) | 409 / 458 |
+| 4x throttle 3x | 110 | 275 / 318 / 385 | 455 / 600 / 630 | 214 / 252 / 284 | 110 of 110 (66 of 66) | 409 / 458 |
+
+The step budget slows the game clock when the sim cannot keep up, so read the frame times together with the clock rate.
+
+| Run | Clock at window start and end | Game minutes per real second (before) | Target | Worst frame, ms, and game time | New tower to first tower frame (s) |
+|---|---|---|---|---|---|
+| Desktop 1x | day 2 09:12 to 15:12 | 12.0 (12.0) | 12 | 45, not logged | 2.5 |
+| Desktop 3x | day 2 10:30 to day 3 04:38 | 36 (32) | 36 | 118, day 2 19:24 | 2.6 |
+| Desktop 10x | day 2 10:39 to day 4 00:47 | 76 (94) | 120 | 115, day 2 18:57 | 2.7 |
+| 4x throttle 1x | day 2 08:50 to 10:40 | 3.7 (about 6) | 12 | 347; about 342 at day 2 09:58 in a repeat | 15.3 (12.5) |
+| 4x throttle 3x | day 2 08:50 to 10:39 | 3.6 (about 11) | 36 | 385; about 364 at day 2 09:03 in a repeat | 15.5 (12.5) |
+
+### Desktop 10x, 190 s, across quarter boundaries
+
+One run, 12,253 frames, clock day 2 10:36 to day 17 08:14 (four quarter boundaries). Frame mean / p95 / max 16 / 38 / 336 ms; 18 frames over 100 ms. Average rate 113 game minutes per real second against a target of 120.
+
+The rate is not even. It was about 45 from day 2 10:36 to day 3 00:00, then about 120 (on target) for the rest of the run. Population stayed 9,650; why later weekdays are cheaper was not investigated.
+
+Every frame over 100 ms:
+
+| Frame ms | Game time shown | Seconds into window | Note |
+|---|---|---|---|
+| 100 to 110 (8 frames) | day 2 18:04 to 20:03 | 7.5 to 16.1 | busy period of the first day |
+| 116 | day 3 00:00 | 17.9 | midnight |
+| 136 | day 5 00:00 | 41.3 | quarter boundary |
+| 113 | day 5 00:16 | 41.4 | just after it |
+| 156 | day 6 00:00 | 53.3 | midnight |
+| 128 | day 7 00:00 | 65.3 | midnight |
+| 208 | day 9 00:12 | 89.4 | just after quarter boundary |
+| 276 | day 13 00:04 | 137.4 | just after quarter boundary |
+| 125 | day 13 06:00 | 140.5 | |
+| 127 | day 15 00:00 | 161.5 | midnight |
+| 336 | day 17 00:10 | 185.6 | just after quarter boundary; worst of the run |
+
+The worst hitch at each quarter boundary grew every time: 136, 208, 276, 336 ms. The autosave runs at quarter settlement and the frames fall just after it, so the autosave is the likely cause, but this was not profiled. A longer game may hitch more.
+
+How game time was derived: the on-screen clock was copied from the game canvas in the same animation-frame callback that drew the frame, then read by eye. So it is the time after that frame's sim steps. A quarter is 4 game days (`days_per_quarter` in `simulation.json`).
+
+Caveats:
+
+- 4x throttle is still far above 100 ms per frame, and the clock now runs at about a third (1x) and a tenth (3x) of target.
+- At 3x and 10x the worst hitches are much shorter, but p95 frame time in the 30 s windows is higher than before.
+- Desktop 10x averaged fewer game minutes per second than before (76 against 94). The cause was not isolated (step budget, M7 changes).
+- Copying the clock costs a few ms on the following frame (only frames with more than 90 ms of CPU time), so counts close to 100 ms may be slightly high. The throttle rows are from repeats without the copy; the earlier runs with it gave 273 / 282 ms mean.
+- The measurement shim times every WebGL call and adds overhead, as in the "before" runs.
+- One run per cell. Tablet emulation, 6x throttle, small towers, memory and profiles were not re-measured.
+- CPU throttle does not slow the GPU.
