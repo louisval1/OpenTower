@@ -4,7 +4,7 @@ extends RefCounted
 
 var id: String = ""
 var name: String = ""
-var kind: String = "facility"  ## "structure", "facility" or "shaft" (variable height, cost per floor)
+var kind: String = "facility"  ## "structure", "facility", "shaft" (lift, variable height, cost per floor) or "utility_shaft" (vertical run, see is_vertical_run)
 var tab: String = ""
 var tier: int = 1
 var width: int = 1
@@ -56,6 +56,17 @@ func is_structure() -> bool:
 ## True for variable-height shafts (lifts).
 func is_shaft() -> bool:
 	return kind == "shaft"
+
+
+## True for every variable-height vertical run priced per floor: lifts ("shaft") and the Utility Shaft
+## ("utility_shaft"). Only `is_shaft()` feeds lifts and routing; the Utility Shaft is deliberately not a lift.
+func is_vertical_run() -> bool:
+	return kind == "shaft" or kind == "utility_shaft"
+
+
+## True for the Utility Shaft (carries power and water risers, ADR-0001).
+func is_utility_shaft() -> bool:
+	return kind == "utility_shaft"
 
 
 ## True when a placed copy may be picked up and moved: a facility with `movable` on that is not a shaft or structure.

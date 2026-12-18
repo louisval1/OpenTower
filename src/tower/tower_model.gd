@@ -82,6 +82,8 @@ var _next_uid: int = 1
 var _pending_basements: Array[int] = []  ## floors first built in the current operation
 var _population: int = 0
 var _undo_stack: Array[Dictionary] = []  ## {structs: Array[Vector2i], uids: Array[int], spent: int}
+## Utility line geometry (ADR-0001). Edits bump `lines.lines_version`, never `version` (no route re-plan).
+var lines: LineNetwork = LineNetwork.new()
 
 
 func _init(p_catalog: FacilityCatalog) -> void:
@@ -458,8 +460,10 @@ func place_sky_run(def_id: String, cells: Array[Vector2i]) -> Result:
 func undo() -> bool:
 	if _undo_stack.is_empty():
 		return false
-	_revert_entry(_undo_stack.pop_back() as Dictionary)
-	version += 1
+	var entry: Dictionary = _undo_stack.pop_back() as Dictionary
+	_revert_entry(entry)
+	if not bool(entry.get("lines_only", false)):
+		version += 1
 	changed.emit()
 	funds_changed.emit(funds)
 	undone.emit()
@@ -617,7 +621,7 @@ func to_dict() -> Dictionary:
 	for p: Placement in placements():
 		placed.append({"uid": p.uid, "def": p.def_id, "x": p.cell.x, "y": p.cell.y})
 	return {"funds": funds, "tier": tier, "min_build_floor": min_build_floor,
-			"next_uid": _next_uid, "structures": structs, "placements": placed}
+			"next_uid": _next_uid, "structures": structs, "placements": placed, "lines": lines.to_dict()}
 
 
 ## Replaces this model's state from `to_dict()` data (instance stays, so views keep their wiring).
@@ -653,9 +657,13 @@ func load_dict(d: Dictionary) -> bool:
 				if new_owner.has(Vector2i(x, f)):
 					return false
 				new_owner[Vector2i(x, f)] = p.uid
+	var line_data: Variant = d.get("lines", {})
+	if not (line_data is Dictionary) or not LineNetwork.new(lines.config).from_dict(line_data as Dictionary):
+		return false
 	_structures = new_structs
 	_placements = new_placements
 	_owner = new_owner
+	lines.from_dict(line_data as Dictionary)
 	funds = int(d.get("funds", funds))
 	tier = int(d.get("tier", tier))
 	min_build_floor = int(d.get("min_build_floor", min_build_floor))
@@ -664,6 +672,76 @@ func load_dict(d: Dictionary) -> bool:
 	changed.emit()
 	funds_changed.emit(funds)
 	return true
+
+
+## Why `utility`/`layer` cannot take a line cell at `cell` (add) or has none to remove: OK, UNKNOWN_ITEM (bad
+## utility or layer), NO_FLOOR (branch needs a slab or room cell), WRONG_FLOOR (riser only in a Utility Shaft's
+## channel column, its left column), ALREADY_BUILT, NOTHING_THERE (remove), NO_FUNDS. Changes nothing.
+func check_line(utility: String, layer: String, cell: Vector2i, adding: bool = true) -> Result:
+	if not lines.is_utility(utility) or not LineNetwork.is_layer(layer):
+		return Result.UNKNOWN_ITEM
+	var present: bool = lines.has_cell(utility, layer, cell)
+	if not adding:
+		return Result.OK if present else Result.NOTHING_THERE
+	if present:
+		return Result.ALREADY_BUILT
+	if layer == LineNetwork.RISER:
+		if not is_riser_column(cell):
+			return Result.WRONG_FLOOR
+	elif not _structures.has(cell) and not _owner.has(cell):
+		return Result.NO_FLOOR
+	if funds < lines.cost_of(utility, layer):
+		return Result.NO_FUNDS
+	return Result.OK
+
+
+## True when `cell` is the channel (left) column of a Utility Shaft on that floor.
+func is_riser_column(cell: Vector2i) -> bool:
+	var p: Placement = placement_at(cell)
+	if p == null or p.cell.x != cell.x:
+		return false
+	var def: FacilityDef = catalog.get_def(p.def_id)
+	return def != null and def.is_utility_shaft()
+
+
+## Draws line cells of one layer. Invalid or unaffordable cells are skipped; the rest are ONE undo entry that
+## refunds 100 %. Bumps `lines.lines_version`, not `version`. Returns how many were added.
+func add_line_cells(utility: String, layer: String, cells: Array[Vector2i]) -> int:
+	var entry: Dictionary = _new_entry()
+	entry["lines_only"] = true
+	var added: Array = []
+	for c: Vector2i in cells:
+		if check_line(utility, layer, c) != Result.OK:
+			continue
+		lines.add_cell(utility, layer, c)
+		var price: int = lines.cost_of(utility, layer)
+		_spend(price)
+		entry["spent"] = int(entry["spent"]) + price
+		added.append({"u": utility, "layer": layer, "cell": c})
+	if added.is_empty():
+		return 0
+	entry["lines"] = added
+	_undo_stack.append(entry)
+	funds_changed.emit(funds)
+	changed.emit()
+	return added.size()
+
+
+## Removes line cells of one layer, refunding `bulldoze_refund` (50 %, floored) of each price. Like bulldoze it
+## clears undo history. Bumps `lines_version`, not `version`. Returns how many were removed.
+func remove_line_cells(utility: String, layer: String, cells: Array[Vector2i]) -> int:
+	var removed: int = 0
+	for c: Vector2i in cells:
+		if check_line(utility, layer, c, false) != Result.OK:
+			continue
+		lines.remove_cell(utility, layer, c)
+		_refund(floori(lines.cost_of(utility, layer) * lines.config.bulldoze_refund))
+		removed += 1
+	if removed > 0:
+		_undo_stack.clear()
+		funds_changed.emit(funds)
+		changed.emit()
+	return removed
 
 
 ## Queues a basement floor for `basement_floor_built` when it has no structure yet.
@@ -845,6 +923,8 @@ func _apply_shaft_segment(def: FacilityDef, cell: Vector2i, entry: Dictionary) -
 
 ## Undoes one entry: drops what it created, restores what it changed, refunds what it spent.
 func _revert_entry(entry: Dictionary) -> void:
+	for ln: Dictionary in entry.get("lines", []) as Array:
+		lines.remove_cell(String(ln["u"]), String(ln["layer"]), ln["cell"] as Vector2i)
 	for mv: Dictionary in entry.get("moved", []) as Array:
 		var moved_pl: Placement = _placements.get(int(mv["uid"]), null) as Placement
 		if moved_pl != null:
