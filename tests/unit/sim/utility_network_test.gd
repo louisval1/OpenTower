@@ -8,7 +8,13 @@ const NONE: int = UtilitySolver.UNCONNECTED
 
 
 func _cfg() -> UtilityConfig:
-	return UtilityConfig.from_dict({})  ## defaults: plant 400, riser 300, branch 60
+	## Explicit fixture from the doc's example numbers (01-systems.md s11), independent of
+	## assets/data/utilities.json tuning. Fresh object per call; the shared default is never touched.
+	return UtilityConfig.from_dict({
+		"plant_cap": {"power": 400, "water": 400},
+		"cap_riser": {"power": 300, "water": 300},
+		"cap_branch": {"power": 60, "water": 60},
+	})
 
 
 func _room(uid: int, cell: Vector2i, load: int) -> Dictionary:
