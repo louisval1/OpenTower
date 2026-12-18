@@ -14,9 +14,10 @@ const DAYS: int = 3
 ## Re-recorded for two-clock pace R3a (pace block active, 5 s ticks, 20-min day at speed 1, tick departure offsets) merged with the first move-in delay (PR 148): intended.
 ## Re-recorded for merge of pace slowdown (f=1.5) with main people/home-routine features (PR 165 etc.): intended.
 ## re-recorded for last_causes counters (complaints)
+## Re-recorded for move_in_check_minutes 5 -> 1 (QA-PLAYTEST4 BUG-A, first move-in within 10..30 min): intended.
 ## re-recorded for tenant_since_day (inspect panel): serialized shape only (state key added), no behaviour change
-const GOLDEN_SIM_HASH: int = 2191516994
-const GOLDEN_LIFT_HASH: int = 3680812008
+const GOLDEN_SIM_HASH: int = 1749988787
+const GOLDEN_LIFT_HASH: int = 1612001941
 
 
 func _run() -> Array[int]:
