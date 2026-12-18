@@ -97,7 +97,9 @@ static func threshold(uid: int, cell: Vector2i, def_id: String) -> float:
 ## `present`: people inside the room right now; `leased`: the room has a tenant (only the office desk lamp
 ## needs one); `minute_of_day` 0..1439; `empty_minutes`: game minutes since the last person left (default
 ## unknown = long ago, so no closing-up lamp; GlowLayer supplies it).
-static func glow_level(uid: int, cell: Vector2i, def_id: String, present: int, minute_of_day: int, darkness: float, leased: bool = true, empty_minutes: float = 1.0e9) -> float:
+## `residents_asleep`: -1 = unknown (hash bedtime, hotels), 0 = awake, 1 = all residents asleep per PeopleView.all_asleep_time
+## (used only by rules with "sleep_from_residents": true, see `follows_residents`).
+static func glow_level(uid: int, cell: Vector2i, def_id: String, present: int, minute_of_day: int, darkness: float, leased: bool = true, empty_minutes: float = 1.0e9, residents_asleep: int = -1) -> float:
 	if not rules().has(def_id):
 		return 0.0
 	var rule: Dictionary = rules()[def_id] as Dictionary
@@ -123,7 +125,7 @@ static func glow_level(uid: int, cell: Vector2i, def_id: String, present: int, m
 		"bedtime":
 			if not inside:
 				peak = 0.0
-			elif _asleep_for(rule, hash01(3, uid, cell), m):
+			elif _is_sleeping(rule, uid, cell, m, residents_asleep):
 				peak = _night_lamp_level(rule, hash01(4, uid, cell), uid, m)
 	return gate_dark * peak + day_part
 
@@ -131,7 +133,7 @@ static func glow_level(uid: int, cell: Vector2i, def_id: String, present: int, m
 ## True when the room is in its asleep / late-lamp state: residents asleep AND this placement is in the
 ## bedside / TV lamp subset AND the darkness gate is open. The layer then draws the `_glow_night` mask
 ## (bedside / TV only) instead of the main-lights mask. False for non-bedtime rules and in the evening.
-static func night_lamp_active(uid: int, cell: Vector2i, def_id: String, minute: int, darkness: float) -> bool:
+static func night_lamp_active(uid: int, cell: Vector2i, def_id: String, minute: int, darkness: float, residents_asleep: int = -1) -> bool:
 	var rule: Dictionary = rules().get(def_id, {}) as Dictionary
 	if str(rule.get("use", "")) != "bedtime":
 		return false
@@ -140,7 +142,18 @@ static func night_lamp_active(uid: int, cell: Vector2i, def_id: String, minute: 
 		return false
 	if darkness <= threshold(uid, cell, def_id):
 		return false
-	return _asleep_for(rule, hash01(3, uid, cell), posmod(minute, 1440))
+	return _is_sleeping(rule, uid, cell, posmod(minute, 1440), residents_asleep)
+
+
+## True when the rule takes its sleep state from the room's residents (PeopleView sleep window), not the hash bedtime.
+static func follows_residents(def_id: String) -> bool:
+	return bool((rules().get(def_id, {}) as Dictionary).get("sleep_from_residents", false))
+
+
+static func _is_sleeping(rule: Dictionary, uid: int, cell: Vector2i, m: int, residents_asleep: int) -> bool:
+	if residents_asleep >= 0 and bool(rule.get("sleep_from_residents", false)):
+		return residents_asleep == 1
+	return _asleep_for(rule, hash01(3, uid, cell), m)
 
 
 ## Asleep test for a rule: optional `sleep` {bed, bed_span, wake, wake_span} (minutes of day) else the

@@ -773,6 +773,28 @@ static func is_asleep_time(uid: int, game_minutes: float, minutes_per_day: float
 	return m >= sleep_bed_minute(uid, bed, offset) or m < sleep_wake_minute(uid, wake, offset)
 
 
+## Shared sleep decision (people and room lights): true when `uids` is non-empty and EVERY resident is inside its night
+## window at `game_minutes`. GlowModel calls this so a home's main lights go off exactly when its residents lie down.
+static func all_asleep_time(uids: PackedInt32Array, game_minutes: float, minutes_per_day: float, bed: float = SLEEP_BED_MIN,
+		wake: float = SLEEP_WAKE_MIN, offset: float = SLEEP_OFFSET_MIN) -> bool:
+	if uids.is_empty():
+		return false
+	for uid in uids:
+		if not is_asleep_time(uid, game_minutes, minutes_per_day, bed, wake, offset):
+			return false
+	return true
+
+
+## Bed minute at which the LAST resident of `uids` lies down (when all are asleep); -1 for no residents.
+static func all_asleep_start_minute(uids: PackedInt32Array, bed: float = SLEEP_BED_MIN, offset: float = SLEEP_OFFSET_MIN) -> float:
+	if uids.is_empty():
+		return -1.0
+	var latest := -1.0e9
+	for uid in uids:
+		latest = maxf(latest, sleep_bed_minute(uid, bed, offset))
+	return latest
+
+
 ## Night pose of a home resident. Writes `out` (resized to 2): [x px, flip (1 = head on the right)] and returns the SleepMode.
 ## `bed_x` is the bed centre in px from the room's left edge (< 0 = no floor bed). Allocation-free.
 static func sleep_life(uid: int, game_minutes: float, minutes_per_day: float, origin_px: float, width_px: float,

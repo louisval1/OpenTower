@@ -23,6 +23,8 @@ var _day_night: DayNight
 var _camera: CameraRig
 ## Callable(placement) -> Vector2i(present count, 1 if leased else 0). Defaults to (1, 1).
 var _occupancy: Callable
+## Optional Callable(placement) -> PackedInt32Array of resident person uids (rules with sleep_from_residents).
+var _residents: Callable
 var _levels: Dictionary = {}  ## uid -> float current level
 var _drawn: Dictionary = {}  ## uid -> int quantised step last drawn
 var _flags: Dictionary = {}  ## uid -> bool someone was inside at the last evaluation
@@ -48,7 +50,8 @@ var _bloom_norm: Dictionary = {}  ## bloom cache key -> float strength factor (r
 
 
 ## `time_source`: Callable() -> float game minutes (continuous, wraps at day length by itself).
-func setup(model: TowerModel, day_night: DayNight, camera: CameraRig, time_source: Callable, occupancy: Callable) -> void:
+func setup(model: TowerModel, day_night: DayNight, camera: CameraRig, time_source: Callable, occupancy: Callable, residents: Callable = Callable()) -> void:
+	_residents = residents
 	_model = model
 	_variants = model.variants
 	_day_night = day_night
@@ -226,7 +229,17 @@ func _target(p: TowerModel.Placement, t: float) -> float:
 		_last_present[p.uid] = t
 	var empty_for: float = t - float(_last_present[p.uid]) if _last_present.has(p.uid) else 1.0e9
 	var d: float = _darkness_at(t)
-	return GlowModel.glow_level(p.uid, p.cell, p.def_id, occ.x, minute, d, occ.y != 0, empty_for)
+	return GlowModel.glow_level(p.uid, p.cell, p.def_id, occ.x, minute, d, occ.y != 0, empty_for, _residents_asleep(p, t))
+
+
+## -1 unless the rule follows its residents; else 1 when all of them are asleep at `t` (PeopleView sleep window), 0 otherwise.
+func _residents_asleep(p: TowerModel.Placement, t: float) -> int:
+	if not _residents.is_valid() or not GlowModel.follows_residents(p.def_id):
+		return -1
+	var uids: PackedInt32Array = _residents.call(p) as PackedInt32Array
+	var asleep := PeopleView.all_asleep_time(uids, t, 1440.0, _variants.sleep_value("bed_minute", PeopleView.SLEEP_BED_MIN),
+			_variants.sleep_value("wake_minute", PeopleView.SLEEP_WAKE_MIN), _variants.sleep_value("offset_minutes", PeopleView.SLEEP_OFFSET_MIN))
+	return 1 if asleep else 0
 
 
 ## Placement rect in world space (same as TowerView).
@@ -469,7 +482,7 @@ static func night_mask_path(path: String) -> String:
 
 ## True when the room is in its night-lamp state (only bedside lamp and TV lit): GlowModel.night_lamp_active.
 func _night_lamp(p: TowerModel.Placement, dark: float) -> bool:
-	return GlowModel.night_lamp_active(p.uid, p.cell, p.def_id, int(floor(_last_time)) % 1440, dark)
+	return GlowModel.night_lamp_active(p.uid, p.cell, p.def_id, int(floor(_last_time)) % 1440, dark, _residents_asleep(p, _last_time))
 
 
 ## Procedural stand-in mask: black, warm window panes on the back wall, one lamp pool. Built once per size.
