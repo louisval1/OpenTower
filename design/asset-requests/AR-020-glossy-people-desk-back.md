@@ -1,6 +1,7 @@
 # AR-020: Glossy 3D people seated at desks, seen from behind (facing the monitors)
 
-- **Status:** requested (pilot character first)
+- **Status:** delivered (pilot only, awaiting director review)
+- **Pilot:** Delivered the char_body1_cw1 sheet and office preview with 3× insets. Wheels end at y=124. The head stays fixed during the reading reach. At room y=224 the occupied wheels sit about 39 px below the empty ones.
 - **Why:** playtest comment (Tsuda, 2026-12-18) on an office screenshot: "People should be sitting down in the chair facing the monitors." The office art has desks along the back wall with monitors facing the camera and empty chairs in front of them. Our seated work frames (AR-018 cells 12-13) are side profile, so workers sit sideways next to the desk. A worker at a desk must be drawn from behind, in the chair, facing the monitors.
 - **Deliverable per character:** `assets/sprites/glossy/people/<character>_deskback_sheet_96x128.png`, 4 cells of 96 x 128 (384 x 128), same character (same hair, clothes, colours and proportions as its `<character>_sheet_96x128.png`), same scale and lighting, fully transparent background. The figure is seen FROM BEHIND (back of the head, back and shoulders, forearms moving at the keyboard in front of them, hidden by the body), seated on an office chair, facing away from the camera toward the monitors.
   - Cells 0-1: **typing**, 2 frames (shoulders and forearms shift as they type; flows A-B-A-B).
