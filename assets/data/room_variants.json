@@ -1,5 +1,5 @@
 {
-	"_comment": "home_zones: per home facility id, per variant (same order as variants): px from the room left edge, -1 = absent; couch/couch_facing are lists (1 right, -1 left); bed_facing = head side as bed_facing. seat_facing: same shape as seat_anchors (rooms without it, the offices, keep movement-based facing), 1 = seat faces right, -1 = left. seat_anchors: per facility id, per variant (same order as variants), sorted chair centre x in px from the room left edge; seated people are drawn on one of them. size_suffix: facilities whose single image covers the whole footprint (file <basename>_<WxH>.png, drawn once). animation: looping frame sets (<basename>_<WxH>.png at fps). sky_lobby: per-run tile/endcap variants. dirty_infix: facilities with a dirty twin, file <basename>_<infix>_<widthpx>.png (env_hotel_single_l1p1_dirty_256.png). Sprite basenames per facility id, in variant order (the variant stored on a placement is an index into the list). File = res://assets/sprites/glossy/rooms/<basename>_<widthpx>.png. Names from design/asset-requests/AR-005-glossy-m1-rooms.md.",
+	"_comment": "seat_kind: same shape as seat_anchors, the furniture kind of each chair (key of seat_lift_px). seat_lift_px: world px a seated figure is drawn above floor depth so the hips meet that furniture's seat (chair 0 = the sprite's own sit height; stool = tall island stool; bench = low-backed bench against the back wall). home_zones: per home facility id, per variant (same order as variants): px from the room left edge, -1 = absent; couch/couch_facing are lists (1 right, -1 left); bed_facing = head side as bed_facing. seat_facing: same shape as seat_anchors (rooms without it, the offices, keep movement-based facing), 1 = seat faces right, -1 = left. seat_anchors: per facility id, per variant (same order as variants), sorted chair centre x in px from the room left edge; seated people are drawn on one of them. size_suffix: facilities whose single image covers the whole footprint (file <basename>_<WxH>.png, drawn once). animation: looping frame sets (<basename>_<WxH>.png at fps). sky_lobby: per-run tile/endcap variants. dirty_infix: facilities with a dirty twin, file <basename>_<infix>_<widthpx>.png (env_hotel_single_l1p1_dirty_256.png). Sprite basenames per facility id, in variant order (the variant stored on a placement is an index into the list). File = res://assets/sprites/glossy/rooms/<basename>_<widthpx>.png. Names from design/asset-requests/AR-005-glossy-m1-rooms.md.",
 	"seat_anchors": {
 		"office": [
 			[158, 247, 336, 425, 514],
@@ -56,6 +56,63 @@
 			[285]
 		]
 	},
+	"seat_kind": {
+		"office": [
+			["chair", "chair", "chair", "chair", "chair"],
+			["chair", "chair", "chair", "chair", "chair"],
+			["chair", "chair", "chair", "chair"],
+			["chair", "chair", "chair", "chair", "chair"],
+			["chair"],
+			["chair"],
+			["chair", "chair", "chair", "chair", "chair"],
+			["chair", "chair", "chair", "chair", "chair", "chair"]
+		],
+		"snack_bar": [
+			["chair", "chair", "chair", "chair", "chair"],
+			["chair", "chair", "chair", "chair"],
+			["chair", "chair", "chair", "chair"],
+			["chair", "chair", "chair", "chair", "chair"]
+		],
+		"bistro": [
+			["chair", "chair", "chair", "chair", "chair", "chair", "chair", "chair"],
+			["chair", "chair", "chair", "chair", "chair", "chair", "chair", "chair"],
+			["chair", "chair", "chair", "chair", "chair", "chair", "chair", "chair"]
+		],
+		"apartment": [
+			["chair"],
+			["chair"],
+			["chair", "chair", "chair"],
+			["chair", "chair", "chair"],
+			["chair", "chair"],
+			["chair"]
+		],
+		"condo": [
+			["chair"],
+			["stool", "stool"],
+			["chair"],
+			["bench"]
+		],
+		"hotel_single": [
+			["chair"],
+			["chair"],
+			["chair"]
+		],
+		"hotel_double": [
+			["chair", "chair"],
+			["chair", "chair"],
+			["chair", "chair"]
+		],
+		"hotel_penthouse": [
+			["chair", "chair", "chair"],
+			["chair", "chair", "chair", "chair"]
+		],
+		"penthouse_critic": [
+			["chair"],
+			["chair"],
+			["chair"]
+		]
+	},
+	"seat_lift_px": {"chair": 0, "stool": 40, "bench": 25},
 	"seat_facing": {
 		"snack_bar": [
 			[1, -1, 1, -1, 1],
