@@ -637,7 +637,12 @@ func _report_place(def: FacilityDef, r: TowerModel.Result, count: int, cell: Vec
 		status_changed.emit(TowerModel.result_text(r))
 
 
+const MISS_STATUS_S := 1.5  ## Seconds the inspect-miss status stays up
+var _miss_gen: int = 0
+
+
 func _inspect(cell: Vector2i) -> void:
+	_miss_gen += 1  # any new inspect cancels a pending miss-clear
 	var p := model.placement_at(cell)
 	_set_selected(p)
 	if p != null:
@@ -648,6 +653,12 @@ func _inspect(cell: Vector2i) -> void:
 	var kind := model.structure_at(cell)
 	if kind == "":
 		status_changed.emit("Nothing here.")
+		_miss_gen += 1
+		var gen := _miss_gen
+		if is_inside_tree():  # transient: do not leave the miss text parked beside the build tabs
+			get_tree().create_timer(MISS_STATUS_S).timeout.connect(func() -> void:
+				if gen == _miss_gen:
+					status_changed.emit(""))
 	else:
 		var sdef := catalog.get_def(kind)
 		status_changed.emit("%s - floor %s - refund %s" % [

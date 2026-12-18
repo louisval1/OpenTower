@@ -179,7 +179,9 @@ const ATTENTION_MIN_W: float = 200.0
 ## Attention panel rect: below the top bar, right of the tool rail (`rail_w` from the safe left edge), clear
 ## of every `blocked` rect (cluster, ruler, minimap, ...). Narrows to the room left of blockers that share its
 ## rows, shortens to stay above blockers underneath; when under ATTENTION_MIN_W wide it collapses to a
-## `touch_px` square icon (min 48) at the same corner. Returns {rect: Rect2, collapsed: bool}.
+## `touch_px` square icon (min 48) at the same corner. Returns {rect: Rect2, collapsed: bool, open_rect: Rect2}.
+## `open_rect` is the panel as an overlay ignoring blockers (empty when the viewport itself is too narrow):
+## a blocker-forced icon unfolds into it on tap, above the blockers (EventsUi z-order), instead of doing nothing.
 static func attention_rect(vp: Vector2, insets: Dictionary, top_bar_bottom: float, rail_w: float,
 		blocked: Array, touch_px: float = TOUCH_TARGET_PX) -> Dictionary:
 	var x := float(insets["left"]) + rail_w + GAP
@@ -188,6 +190,9 @@ static func attention_rect(vp: Vector2, insets: Dictionary, top_bar_bottom: floa
 	var max_bottom := vp.y - float(insets["bottom"])
 	var h := ATTENTION_H
 	var w := minf(ATTENTION_W, max_right - x)
+	var open_rect := Rect2()
+	if w >= ATTENTION_MIN_W:
+		open_rect = Rect2(Vector2(x, y), Vector2(w, maxf(0.0, minf(h, max_bottom - y))))
 	for b in blocked:
 		var r: Rect2 = b
 		if r.size.x <= 0.0 or r.size.y <= 0.0 or r.end.x <= x or r.end.y <= y:
@@ -196,13 +201,28 @@ static func attention_rect(vp: Vector2, insets: Dictionary, top_bar_bottom: floa
 			w = minf(w, r.position.x - GAP - x)
 	var side := maxf(touch_px, TOUCH_TARGET_PX)
 	if w < ATTENTION_MIN_W:
-		return {"rect": Rect2(Vector2(x, y), Vector2(side, side)), "collapsed": true}
+		return {"rect": Rect2(Vector2(x, y), Vector2(side, side)), "collapsed": true, "open_rect": open_rect}
 	h = minf(h, max_bottom - y)
-	return {"rect": Rect2(Vector2(x, y), Vector2(w, h)), "collapsed": false}
+	return {"rect": Rect2(Vector2(x, y), Vector2(w, h)), "collapsed": false, "open_rect": Rect2()}
 
 
 ## Build strip (category tabs only) height, desktop and touch (design/ui/topbar-buildbar-redesign.md 3.1).
 const STRIP_H: float = 56.0
+
+
+## Build strip height: STRIP_H on desktop; in touch mode tall enough for a `touch_px` tab plus 8 px padding. Pure.
+static func strip_height(touch_px: float, touch: bool) -> float:
+	return maxf(STRIP_H, touch_px + 8.0) if touch else STRIP_H
+
+
+## Compact top bar collapse level. `row_widths[i]` is the row's minimum width with collapse level i applied
+## (0 = nothing dropped; levels drop tier bar, tier plate, population, long date, in that order). Returns the
+## first level whose width fits `avail`, else the last level. Pure.
+static func collapse_level(avail: float, row_widths: Array) -> int:
+	for i in row_widths.size():
+		if float(row_widths[i]) <= avail:
+			return i
+	return maxi(row_widths.size() - 1, 0)
 ## Strip plus tray never exceed this share of the viewport height (spec 3.2).
 const TRAY_CAP: float = 0.30
 
