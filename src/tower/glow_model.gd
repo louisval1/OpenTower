@@ -150,6 +150,11 @@ static func follows_residents(def_id: String) -> bool:
 	return bool((rules().get(def_id, {}) as Dictionary).get("sleep_from_residents", false))
 
 
+## True for rules whose lights keep the hash bedtime while no resident/guest is in the room (hotel rooms with the guest out).
+static func legacy_when_empty(def_id: String) -> bool:
+	return bool((rules().get(def_id, {}) as Dictionary).get("legacy_when_empty", false))
+
+
 static func _is_sleeping(rule: Dictionary, uid: int, cell: Vector2i, m: int, residents_asleep: int) -> bool:
 	if residents_asleep >= 0 and bool(rule.get("sleep_from_residents", false)):
 		return residents_asleep == 1

@@ -46,9 +46,9 @@ func test_unknown_residents_keep_legacy_hash() -> void:
 	assert_float(a).is_equal(b)
 
 
-func test_hotel_ignores_resident_flag() -> void:
+func test_hotel_unknown_guest_keeps_legacy_hash() -> void:
 	var legacy := GlowModel.glow_level(900, CELL, "hotel_single", 1, 1400, DARK)
-	assert_float(GlowModel.glow_level(900, CELL, "hotel_single", 1, 1400, DARK, true, 1.0e9, 1)).is_equal(legacy)
+	assert_float(GlowModel.glow_level(900, CELL, "hotel_single", 1, 1400, DARK, true, 1.0e9, -1)).is_equal(legacy)
 
 
 func test_all_residents_must_sleep() -> void:
