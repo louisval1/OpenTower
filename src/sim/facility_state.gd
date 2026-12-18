@@ -83,7 +83,10 @@ func reset_quarter() -> void:
 ## Current cause counters for the inspector.
 func causes() -> Dictionary:
 	return {"wait_minutes": wait_minutes, "long_stress": long_stress,
-			"crowd_stress": crowd_stress, "failed_trips": failed_trips}
+			"crowd_stress": crowd_stress, "failed_trips": failed_trips,
+			"turned_away": turned_away, "served": served, "visits_served": visits_served,
+			"visits_lost": visits_lost, "visits_gave_up": visits_gave_up,
+			"failed_checkins": failed_checkins, "lost_nights": lost_nights}
 
 
 ## Inspector line explaining why a tenant facility has nobody in it ("" when occupied).
@@ -142,7 +145,8 @@ func load_dict(d: Dictionary) -> bool:
 	for k: Variant in causes_in:
 		if not StateIO.is_num(causes_in[k]):
 			return false
-		new_causes[String(k)] = int(causes_in[k]) if String(k) == "failed_trips" else float(causes_in[k])
+		new_causes[String(k)] = float(causes_in[k]) if String(k) in ["wait_minutes", "long_stress", "crowd_stress"] \
+				else int(causes_in[k])
 	for k: String in _INT_KEYS:
 		set(k, int(d[k]))
 	for k: String in _FLOAT_KEYS:
