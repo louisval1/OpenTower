@@ -19,6 +19,17 @@ const JEWEL_BURGUNDY := Color("#7A2E3A")
 const JEWEL_NAVY := Color("#2F4A7A")
 const SIGNAL_AMBER := Color("#F2B33D")
 const ALERT_RED := Color("#D9534F")
+## Finance graph: net below zero. Darker orange than the old #B8620E so it holds 4.5:1 on CREAM.
+const GRAPH_NEG := Color("#9A520A")
+## Failure message on a charcoal window (6.6:1 on CHARCOAL_LO, 5.1:1 on CHARCOAL).
+const MSG_BAD_ON_CHARCOAL := Color("#F5A29D")
+## Lift view: car load fill bar (4.4:1 on the car interior) and the yellow / orange wait levels.
+const LIFT_CAR_FILL := Color("#4C8DB5")
+const LEVEL_YELLOW := Color("#E8D44D")
+const LEVEL_ORANGE := Color("#E8893A")
+## Light link text on the menu backdrop and its hover colour.
+const LINK_TEXT := Color("#F3EBDD")
+const LINK_HOVER := Color("#FFF1B8")
 
 ## Minimum contrast ratio for normal text (WCAG AA).
 const MIN_TEXT_CONTRAST := 4.5

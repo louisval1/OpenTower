@@ -8,7 +8,7 @@ extends PanelContainer
 const FILL: float = 0.7
 ## Message colours on the charcoal window (4.5:1 or better); the glyph prefix means colour is never the only cue.
 const MSG_OK := ThemeTokens.TEXT_ON_CHARCOAL
-const MSG_BAD := Color("#F5A29D")
+const MSG_BAD := ThemeTokens.MSG_BAD_ON_CHARCOAL
 const TOUCH_MIN := 48.0
 
 var _model: TowerModel

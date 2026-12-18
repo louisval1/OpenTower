@@ -12,12 +12,12 @@ const SHAFT_STOP := Color("#F2B33D")
 const CAR_BODY := Color("#8A8FA3")
 const CAR_DOOR := Color("#4A4F60")
 const CAR_INSIDE := Color("#1E2229")
-const CAR_FILL := Color("#4C8DB5")
+const CAR_FILL := ThemeTokens.LIFT_CAR_FILL
 const BADGE_BG := Color("#1E2A3F")
 const OUTLINE := Color(0.08, 0.1, 0.14, 0.9)
 ## Overlay colours per LiftSystem.Level (GREY, GREEN, YELLOW, ORANGE, RED), spec 3.6.
 const LEVEL_COLORS: Array[Color] = [
-	Color("#8C8F96", 0.35), Color("#5FA36A", 0.45), Color("#E8D44D", 0.5), Color("#E8893A", 0.55), Color("#D9534F", 0.6)]
+	Color("#8C8F96", 0.35), Color("#5FA36A", 0.45), ThemeTokens.LEVEL_YELLOW * Color(1, 1, 1, 0.5), ThemeTokens.LEVEL_ORANGE * Color(1, 1, 1, 0.55), ThemeTokens.ALERT_RED * Color(1, 1, 1, 0.6)]
 ## Colour-blind safe cue per level: letter and hatch spacing in pixels (0 = none).
 const LEVEL_LETTERS: Array[String] = ["-", "G", "Y", "O", "R"]
 const LEVEL_HATCH: Array[int] = [0, 0, 96, 48, 24]
@@ -432,7 +432,7 @@ func _draw_car(p: TowerModel.Placement, car: LiftCar, font: Font, fsize: int) ->
 			draw_circle(Vector2(fx, r.end.y - 14.0 * k), maxf(slot_w * 0.3, 2.0 * k), Color("#3A3A4A"))
 	var frac := clampf(float(n) / float(maxi(lc.car_capacity, 1)), 0.0, 1.0)
 	draw_rect(Rect2(r.position.x, r.end.y - 5.0 * k, r.size.x, 5.0 * k), OUTLINE)
-	draw_rect(Rect2(r.position.x, r.end.y - 5.0 * k, r.size.x * frac, 5.0 * k), CAR_FILL if n < lc.car_capacity else Color("#D9534F"))
+	draw_rect(Rect2(r.position.x, r.end.y - 5.0 * k, r.size.x * frac, 5.0 * k), CAR_FILL if n < lc.car_capacity else ThemeTokens.ALERT_RED)
 	if n > 0:
 		var c := Vector2(r.end.x - 11.0 * k, r.position.y + 13.0 * k)
 		draw_circle(c, 11.0 * k, BADGE_BG)

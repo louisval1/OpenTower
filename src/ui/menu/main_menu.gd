@@ -82,7 +82,7 @@ func set_touch_mode(on: bool) -> void:
 	if _footer != null:
 		for c in _footer.get_children():
 			if c is Button:
-				(c as Button).custom_minimum_size.y = PlateButton.TOUCH_MIN_HEIGHT if on else 0.0
+				(c as Button).custom_minimum_size.y = maxf(PlateButton.TOUCH_MIN_HEIGHT, LayoutMetrics.TOUCH_TARGET_PX) if on else LayoutMetrics.TOUCH_TARGET_PX
 
 
 ## Project version string, or VERSION_FALLBACK when the setting is absent or empty.
@@ -261,9 +261,16 @@ func _build_footer() -> void:
 		b.flat = true
 		b.text = tr(spec[0])
 		b.focus_mode = Control.FOCUS_ALL
+		b.custom_minimum_size = Vector2(LayoutMetrics.TOUCH_TARGET_PX, LayoutMetrics.TOUCH_TARGET_PX)
 		b.add_theme_font_size_override("font_size", 12)
-		b.add_theme_color_override("font_color", Color("#F3EBDD"))
-		b.add_theme_color_override("font_hover_color", Color("#FFF1B8"))
+		b.add_theme_color_override("font_color", ThemeTokens.LINK_TEXT)
+		b.add_theme_color_override("font_hover_color", ThemeTokens.LINK_HOVER)
+		b.add_theme_color_override("font_focus_color", ThemeTokens.LINK_HOVER)
+		b.add_theme_color_override("font_pressed_color", ThemeTokens.BRASS_HI)
+		b.add_theme_color_override("font_hover_pressed_color", ThemeTokens.BRASS_HI)
+		b.add_theme_stylebox_override("focus", FocusRing.new())
+		b.add_theme_stylebox_override("hover", FocusRing.hover_underline())
+		b.add_theme_stylebox_override("pressed", FocusRing.hover_underline())
 		var prefix: String = spec[1]
 		b.pressed.connect(func() -> void: show_modal(tr(prefix + "_TITLE"), tr(prefix + "_BODY")))
 		_footer.add_child(b)
@@ -271,7 +278,7 @@ func _build_footer() -> void:
 	var v := Engine.get_version_info()
 	_build_label.text = tr("MENU_BUILD") % [_version(), "%d.%d" % [v["major"], v["minor"]]]
 	_build_label.add_theme_font_size_override("font_size", 12)
-	_build_label.add_theme_color_override("font_color", Color("#F3EBDD"))
+	_build_label.add_theme_color_override("font_color", ThemeTokens.LINK_TEXT)
 	add_child(_build_label)
 
 
@@ -295,7 +302,7 @@ func _layout() -> void:
 	_card.position = Vector2(s.x - 250.0 - 30.0, g - 275.0)
 	_card.reset_size()
 	_card.position = Vector2(s.x - _card.size.x - 30.0, g - 275.0)
-	_footer.position = Vector2(26.0, s.y - 38.0)
+	_footer.position = Vector2(26.0, s.y - LayoutMetrics.TOUCH_TARGET_PX - 8.0)
 	_build_label.position = Vector2(s.x - _build_label.size.x - 26.0, s.y - 32.0)
 
 

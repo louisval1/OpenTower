@@ -786,8 +786,8 @@ func _ready() -> void:
 		_camera.edge_scroll_enabled = false
 		_build_evidence_homes_tower()
 		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 1200)
-		_camera.set_zoom_index(0)
-		_camera.center_on(Vector2(float((catalog.start_lobby_x + 24) * TowerGrid.CELL_W), -3.5 * TowerGrid.FLOOR_H))
+		_camera.set_zoom_index(_evidence_arg_int(args, "--evidence-zoom=", 0))  # --evidence-zoom=N, --evidence-cx=N, --evidence-fl=N frame a close look
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + _evidence_arg_int(args, "--evidence-cx=", 24)) * TowerGrid.CELL_W), -(float(_evidence_arg_int(args, "--evidence-fl=", 3)) + 0.5) * TowerGrid.FLOOR_H))
 		print("[evidence] homes, %s, population %d" % [sim.clock.time_text(), sim.population()])
 	elif args.has("--evidence-homedetails"):
 		# Wave 6 home details (wall clocks, TVs): floors 1-4, each one apartment plus one condo. `--evidence-page=N` (0-3) picks apartment
