@@ -277,14 +277,14 @@ func _build_log() -> void:
 
 func _build_banner() -> void:
 	_banner = PanelContainer.new()
-	_banner.theme_type_variation = ThemeBuilder.HUD_TOAST
+	_banner.theme_type_variation = ThemeBuilder.HUD_TOAST_ALERT
 	_banner.visible = false
 	_banner.mouse_entered.connect(func() -> void: pointer_over_changed.emit(true))
 	_banner.mouse_exited.connect(func() -> void: pointer_over_changed.emit(false))
 	var bcol := VBoxContainer.new()
 	_banner.add_child(bcol)
 	_banner_label = Label.new()
-	_banner_label.theme_type_variation = ThemeBuilder.HUD_PAPER_HEAD
+	_banner_label.theme_type_variation = ThemeBuilder.HUD_ALERT_LABEL
 	bcol.add_child(_banner_label)
 	var ok := Button.new()
 	ok.theme_type_variation = ThemeBuilder.HUD_GOLD_BUTTON
@@ -368,7 +368,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_event_started(rec: EventRecord) -> void:
 	if not rec.is_major or not _sim.events.config.auto_slow_on_event:
 		return
-	_banner_label.text = tr(HudFormat.event_banner(rec.type, _sim.speed(), _sim.config.default_speed))
+	_banner_label.text = HudFormat.JEWEL_NO + " " + tr(HudFormat.event_banner(rec.type, _sim.speed(), _sim.config.default_speed))
 	_banner.visible = true
 
 
@@ -421,11 +421,13 @@ func _make_row(row: Dictionary, now: int) -> Control:
 	var src: Dictionary = row["source"]
 	var jump := Button.new()
 	jump.text = tr("Jump")
+	jump.custom_minimum_size.y = MIN_TOUCH
 	jump.pressed.connect(func() -> void: problem_jump_requested.emit(int(src["floor"]), int(src["x"])))
 	btns.add_child(jump)
 	if int(row["severity"]) < ProblemFeed.URGENT:  # urgent cannot be snoozed
 		var snooze := Button.new()
 		snooze.text = tr("Snooze")
+		snooze.custom_minimum_size.y = MIN_TOUCH
 		var key: String = str(row["key"])
 		snooze.pressed.connect(func() -> void: _sim.problem_feed.snooze(key, _now()))
 		btns.add_child(snooze)
@@ -456,6 +458,7 @@ func make_order_buttons(rec: EventRecord) -> Array[Button]:
 		b.text = tr(HudFormat.order_button_text(d["label"], cost))
 		b.disabled = why != ""
 		b.tooltip_text = tr(why)
+		b.custom_minimum_size.y = MIN_TOUCH
 		var uid: int = rec.uid
 		b.pressed.connect(func() -> void:
 			_sim.events.order(_sim, uid, id, _now())
@@ -482,6 +485,7 @@ func refresh_log() -> void:
 		h.add_child(l)
 		var j := Button.new()
 		j.text = tr("Jump")
+		j.custom_minimum_size.y = MIN_TOUCH
 		var fl: int = int(r["floor"])
 		j.pressed.connect(func() -> void: problem_jump_requested.emit(fl, 0))
 		h.add_child(j)

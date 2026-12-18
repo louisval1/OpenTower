@@ -48,3 +48,14 @@ func test_room_limits_slots() -> void:
 func test_direction_toward_more_room() -> void:
 	assert_float(PeopleView.queue_direction(10.0, 12.0)).is_equal(1.0)
 	assert_float(PeopleView.queue_direction(108.0, 110.0)).is_equal(-1.0)
+
+
+# --- People audit fix 1: seat/home easing constants (design: production/polish/audit-people.md) ---
+
+func test_ease_is_faster_than_walking_so_it_catches_a_departing_walker() -> void:
+	assert_float(PeopleView.EASE_SPEED_MULT).is_greater(1.0)
+
+
+func test_ease_step_never_overshoots() -> void:
+	assert_float(PeopleView.queue_step(0.0, 100.0, 30.0)).is_equal(30.0)
+	assert_float(PeopleView.queue_step(90.0, 100.0, 30.0)).is_equal(100.0)

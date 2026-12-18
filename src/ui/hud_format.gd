@@ -316,11 +316,19 @@ static func tier_meter_fraction(progress: Dictionary) -> float:
 
 
 ## Colour-independent status marker: green "OK", amber "NEAR", red "NO" (shown with the colour).
+## Shaped jewel marks (circle, diamond, triangle): the shape carries the status, colour only reinforces it.
+const JEWEL_OK := "\u25CF"
+const JEWEL_NEAR := "\u25C6"
+const JEWEL_NO := "\u25B2"
+const JEWEL_LOST := "\u25A0"
+const JEWEL_PENDING := "\u25CB"
+
+
 static func status_mark(status: String) -> String:
 	match status:
-		"green": return "OK"
-		"amber": return "NEAR"
-	return "NO"
+		"green": return JEWEL_OK
+		"amber": return JEWEL_NEAR
+	return JEWEL_NO
 
 
 ## Value text for a requirement row: size as a count, content and mix as percent, wait in seconds,
@@ -341,15 +349,15 @@ static func requirement_value(row_id: String, value: float, na: bool = false, pa
 	return "%d" % roundi(value)
 
 
-## One requirement line: "[OK] Population 120 / 100" ("<=" for lower-is-better rows).
+## One requirement line: "\u25CF Population 120 / 100" ("<=" for lower-is-better rows).
 static func requirement_line(row: Dictionary, pace_g: float = 1.0) -> String:
 	var id: String = String(row["id"])
 	var label: String = String(row["label"])
 	if id.begins_with("build:"):
-		return "[%s] Build: %s - %s" % [status_mark(String(row["status"])), label,
+		return "%s Build: %s - %s" % [status_mark(String(row["status"])), label,
 				requirement_value(id, float(row["current"]))]
 	var cmp: String = "/" if bool(row["higher_is_better"]) else "max"
-	return "[%s] %s %s %s %s" % [status_mark(String(row["status"])), label,
+	return "%s %s %s %s %s" % [status_mark(String(row["status"])), label,
 			requirement_value(id, float(row["current"]), bool(row["na"]), pace_g), cmp,
 			requirement_value(id, float(row["target"]), false, pace_g)]
 
@@ -553,16 +561,16 @@ const EVENT_TYPE_NAMES: Dictionary = {"fire": "Fire", "security_scare": "Securit
 		"pests": "Pests", "critic": "Critic visit", "time_capsule": "Time capsule"}
 const OUTCOME_NAMES: Dictionary = {"handled": "Handled", "lost": "Lost", "found": "Found", "pending": "Pending"}
 ## Outcome -> text mark so colour is never the only cue.
-const OUTCOME_MARKS: Dictionary = {"handled": "[OK]", "lost": "[X]", "found": "[+]", "pending": "[...]"}
+const OUTCOME_MARKS: Dictionary = {"handled": JEWEL_OK, "lost": JEWEL_LOST, "found": JEWEL_NEAR, "pending": JEWEL_PENDING}
 
 
 ## Severity tag: icon-like mark plus word (never colour alone). 3 urgent, 2 warning, else info.
 static func severity_tag(severity: int) -> String:
 	if severity >= 3:
-		return "[!] URGENT"
+		return JEWEL_NO + " URGENT"
 	if severity == 2:
-		return "[~] WARNING"
-	return "[i] INFO"
+		return JEWEL_NEAR + " WARNING"
+	return JEWEL_OK + " INFO"
 
 
 ## Name of an event type for display (the raw id when unknown).
@@ -633,7 +641,7 @@ static func log_row_text(row: Dictionary, quarter: int) -> String:
 	var outcome: String = str(row.get("outcome", "pending"))
 	var cost: int = int(row.get("cost_charged", 0))
 	return "Q%d  %s  Floor %s  %s %s  cost %s" % [quarter, event_type_name(str(row.get("type", ""))),
-			TowerGrid.floor_label(int(row.get("floor", 0))), str(OUTCOME_MARKS.get(outcome, "[?]")),
+			TowerGrid.floor_label(int(row.get("floor", 0))), str(OUTCOME_MARKS.get(outcome, "?")),
 			str(OUTCOME_NAMES.get(outcome, outcome)), money(cost)]
 
 
