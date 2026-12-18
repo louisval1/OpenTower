@@ -642,6 +642,17 @@
    "core": "#fff1c2",
    "rate": 6.0,
    "halo_px": 8.0
+  },
+  "tv": {
+   "cycle_seconds": 6.0,
+   "flicker_rate": 4.0,
+   "evening_start": 1080,
+   "morning_start": 420,
+   "morning_end": 540,
+   "morning_share": 0.35,
+   "glow_darkness": 0.3,
+   "standby": "#c23a2e",
+   "off": "#0d1114"
   }
  },
  "snack_bar": [
@@ -781,5 +792,31 @@
     }
    ]
   }
+ ],
+ "apartment": [
+  {},
+  {},
+  {
+   "tv": [
+    {
+     "x": 40,
+     "y": 60,
+     "w": 89,
+     "h": 37
+    }
+   ]
+  },
+  {
+   "tv": [
+    {
+     "x": 783,
+     "y": 30,
+     "w": 88,
+     "h": 50
+    }
+   ]
+  },
+  {},
+  {}
  ]
 }
