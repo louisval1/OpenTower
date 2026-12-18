@@ -73,6 +73,19 @@ func state(uid: int, utility: String) -> int:
 	return int((_states.get(uid, {}) as Dictionary).get(utility, NONE))
 
 
+## True when the room draws `utility` (it has a load and was in the last solve).
+func draws(uid: int, utility: String) -> bool:
+	return (_required.get(uid, {}) as Dictionary).has(utility)
+
+
+## True when the room draws `utility` and its state counts as DOWN (NONE, DEAD, FAULT, SHED; 01 s4).
+func is_down(uid: int, utility: String) -> bool:
+	if not draws(uid, utility):
+		return false
+	var s: int = state(uid, utility)
+	return s != OK and s != STRAINED
+
+
 ## True when every utility the room draws is SERVED (STRAINED counts). False for unknown rooms.
 func is_served(uid: int) -> bool:
 	if not _required.has(uid):

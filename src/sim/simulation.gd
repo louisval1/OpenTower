@@ -101,6 +101,7 @@ var config: SimConfig
 var clock: SimClock
 var planner: RoutePlanner
 var utilities: UtilityService  ## Per-room power/water state, solved at minute starts when dirty (ADR-0001 P3a; not saved).
+var grandfather_until_day: int = -1  ## Rooms present when a save gained `lines` count as served through this day (-1 none; saved only when >= 0).
 var lifts: LiftSystem  ## Lift shafts and cars; sub-stepped inside step_minute (see LiftSystem).
 var stress: StressModel
 var crowd: CrowdMap
@@ -354,6 +355,7 @@ func _run_minute_work() -> void:
 	_now = clock.minute
 	sync_with_model()
 	utilities.update(tier())
+	_utility_minute()
 	lifts.begin_minute(_now)
 	if _reach_version != model.version or _now % REACH_TICK_MINUTES == 0:
 		refresh_reachability()
@@ -789,6 +791,10 @@ func _on_midnight(day: int) -> void:
 		pool.prune(float(_now))
 	for uid: int in _sorted_keys(_states):
 		var fs2: FacilityState = _states[uid] as FacilityState
+		if fs2.util_down_today * 2 > config.minutes_per_day and utilities.cfg.enforce:
+			fs2.util_down_today = 0  # income paused: a day mostly without power or water accrues no rent
+			continue
+		fs2.util_down_today = 0
 		if fs2.occupied:
 			fs2.occupied_days += 1
 			if supply != null:
@@ -940,13 +946,18 @@ func _run_first_move_ins() -> void:
 	var still: Array[TowerModel.Placement] = []
 	for pl: TowerModel.Placement in _pending_first:
 		var fs: FacilityState = _state_for(pl)
-		if fs.occupied or fs.vacancy == FacilityState.Vacancy.RELET_WAIT:
+		if fs.occupied or fs.vacancy == FacilityState.Vacancy.RELET_WAIT or _relet_utility_wait(fs):
 			continue  # occupied/re-let facilities leave the pending set until the next model change
 		still.append(pl)
 		if not planner.is_reachable_from_street(pl):
 			fs.vacancy = FacilityState.Vacancy.UNREACHABLE
 			fs.move_in_minute = -1
 			continue
+		if _mark_no_utility(pl.uid, fs):
+			fs.move_in_minute = -1
+			continue
+		if fs.vacancy == FacilityState.Vacancy.NO_UTILITY:
+			fs.vacancy = FacilityState.Vacancy.NOT_CHECKED  # served again
 		if fs.move_in_minute < 0:
 			var span: int = config.move_in_max_minutes - config.move_in_min_minutes + 1
 			fs.move_in_minute = _now + config.move_in_min_minutes \
@@ -966,6 +977,87 @@ func _run_first_move_ins() -> void:
 		model.set_population(population())
 
 
+## ADR-0001 s4 / 01 s4: true when `uid` draws power or water and the service is DOWN. Always false while
+## utilities.enforce is off, before the first solve, or inside the grandfather window.
+func utility_down(uid: int, utility: String) -> bool:
+	if not utilities.cfg.enforce or _now / config.minutes_per_day <= grandfather_until_day:
+		return false
+	return utilities.is_down(uid, utility)
+
+
+## True when the room is DOWN for any utility it draws.
+func utility_blocked(uid: int) -> bool:
+	for u: String in utilities.cfg.utilities:
+		if utility_down(uid, u):
+			return true
+	return false
+
+
+## Which utility is down for the room ("" none), power first.
+func _missing_utility(uid: int) -> String:
+	for u: String in utilities.cfg.utilities:
+		if utility_down(uid, u):
+			return u
+	return ""
+
+
+## Vacant room missing power or water: vacancy NO_UTILITY, no move-in. True when blocked.
+func _mark_no_utility(uid: int, fs: FacilityState) -> bool:
+	var miss: String = _missing_utility(uid)
+	if miss == "":
+		fs.vacant_missing = ""
+		return false
+	fs.vacancy = FacilityState.Vacancy.NO_UTILITY
+	fs.vacant_missing = miss
+	return true
+
+
+## A vacated room (relet_day > 0) held back by NO_UTILITY keeps waiting for the daily re-let pass.
+func _relet_utility_wait(fs: FacilityState) -> bool:
+	return fs.vacancy == FacilityState.Vacancy.NO_UTILITY and fs.relet_day > 0 and not fs.occupied
+
+
+## Per-minute outage bookkeeping for rooms that earn (occupied tenant rooms, snack bars, hotels, visit facilities).
+func _utility_minute() -> void:
+	if not utilities.cfg.enforce:
+		return
+	for uid: int in _states:
+		var fs: FacilityState = _states[uid] as FacilityState
+		var pl: TowerModel.Placement = _live.get(uid, null) as TowerModel.Placement
+		if pl == null or (_fsim(pl.def_id).has_tenants() and not fs.occupied):
+			continue
+		var down: bool = false
+		if utility_down(uid, "power"):
+			fs.no_power_minutes += 1.0
+			down = true
+		if utility_down(uid, "water"):
+			fs.no_water_minutes += 1.0
+			down = true
+		if down:
+			fs.util_down_today += 1
+
+
+## 01 s4 stress add for the quarter: per utility min(cap, rate per hour * mean down hours per day).
+func _utility_stress_add(fs: FacilityState) -> float:
+	var days: float = float(maxi(config.days_per_quarter, 1))
+	var cfg: UtilityConfig = utilities.cfg
+	var add: float = 0.0
+	for pair: Array in [["power", fs.no_power_minutes], ["water", fs.no_water_minutes]]:
+		var u: String = String(pair[0])
+		var hours_day: float = float(pair[1]) / 60.0 / days
+		add += minf(float(cfg.stress_cap.get(u, 40.0)), float(cfg.stress_per_hour.get(u, 0.0)) * hours_day)
+	return add
+
+
+## Plants cost nothing to run while the tower is tier I and the starter core is on (01 s12).
+func _plant_upkeep_waived(def_id: String) -> bool:
+	var cfg: UtilityConfig = utilities.cfg
+	if not cfg.enforce or not cfg.starter_core or tier() > 1:
+		return false
+	var def: FacilityDef = model.catalog.get_def(def_id)
+	return def != null and def.sim.has("plant_cap")
+
+
 func _run_tenancy(day: int) -> void:
 	for pl: TowerModel.Placement in model.placements():
 		var fsim: FacilitySim = _fsim(pl.def_id)
@@ -974,13 +1066,16 @@ func _run_tenancy(day: int) -> void:
 		var fs: FacilityState = _state_for(pl)
 		if not fsim.has_tenants() or fs.occupied:
 			continue
-		if fs.vacancy != FacilityState.Vacancy.RELET_WAIT:
+		if fs.vacancy != FacilityState.Vacancy.RELET_WAIT and not _relet_utility_wait(fs):
 			continue  # first move-ins run in _run_first_move_ins
 		if day < fs.relet_day:
 			continue
 		if not planner.is_reachable_from_street(pl):
 			fs.vacancy = FacilityState.Vacancy.UNREACHABLE
 			continue
+		if _mark_no_utility(pl.uid, fs):
+			continue
+		fs.vacancy = FacilityState.Vacancy.RELET_WAIT
 		_move_in(pl, fs, fsim)
 	_apply_rent_start_stress()
 	model.set_population(population())
@@ -1088,6 +1183,9 @@ func _settle_quarter(day: int) -> void:
 			s_add = supply.stress_add(su)
 			s_pen = supply.svc_pen(su)
 			fs.need_stress = s_add
+		if utilities.cfg.enforce:
+			fs.utility_stress = _utility_stress_add(fs)
+			s_add += fs.utility_stress
 		if fsim.is_visit_facility():
 			grade = Evaluation.evaluate_visit(fs, config, s_add, s_pen)
 		elif fsim.is_hotel():
@@ -1113,6 +1211,8 @@ func _settle_quarter(day: int) -> void:
 	var plant_upkeep: int = 0
 	var plants: int = 0
 	for pl2: TowerModel.Placement in model.placements():
+		if _plant_upkeep_waived(pl2.def_id):
+			continue
 		if pl2.def_id == "recycling_plant":
 			plant_upkeep += _fsim(pl2.def_id).upkeep_per_quarter  # the plant itself is not scaled
 			if planner.is_reachable_from_street(pl2):
@@ -1780,6 +1880,9 @@ func _on_served(p: Person, ev: Ev) -> void:
 	_supply_count(facility_state(p.home_uid), SupplyDemand.MEALS, false)
 	bar_fs.visit_stress_sum += p.stress  # stress at the end of the visit, before relief
 	p.stress = stress.clamp_stress(p.stress - config.lunch_relief)
+	if utility_blocked(bar.uid):
+		lunch_served.emit(bar.uid, bar.def_id)
+		return  # income paused: no sale while power or water is down
 	var snack: int = roundi(float(_fsim(bar.def_id).price_per_visit) * rent_income(bar.uid))
 	settlement.record_snack_sale(snack)
 	_post_income(bar.uid, snack)
@@ -2510,6 +2613,10 @@ func _run_bookings(day: int) -> void:
 		fs.reachable = not fs.unreachable
 		if fs.unreachable:
 			continue
+		if fs.room == FacilityState.Room.CLEAN and _mark_no_utility(pl.uid, fs):
+			continue  # no booking while power or water is missing
+		if fs.vacancy == FacilityState.Vacancy.NO_UTILITY:
+			fs.vacancy = FacilityState.Vacancy.NOT_CHECKED
 		var pct: int = mini(100, roundi(float(config.booking_percent(int(fs.grade), weekend)) * rent_demand(pl.uid)))
 		if SimHash.hash_range(config.rng_seed, pl.uid, day, config.booking_slot, 100) >= pct:
 			continue
@@ -2584,8 +2691,9 @@ func _guest_done(p: Person, failed: bool) -> void:
 	elif p.guest_phase == 3:
 		if fs != null and fs.room == FacilityState.Room.OCCUPIED:
 			var price: int = roundi(float(_fsim(fs.def_id).price_per_night) * rent_income(fs.uid) * rent_mult_n(fs.uid))
-			settlement.record_hotel_stay(price)
-			_post_income(fs.uid, price)
+			if not utility_blocked(fs.uid):  # income paused while power or water is down
+				settlement.record_hotel_stay(price)
+				_post_income(fs.uid, price)
 			fs.completed_stays += 1
 			fs.room = FacilityState.Room.DIRTY
 			fs.unservable = false
@@ -2998,6 +3106,9 @@ func _on_visit_arrive(ev: Ev) -> void:
 	if not planner.is_reachable_from_street(pl):
 		fs.visits_lost += 1
 		return
+	if utility_blocked(pl.uid):
+		fs.visits_lost += 1  # no visit while power or water is missing
+		return
 	var p := Person.new()
 	p.uid = _next_person_uid
 	_next_person_uid += 1
@@ -3054,8 +3165,9 @@ func _visit_end(p: Person, t: float) -> void:
 	fs.visits_served += 1
 	_visitors_served_day += 1
 	var visit_sale: int = roundi(float(fsim.price_per_visit) * rent_income(fs.uid))
-	settlement.record_visit_sale(visit_sale)
-	_post_income(fs.uid, visit_sale)
+	if not utility_blocked(fs.uid):  # income paused while power or water is down
+		settlement.record_visit_sale(visit_sale)
+		_post_income(fs.uid, visit_sale)
 	_apply_neighbour_stress(p, fsim.dwell_min)
 	_park_acc += (1.0 - 1.0 / _park_mult) * float(_park_fee)
 	if _park_acc >= 1.0:
@@ -3292,6 +3404,8 @@ func to_dict() -> Dictionary:
 	var out: Dictionary = _to_dict_core()
 	if supply != null and not supply.is_empty():  # optional key: nothing new is written when disabled
 		out["supply_demand"] = supply.to_dict()
+	if grandfather_until_day >= 0:  # optional key: nothing new is written without a grandfather window
+		out["grandfather_until_day"] = grandfather_until_day
 	return out
 
 
@@ -3356,6 +3470,7 @@ func load_dict(d: Dictionary) -> bool:
 		_facilities_load_dict(backup["facilities"])
 		return false
 	_now = int(d["now"])
+	grandfather_until_day = int(d["grandfather_until_day"]) if _num(d.get("grandfather_until_day")) else -1
 	_census_days = days
 	_last_census = _census_to_dict(d["last_census"])
 	_pending_grant = int(d["pending_grant"])
@@ -3366,6 +3481,12 @@ func load_dict(d: Dictionary) -> bool:
 	_closed_set = {}
 	refresh_closed_floors()
 	return true
+
+
+## Opens the grandfather window (ADR-0001 s4): rooms present when a pre-lines save gains `lines` count as
+## served for `grandfather_days` days. Dead path while old saves are refused; kept for a future migration.
+func start_grandfather() -> void:
+	grandfather_until_day = _now / config.minutes_per_day + utilities.cfg.grandfather_days
 
 
 func _event_state_to_dict() -> Dictionary:

@@ -27,6 +27,11 @@ var strain_pct: float = 0.9
 var grandfather_days: int = 6
 var starter_riser_floors: int = 8
 var auto_branch_reach: int = 12
+## Starter core on a new game (free plants, shaft and risers, refund 0, plant upkeep waived at tier I). Needs enforce.
+var starter_core: bool = false
+## 01 s4: outage stress per hour and its cap, per utility.
+var stress_per_hour: Dictionary = {"power": 3.0, "water": 2.0}
+var stress_cap: Dictionary = {"power": 40.0, "water": 40.0}
 ## def id -> {utility: load points}.
 var loads: Dictionary = {}
 
@@ -64,6 +69,9 @@ static func from_dict(d: Dictionary) -> UtilityConfig:
 	c.grandfather_days = int(d.get("grandfather_days", c.grandfather_days))
 	c.starter_riser_floors = int(d.get("starter_riser_floors", c.starter_riser_floors))
 	c.auto_branch_reach = int(d.get("auto_branch_reach", c.auto_branch_reach))
+	c.starter_core = bool(d.get("starter_core", c.starter_core))
+	c.stress_per_hour = d.get("stress_per_hour", c.stress_per_hour)
+	c.stress_cap = d.get("stress_cap", c.stress_cap)
 	c.loads = d.get("loads", c.loads)
 	return c
 
