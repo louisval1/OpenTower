@@ -438,6 +438,8 @@ func _ready() -> void:
 					ox += catalog.get_def("office").width
 				else:
 					ox += 1
+		if args.has("--evidence-log-serves"):
+			_people_view.debug_log_serves = true
 		sim.sync_with_model()
 		var vguard := sim.config.minutes_per_day * 6
 		var ease_first := args.has("--evidence-bistro-ease")  # stop at the first visitor just arrived in the bistro (mid-ease) and close in on it
@@ -451,6 +453,10 @@ func _ready() -> void:
 					inside += 1
 					if ease_first and pv.floor_pos > 0.5 and pv.floor_pos < 1.5 and pv.x < vx_lo + 22:
 						ease_x = pv.x
+			if args.has("--evidence-log-serves"):  # stop at 12:30 so arrivals happen live under the view
+				if sim.clock.day() >= 1 and fmod(sim.clock.time_minutes(), 1440.0) >= 750.0:
+					break
+				continue
 			if ease_first and ease_x >= 0.0:
 				break
 			if not ease_first and inside >= 2:
@@ -458,7 +464,7 @@ func _ready() -> void:
 		if ease_first:  # --evidence-bistro-extra=N: run N more minutes so the visitor has reached its chair (seated frame)
 			for _m in _evidence_arg_int(args, "--evidence-bistro-extra=", 0):
 				sim.step_minute()
-		sim.set_speed(0)
+		sim.set_speed(3 if args.has("--evidence-log-serves") else 0)  # log mode stays live so the view sees arrivals
 		var vcx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
 		_camera.set_zoom_index(1)
 		_camera.center_on(Vector2(vcx - 6.0 * TowerGrid.CELL_W, -1.8 * TowerGrid.FLOOR_H))

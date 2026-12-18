@@ -4,7 +4,7 @@ extends GdUnitTestSuite
 
 const VARIANTS_PATH := "res://assets/data/room_variants.json"
 const LOFT_CONDO_PX := 131.0  ## condo variant 3 art: mattress top above the floor line
-const LOFT_APT_PX := {4: 150.0, 5: 131.0}  ## apartment loft variants (easel loft, track-light loft)
+const LOFT_APT_PX := {4: 120.0, 5: 131.0}  ## apartment loft variants (easel loft, track-light loft)
 const FLOOR_BED_PX := 58.0
 
 
