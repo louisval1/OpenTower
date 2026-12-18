@@ -40,6 +40,8 @@ func test_distinct_chairs_have_distinct_drawn_x() -> void:
 	for id: String in SEAT_ROOMS:
 		for v: int in rv.count(id):
 			var a: PackedFloat32Array = rv.seat_anchors(id, v)
+			if a.is_empty():
+				continue  # a seatless variant (wave 3 snack bar l3p2)
 			var xs: Dictionary = {}
 			var width_cells: int = int(ceil(a[a.size() - 1] / float(TowerGrid.CELL_W))) + 1  # wide enough: no clamping
 			for i: int in a.size():

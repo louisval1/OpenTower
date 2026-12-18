@@ -18,6 +18,9 @@ var _sky: Dictionary = {}  ## sky lobby art: tiles, tile_px, endcaps, endcap_px
 var _seats: Dictionary = {}  ## def id -> Array (per variant) of PackedFloat32Array chair centre x in px from the room left
 var _seat_dirs: Dictionary = {}  ## def id -> Array (per variant) of PackedInt32Array, 1 = seat faces right, -1 = left
 var _seat_kinds: Dictionary = {}  ## def id -> Array (per variant) of PackedStringArray furniture kind per chair, parallel to _seats
+var _staff: Dictionary = {}  ## def id -> Array (per variant) of PackedFloat32Array clerk spot x in px from the room left
+var _staff_dirs: Dictionary = {}  ## def id -> Array (per variant) of PackedInt32Array, 1 = clerk faces right, -1 = left
+var _browse: Dictionary = {}  ## def id -> Array (per variant) of PackedFloat32Array customer browse spot x in px from the room left
 var _seat_lift: Dictionary = {}  ## furniture kind -> px a seated figure is drawn above floor depth
 var _beds: Dictionary = {}  ## def id -> PackedFloat32Array (per variant) bed centre x in px from the room left; < 0 = no floor bed
 var _bed_dirs: Dictionary = {}  ## def id -> PackedInt32Array (per variant), head side: -1 left, 1 right
@@ -97,6 +100,17 @@ static func from_dict(d: Dictionary) -> RoomVariants:
 				ks.append(str(v))
 			kinds_per_variant.append(ks)
 		rv._seat_kinds[str(id)] = kinds_per_variant
+	rv._staff = _float_lists(d.get("staff_anchors", {}) as Dictionary)
+	rv._browse = _float_lists(d.get("browse_spots", {}) as Dictionary)
+	var stf: Dictionary = d.get("staff_facing", {}) as Dictionary
+	for id: Variant in stf:
+		var sd_per_variant: Array = []
+		for lst: Variant in stf[id] as Array:
+			var sd := PackedInt32Array()
+			for v: Variant in lst as Array:
+				sd.append(-1 if int(v) < 0 else 1)
+			sd_per_variant.append(sd)
+		rv._staff_dirs[str(id)] = sd_per_variant
 	var lifts: Dictionary = d.get("seat_lift_px", {}) as Dictionary
 	for kind: Variant in lifts:
 		rv._seat_lift[str(kind)] = float(lifts[kind])
@@ -216,6 +230,44 @@ func seat_facings(def_id: String, variant: int) -> PackedInt32Array:
 	if variant < 0 or variant >= per_variant.size():
 		return PackedInt32Array()
 	return per_variant[variant] as PackedInt32Array
+
+
+## Clerk standing spots (px from the room left, behind the counter) of a variant; empty when none are listed.
+func staff_anchors(def_id: String, variant: int) -> PackedFloat32Array:
+	return _variant_floats(_staff, def_id, variant)
+
+
+## Facing (1 right, -1 left) of each clerk spot, parallel to `staff_anchors`; empty when none are listed.
+func staff_facings(def_id: String, variant: int) -> PackedInt32Array:
+	var per_variant: Array = _staff_dirs.get(def_id, []) as Array
+	if variant < 0 or variant >= per_variant.size():
+		return PackedInt32Array()
+	return per_variant[variant] as PackedInt32Array
+
+
+## Customer browse spots (px from the room left) of a variant; empty when none are listed.
+func browse_spots(def_id: String, variant: int) -> PackedFloat32Array:
+	return _variant_floats(_browse, def_id, variant)
+
+
+static func _variant_floats(table: Dictionary, def_id: String, variant: int) -> PackedFloat32Array:
+	var per_variant: Array = table.get(def_id, []) as Array
+	if variant < 0 or variant >= per_variant.size():
+		return PackedFloat32Array()
+	return per_variant[variant] as PackedFloat32Array
+
+
+static func _float_lists(src: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for id: Variant in src:
+		var per_variant: Array = []
+		for lst: Variant in src[id] as Array:
+			var xs := PackedFloat32Array()
+			for v: Variant in lst as Array:
+				xs.append(float(v))
+			per_variant.append(xs)
+		out[str(id)] = per_variant
+	return out
 
 
 ## Furniture kind of each chair of a variant, parallel to `seat_anchors`; empty when none are listed.

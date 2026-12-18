@@ -114,13 +114,13 @@ func test_seat_anchors_listed_sorted_and_in_room() -> void:
 
 func test_food_room_seat_tables_well_formed() -> void:
 	var rv: RoomVariants = _variants()
-	var rooms: Dictionary = {"snack_bar": [4, 768.0], "bistro": [3, 1280.0]}
+	var rooms: Dictionary = {"snack_bar": [8, 768.0], "bistro": [7, 1280.0]}
 	for id: String in rooms:
 		assert_int(rv.count(id)).is_equal(int((rooms[id] as Array)[0]))
 		for v: int in rv.count(id):
 			var a: PackedFloat32Array = rv.seat_anchors(id, v)
 			var f: PackedInt32Array = rv.seat_facings(id, v)
-			assert_int(a.size()).is_between(4, 8)
+			assert_int(a.size()).is_between(0, 8)  # 0: wave 3 snack bar l3p2 has no seats
 			assert_int(f.size()).is_equal(a.size())
 			for i: int in a.size():
 				assert_float(a[i]).is_between(0.0, float((rooms[id] as Array)[1]))
