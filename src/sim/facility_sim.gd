@@ -31,6 +31,8 @@ var v_day: int = 0  ## Visits per day at pull 1.0
 var weekend_mult: float = 1.0
 var windows: Array[Dictionary] = []  ## Weekday windows {from, to, weight}
 var weekend_windows: Array[Dictionary] = []  ## Empty = the weekday windows
+var staff: int = 0  ## Shop clerks on duty while open (role "clerk"; 0 = unstaffed). Design: owner request, shops need employees.
+var open_hours: Array[Dictionary] = []  ## Optional {from, to} minutes of day, every day; empty = derive from the visit windows
 var spaces: int = 0  ## Car park
 var fee_per_visit: int = 0  ## Car park
 var stop_floor_kind: Array[String] = []  ## shafts: structure ids a stop floor must have under all cells, empty = any
@@ -63,6 +65,9 @@ static func from_dict(d: Dictionary) -> FacilitySim:
 	s.relief = float(d.get("relief", 0.0))
 	s.v_day = int(d.get("v_day", 0))
 	s.weekend_mult = float(d.get("weekend_mult", 1.0))
+	s.staff = maxi(0, int(d.get("staff", 0)))
+	for oh: Variant in d.get("open_hours", []):
+		s.open_hours.append(oh as Dictionary)
 	s.spaces = int(d.get("spaces", 0))
 	s.fee_per_visit = int(d.get("fee_per_visit", 0))
 	for w: Variant in d.get("windows", []):
@@ -104,6 +109,35 @@ func windows_for(weekend: bool) -> Array[Dictionary]:
 ## True when the facility serves lunch.
 func is_snack_bar() -> bool:
 	return seats > 0
+
+
+## Minute-of-day stints [from, to] (Vector2i) a staffed facility has clerks present on a day type. The open
+## periods are `open_hours` (every day) or the visit windows; periods whose gap is at most `gap` minutes merge
+## (staff stay), a longer gap splits them (staff leave and walk back). Each stint is padded by `lead` before and
+## `tail` after, clamped to the day.
+func clerk_stints(weekend: bool, lead: int, tail: int, gap: int) -> Array[Vector2i]:
+	var src: Array[Dictionary] = open_hours if not open_hours.is_empty() else windows_for(weekend)
+	var spans: Array[Vector2i] = []
+	for w: Dictionary in src:
+		spans.append(Vector2i(int(w.get("from", 0)), int(w.get("to", 0))))
+	spans.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x < b.x)
+	var out: Array[Vector2i] = []
+	for s: Vector2i in spans:
+		if not out.is_empty() and s.x - (out[out.size() - 1] as Vector2i).y <= gap:
+			out[out.size() - 1] = Vector2i(out[out.size() - 1].x, maxi(out[out.size() - 1].y, s.y))
+		else:
+			out.append(s)
+	for i: int in range(out.size()):
+		out[i] = Vector2i(maxi(0, out[i].x - lead), mini(1439, out[i].y + tail))
+	return out
+
+
+## True when a clerk should be present at `mod` (minute of day).
+func clerk_present(weekend: bool, mod: int, lead: int, tail: int, gap: int) -> bool:
+	for s: Vector2i in clerk_stints(weekend, lead, tail, gap):
+		if mod >= s.x and mod < s.y:
+			return true
+	return false
 
 
 const _INT_KEYS: Array = ["occupants", "rent_per_quarter", "sale_price", "price_per_visit", "upkeep_per_quarter",
