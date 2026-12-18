@@ -14,6 +14,13 @@
     "failed_checkin": {"severity": 2, "headline": "Hotel guests could not check in", "want": "Make sure rooms are reachable and cleaned in time"},
     "dirty_unservable": {"severity": 2, "headline": "Dirty rooms the cleaners cannot reach", "want": "Give the cleaning crew a route to the room"},
     "vacant_unreached": {"severity": 1, "headline": "Nobody has moved in yet", "want": "Keep the route open and give tenants time to arrive"},
+    "need.meals.short": {"severity": 2, "headline": "Workers cannot get lunch", "want": "Build a snack bar within reach of the offices"},
+    "need.meals.critical": {"severity": 3, "headline": "Almost nobody gets lunch", "want": "Build more snack bars near the offices"},
+    "need.meals.exposed": {"severity": 1, "headline": "No snack bar within reach", "want": "Place a snack bar closer to the offices"},
+    "need.lift.short": {"severity": 2, "headline": "Lift trips take too long", "want": "Add a lift car or an express lift"},
+    "need.lift.critical": {"severity": 3, "headline": "Lift trips fail", "want": "Add lift capacity or reconnect the floors"},
+    "need.clean.short": {"severity": 2, "headline": "Rooms stay dirty too long", "want": "Add a cleaning crew with a route to the rooms"},
+    "need.clean.critical": {"severity": 3, "headline": "Most rooms are never cleaned in time", "want": "Add cleaning crews and keep their routes open"},
     "general": {"severity": 1, "headline": "Tenants are unhappy", "want": "Check the stress shown for this facility"}
   }
 }

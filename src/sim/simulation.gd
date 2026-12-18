@@ -466,7 +466,8 @@ func complaints_for(uid: int) -> Array[String]:
 	refresh_reachability()
 	var fsim: FacilitySim = _fsim(pl.def_id)
 	return complaint_cfg.kinds_for(fs, fs.reachable, fsim.is_snack_bar(), fsim.is_visit_facility(),
-			fsim.is_hotel(), fsim.has_tenants(), config)
+			fsim.is_hotel(), fsim.has_tenants(), config,
+			supply.need_states(uid, supply_meals_active()) if supply != null else {})
 
 
 ## Everything the inspect panel shows about one placement (see InspectInfo.build); {} for an unknown uid.
@@ -787,6 +788,8 @@ func _on_midnight(day: int) -> void:
 		var fs2: FacilityState = _states[uid] as FacilityState
 		if fs2.occupied:
 			fs2.occupied_days += 1
+			if supply != null:
+				fs2.rent_mult_sum += _supply_rent_today(fs2)
 	for uid: int in _persons:
 		_schedule_day_events(_persons[uid] as Person, day, _now - 1)
 	_apply_neighbour_stress_tenants()
@@ -835,6 +838,52 @@ func _supply_daily(day: int) -> void:
 	if supply == null:
 		return
 	supply.daily_update(day, supply_meals_active(), _states)
+	_supply_feed_pins()
+
+
+## Today's office rent factor (1 for other kinds): max(floor, 1 - prod_loss_max * U), U from the fresh fill_s.
+func _supply_rent_today(fs: FacilityState) -> float:
+	if supply == null or supply.kind_of(fs.uid) != "office":
+		return 1.0
+	return supply.rent_mult(supply.shortage_u(fs.uid, supply_meals_active()))
+
+
+## Quarterly rent factor: mean of the daily factor over occupied days; 1 when none was recorded.
+func _supply_rent_factor(fs: FacilityState) -> float:
+	if supply == null or fs.occupied_days <= 0 or fs.rent_mult_sum <= 0.0:
+		return 1.0
+	return fs.rent_mult_sum / float(fs.occupied_days)
+
+
+## Shortage Report rows from the stored fill (facility info: floor and people from the live placements).
+func supply_report() -> Array[Dictionary]:
+	if supply == null:
+		return []
+	var info: Dictionary = {}
+	for uid: int in _states:
+		var pl: TowerModel.Placement = _live.get(uid, null) as TowerModel.Placement
+		var fs: FacilityState = _states[uid] as FacilityState
+		if pl != null:
+			info[uid] = {"floor": pl.cell.y, "people": fs.tenants.size()}
+	return supply.build_report(info, supply_meals_active())
+
+
+## A severity-3 row pins one feed line (once per row, cleared when the row recovers). No RNG.
+func _supply_feed_pins() -> void:
+	var live_keys: Dictionary = {}
+	for row: Dictionary in supply_report():
+		if int(row["severity"]) < 3:
+			continue
+		var key: String = "supply:%s:%s" % [row["need_id"], row["class"]]
+		live_keys[key] = true
+		if not problem_feed.has_key(key):
+			var fl: Array = (row["affected"] as Dictionary)["floors"] as Array
+			problem_feed.push(key, "shortage", ProblemFeed.URGENT, "feed.shortage.%s" % row["need_id"], _now,
+					{"floor": int(fl[0]) if not fl.is_empty() else 0}, {"class": row["class"],
+					"people": int((row["affected"] as Dictionary)["people"])}, -1, "", true)
+	for k: String in problem_feed.keys_with_prefix("supply:"):
+		if not live_keys.has(k):
+			problem_feed.resolve(k)
 
 
 func _schedule_day_events(p: Person, day: int, after_minute: int) -> void:
@@ -1029,15 +1078,22 @@ func _settle_quarter(day: int) -> void:
 			continue
 		var fsim: FacilitySim = _fsim(pl.def_id)
 		var grade: FacilityState.Grade
+		var s_add: float = 0.0  # utilities stage B: shortage effects on the evaluation (0 when supply is off)
+		var s_pen: float = 0.0
+		if supply != null:
+			var su: float = supply.shortage_u(uid, supply_meals_active())
+			s_add = supply.stress_add(su)
+			s_pen = supply.svc_pen(su)
+			fs.need_stress = s_add
 		if fsim.is_visit_facility():
-			grade = Evaluation.evaluate_visit(fs, config)
+			grade = Evaluation.evaluate_visit(fs, config, s_add, s_pen)
 		elif fsim.is_hotel():
-			grade = Evaluation.evaluate_hotel(fs, config)
+			grade = Evaluation.evaluate_hotel(fs, config, s_add, s_pen)
 		else:
-			grade = Evaluation.evaluate(fs, fsim.is_snack_bar(), config)
+			grade = Evaluation.evaluate(fs, fsim.is_snack_bar(), config, s_add, s_pen)
 		var leaves: bool = Evaluation.apply_streak(fs, grade, config)
 		if fsim.has_tenants():
-			var rent_i: int = Settlement.rent_for(roundi(float(fsim.rent_per_quarter) * rent_income(uid) * rent_mult_n(uid)),
+			var rent_i: int = Settlement.rent_for(roundi(float(fsim.rent_per_quarter) * rent_income(uid) * rent_mult_n(uid) * _supply_rent_factor(fs)),
 					fs.occupied_days, config.days_per_quarter)
 			rent_total += rent_i
 			_post_income(uid, rent_i)
@@ -1678,7 +1734,7 @@ func _enqueue_leg(p: Person, w: Person.Seg, total: float) -> void:
 
 func _on_phase_end(p: Person, ev: Ev) -> void:
 	var fs: FacilityState = facility_state(p.home_uid)
-	if ev.lift_trip:
+	if ev.lift_trip and not (supply_config.exclude_event_blocked and _power_out):  # power cut: lifts frozen, not a fault
 		_supply_count(fs, SupplyDemand.LIFT, true)
 		if not ev.failed and ev.lift_wait <= supply_config.lift_wait_ok_minutes:
 			_supply_count(fs, SupplyDemand.LIFT, false)

@@ -30,6 +30,8 @@ var served: int = 0  ## Snack bar.
 var turned_away: int = 0
 var visit_stress_sum: float = 0.0
 var occupied_days: int = 0
+var rent_mult_sum: float = 0.0  ## Sum of the daily office rent factor over occupied days (utilities stage B; 0 = none recorded).
+var need_stress: float = 0.0  ## Shortage stress added to the last evaluation average (tag "need"; not saved, copied into last_causes).
 # Cause counters (quarter)
 var wait_minutes: float = 0.0
 var long_stress: float = 0.0
@@ -57,6 +59,7 @@ var visits_deferred: int = 0  ## Pushed to the next minute by the concurrent cap
 ## Clears the quarter counters (keeps tenancy, streak and grade).
 func reset_quarter() -> void:
 	last_causes = causes()
+	need_stress = 0.0
 	samples = 0
 	peak_sum = 0.0
 	scheduled = 0
@@ -65,6 +68,7 @@ func reset_quarter() -> void:
 	turned_away = 0
 	visit_stress_sum = 0.0
 	occupied_days = 0
+	rent_mult_sum = 0.0
 	wait_minutes = 0.0
 	long_stress = 0.0
 	crowd_stress = 0.0
@@ -83,6 +87,13 @@ func reset_quarter() -> void:
 
 ## Current cause counters for the inspector.
 func causes() -> Dictionary:
+	var c: Dictionary = _causes_base()
+	if need_stress > 0.0:
+		c["need_stress"] = need_stress
+	return c
+
+
+func _causes_base() -> Dictionary:
 	return {"wait_minutes": wait_minutes, "long_stress": long_stress,
 			"crowd_stress": crowd_stress, "failed_trips": failed_trips,
 			"turned_away": turned_away, "served": served, "visits_served": visits_served,
@@ -122,6 +133,8 @@ func to_dict() -> Dictionary:
 		out[k] = int(v) if k in ["vacancy", "grade", "room"] else v
 	out["move_in_minute"] = move_in_minute
 	out["tenant_since_day"] = tenant_since_day
+	if rent_mult_sum != 0.0:  # optional key: nothing new is written when supply is off
+		out["rent_mult_sum"] = rent_mult_sum
 	return out
 
 
@@ -147,7 +160,7 @@ func load_dict(d: Dictionary) -> bool:
 	for k: Variant in causes_in:
 		if not StateIO.is_num(causes_in[k]):
 			return false
-		new_causes[String(k)] = float(causes_in[k]) if String(k) in ["wait_minutes", "long_stress", "crowd_stress"] \
+		new_causes[String(k)] = float(causes_in[k]) if String(k) in ["wait_minutes", "long_stress", "crowd_stress", "need_stress"] \
 				else int(causes_in[k])
 	for k: String in _INT_KEYS:
 		set(k, int(d[k]))
@@ -157,6 +170,7 @@ func load_dict(d: Dictionary) -> bool:
 		set(k, bool(d[k]))
 	move_in_minute = int(d["move_in_minute"]) if StateIO.is_num(d.get("move_in_minute", null)) else -1
 	tenant_since_day = int(d["tenant_since_day"]) if StateIO.is_num(d.get("tenant_since_day", null)) else -1
+	rent_mult_sum = float(d["rent_mult_sum"]) if StateIO.is_num(d.get("rent_mult_sum", null)) else 0.0
 	vacancy = int(d["vacancy"]) as Vacancy
 	grade = int(d["grade"]) as Grade
 	room = int(d["room"]) as Room

@@ -43,7 +43,10 @@ func _frame_s(_speed: int) -> float:
 
 func _digest(sim: Simulation) -> String:
 	var d: Dictionary = sim.to_dict()
-	return JSON.stringify({"people": d["people"], "lifts": d["lifts"], "minute": sim.clock.minute}, "", true)
+	var dig: Dictionary = {"people": d["people"], "lifts": d["lifts"], "minute": sim.clock.minute}
+	if d.has("supply_demand"):  # fill_s table, only when utilities stage B supply is on and has data
+		dig["supply_demand"] = d["supply_demand"]
+	return JSON.stringify(dig, "", true)
 
 
 ## Runs one speed from START_MINUTE; returns {minute: digest} at the checkpoints plus "rides" (max in flight).

@@ -155,6 +155,44 @@ func shortage_u(uid: int, meals_active: bool = true) -> float:
 	return u
 
 
+## Shortage stress added to the facility evaluation average (spec s2): min(cap, stress_per_U * U).
+func stress_add(u: float) -> float:
+	return minf(cfg.shortage_stress_cap, cfg.stress_per_u * u)
+
+
+## Service points removed before the blend (spec s2): svc_pen_per_U * U.
+func svc_pen(u: float) -> float:
+	return cfg.svc_pen_per_u * u
+
+
+## Office rent factor of one day (spec s2); 1.0 when productivity_enabled is false.
+func rent_mult(u: float) -> float:
+	if not cfg.productivity_enabled:
+		return 1.0
+	return maxf(cfg.rent_mult_floor, 1.0 - cfg.prod_loss_max * u)
+
+
+## Complaint states of a facility: need -> "short" | "critical" | "exposed". Exposed: lunches out of reach
+## (no bar within the trip limit) while the fill itself is fine. Lift is included (report-only need).
+func need_states(uid: int, meals_active: bool = true) -> Dictionary:
+	var out: Dictionary = {}
+	var entry: Dictionary = _recs.get(uid, {}) as Dictionary
+	if entry.is_empty():
+		return out
+	for need: String in (entry["needs"] as Dictionary):
+		if need == MEALS and not meals_active:
+			continue
+		var r: Rec = (entry["needs"] as Dictionary)[need] as Rec
+		var sev: int = severity(r)
+		if sev >= 3:
+			out[need] = "critical"
+		elif sev >= 2:
+			out[need] = "short"
+		elif need == MEALS and r.last_unreach > 0:
+			out[need] = "exposed"
+	return out
+
+
 ## 0 OK, 1 Watch, 2 Short, 3 Critical (spec s4).
 func severity(r: Rec) -> int:
 	if r.fill_s >= cfg.sev_ok_min:
