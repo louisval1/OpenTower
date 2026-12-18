@@ -32,6 +32,14 @@ func _run_until_trip_done() -> void:
 	var hidden: Dictionary = {}  # uid -> was seen OFFSITE (absent from people_views) before first onsite frame
 	var first_x: Dictionary = {}
 	var skip: Dictionary = {}  # uid -> already mid-trip when first seen (a queue left over from the evening)
+	# People already visible when the window opens left home before it (arrive-by departures start earlier than 07:50),
+	# so their first frame is mid-street or in the lot by construction: their start was never observed. Do not follow them.
+	for uid: int in sim._persons:
+		if sim.person_view(uid).state != Person.State.OFFSITE:
+			skip[uid] = true
+			hidden[uid] = false
+			traces[uid] = []
+			seqs[uid] = []
 	var frames: int = ceili(float(MAX_GAME_MINUTES) / sim.clock.minutes_per_real_second() / FRAME)
 	for i: int in range(frames):
 		sim.advance(FRAME)
@@ -43,8 +51,12 @@ func _run_until_trip_done() -> void:
 				seqs[uid] = []
 				hidden[uid] = false
 			if v.state == Person.State.OFFSITE:
-				if (seqs[uid] as Array).is_empty():
-					hidden[uid] = true
+				# Off site: the next onsite frame is a fresh departure whose start IS observed (a new cycle).
+				# Needed because every worker is already en route at 07:50 (arrive-by departures run earlier).
+				hidden[uid] = true
+				skip.erase(uid)
+				(seqs[uid] as Array).clear()
+				(traces[uid] as Array).clear()
 				continue
 			var seq: Array = seqs[uid]
 			if skip.has(uid):
