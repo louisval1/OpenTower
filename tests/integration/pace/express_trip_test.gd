@@ -10,8 +10,8 @@ const SHAFT_X: int = 30
 const SKY_X: int = 30
 const SKY_W: int = 20
 ## The shipping express_floor_s is 0.8; allow rounding of the integer milli-floor step.
-const EXPECTED_S_PER_FLOOR: float = 0.8
-const TOLERANCE_S: float = 0.1
+## Express floor time in game seconds: 0.8 s legacy x 19.2 (two-clock pace R3a), read from data below.
+const TOLERANCE_S: float = 1.0
 const MAX_STEPS: int = 600
 
 var _model: TowerModel
@@ -64,11 +64,11 @@ func test_nonstop_ride_takes_about_point_eight_seconds_per_floor() -> void:
 	var r: Dictionary = _run_until_idle()
 	assert_int(_lifts.rides_in_flight()).is_equal(0)
 	var seconds: float = float(r["moving"]) * float(_lifts.cfg.step_seconds)
-	assert_float(seconds / float(TOP)).is_equal_approx(EXPECTED_S_PER_FLOOR, TOLERANCE_S)
+	assert_float(seconds / float(TOP)).is_equal_approx(_lifts.cfg.express_floor_seconds, TOLERANCE_S)
 
 
 func test_shaft_floor_time_matches_data_value() -> void:
-	assert_float(_shaft.floor_s()).is_equal_approx(EXPECTED_S_PER_FLOOR, 0.001)
+	assert_float(_shaft.floor_s()).is_equal_approx(_lifts.cfg.express_floor_seconds, 0.001)
 
 
 func test_every_requested_stop_is_served() -> void:

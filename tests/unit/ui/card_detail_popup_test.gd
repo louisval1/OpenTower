@@ -22,7 +22,7 @@ func test_rows_cover_the_stat_panel_from_catalog_data() -> void:
 		assert_array(_keys(rows)).contains([k])
 	var cost := String(rows[0]["value"])
 	assert_str(cost).contains("$12,000").contains("$%s" % "6,000")
-	assert_str(String(rows[_keys(rows).find("capacity")]["value"])).contains("10")
+	assert_str(String(rows[_keys(rows).find("capacity")]["value"])).contains("6")
 
 
 func test_needs_row_comes_from_floor_rule() -> void:

@@ -137,9 +137,9 @@
 			"label": "Speed per step",
 			"description": "What the three speed buttons mean.",
 			"option_labels": [
-				"Slow (1x 2x 5x)",
-				"Standard (1x 3x 10x)",
-				"Fast (2x 5x 20x)"
+				"Slow (x0.25 x1 x2)",
+				"Standard (x1 x2 x4)",
+				"Fast (x2 x4 x4)"
 			]
 		},
 		"autosave_interval": {
@@ -247,18 +247,18 @@
 	"speed_presets": {
 		"slow": [
 			1,
-			2,
-			5
+			4,
+			8
 		],
 		"standard": [
-			1,
-			3,
-			10
+			4,
+			8,
+			16
 		],
 		"fast": [
-			2,
-			5,
-			20
+			8,
+			16,
+			16
 		]
 	},
 	"auto_ui_scale": {

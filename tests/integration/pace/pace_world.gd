@@ -48,7 +48,7 @@ func build() -> void:
 	while guard > 0 and not (sim.clock.minute_of_day() == WEEKDAY_MINUTE and not sim.clock.is_weekend() and sim.clock.day() >= 1):
 		sim.step_minute()
 		guard -= 1
-	sim.set_speed(1)
+	sim.set_speed(sim.config.default_speed)
 	shaft = sim.lifts.shaft(model.placement_at(Vector2i(SHAFT_X, 0)).uid)
 
 

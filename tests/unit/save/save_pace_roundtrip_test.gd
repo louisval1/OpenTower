@@ -72,10 +72,16 @@ func _run_to_mid_trip(sim: Simulation) -> bool:
 	return false
 
 
+## Ticks run inside the current minute; a finished minute (ticks_done == ticks_per_minute) is saved as 0
+## (SimClock.to_dict), the same state, so it is compared as 0.
+func _ticks(sim: Simulation) -> int:
+	return sim.clock.ticks_done if sim.clock.ticks_done < sim.clock.ticks_per_minute else 0
+
+
 func _digest(sim: Simulation) -> String:
 	var d: Dictionary = sim.to_dict()
 	return JSON.stringify({"people": d["people"], "lifts": d["lifts"], "minute": sim.clock.minute,
-			"ticks_done": sim.clock.ticks_done}, "", true)
+			"ticks_done": _ticks(sim)}, "", true)
 
 
 func _riders(sim: Simulation) -> Array:
@@ -93,7 +99,7 @@ func test_mid_trip_save_load_keeps_riders_and_clock() -> void:
 	var ses: SaveSession = _session(sim, m)
 	assert_bool(_run_to_mid_trip(sim)).is_true()
 	var minute: int = sim.clock.minute
-	var ticks: int = sim.clock.ticks_done
+	var ticks: int = _ticks(sim)
 	var riders: Array = _riders(sim)
 	var before: String = _digest(sim)
 	assert_array(riders).is_not_empty()
@@ -101,7 +107,7 @@ func test_mid_trip_save_load_keeps_riders_and_clock() -> void:
 	sim.advance(5.0)  # drift on past the save
 	assert_int(ses.load_slot("pace")).is_equal(SaveSystem.Result.OK)
 	assert_int(sim.clock.minute).is_equal(minute)
-	assert_int(sim.clock.ticks_done).is_equal(ticks)
+	assert_int(_ticks(sim)).is_equal(ticks)
 	assert_array(_riders(sim)).is_equal(riders)
 	assert_str(_digest(sim)).is_equal(before)
 

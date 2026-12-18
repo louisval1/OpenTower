@@ -161,7 +161,8 @@ func _ready() -> void:
 		_fast_forward_to_rush()
 		_camera.set_zoom_index(1)
 		_camera.center_on(Vector2(float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2), -2.5 * TowerGrid.FLOOR_H))
-		sim.set_speed(big["speed"])
+		if not sim.set_speed(big["speed"]):
+			sim.set_speed(sim.config.speeds.max())  # not a ladder step (the perf default predates the two-clock ladder)
 		var overlay := PerfOverlay.new()
 		overlay.name = "PerfOverlay"
 		overlay.setup(sim)

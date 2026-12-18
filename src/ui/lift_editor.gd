@@ -66,7 +66,7 @@ func setup(model: TowerModel, sim: Simulation) -> void:
 	col.add_child(_heading("Departure wait"))
 	_depart = SpinBox.new()
 	_depart.min_value = 0.0
-	_depart.max_value = float(TowerModel.SHAFT_DEPART_MAX_S)
+	_depart.max_value = float(TowerModel.SHAFT_DEPART_MAX_S)  # re-scaled to screen seconds by _refresh()
 	_depart.step = float(TowerModel.SHAFT_DEPART_STEP_S)
 	_depart.suffix = "s"
 	_depart.value_changed.connect(_on_depart)
@@ -213,8 +213,17 @@ func _refresh() -> void:
 	_cars.set_value_no_signal(float(cfg.get("cars", 1)))
 	_car_hint.text = tr("Each added car costs %s; removing refunds %s.") % [
 			HudFormat.money(fs.car_cost), HudFormat.money(floori(fs.car_cost * _model.catalog.refund_ratio))]
-	_depart.set_value_no_signal(float(cfg.get("depart_wait_s", 0)))
-	_depart.tooltip_text = HudFormat.depart_text(int(cfg.get("depart_wait_s", 0)))
+	var g: float = _screen_g()
+	if _model.depart_pace_g > 0.0:  # pace active: screen seconds, 0.1 s steps, min = board one rider + 1 tick
+		_depart.min_value = _model.depart_pace_min_screen_s()
+		_depart.max_value = TowerModel.DEPART_PACE_MAX_SCREEN_S
+		_depart.step = TowerModel.DEPART_PACE_STEP_S
+	else:  # legacy: the shaft stores game s; the editor shows game s / g
+		_depart.min_value = 0.0
+		_depart.max_value = float(TowerModel.SHAFT_DEPART_MAX_S) / g
+		_depart.step = float(TowerModel.SHAFT_DEPART_STEP_S) / g
+	_depart.set_value_no_signal(float(cfg.get("depart_wait_s", 0)) / g)
+	_depart.tooltip_text = HudFormat.depart_text(float(cfg.get("depart_wait_s", 0)) / g)
 	var stops: Array[int] = _stops(cfg)
 	for f: int in _stop_boxes:
 		(_stop_boxes[f] as CheckBox).set_pressed_no_signal(stops.has(f))
@@ -270,15 +279,24 @@ func _refresh_readout() -> void:
 			var v: Vector2i = _sim.lifts.shaft(_uid).window_stats(f, minute)
 			sum_steps += v.x
 			count += v.y
-		var avg: float = -1.0 if count == 0 else float(sum_steps * lc.step_seconds) / float(count)
+		var g: float = _screen_g()  # readout lines are screen seconds (game s / G)
+		var avg: float = -1.0 if count == 0 else float(sum_steps * lc.step_seconds) / float(count) / g
 		lines.append(tr("Average wait now: %s") % HudFormat.wait_text(avg))
-		var rt: float = HudFormat.round_trip_s(p.floors_tall - 1, stops.size(), lc.floor_s(), lc.door_s(),
+		var rt_game: float = HudFormat.round_trip_s(p.floors_tall - 1, stops.size(), lc.floor_s(), lc.door_s(),
 				float(cfg.get("depart_wait_s", 0)))
+		var rt: float = rt_game / g
 		lines.append(tr("Estimated round trip: %s") % HudFormat.wait_text(rt))
 		lines.append(tr("Estimated wait at a stop: %s") % HudFormat.wait_text(HudFormat.est_wait_s(rt, cars)))
 		lines.append(tr("Capacity (design aid): %.1f people per minute") % HudFormat.throughput_per_min(
-				cars, lc.car_capacity, FILL, rt))
+				cars, lc.car_capacity, FILL, rt_game))  # per game minute
 	_readout.text = "\n".join(lines)
+
+
+## Game seconds per screen second at the default speed (1 without a sim or pace data).
+func _screen_g() -> float:
+	if _sim == null or _sim.config == null or not _sim.config.pace_active or _sim.config.pace_g <= 0.0:
+		return 1.0
+	return _sim.config.pace_g
 
 
 func _say(r: TowerModel.Result, ok_text: String = "") -> void:
@@ -299,7 +317,16 @@ func _on_cars(value: float) -> void:
 func _on_depart(value: float) -> void:
 	if _syncing or _uid < 0:
 		return
-	var r: TowerModel.Result = _model.set_shaft_depart_wait(_uid, int(value))
+	if _model.depart_pace_g > 0.0:
+		var rs: TowerModel.Result = _model.set_shaft_depart_wait_screen(_uid,
+				roundf(value / TowerModel.DEPART_PACE_STEP_S) * TowerModel.DEPART_PACE_STEP_S)
+		_say(rs)
+		if rs != TowerModel.Result.OK:
+			_refresh()
+		return
+	var step: int = TowerModel.SHAFT_DEPART_STEP_S  # the spinner is in screen s; the shaft stores game s in model steps
+	var game_s: int = clampi(roundi(value * _screen_g() / float(step)) * step, 0, TowerModel.SHAFT_DEPART_MAX_S)
+	var r: TowerModel.Result = _model.set_shaft_depart_wait(_uid, game_s)
 	_say(r)
 	if r != TowerModel.Result.OK:
 		_refresh()

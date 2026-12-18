@@ -44,8 +44,8 @@ func test_transit_hub_loads_with_spec_values() -> void:
 	assert_str(d.floors).is_equal("below")
 	assert_str(d.tab).is_equal("visitors")
 	assert_str(String(d.sim["group"])).is_equal("transit_hub")
-	assert_int(int(d.sim["spaces"])).is_equal(50)
-	assert_int(int(d.sim["fee_per_visit"])).is_equal(8)
+	assert_int(int(d.sim["spaces"])).is_equal(25)
+	assert_int(int(d.sim["fee_per_visit"])).is_equal(16)
 	assert_int(int(d.sim["upkeep_per_quarter"])).is_equal(6000)
 
 

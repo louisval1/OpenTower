@@ -44,10 +44,10 @@ const MAX_NAME_LEN := 40
 const THUMB_MAX_WIDTH := 160
 
 ## Newest save_version this build writes and understands.
-var current_version: int = 2
-## Oldest save_version this build can load. Version 1 predates the real-time clock ladder, the 1 s lift
-## ticks and 2-day quarters, so its clock speed, lift state and trips cannot be mapped; it is refused.
-var min_version: int = 2
+var current_version: int = 3
+## Oldest save_version this build can load. Versions 1 and 2 predate the day-length update (one clock, motion derived
+## from the pace block: speed ladder, clock acc, car board_progress, lift timing), so they are refused, not migrated.
+var min_version: int = 3
 ## Shown in saves and list rows; defaults to the project's application/config/version.
 var game_version: String = str(ProjectSettings.get_setting("application/config/version", "0.0.0"))
 ## Folder holding the slot files. Tests override this.
@@ -70,7 +70,7 @@ var thumbnail_provider: Callable = Callable()
 ## Returns unix seconds; tests replace it for determinism.
 var time_provider: Callable = func() -> int: return int(Time.get_unix_time_from_system())
 ## Map from_version (int) -> Callable(data: Dictionary) -> Dictionary, upgrading by one version.
-## Empty today: version 1 saves are refused (see min_version).
+## Empty today: version 1 and 2 saves are refused (see min_version).
 var migration_steps: Dictionary = {}
 
 var _sections: Dictionary = {}  ## String -> Object
@@ -227,7 +227,7 @@ static func result_text(e: Result) -> String:
 		Result.NOT_FOUND: return "Save not found."
 		Result.UNREADABLE: return "This save cannot be read."
 		Result.TOO_NEW: return "This save was made by a newer version of the game."
-		Result.TOO_OLD: return "This save was made before the real-time update and cannot be loaded. Please start a new tower."
+		Result.TOO_OLD: return "This save was made before the day-length update and cannot be loaded. Please start a new tower."
 		Result.INVALID_SLOT: return "Invalid save slot."
 		Result.WRITE_FAILED: return "The save could not be written."
 		Result.STATE_REJECTED: return "The save data does not match this game."
@@ -366,7 +366,7 @@ func _write_file(id: String, data: Dictionary) -> Result:
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return Result.WRITE_FAILED
-	f.store_string(JSON.stringify(data, "", true))
+	f.store_string(JSON.stringify(data, "", true, true))  # full precision: floats must round-trip exactly
 	var ok: bool = f.get_error() == OK
 	f.close()
 	if not ok:

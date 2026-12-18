@@ -641,11 +641,29 @@ func _schedule_day_events(p: Person, day: int, after_minute: int) -> void:
 	for i: int in range(entries.size()):
 		var t: int = config.event_minute(p.uid, day, i, entries[i])
 		if t > after_minute:
+			t = _arrive_by_departure(p, day, t, entries[i].event, after_minute)
 			var ev := Ev.new()
 			ev.kind = EvKind.SCHEDULE
 			ev.person_uid = p.uid
 			ev.label = entries[i].event
 			_enqueue(t, ev)
+
+
+## Arrive-by (two-clock pace R4): for events in `config.arrive_by_events` the person leaves early enough
+## to be home by `target` (the jittered event minute): target - ceil(est_route_minutes * margin), not before
+## `commute_earliest` of the day, never after target, never before `after_minute + 1`. The estimate is the
+## planner's street route plus the street leg (warm cost), so it is deterministic and costs no SimHash draw.
+func _arrive_by_departure(p: Person, day: int, target: int, event: String, after_minute: int) -> int:
+	if not config.arrive_by_events.has(event):
+		return target
+	var route: RoutePlanner.Route = planner.plan(RoutePlanner.STREET, 0.0, p.home_floor, p.home_x)
+	if not route.ok:
+		return target
+	route = with_street_leg(route, true)
+	var lead: int = int(ceil(route.minutes * config.arrive_by_margin))
+	var dep: int = maxi(target - lead, day * config.minutes_per_day + config.commute_earliest)
+	dep = maxi(dep, after_minute + 1)
+	return mini(dep, target)
 
 
 var _pending_first: Array[TowerModel.Placement] = []  ## Tenant facilities not yet first-occupied (cache keyed on model.version).
@@ -1270,12 +1288,16 @@ func _lunch(p: Person, t: float) -> void:
 	var best_score: float = INF
 	var best_wait: float = 0.0
 	var best_route_minutes: float = 0.0
+	var out_of_reach: bool = false
 	for bar: TowerModel.Placement in model.placements():
 		var bsim: FacilitySim = _fsim(bar.def_id)
 		if not bsim.is_snack_bar():
 			continue
 		var r: RoutePlanner.Route = planner.plan(p.home_floor, p.home_x, bar.cell.y, RoutePlanner.anchor_x(bar))
 		if not r.ok:
+			continue
+		if config.lunch_trip_max_minutes > 0.0 and r.minutes > config.lunch_trip_max_minutes:
+			out_of_reach = true  # reach rule: too far to be offered a seat
 			continue
 		var wait: float = _seat_pool(bar, bsim).peek_wait(t + r.minutes, config.lunch_minutes)
 		if r.minutes + wait < best_score:
@@ -1284,7 +1306,8 @@ func _lunch(p: Person, t: float) -> void:
 			best_wait = wait
 			best_route_minutes = r.minutes
 	if best == null:
-		_desk_lunch(p, fs, null)
+		# D2(a): venues exist but none is within reach -> desk lunch, NO stress penalty (height is not a fault).
+		_desk_lunch(p, fs, null, not out_of_reach)
 		return
 	if best_wait > config.seat_wait_max:
 		_desk_lunch(p, fs, best)
@@ -1360,12 +1383,13 @@ func _begin_route(p: Person, route: RoutePlanner.Route, t0: float, complete: boo
 	_emit_phase(p, ph, t0, ph.t_end, complete, end_home)
 
 
-func _desk_lunch(p: Person, fs: FacilityState, turned_from: TowerModel.Placement) -> void:
+func _desk_lunch(p: Person, fs: FacilityState, turned_from: TowerModel.Placement, penalty: bool = true) -> void:
 	if turned_from != null:
 		var bar_fs: FacilityState = _state_for(turned_from)
 		bar_fs.turned_away += 1
-	p.stress = stress.clamp_stress(p.stress + config.no_lunch_stress)
-	p.day_peak = maxf(p.day_peak, p.stress)
+	if penalty:
+		p.stress = stress.clamp_stress(p.stress + config.no_lunch_stress)
+		p.day_peak = maxf(p.day_peak, p.stress)
 	if fs != null:
 		fs.completed += 1
 

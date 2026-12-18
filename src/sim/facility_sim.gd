@@ -19,7 +19,10 @@ var upkeep_per_floor_per_quarter: int = 0
 var upkeep_per_car_per_quarter: int = 0
 var speed_mult: float = 1.0  ## shafts: car speed factor (express 3.0)
 var car_capacity: int = 0  ## shafts: riders per car, 0 = the lifts.car_capacity default
-var default_depart_wait_s: int = -1  ## shafts: door hold default, -1 = the lifts default
+var default_depart_wait_s: int = -1  ## shafts: door hold default in game seconds (legacy, pace inactive), -1 = the lifts default
+## shafts: door hold default in SCREEN seconds at the default speed (two-clock pace, motion class). Used instead of
+## default_depart_wait_s when pace is active (converted via G, see LiftSystem.depart_wait_for). -1 = not set.
+var depart_wait_screen_s: float = -1.0
 var group: String = ""  ## Neighbour/visit group id
 var visit_seats: int = 0  ## Visit facilities: seats per sitting (cap_w)
 var dwell_min: int = 0
@@ -53,6 +56,7 @@ static func from_dict(d: Dictionary) -> FacilitySim:
 	s.speed_mult = float(d.get("speed_mult", 1.0))
 	s.car_capacity = int(d.get("car_capacity", 0))
 	s.default_depart_wait_s = int(d.get("default_depart_wait_s", -1))
+	s.depart_wait_screen_s = float(d.get("depart_wait_screen_s", -1.0))
 	s.group = str(d.get("group", ""))
 	s.visit_seats = int(d.get("visit_seats", 0))
 	s.dwell_min = int(d.get("dwell_min", 0))

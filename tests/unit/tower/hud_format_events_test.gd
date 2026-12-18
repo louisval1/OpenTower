@@ -48,4 +48,4 @@ func test_log_row_text_and_quarter() -> void:
 
 
 func test_event_banner() -> void:
-	assert_str(HudFormat.event_banner("fire", 3)).is_equal("Fire! Game slowed to 3x.")
+	assert_str(HudFormat.event_banner("fire", 4, 4)).is_equal("Fire! Game slowed to Normal (x1).")

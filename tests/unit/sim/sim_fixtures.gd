@@ -52,7 +52,7 @@ static func catalog_dict(funds: int = START_FUNDS) -> Dictionary:
 static func config_dict() -> Dictionary:
 	return {
 		"time": {"real_seconds_per_day": 120, "minutes_per_day": 1440, "days_per_quarter": 4,
-				"weekend_day_index": 3, "start_minute_of_day": 360, "speeds": [0, 1, 3, 10],
+				"weekend_day_index": 3, "start_minute_of_day": 360, "speeds": [0, 1, 3, 4, 10],
 				"max_steps_per_frame": 240},
 		"movement": {"walk_speed": 1.0, "climb_minutes_per_floor": 3.0, "stairs_max_floors": 4,
 				"stairs_capacity": 6, "queue_giveup_minutes": 30,
@@ -62,7 +62,7 @@ static func config_dict() -> Dictionary:
 				"home_recovery_per_hour": 3.0, "idle_decay_per_hour": 0.5,
 				"lunch_relief": 12, "no_lunch_stress": 5, "tint_uneasy": 30, "tint_angry": 60},
 		"evaluation": {"w_stress": 0.6, "w_service": 0.4, "green_min": 65, "amber_min": 40,
-				"min_samples": 3, "red_quarters_to_leave": 2, "relet_days": 4},
+				"min_samples": 2, "red_quarters_to_leave": 2, "relet_days": 4},
 		"lifts": {
 			"step_seconds": 5, "floor_steps": 1, "door_steps": 1, "board_per_step": 2, "alight_per_step": 3,
 			"car_capacity": 10, "default_depart_wait_s": 10, "peak_depart_wait_s": 20, "stop_prob": 0.5,

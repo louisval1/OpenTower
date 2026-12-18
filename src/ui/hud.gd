@@ -168,10 +168,10 @@ var _minimap: Minimap
 var _clock_label: Label
 var _quarter_label: Label
 var _speed_buttons: Dictionary = {}  ## speed (int) -> Button
-var _last_run_speed: int = 1  ## Last non-zero speed seen; the compact cycle button shows it while paused.
+var _last_run_speed: int = 4  ## Last non-zero speed seen; the compact cycle button shows it while paused.
 var _speeds_folded: bool = false  ## True while the speed row is folded into pause + the cycle button (compact bar, or squeeze step 5).
-var _speed_cycle: Button  ## Compact bar only: one button that steps through the running speeds (replaces the 1x..240x row).
-var _speed_before_pause: int = 1
+var _speed_cycle: Button  ## Compact bar only: one button that steps through the running speeds (replaces the speed row).
+var _speed_before_pause: int = 4
 var _sim_dirty: bool = false
 var _toast: PanelContainer
 var _toast_label: Label
@@ -1155,6 +1155,8 @@ func bind_simulation(sim: Simulation) -> void:
 	if _endgame_card != null:
 		_endgame_card.setup_sim(sim)
 	_last_speed = sim.speed()
+	_last_run_speed = sim.config.default_speed
+	_speed_before_pause = sim.config.default_speed
 	_refresh_legend()
 	_clock_label = Label.new()
 	_clock_label.theme_type_variation = ThemeBuilder.HUD_CLOCK
@@ -1174,10 +1176,10 @@ func bind_simulation(sim: Simulation) -> void:
 	for s: int in sim.config.speeds:
 		var b := Button.new()
 		b.theme_type_variation = ThemeBuilder.HUD_BUTTON
-		b.text = HudFormat.speed_label(s)
+		b.text = HudFormat.speed_label(s, sim.config.default_speed)
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_NONE  # keep Space for the pause shortcut
-		b.tooltip_text = tr(HudFormat.speed_tooltip(s, sim.config.real_seconds_per_day))
+		b.tooltip_text = tr(HudFormat.speed_tooltip(s, sim.config.real_seconds_per_day, sim.config.default_speed))
 		b.pressed.connect(_choose_speed.bind(s))
 		speeds.add_child(b)
 		_speed_buttons[s] = b
@@ -1350,7 +1352,7 @@ func _refresh_speed_cycle() -> void:
 			cur = rank
 	if _sim.speed() != 0:
 		_last_run_speed = _sim.speed()
-	_speed_cycle.text = HudFormat.speed_label(_last_run_speed)
+	_speed_cycle.text = HudFormat.speed_label(_last_run_speed, _sim.config.default_speed)
 	_speed_cycle.tooltip_text = tr("Tap to change speed")
 	_speed_cycle.modulate = Color.WHITE if cur > 0 else Color(1, 1, 1, 0.6)
 
@@ -1598,7 +1600,8 @@ func _refresh_legend() -> void:
 		c.queue_free()
 	var th: Array[float] = []
 	if _sim != null and _sim.lifts != null:
-		th = _sim.lifts.cfg.wait_s
+		for w: float in _sim.lifts.cfg.wait_s:  # game s -> screen s at the default speed
+			th.append(w / maxf(_sim.config.pace_g, 1.0) if _sim.config.pace_active else w)
 	for level: int in range(WAIT_COLORS.size()):
 		var item := HBoxContainer.new()
 		var sw := ColorRect.new()
@@ -1734,7 +1737,7 @@ func _refresh_report(prog: Dictionary) -> void:
 	else:  # Top tier: no "-> max" header, the status line follows directly.
 		t += "\n[url=tab:requirements][b]%s[/b][/url]\n" % (tr(HudFormat.tier_badge(int(prog["tier"]))) + " - " + tr("Top tier reached"))
 	for r: Dictionary in prog["rows"]:
-		var line := tr(HudFormat.requirement_line(r))
+		var line := tr(HudFormat.requirement_line(r, _sim.config.pace_g if _sim.config.pace_active else 1.0))
 		if String(r["id"]) == String(prog["nearest_unmet"]):
 			line = "> " + line
 		t += "[url=row:%s][color=%s]%s[/color][/url]\n" % [String(r["id"]),
@@ -1945,7 +1948,7 @@ func _tighten_speed_buttons(on: bool) -> void:
 				b.remove_theme_stylebox_override(st)
 
 
-## Last resort on landscape touch (48 px targets): folds the 1x..240x row into pause plus the one cycling
+## Last resort on landscape touch (48 px targets): folds the speed row into pause plus the one cycling
 ## button, as the phone bar does. Restored by the next call with `on` false.
 func _fold_speeds(on: bool) -> void:
 	_speeds_folded = on
@@ -1993,7 +1996,7 @@ func _apply_compact_top_bar(on: bool) -> void:
 		var b := _speed_buttons[s] as Button
 		if s != 0:
 			rank += 1
-		b.text = HudFormat.speed_glyph(s, rank) if on else HudFormat.speed_label(s)
+		b.text = HudFormat.speed_glyph(s, rank) if on else HudFormat.speed_label(s, _sim.config.default_speed if _sim != null else 1)
 	_fold_speeds(on)  # compact: pause plus the cycling button only
 	if _brand != null:
 		_brand.visible = not on and not _brand_squeezed and not (_touch and _is_portrait())
@@ -2289,7 +2292,7 @@ func _target_controls(id: StringName) -> Array[Control]:
 	elif speed >= 0:
 		c = _speed_buttons.get(speed) as Control
 		if _speeds_folded and speed != 0 and _speed_cycle != null:
-			c = _speed_cycle  # the 1x..240x row is folded into the cycle button
+			c = _speed_cycle  # the speed row is folded into the cycle button
 	else:
 		match String(id):
 			"hud.top.menu": c = _menu_button

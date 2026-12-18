@@ -95,7 +95,7 @@ static func row_model(row: Dictionary) -> Dictionary:
 		return m
 	if status == SaveSystem.Result.TOO_OLD:
 		m["state"] = RowState.TOO_NEW
-		m["note"] = "Saved before the real-time update; cannot be loaded"
+		m["note"] = "Saved before the day-length update; cannot be loaded"
 		return m
 	if status != SaveSystem.Result.OK:
 		m["state"] = RowState.UNREADABLE

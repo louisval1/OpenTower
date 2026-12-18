@@ -62,6 +62,11 @@ var move_in_max_minutes: int = 0  ## ...up to this many (inclusive); per-facilit
 var move_in_check_minutes: int = 1  ## Pending (never occupied) facilities are checked every this many game minutes.
 var lunch_minutes: float = 0.0
 var seat_wait_max: float = 0.0
+## Two-clock pace R4 (design/quick-specs/two-clock-pace.md section 5). Optional: absent keys switch the rules off.
+var commute_earliest: int = 0  ## Earliest minute of day an arrive-by departure may leave (300 = 05:00).
+var arrive_by_margin: float = 1.2  ## Departure = event minute - ceil(estimated route minutes * margin).
+var arrive_by_events: Array[String] = []  ## Schedule events treated as arrive-by targets (empty = legacy: depart at the event).
+var lunch_trip_max_minutes: float = 0.0  ## One-way warm route minutes a lunch venue may cost; 0 = unlimited.
 
 ## Lift numbers ("lifts" section). Optional: a config without the section keeps `lifts.loaded == false`.
 var lifts: LiftConfig = LiftConfig.new()
@@ -297,6 +302,11 @@ static func from_dict(d: Dictionary) -> SimConfig:
 	c.move_in_check_minutes = maxi(int(sch.get("move_in_check_minutes", 1)), 1)
 	c.lunch_minutes = float(sch.get("lunch_minutes", 0.0))
 	c.seat_wait_max = float(sch.get("seat_wait_max", 0.0))
+	c.commute_earliest = maxi(int(sch.get("commute_earliest", 0)), 0)
+	c.arrive_by_margin = maxf(float(sch.get("arrive_by_margin", 1.2)), 1.0)
+	c.lunch_trip_max_minutes = maxf(float(sch.get("lunch_trip_max_minutes", 0.0)), 0.0)
+	for ev_name: Variant in (sch.get("arrive_by_events", []) as Array):
+		c.arrive_by_events.append(str(ev_name))
 	for role: String in sch:
 		var role_value: Variant = sch[role]
 		if role_value is Dictionary:
@@ -374,8 +384,15 @@ func jitter(person_uid: int, day: int, slot: int, span: int) -> int:
 
 
 ## Absolute minute (since day 0, 00:00) at which a person's scheduled event fires.
-## Sub-minute departure offset in game minutes: SimHash(seed, uid, minute) % jitter seconds, / 60. Deterministic.
+## Sub-minute departure offset in game minutes. Pace data (two-clock pace R3a): a whole-tick offset,
+## SimHash(seed, uid, minute) % ticks_per_minute, / ticks_per_minute. Legacy data: % jitter seconds, / 60.
+## Zero when departure_jitter_seconds is 0. Deterministic.
 func departure_offset(person_uid: int, minute: int) -> float:
+	if departure_jitter_seconds <= 0:
+		return 0.0
+	if pace_active and lifts != null and lifts.loaded:
+		var tpm: int = lifts.steps_per_minute()
+		return float(SimHash.hash_range(rng_seed, person_uid, minute, 7919, tpm)) / float(tpm)
 	return float(SimHash.hash_range(rng_seed, person_uid, minute, 7919, departure_jitter_seconds)) / 60.0
 
 

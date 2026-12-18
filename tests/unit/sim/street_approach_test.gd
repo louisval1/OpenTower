@@ -55,8 +55,8 @@ func test_departure_offset_deterministic_and_sub_minute() -> void:
 
 func test_shipped_config_values() -> void:
 	var cfg: SimConfig = SimConfig.from_dict(JSON.parse_string(FileAccess.get_file_as_string("res://assets/data/simulation.json")))
-	assert_float(cfg.walk_speed).is_equal(75.0)
-	assert_float(cfg.climb_minutes_per_floor).is_equal_approx(0.25, 0.0001)
+	assert_float(cfg.walk_speed).is_equal_approx(3.90625, 0.0001)  # pace-derived (two-clock R3a)
+	assert_float(cfg.climb_minutes_per_floor).is_equal_approx(4.8, 0.0001)
 	assert_float(cfg.street_approach_cells).is_equal(8.0)
 
 

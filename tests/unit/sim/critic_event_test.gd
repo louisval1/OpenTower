@@ -42,11 +42,11 @@ func _run_to_end(w: Dictionary, rec: CriticEvent) -> void:
 
 func test_fc1_worked_examples() -> void:
 	var cfg: EventConfig = EventConfig.load_default()
-	assert_float(CriticEvent.fc1(cfg, 6.5, 22.0, true, false)).is_equal_approx(63.0, 0.001)  # 100 - 15 - 22
-	assert_float(CriticEvent.fc1(cfg, 8.0, 30.0, false, false)).is_equal_approx(21.0, 0.001)  # 100 - 24 - 30 - 25
-	assert_float(CriticEvent.fc1(cfg, 90.0, 100.0, false, true)).is_equal_approx(0.0, 0.001)  # clamped
+	assert_float(CriticEvent.fc1(cfg, 79.5, 22.0, true, false)).is_equal_approx(63.0, 0.001)  # trip 79.5 = trip_free 77 + 2.5: 100 - 15 - 22
+	assert_float(CriticEvent.fc1(cfg, 81.0, 30.0, false, false)).is_equal_approx(21.0, 0.001)  # trip 81 = trip_free 77 + 4: 100 - 24 - 30 - 25
+	assert_float(CriticEvent.fc1(cfg, 170.0, 100.0, false, true)).is_equal_approx(0.0, 0.001)  # clamped
 	assert_float(CriticEvent.fc1(cfg, 0.0, 0.0, true, false)).is_equal_approx(100.0, 0.001)
-	assert_float(CriticEvent.fc1(cfg, 4.0, 0.0, true, true)).is_equal_approx(85.0, 0.001)  # trip_free 4, neighbour 15
+	assert_float(CriticEvent.fc1(cfg, 77.0, 0.0, true, true)).is_equal_approx(85.0, 0.001)  # trip_free 77, neighbour 15
 
 
 func test_visit_is_one_to_three_days_ahead_with_a_notice_line() -> void:

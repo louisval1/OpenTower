@@ -6,13 +6,13 @@ func _sim() -> Simulation:
 	return PrestigeFixtures.make_sim(SimFixtures.make_tower(2))
 
 
-func test_size_gate_59_vs_60_with_real_data() -> void:
+func test_size_gate_29_vs_30_with_real_data() -> void:
 	var p: PrestigeConfig = PrestigeConfig.load_from_file()
 	var r: PrestigeConfig.Row = p.row_for(2)
-	assert_bool(PrestigeConfig.qualifies(r, 59.0, 0.9, -1.0, -1.0)).is_false()
-	assert_bool(PrestigeConfig.qualifies(r, 60.0, 0.9, -1.0, -1.0)).is_true()
-	assert_bool(PrestigeConfig.qualifies(r, 60.0, 0.4999, -1.0, -1.0)).is_false()
-	assert_bool(PrestigeConfig.qualifies(r, 60.0, 0.50, -1.0, -1.0)).is_true()
+	assert_bool(PrestigeConfig.qualifies(r, 29.0, 0.9, -1.0, -1.0)).is_false()
+	assert_bool(PrestigeConfig.qualifies(r, 30.0, 0.9, -1.0, -1.0)).is_true()
+	assert_bool(PrestigeConfig.qualifies(r, 30.0, 0.4999, -1.0, -1.0)).is_false()
+	assert_bool(PrestigeConfig.qualifies(r, 30.0, 0.50, -1.0, -1.0)).is_true()
 
 
 func test_hold_then_miss_resets_and_two_award() -> void:
@@ -140,12 +140,12 @@ func test_tier_progress_rows() -> void:
 func test_requirement_row_band_edges() -> void:
 	var p: PrestigeConfig = PrestigeConfig.load_from_file()
 	var r: PrestigeConfig.Row = p.row_for(4)
-	var rows: Array[Dictionary] = p.requirement_rows(r, 4000.0, 0.61, 125.0, 0.66, {})
+	var rows: Array[Dictionary] = p.requirement_rows(r, 4000.0, 0.61, 2400.0, 0.66, {})
 	var by: Dictionary = {}
 	for x: Dictionary in rows:
 		by[x["id"]] = x
 	assert_str(by["size"]["status"]).is_equal("green")
 	assert_str(by["content"]["status"]).is_equal("amber")
-	assert_str(by["wait"]["status"]).is_equal("amber")  # 125 = 100 * 1.25, edge inclusive
+	assert_str(by["wait"]["status"]).is_equal("amber")  # 2400 = 1920 * 1.25, edge inclusive
 	assert_str(by["mix"]["status"]).is_equal("red")
-	assert_str(p.requirement_rows(r, 4000.0, 0.7, 125.1, 0.6, {})[2]["status"]).is_equal("red")
+	assert_str(p.requirement_rows(r, 4000.0, 0.7, 2400.1, 0.6, {})[2]["status"]).is_equal("red")

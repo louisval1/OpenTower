@@ -35,13 +35,39 @@ static func quarter_label(quarter: int) -> String:
 	return "Q%d" % (quarter + 1)
 
 
-## Speed button caption: "||" for pause, "1x", "5x", "240x".
-static func speed_label(speed: int) -> String:
-	return "||" if speed == 0 else "%dx" % speed
+## Speed multiplier relative to the default speed as text: "0.25", "1", "2", "4" (two-clock-pace section 3).
+static func speed_multiplier_text(speed: int, default_speed: int) -> String:
+	var m: float = float(speed) / float(maxi(default_speed, 1))
+	return str(roundi(m)) if is_equal_approx(m, roundf(m)) else String.num(m, 2)
 
 
-## Speed button tooltip: the speed and how long one game day lasts in real time at it ("1x: 1 game day = 24 h").
-static func speed_tooltip(speed: int, real_seconds_per_day: float) -> String:
+## Speed word: "Pause", "Slow" (below the default), "Normal" (the default), "Fast" (x2), "Very fast" (faster).
+static func speed_name(speed: int, default_speed: int) -> String:
+	if speed <= 0:
+		return "Pause"
+	var m: float = float(speed) / float(maxi(default_speed, 1))
+	if m < 0.99:
+		return "Slow"
+	if m < 1.01:
+		return "Normal"
+	return "Fast" if m < 2.01 else "Very fast"
+
+
+## Speed name with its multiplier: "Slow (x0.25)", "Normal (x1)", "Fast (x2)", "Very fast (x4)"; "Pause" at 0.
+static func speed_full_name(speed: int, default_speed: int) -> String:
+	if speed <= 0:
+		return "Pause"
+	return "%s (x%s)" % [speed_name(speed, default_speed), speed_multiplier_text(speed, default_speed)]
+
+
+## Speed button caption: "||" for pause, else the multiplier against the default speed: "x0.25", "x1", "x2", "x4".
+static func speed_label(speed: int, default_speed: int = 1) -> String:
+	return "||" if speed <= 0 else "x" + speed_multiplier_text(speed, default_speed)
+
+
+## Speed button tooltip: the speed name and how long one game day lasts in real time at it
+## ("Normal (x1): 1 game day = 5 min"). `real_seconds_per_day` is the day length at speed 1.
+static func speed_tooltip(speed: int, real_seconds_per_day: float, default_speed: int = 1) -> String:
 	if speed <= 0:
 		return "Pause (Space)"
 	var secs: int = roundi(real_seconds_per_day / float(speed))
@@ -52,7 +78,7 @@ static func speed_tooltip(speed: int, real_seconds_per_day: float) -> String:
 		span = "%d min %02d s" % [secs / 60, secs % 60] if secs % 60 != 0 else "%d min" % (secs / 60)
 	else:
 		span = "%d s" % secs
-	return "%dx: 1 game day = %s" % [speed, span]
+	return "%s: 1 game day = %s" % [speed_full_name(speed, default_speed), span]
 
 
 ## Icon-only speed glyph for the compact top bar: "||" for pause, then one more ">" per speed rank (max 5).
@@ -223,8 +249,10 @@ static func stop_summary(stops: Array[int], lo: int, hi: int) -> String:
 
 
 ## Departure wait caption: "10 s" or "0 s (leaves at once)".
-static func depart_text(seconds: int) -> String:
-	return "0 s (leaves at once)" if seconds == 0 else "%d s" % seconds
+static func depart_text(seconds: float) -> String:
+	if seconds <= 0.0:
+		return "0 s (leaves at once)"
+	return "%d s" % roundi(seconds) if is_equal_approx(seconds, roundf(seconds)) else "%.1f s" % seconds
 
 
 ## Spec FL1: estimated round trip of one car in seconds. `height` = floors between lowest and highest
@@ -297,19 +325,24 @@ static func status_mark(status: String) -> String:
 
 ## Value text for a requirement row: size as a count, content and mix as percent, wait in seconds,
 ## build items as "built" / "missing". `value` is a row's current or target; `na` shows "n/a".
-static func requirement_value(row_id: String, value: float, na: bool = false) -> String:
+## `pace_g` is game seconds per screen second (SimConfig.pace_g when pace is active, else 1): the wait gate is
+## stored in game seconds and shown in screen seconds (one decimal) when pace_g > 1 (quick-spec D1d).
+static func requirement_value(row_id: String, value: float, na: bool = false, pace_g: float = 1.0) -> String:
 	if na:
 		return "n/a"
 	if row_id.begins_with("build:"):
 		return "built" if value >= 1.0 else "missing"
 	match row_id:
 		"content", "mix": return "%d%%" % roundi(value * 100.0)
-		"wait": return "%d s" % roundi(value)
+		"wait":
+			if pace_g > 1.0:
+				return "%.1f s" % (value / pace_g)
+			return "%d s" % roundi(value)
 	return "%d" % roundi(value)
 
 
 ## One requirement line: "[OK] Population 120 / 100" ("<=" for lower-is-better rows).
-static func requirement_line(row: Dictionary) -> String:
+static func requirement_line(row: Dictionary, pace_g: float = 1.0) -> String:
 	var id: String = String(row["id"])
 	var label: String = String(row["label"])
 	if id.begins_with("build:"):
@@ -317,8 +350,8 @@ static func requirement_line(row: Dictionary) -> String:
 				requirement_value(id, float(row["current"]))]
 	var cmp: String = "/" if bool(row["higher_is_better"]) else "max"
 	return "[%s] %s %s %s %s" % [status_mark(String(row["status"])), label,
-			requirement_value(id, float(row["current"]), bool(row["na"])), cmp,
-			requirement_value(id, float(row["target"]))]
+			requirement_value(id, float(row["current"]), bool(row["na"]), pace_g), cmp,
+			requirement_value(id, float(row["target"]), false, pace_g)]
 
 
 ## Hint naming the nearest unmet row, or "" when none: "Nearest: Peak wait (s)".
@@ -605,8 +638,8 @@ static func log_row_text(row: Dictionary, quarter: int) -> String:
 
 
 ## Banner when a major event starts and the sim slowed down; speed_to is the new speed.
-static func event_banner(type: String, speed_to: int) -> String:
-	return "%s! Game slowed to %s." % [event_type_name(type), speed_label(speed_to)]
+static func event_banner(type: String, speed_to: int, default_speed: int = 1) -> String:
+	return "%s! Game slowed to %s." % [event_type_name(type), speed_full_name(speed_to, default_speed)]
 
 
 ## 0-based quarter index of an absolute game minute (for the Events log "quarter" column).

@@ -27,7 +27,7 @@
 		"steps": {
 			"t05": {
 				"game_minutes": 780,
-				"cap_real_s": 25
+				"cap_real_s": 45
 			},
 			"t07": {
 				"game_minutes": 180,
@@ -38,16 +38,17 @@
 				"cap_real_s": 12
 			},
 			"t11": {
-				"game_minutes": 4560,
+				"game_minutes": 1440,
+				"cap_real_s": 75,
 				"skip_after_s": 10
 			},
 			"t12": {
-				"game_minutes": 5760,
+				"game_minutes": 0,
+				"skip_only": true,
 				"skip_after_s": 10
 			},
 			"t13": {
-				"game_minutes": 5760,
-				"skip_after_s": 10
+				"game_minutes": 0
 			}
 		}
 	},
@@ -84,7 +85,7 @@
 		"s_tier2_ready": {
 			"preview": true,
 			"scripted": true,
-			"workers": 260,
+			"workers": 88,
 			"offices": 44,
 			"settled": true,
 			"hold_count": 1
@@ -289,7 +290,7 @@
 			],
 			"stop_day": 1,
 			"stop_minute": 540,
-			"target_id": "hud.top.speed.x10"
+			"target_id": "hud.top.speed.x16"
 		},
 		"t06": {
 			"chapter": "b_vertical",
@@ -781,9 +782,9 @@
 		"tutorial.t04.nosupport": "That cell has nothing to stand on. Build a floor under it first.",
 		"tutorial.t05.title": "First morning",
 		"tutorial.t05.body": "Tenants move in at 06:00 and walk to work between 08:00 and 09:00. Your population shows in the top bar.",
-		"tutorial.t05.action": "Press 10x and watch until the clock reaches {stop_clock}.",
-		"tutorial.t05.hint1": "Press the 10x speed button.",
-		"tutorial.t05.hint2": "The 10x and pause buttons are highlighted.",
+		"tutorial.t05.action": "Press Very fast (x4) and watch until the clock reaches {stop_clock}.",
+		"tutorial.t05.hint1": "Press the Very fast (x4) speed button.",
+		"tutorial.t05.hint2": "The Very fast (x4) and pause buttons are highlighted.",
 		"tutorial.t05.hint3": "The step stops by itself at {stop_clock}.",
 		"tutorial.t05.done": "People arrived. Income follows them.",
 		"tutorial.t06.title": "Build a lift",
@@ -796,11 +797,11 @@
 		"tutorial.t06.too_tall": "That shaft would be taller than allowed.",
 		"tutorial.t07.title": "Feel the queue",
 		"tutorial.t07.body": "A lift makes people wait, and waiting makes them unhappy. The overlay shows how long.",
-		"tutorial.t07.action": "Switch on the Lift overlay and run the morning peak at 10x.",
+		"tutorial.t07.action": "Switch on the Lift overlay and run the morning peak at Very fast (x4).",
 		"tutorial.t07.hint1": "Press the Lift overlay button in the top bar, or press L.",
 		"tutorial.t07.hint1.touch": "Press the Lift overlay button in the top bar.",
 		"tutorial.t07.hint2": "The busiest floor is highlighted.",
-		"tutorial.t07.hint3": "Run at 10x until the morning peak ends.",
+		"tutorial.t07.hint3": "Run at Very fast (x4) until the morning peak ends.",
 		"tutorial.t07.done": "That wait is what your tenants feel every morning.",
 		"tutorial.t07.noqueue": "No queue formed. Your lift is keeping up, and that is fine.",
 		"tutorial.t07.noqueue.touch": "No queue formed. Your lift is keeping up, and that is fine.",
@@ -840,7 +841,7 @@
 		"tutorial.t11.title": "The quarterly rating",
 		"tutorial.t11.body": "Every quarter ends with a settlement and a grade per facility. Net is rent plus sales minus upkeep. Green starts at {green_min}, amber at {amber_min}. Grey means no data yet. Your first quarter is short.",
 		"tutorial.t11.action": "Run to the end of the quarter, then open the Finance report and the Tower report.",
-		"tutorial.t11.hint1": "Fast-forward at 10x to the end of the quarter.",
+		"tutorial.t11.hint1": "Run at Very fast (x4) to the end of the quarter. It is under one day away.",
 		"tutorial.t11.hint2": "Open the Finance report from the settlement banner.",
 		"tutorial.t11.hint3": "Open the Tower report as well.",
 		"tutorial.t11.done": "That was your first settlement.",
@@ -872,7 +873,7 @@
 		"tutorial.t14.done": "Wish granted.",
 		"tutorial.t14.optional": "Wishes are optional. You can meet them whenever you like.",
 		"tutorial.t15.title": "Hand-over to sandbox",
-		"tutorial.t15.body": "The tower is yours. Funds are {funds}. Two things to try: reach 60 people, and build a Snack Bar on the office floor.",
+		"tutorial.t15.body": "The tower is yours. Funds are {funds}. Two things to try: reach 30 people, and build a Snack Bar on the office floor.",
 		"tutorial.t15.action": "Press Continue to start playing freely.",
 		"tutorial.t15.hint1": "Read the closing card.",
 		"tutorial.t15.hint2": "Press Continue when ready.",

@@ -113,6 +113,16 @@ const HOME_WALK_PX_PER_MIN := 75.0 * 64.0
 const STRESS3_TINT := StressModel.Tint.UNEASY
 const DOT_CROWD_MIN := 300  ## dots are only a perf fallback: used only when more than this many people are visible
 const DOT_MAX_PX := 32.0  ## below this on-screen height a person is drawn as a dot (person is 112 px tall: dots only at zoom 0.25, full figures at 0.5x and above)
+## Lift queue presentation (no sim effect). Waiting people line up on the floor beside the shaft door:
+## slot 0 is QUEUE_START_PX from the door, then QUEUE_SPACING_PX apart on the side with more room, in a serpentine of
+## QUEUE_ROWS rows (row 1 comes back toward the door). Beyond the slots (or SimConfig lifts.queue_draw_max) the rest
+## stack in the last slot and the shaft's "N+" badge carries the count.
+const QUEUE_SPACING_PX := 14.0
+const QUEUE_START_PX := 40.0
+const QUEUE_ROWS := 2
+const QUEUE_MAX_PER_ROW := 12
+const QUEUE_EDGE_MARGIN_PX := 16.0
+const QUEUE_JUMP_MIN := 5.0  ## a clock jump larger than this (game minutes) or backwards snaps people to their slots
 const STRESS4_TINT := StressModel.Tint.ANGRY
 
 ## Placeholder figure, scaled from the old 32 px prototype (about 44 px tall) until the people art lands (AR-006, 112 px).
@@ -149,6 +159,10 @@ var _seat_left := PackedInt32Array()  ## scratch: per row 1 = seat faces left, 0
 var _stand := PackedByteArray()  ## scratch: per row 1 = overflow person standing in an anchored room (no chair left)
 var _seat_rank: Dictionary = {}  ## scratch: person uid -> rank among seated people of its room (cleared per draw)
 var _sheet_of := PackedInt32Array()  ## scratch: sheet index per row (reused)
+var _q_off: Dictionary = {}  ## uid -> drawn queue offset from the door (px, signed toward the queue side); only LIFT_WAIT people
+var _lane_q := PackedInt32Array()  ## scratch: per row queue lane (>= 0) or -1
+var _q_t: float = -1.0  ## clock minutes at the last queue update
+var _q_scratch: Dictionary = {}  ## scratch: group key -> Array of [t0, uid, row index]
 var _draw_calls: int = 0  ## sprite/dot draws issued by the last _draw (debug counter)
 var _last_t: float = -1.0  ## clock time at the last queued redraw; redraw only when it moves
 var _role_of: Dictionary = {}  ## uid -> role string (cached)
@@ -669,9 +683,11 @@ func _draw() -> void:
 	_sheet_of.resize(n)
 	_cell_of.resize(n)
 	_seat_x.resize(n)
+	_lane_q.resize(n)
 	_seat_left.resize(n)
 	_stand.resize(n)
 	_assign_seats(n)
+	_assign_queue(n)
 	var clock_min := sim.clock.time_minutes()
 	var has_activity := Simulation.VIEW_ROW_STRIDE > 6
 	for i in n:
@@ -716,6 +732,8 @@ func _draw() -> void:
 		var o := _order[k] * Simulation.VIEW_ROW_STRIDE
 		var seated := _lane_of[_order[k]] >= lc
 		var lane := 0 if seated else int(_rows[o + 2])
+		if _lane_q[_order[k]] >= 0:
+			lane = _lane_q[_order[k]]
 		var li := lane % lc
 		var foot := foot_position(_seat_x[_order[k]], _rows[o + 1], lane, cfg.band_height_frac, lc)
 		if not vis.has_point(foot):
@@ -723,7 +741,7 @@ func _draw() -> void:
 		var tint := int(_rows[o + 3]) as StressModel.Tint
 		var uid := int(_rows[o + 5])
 		var x := _rows[o]
-		if _last_x.has(uid):
+		if _last_x.has(uid) and _lane_q[_order[k]] < 0:
 			var dx: float = x - float(_last_x[uid])
 			if absf(dx) > 0.0001:
 				_facing_left[uid] = dx < 0.0
@@ -803,6 +821,97 @@ func _assign_seats(n: int) -> void:
 			if RoomVariants.has_seat_facing(facings, idx):
 				_seat_left[i] = 1 if RoomVariants.seat_faces_left(facings, idx) else 0
 		_lane_of[i] = lc
+
+
+## Queue pass: places LIFT_WAIT rows in lines beside their shaft door. Rank = wait start (segment t0), then uid,
+## per (shaft, floor) group, so it is deterministic and stable when someone ahead leaves. Drawn x eases toward the
+## slot at walk speed, starting from the door x where the walker arrived. Fills `_seat_x` and `_lane_q`.
+func _assign_queue(n: int) -> void:
+	var stride := Simulation.VIEW_ROW_STRIDE
+	_q_scratch.clear()
+	var t := sim.clock.time_minutes()
+	for i in n:
+		_lane_q[i] = -1
+		if int(_rows[i * stride + 4]) != Person.State.LIFT_WAIT:
+			continue
+		var uid := int(_rows[i * stride + 5])
+		var pr := sim.person(uid)
+		if pr == null or pr.trip == null:
+			continue
+		var sg := pr.trip.segment_at(t)
+		var key := (sg.fac_uid << 16) | (roundi(_rows[i * stride + 1]) & 0xFFFF)
+		if not _q_scratch.has(key):
+			_q_scratch[key] = []
+		(_q_scratch[key] as Array).append([sg.t0, uid, i, sg.fac_uid])
+	var dt := t - _q_t if _q_t >= 0.0 else QUEUE_JUMP_MIN + 1.0
+	var snap := dt < 0.0 or dt > QUEUE_JUMP_MIN
+	_q_t = t
+	var step_px := sim.config.walk_speed * float(TowerGrid.CELL_W) * maxf(dt, 0.0)
+	var keep: Dictionary = {}
+	var lc := sim.config.lane_count
+	for key in _q_scratch:
+		var grp: Array = _q_scratch[key]
+		grp.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
+		var door_x: float = _rows[int(grp[0][2]) * stride]
+		var pl := sim.model.placement(int(grp[0][3])) if sim.model != null else null
+		var left_edge := float(pl.cell.x) if pl != null else door_x
+		var right_edge := float(pl.cell.x + pl.width) if pl != null else door_x
+		var dir := queue_direction(left_edge, right_edge)
+		var edge := right_edge if dir > 0.0 else left_edge
+		var gap := absf(edge - door_x) * float(TowerGrid.CELL_W)  # door x to the shaft edge the queue starts from
+		var room := (float(TowerGrid.LOT_CELLS) - edge if dir > 0.0 else edge) * float(TowerGrid.CELL_W)
+		var slots := queue_slot_count(room, sim.config.lifts.queue_draw_max)
+		for r in grp.size():
+			var i: int = grp[r][2]
+			var uid: int = grp[r][1]
+			var slot := queue_slot(r, slots)
+			var target := (gap + queue_slot_px(slot, slots)) * dir
+			var cur: float = float(_q_off.get(uid, 0.0))
+			cur = target if snap else queue_step(cur, target, step_px)
+			keep[uid] = cur
+			# Walking to the slot: face away from the door; settled: face the door.
+			_facing_left[uid] = (dir > 0.0) == (cur == target)
+			_seat_x[i] = door_x + cur / float(TowerGrid.CELL_W)
+			_lane_q[i] = queue_lane(slot, slots, lc)
+	_q_off = keep
+
+
+## Which way a queue extends from a shaft spanning [left_edge, right_edge) cells: toward the side with more floor (+1 right).
+static func queue_direction(left_edge: float, right_edge: float) -> float:
+	return 1.0 if float(TowerGrid.LOT_CELLS) - right_edge >= left_edge else -1.0
+
+
+## Slots that fit: per-row capacity from `room_px` of floor beside the door (>= 1, <= QUEUE_MAX_PER_ROW),
+## times QUEUE_ROWS, capped by `draw_max` (SimConfig lifts.queue_draw_max, 0 = no cap).
+static func queue_slot_count(room_px: float, draw_max: int) -> int:
+	var per_row := clampi(floori((room_px - QUEUE_START_PX - QUEUE_EDGE_MARGIN_PX) / QUEUE_SPACING_PX) + 1, 1, QUEUE_MAX_PER_ROW)
+	var total := per_row * QUEUE_ROWS
+	return mini(total, draw_max) if draw_max > 0 else total
+
+
+## Slot of the person with queue rank `rank`: its own slot, or the last one when the queue outgrew `slots`.
+static func queue_slot(rank: int, slots: int) -> int:
+	return mini(rank, maxi(slots - 1, 0))
+
+
+## Distance from the door of a slot (px, unsigned). Serpentine over rows of `slots / QUEUE_ROWS` (rounded up).
+static func queue_slot_px(slot: int, slots: int) -> float:
+	var per_row := maxi(ceili(float(slots) / float(QUEUE_ROWS)), 1)
+	var row := slot / per_row
+	var c := slot % per_row
+	var col := c if row % 2 == 0 else per_row - 1 - c
+	return QUEUE_START_PX + float(col) * QUEUE_SPACING_PX
+
+
+## Lane (depth) of a slot: row and column parity zigzag so neighbours do not sit on one line.
+static func queue_lane(slot: int, slots: int, lane_count: int) -> int:
+	var per_row := maxi(ceili(float(slots) / float(QUEUE_ROWS)), 1)
+	return ((slot / per_row) * 2 + (slot % per_row) % 2) % maxi(lane_count, 1)
+
+
+## Moves `cur` toward `target` by at most `max_step` px (smooth, never overshoots).
+static func queue_step(cur: float, target: float, max_step: float) -> float:
+	return move_toward(cur, target, maxf(max_step, 0.0))
 
 
 ## The anchored placement a row is seated in, or null (not USING, no room, or room without chair anchors).

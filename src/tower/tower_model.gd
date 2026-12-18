@@ -59,6 +59,14 @@ var min_build_floor: int = 0
 var endgame: EndgameConfig = EndgameConfig.load_default()
 ## Valid time-block ids for set_shaft_mode (the Simulation fills it from SimConfig); empty = not checked.
 var lift_block_ids: Array[String] = []
+## Lift depart-wait override under the two-clock pace (two-clock-pace R5). 0 = pace inactive (legacy 0-60 game s,
+## 5 s steps). Otherwise game seconds per screen second at the default speed; the override is entered in screen
+## seconds (steps DEPART_PACE_STEP_S) between depart_pace_min_s and depart_pace_max_s game s. The Simulation fills these.
+var depart_pace_g: float = 0.0
+var depart_pace_min_s: int = 0
+var depart_pace_max_s: int = 0
+const DEPART_PACE_STEP_S: float = 0.1
+const DEPART_PACE_MAX_SCREEN_S: float = 2.0
 ## Sky lobby rules (sim config "sky" section; the Simulation overwrites these from SimConfig).
 var sky_lobby_every: int = 15
 var sky_lobby_min_width: int = 20
@@ -917,16 +925,39 @@ func set_shaft_stops(uid: int, stops: Array[int]) -> Result:
 	return Result.OK
 
 
-## Sets how long doors stay open after the last boarder (0-60 s, multiples of 5).
+## Sets how long doors stay open after the last boarder, in game seconds. Pace inactive: 0-60 s, multiples of 5.
+## Pace active: depart_pace_min_s..depart_pace_max_s (an override below the boarding time closes the doors
+## before the first rider boards); prefer set_shaft_depart_wait_screen.
 func set_shaft_depart_wait(uid: int, seconds: int) -> Result:
 	var p: Placement = shaft(uid)
 	if p == null:
 		return Result.NOTHING_THERE
-	if seconds < 0 or seconds > SHAFT_DEPART_MAX_S or seconds % SHAFT_DEPART_STEP_S != 0:
+	if depart_pace_g > 0.0:
+		if seconds < depart_pace_min_s or seconds > depart_pace_max_s:
+			return Result.INVALID_VALUE
+	elif seconds < 0 or seconds > SHAFT_DEPART_MAX_S or seconds % SHAFT_DEPART_STEP_S != 0:
 		return Result.INVALID_VALUE
 	p.config["depart_wait_s"] = seconds
 	_config_changed()
 	return Result.OK
+
+
+## Pace-active override in SCREEN seconds (multiples of 0.1, up to 2 s); stored as game s = round(screen * G).
+## Without an active pace (depart_pace_g == 0) it is INVALID_VALUE: use set_shaft_depart_wait.
+func set_shaft_depart_wait_screen(uid: int, screen_s: float) -> Result:
+	if depart_pace_g <= 0.0:
+		return Result.INVALID_VALUE
+	var steps: float = screen_s / DEPART_PACE_STEP_S
+	if absf(steps - roundf(steps)) > 0.001:
+		return Result.INVALID_VALUE
+	return set_shaft_depart_wait(uid, roundi(screen_s * depart_pace_g))
+
+
+## Smallest legal pace-active override in screen seconds (0.1 s steps), 0 when the pace is inactive.
+func depart_pace_min_screen_s() -> float:
+	if depart_pace_g <= 0.0:
+		return 0.0
+	return roundf(float(depart_pace_min_s) / depart_pace_g / DEPART_PACE_STEP_S) * DEPART_PACE_STEP_S  # min_s is already on the grid
 
 
 ## Overrides the mode of one time block ("normal", "up_peak", "down_peak").

@@ -101,9 +101,9 @@ func test_demand_multiplier_in_visit_formula() -> void:
 	var normal: int = VisitModel.v_day(fsim, 1300.0, false, FacilityState.Grade.GREEN, 1.0, cfg)
 	var high: int = VisitModel.v_day(fsim, 1300.0, false, FacilityState.Grade.GREEN, 1.0, cfg, 1.0, 0.8)
 	var low: int = VisitModel.v_day(fsim, 1300.0, false, FacilityState.Grade.GREEN, 1.0, cfg, 1.0, 1.15)
-	assert_int(normal).is_equal(20)
-	assert_int(high).is_equal(16)
-	assert_int(low).is_equal(22)
+	assert_int(normal).is_equal(10)
+	assert_int(high).is_equal(8)
+	assert_int(low).is_equal(11)
 
 
 func test_sold_apartment_never_reprices() -> void:
@@ -138,7 +138,7 @@ func _tenant_stress_at(level: String, day: int, hour: int) -> float:
 
 func test_stress_monotonic_by_level_on_later_days() -> void:
 	var cfg: SimConfig = SimFixtures.make_config()
-	for day: int in range(1, 8):
+	for day: int in range(2, 9):
 		if cfg.is_weekend(day):
 			continue  # at home all day: 3/h recovery erases the +10 by the afternoon
 		for hour: int in [7, 17]:

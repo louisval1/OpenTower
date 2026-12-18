@@ -1,12 +1,12 @@
 extends GdUnitTestSuite
 ## Playtest2 B2 end to end: a commuter is hidden until its departure, enters from the street (off the lot), walks
 ## through the lobby, waits for and rides the lift, walks to its floor and sits at the desk. Real data, real clock
-## at 1x, stepped by Simulation.advance(). Behaviour only: no funds, ratings or timings of the balance are pinned.
+## at the default speed, stepped by Simulation.advance(). Behaviour only: no funds, ratings or timings of the balance are pinned.
 ## Story type: Integration (BLOCKING).
 
 const PaceWorld := preload("res://tests/integration/pace/pace_world.gd")
 const FRAME: float = 1.0 / 20.0
-const MAX_GAME_MINUTES: int = 150
+const MAX_GAME_MINUTES: int = 2880  ## Upper bound only: the run stops at the first complete trip
 const WANTED: Array[Person.State] = [Person.State.WALKING, Person.State.LIFT_WAIT, Person.State.LIFT_RIDE,
 		Person.State.WALKING, Person.State.USING]
 
@@ -31,7 +31,16 @@ func _run_until_trip_done() -> void:
 	var traces: Dictionary = {}
 	var hidden: Dictionary = {}  # uid -> was seen OFFSITE (absent from people_views) before first onsite frame
 	var first_x: Dictionary = {}
-	var frames: int = int(float(MAX_GAME_MINUTES) * 60.0 / FRAME)
+	var skip: Dictionary = {}  # uid -> already mid-trip when first seen (a queue left over from the evening)
+	# People already visible when the window opens left home before it (arrive-by departures start earlier than 07:50),
+	# so their first frame is mid-street or in the lot by construction: their start was never observed. Do not follow them.
+	for uid: int in sim._persons:
+		if sim.person_view(uid).state != Person.State.OFFSITE:
+			skip[uid] = true
+			hidden[uid] = false
+			traces[uid] = []
+			seqs[uid] = []
+	var frames: int = ceili(float(MAX_GAME_MINUTES) / sim.clock.minutes_per_real_second() / FRAME)
 	for i: int in range(frames):
 		sim.advance(FRAME)
 		_w.t += FRAME
@@ -42,12 +51,21 @@ func _run_until_trip_done() -> void:
 				seqs[uid] = []
 				hidden[uid] = false
 			if v.state == Person.State.OFFSITE:
-				if (seqs[uid] as Array).is_empty():
-					hidden[uid] = true
+				# Off site: the next onsite frame is a fresh departure whose start IS observed (a new cycle).
+				# Needed because every worker is already en route at 07:50 (arrive-by departures run earlier).
+				hidden[uid] = true
+				skip.erase(uid)
+				(seqs[uid] as Array).clear()
+				(traces[uid] as Array).clear()
 				continue
 			var seq: Array = seqs[uid]
+			if skip.has(uid):
+				continue
 			if seq.is_empty():
 				first_x[uid] = v.x
+				if v.state != Person.State.WALKING:  # not a fresh street arrival: follow someone else
+					skip[uid] = true
+					continue
 			if seq.is_empty() or seq[seq.size() - 1] != v.state:
 				seq.append(v.state)
 			(traces[uid] as Array).append([uid, v.state, v.x, v.floor_pos, v.floor_index, _w.t])
@@ -87,7 +105,7 @@ func test_commuter_is_hidden_before_departure_and_first_seen_off_lot() -> void:
 
 
 func test_commuter_walk_never_jumps_and_reaches_the_lobby() -> void:
-	var stride: float = _w.sim.config.walk_speed / 3600.0 * FRAME * 60.0  # cells per frame at 1x
+	var stride: float = _w.sim.config.walk_speed * _w.sim.clock.minutes_per_real_second() * FRAME  # cells per frame at the run speed
 	var entered_lot: bool = false
 	for i: int in range(1, _trace.size()):
 		var a: Array = _trace[i - 1]

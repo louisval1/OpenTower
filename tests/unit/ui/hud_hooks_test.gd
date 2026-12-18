@@ -54,7 +54,7 @@ func test_dynamic_ids_from_catalog() -> void:
 func test_speed_ids() -> void:
 	for s: int in _sim.config.speeds:
 		assert_object(_hud.get_ui_target(HudTargets.speed_id(s))).is_not_null()
-	assert_int(HudTargets.speed_of(&"hud.top.speed.x3")).is_equal(3)
+	assert_int(HudTargets.speed_of(&"hud.top.speed.x8")).is_equal(8)
 	assert_int(HudTargets.speed_of(&"hud.top.speed.pause")).is_equal(0)
 	assert_int(HudTargets.speed_of(&"hud.top.funds")).is_equal(-1)
 
@@ -169,10 +169,10 @@ func test_speed_and_pause_signals() -> void:
 	(_hud.get_ui_target(&"hud.top.speed.pause") as Button).pressed.emit()
 	await assert_signal(monitor).is_emitted("speed_changed", [0])
 	await assert_signal(monitor).is_emitted("pause_toggled", [true])
-	var three := HudTargets.speed_id(3)
+	var three := HudTargets.speed_id(8)
 	if _hud.get_ui_target(three) != null:
 		(_hud.get_ui_target(three) as Button).pressed.emit()
-		await assert_signal(monitor).is_emitted("speed_changed", [3])
+		await assert_signal(monitor).is_emitted("speed_changed", [8])
 		await assert_signal(monitor).is_emitted("pause_toggled", [false])
 
 
@@ -243,3 +243,32 @@ func test_touch_card_hover_never_opens_popup_portrait() -> void:
 	assert_bool(card._hover_timer.is_stopped()).is_true()
 	card.pressed.emit()
 	assert_bool(_hud._popup.visible).is_false()
+
+
+func test_speed_ladder_buttons_and_labels() -> void:
+	# Two-clock pace: pause plus four speeds, captions are multipliers of the default speed.
+	assert_int(_hud._speed_buttons.size()).is_equal(5)
+	var want := {0: "||", 1: "x0.25", 4: "x1", 8: "x2", 16: "x4"}
+	for s: int in want:
+		assert_str((_hud._speed_buttons[s] as Button).text).is_equal(want[s])
+	assert_str((_hud._speed_buttons[4] as Button).tooltip_text).is_equal("Normal (x1): 1 game day = 5 min")
+	assert_int(_sim.speed()).is_equal(_sim.config.default_speed)
+	assert_bool((_hud._speed_buttons[_sim.config.default_speed] as Button).button_pressed).is_true()
+
+
+func test_speed_cycle_order_and_folded_label() -> void:
+	_hud._fold_speeds(true)
+	_sim.set_speed(4)
+	_hud._refresh_sim()
+	var order: Array[int] = []
+	for i: int in 5:
+		_hud._cycle_speed()
+		order.append(_sim.speed())
+	assert_array(order).is_equal([8, 16, 1, 4, 8])
+	_hud._refresh_sim()
+	assert_str(_hud._speed_cycle.text).is_equal("x2")
+	_hud._choose_speed(0)
+	_hud._refresh_sim()
+	assert_str(_hud._speed_cycle.text).is_equal("x2")  # paused: shows the last running speed
+	_hud._cycle_speed()  # from pause: the step after the last running speed
+	assert_int(_sim.speed()).is_equal(16)
