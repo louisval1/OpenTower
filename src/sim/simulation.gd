@@ -1587,6 +1587,10 @@ func _view_of(p: Person, t: float) -> PersonView:
 	var s: Person.Seg = p.trip.segment_at(t)
 	var f: float = clampf((t - s.t0) / (s.t1 - s.t0), 0.0, 1.0) if s.t1 > s.t0 else 1.0
 	v.state = s.kind
+	if s.kind == Person.State.WALKING and t >= p.trip.end_time():
+		# Arrived: the last segment is over but PHASE_END fires on the next minute boundary; do not keep
+		# playing the walk cycle on the spot in the meantime.
+		v.state = Person.State.USING
 	v.x = lerpf(s.x0, s.x1, f)
 	v.floor_index = s.floor_index
 	v.floor_pos = s.floor_index + f * (s.floor_to - s.floor_index)

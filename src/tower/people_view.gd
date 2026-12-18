@@ -116,6 +116,7 @@ var _lane_of := PackedInt32Array()  ## scratch: lane per row (reused); seated-in
 var _seat_x := PackedFloat32Array()  ## scratch: drawn x per row (seat anchor for seated rows)
 var _seat_keys := PackedInt64Array()  ## scratch: (placement uid << 32 | person uid) of seated rows, sorted per draw
 var _seat_left := PackedInt32Array()  ## scratch: per row 1 = seat faces left, 0 = seat faces right, -1 = no seat facing (use movement)
+var _stand := PackedByteArray()  ## scratch: per row 1 = overflow person standing in an anchored room (no chair left)
 var _seat_rank: Dictionary = {}  ## scratch: person uid -> rank among seated people of its room (cleared per draw)
 var _sheet_of := PackedInt32Array()  ## scratch: sheet index per row (reused)
 var _draw_calls: int = 0  ## sprite/dot draws issued by the last _draw (debug counter)
@@ -410,6 +411,7 @@ func _draw() -> void:
 	_cell_of.resize(n)
 	_seat_x.resize(n)
 	_seat_left.resize(n)
+	_stand.resize(n)
 	_assign_seats(n)
 	var clock_min := sim.clock.time_minutes()
 	var has_activity := Simulation.VIEW_ROW_STRIDE > 6
@@ -490,6 +492,7 @@ func _assign_seats(n: int) -> void:
 	for i in n:
 		_lane_of[i] = -1
 		_seat_left[i] = -1
+		_stand[i] = 0
 		_seat_x[i] = _rows[i * stride]
 		var pl := _seat_placement(i * stride)
 		if pl != null:
@@ -511,11 +514,16 @@ func _assign_seats(n: int) -> void:
 		if pl == null:
 			continue
 		var anchors := sim.model.variants.seat_anchors(pl.def_id, pl.variant)
-		var idx := RoomVariants.seat_index(int(_seat_rank.get(int(_rows[ro + 5]), 0)), pl.uid, anchors.size())
-		_seat_x[i] = RoomVariants.seat_x_at(pl.cell.x, pl.width, anchors, idx)
-		var facings := sim.model.variants.seat_facings(pl.def_id, pl.variant)
-		if RoomVariants.has_seat_facing(facings, idx):
-			_seat_left[i] = 1 if RoomVariants.seat_faces_left(facings, idx) else 0
+		var plan := RoomVariants.seat_plan(int(_seat_rank.get(int(_rows[ro + 5]), 0)), pl.uid, pl.cell.x, pl.width, anchors)
+		_seat_x[i] = float(plan["x"])
+		if bool(plan["standing"]):
+			_stand[i] = 1
+			_seat_left[i] = 1 if bool(plan["faces_left"]) else 0
+		else:
+			var facings := sim.model.variants.seat_facings(pl.def_id, pl.variant)
+			var idx := int(plan["index"])
+			if RoomVariants.has_seat_facing(facings, idx):
+				_seat_left[i] = 1 if RoomVariants.seat_faces_left(facings, idx) else 0
 		_lane_of[i] = lc
 
 

@@ -90,6 +90,29 @@ jobs:
         with:
           path: build/web
 
+  web-regression:
+    # Advisory: boots the exported build in Chromium, checks console errors, retains screenshots.
+    continue-on-error: true
+    needs: [export-web]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: opentower-web
+          path: web-build
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright
+          npx --prefix "$RUNNER_TEMP/pw" playwright install --with-deps chromium
+      - name: Run web regression
+        run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node tools/qa/web_regression.js web-build --out web-regression-shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-regression-shots
+          path: web-regression-shots
+
   deploy-pages:
     # Needs Settings > Pages > Source: GitHub Actions. Until then this job fails harmlessly.
     continue-on-error: true
