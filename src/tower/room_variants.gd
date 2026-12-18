@@ -17,6 +17,11 @@ var _anim: Dictionary = {}  ## def id -> {"fps": float, "frames": Array[String]}
 var _sky: Dictionary = {}  ## sky lobby art: tiles, tile_px, endcaps, endcap_px
 var _seats: Dictionary = {}  ## def id -> Array (per variant) of PackedFloat32Array chair centre x in px from the room left
 var _seat_dirs: Dictionary = {}  ## def id -> Array (per variant) of PackedInt32Array, 1 = seat faces right, -1 = left
+var _beds: Dictionary = {}  ## def id -> PackedFloat32Array (per variant) bed centre x in px from the room left; < 0 = no floor bed
+var _bed_dirs: Dictionary = {}  ## def id -> PackedInt32Array (per variant), head side: -1 left, 1 right
+var _zones: Dictionary = {}  ## def id -> Array (per variant) of {bed, bed_facing, couch, couch_facing, kitchen, shower, sink} (home_zones)
+var _zone_packs: Dictionary = {}  ## def id -> Array (per variant) of PackedFloat32Array [kitchen, shower, sink] (px, -1 absent)
+var _sleep: Dictionary = {}  ## night window and bed placement: bed_minute, wake_minute, offset_minutes, bed_lift_px, bed_side_px
 var _lobby_run: Dictionary = {}  ## ground lobby run art: tiles, tile_px, endcaps [left, right], endcap_px, entrance_tile
 
 
@@ -74,6 +79,36 @@ static func from_dict(d: Dictionary) -> RoomVariants:
 				dirs.append(-1 if int(v) < 0 else 1)
 			dirs_per_variant.append(dirs)
 		rv._seat_dirs[str(id)] = dirs_per_variant
+	var ba: Dictionary = d.get("bed_anchors", {}) as Dictionary
+	for id: Variant in ba:
+		var xs := PackedFloat32Array()
+		for v: Variant in ba[id] as Array:
+			xs.append(float(v))
+		rv._beds[str(id)] = xs
+	var bf: Dictionary = d.get("bed_facing", {}) as Dictionary
+	for id: Variant in bf:
+		var dirs := PackedInt32Array()
+		for v: Variant in bf[id] as Array:
+			dirs.append(-1 if int(v) < 0 else 1)
+		rv._bed_dirs[str(id)] = dirs
+	var hz: Dictionary = d.get("home_zones", {}) as Dictionary
+	for id: Variant in hz:
+		var zl: Array = []
+		var pl: Array = []
+		for z: Variant in hz[id] as Array:
+			var zd := z as Dictionary
+			var couch := PackedFloat32Array()
+			for v: Variant in zd.get("couch", []) as Array:
+				couch.append(float(v))
+			var cdirs := PackedInt32Array()
+			for v: Variant in zd.get("couch_facing", []) as Array:
+				cdirs.append(-1 if int(v) < 0 else 1)
+			zl.append({"bed": float(zd.get("bed", -1)), "bed_facing": -1 if int(zd.get("bed_facing", -1)) < 0 else 1,
+					"couch": couch, "couch_facing": cdirs})
+			pl.append(PackedFloat32Array([float(zd.get("kitchen", -1)), float(zd.get("shower", -1)), float(zd.get("sink", -1))]))
+		rv._zones[str(id)] = zl
+		rv._zone_packs[str(id)] = pl
+	rv._sleep = (d.get("sleep", {}) as Dictionary).duplicate()
 	var sk: Dictionary = d.get("sky_lobby", {}) as Dictionary
 	if not sk.is_empty():
 		var tl: Array[String] = []
@@ -106,6 +141,52 @@ func seat_anchors(def_id: String, variant: int) -> PackedFloat32Array:
 	if variant < 0 or variant >= per_variant.size():
 		return PackedFloat32Array()
 	return per_variant[variant] as PackedFloat32Array
+
+
+## Bed centre x (px from the room's left edge) of a variant, or -1.0 when it has no floor bed (lofts count as none).
+func bed_anchor(def_id: String, variant: int) -> float:
+	var zl: Array = _zones.get(def_id, []) as Array
+	if variant >= 0 and variant < zl.size():
+		return float((zl[variant] as Dictionary)["bed"])
+	var xs: PackedFloat32Array = _beds.get(def_id, PackedFloat32Array()) as PackedFloat32Array
+	return xs[variant] if variant >= 0 and variant < xs.size() else -1.0
+
+
+## Head side of a variant's bed: -1 head on the left, 1 on the right (default -1).
+func bed_head_dir(def_id: String, variant: int) -> int:
+	var zl: Array = _zones.get(def_id, []) as Array
+	if variant >= 0 and variant < zl.size():
+		return int((zl[variant] as Dictionary)["bed_facing"])
+	var ds: PackedInt32Array = _bed_dirs.get(def_id, PackedInt32Array()) as PackedInt32Array
+	return ds[variant] if variant >= 0 and variant < ds.size() else -1
+
+
+## Home zones of a variant as [kitchen, shower, sink] px from the room's left edge (-1 = absent); empty when the id has no
+## home_zones table (legacy: the activity rules then ignore zones).
+func zone_pack(def_id: String, variant: int) -> PackedFloat32Array:
+	var pl: Array = _zone_packs.get(def_id, []) as Array
+	return pl[variant] as PackedFloat32Array if variant >= 0 and variant < pl.size() else PackedFloat32Array()
+
+
+## Couch seat x list of a variant (home_zones "couch"), falling back to `seat_anchors` when the id has no home_zones entry.
+func zone_couch(def_id: String, variant: int) -> PackedFloat32Array:
+	var zl: Array = _zones.get(def_id, []) as Array
+	if variant >= 0 and variant < zl.size():
+		return (zl[variant] as Dictionary)["couch"] as PackedFloat32Array
+	return seat_anchors(def_id, variant)
+
+
+## Facings (1 right, -1 left) parallel to `zone_couch`; empty when unlisted.
+func zone_couch_facing(def_id: String, variant: int) -> PackedInt32Array:
+	var zl: Array = _zones.get(def_id, []) as Array
+	if variant >= 0 and variant < zl.size():
+		return (zl[variant] as Dictionary)["couch_facing"] as PackedInt32Array
+	return seat_facings(def_id, variant)
+
+
+## Night-window setting `key` ("bed_minute", "wake_minute", "offset_minutes", "bed_lift_px", "bed_side_px"), or `fallback`.
+func sleep_value(key: String, fallback: float) -> float:
+	return float(_sleep.get(key, fallback))
 
 
 ## Facing (1 right, -1 left) of each chair of a variant, parallel to `seat_anchors`; empty when none are listed.

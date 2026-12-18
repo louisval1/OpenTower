@@ -1,5 +1,5 @@
 {
-	"_comment": "seat_facing: same shape as seat_anchors (rooms without it, the offices, keep movement-based facing), 1 = seat faces right, -1 = left. seat_anchors: per facility id, per variant (same order as variants), sorted chair centre x in px from the room left edge; seated people are drawn on one of them. size_suffix: facilities whose single image covers the whole footprint (file <basename>_<WxH>.png, drawn once). animation: looping frame sets (<basename>_<WxH>.png at fps). sky_lobby: per-run tile/endcap variants. dirty_infix: facilities with a dirty twin, file <basename>_<infix>_<widthpx>.png (env_hotel_single_l1p1_dirty_256.png). Sprite basenames per facility id, in variant order (the variant stored on a placement is an index into the list). File = res://assets/sprites/glossy/rooms/<basename>_<widthpx>.png. Names from design/asset-requests/AR-005-glossy-m1-rooms.md.",
+	"_comment": "home_zones: per home facility id, per variant (same order as variants): px from the room left edge, -1 = absent; couch/couch_facing are lists (1 right, -1 left); bed_facing = head side as bed_facing. seat_facing: same shape as seat_anchors (rooms without it, the offices, keep movement-based facing), 1 = seat faces right, -1 = left. seat_anchors: per facility id, per variant (same order as variants), sorted chair centre x in px from the room left edge; seated people are drawn on one of them. size_suffix: facilities whose single image covers the whole footprint (file <basename>_<WxH>.png, drawn once). animation: looping frame sets (<basename>_<WxH>.png at fps). sky_lobby: per-run tile/endcap variants. dirty_infix: facilities with a dirty twin, file <basename>_<infix>_<widthpx>.png (env_hotel_single_l1p1_dirty_256.png). Sprite basenames per facility id, in variant order (the variant stored on a placement is an index into the list). File = res://assets/sprites/glossy/rooms/<basename>_<widthpx>.png. Names from design/asset-requests/AR-005-glossy-m1-rooms.md.",
 	"seat_anchors": {
 		"office": [
 			[158, 247, 336, 425, 514],
@@ -100,6 +100,58 @@
 			[1],
 			[-1],
 			[1]
+		]
+	},
+	"sleep": {"bed_minute": 1380, "wake_minute": 390, "offset_minutes": 45, "bed_lift_px": 58, "bed_side_px": 70},
+	"bed_anchors": {
+		"apartment": [100, 800, -1, -1, -1, -1],
+		"condo": [-1, -1, -1, -1],
+		"hotel_single": [55, 210, 128],
+		"hotel_double": [68, 195, 313],
+		"hotel_penthouse": [90, 550],
+		"penthouse_critic": [55, 690, 310]
+	},
+	"bed_facing": {
+		"apartment": [-1, 1, -1, -1, -1, -1],
+		"condo": [-1, -1, -1, -1],
+		"hotel_single": [-1, -1, -1],
+		"hotel_double": [-1, -1, -1],
+		"hotel_penthouse": [-1, -1],
+		"penthouse_critic": [-1, 1, -1]
+	},
+	"home_zones": {
+		"apartment": [
+			{"bed": 100, "bed_facing": -1, "couch": [100], "couch_facing": [1], "kitchen": -1, "shower": -1, "sink": -1},
+			{"bed": 800, "bed_facing": 1, "couch": [770], "couch_facing": [-1], "kitchen": -1, "shower": -1, "sink": -1},
+			{"bed": -1, "bed_facing": -1, "couch": [70, 782, 857], "couch_facing": [1, 1, -1], "kitchen": -1, "shower": -1, "sink": -1},
+			{"bed": -1, "bed_facing": -1, "couch": [38, 80, 822], "couch_facing": [1, -1, 1], "kitchen": -1, "shower": -1, "sink": -1},
+			{"bed": -1, "bed_facing": -1, "couch": [108, 845], "couch_facing": [1, -1], "kitchen": -1, "shower": -1, "sink": -1},
+			{"bed": -1, "bed_facing": -1, "couch": [55], "couch_facing": [1], "kitchen": -1, "shower": -1, "sink": -1}
+		],
+		"condo": [
+			{"bed": -1, "bed_facing": -1, "couch": [60], "couch_facing": [1], "kitchen": -1, "shower": -1, "sink": -1},
+			{"bed": -1, "bed_facing": -1, "couch": [402, 449], "couch_facing": [1, -1], "kitchen": -1, "shower": -1, "sink": -1},
+			{"bed": -1, "bed_facing": -1, "couch": [62], "couch_facing": [-1], "kitchen": -1, "shower": -1, "sink": -1},
+			{"bed": -1, "bed_facing": -1, "couch": [276], "couch_facing": [1], "kitchen": -1, "shower": -1, "sink": -1}
+		],
+		"hotel_single": [
+			{"bed": 55, "bed_facing": -1, "couch": [60], "couch_facing": [1], "kitchen": -1, "shower": -1, "sink": -1},
+			{"bed": 210, "bed_facing": -1, "couch": [190], "couch_facing": [-1], "kitchen": -1, "shower": -1, "sink": -1},
+			{"bed": 128, "bed_facing": -1, "couch": [110], "couch_facing": [1], "kitchen": -1, "shower": -1, "sink": -1}
+		],
+		"hotel_double": [
+			{"bed": 68, "bed_facing": -1, "couch": [70, 340], "couch_facing": [1, -1], "kitchen": -1, "shower": -1, "sink": -1},
+			{"bed": 195, "bed_facing": -1, "couch": [165, 345], "couch_facing": [1, -1], "kitchen": -1, "shower": -1, "sink": -1},
+			{"bed": 313, "bed_facing": -1, "couch": [35, 285], "couch_facing": [1, -1], "kitchen": -1, "shower": -1, "sink": -1}
+		],
+		"hotel_penthouse": [
+			{"bed": 90, "bed_facing": -1, "couch": [60, 385, 455], "couch_facing": [1, 1, -1], "kitchen": -1, "shower": -1, "sink": -1},
+			{"bed": 550, "bed_facing": -1, "couch": [180, 250, 320, 520], "couch_facing": [1, 1, -1, 1], "kitchen": -1, "shower": -1, "sink": -1}
+		],
+		"penthouse_critic": [
+			{"bed": 55, "bed_facing": -1, "couch": [50], "couch_facing": [1], "kitchen": -1, "shower": -1, "sink": -1},
+			{"bed": 690, "bed_facing": 1, "couch": [665], "couch_facing": [-1], "kitchen": -1, "shower": -1, "sink": -1},
+			{"bed": 310, "bed_facing": -1, "couch": [285], "couch_facing": [1], "kitchen": -1, "shower": -1, "sink": -1}
 		]
 	},
 	"variants": {
