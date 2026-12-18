@@ -9,7 +9,7 @@ const OFFICE_W_PX := 576
 func test_loader_covers_all_office_variants() -> void:
 	var rd := RoomDetails.load_file()
 	var variants: Array = (JSON.parse_string(FileAccess.get_file_as_string(VARIANTS_PATH)) as Dictionary)["variants"]["office"]
-	assert_int(variants.size()).is_equal(14)
+	assert_int(variants.size()).is_equal(15)
 	for v in variants.size():
 		assert_bool(rd.has_details("office", v)).is_true()
 		assert_int(rd.clocks("office", v).size()).is_equal(1)
@@ -27,7 +27,7 @@ func test_anchors_inside_room_and_seats_exist() -> void:
 
 func test_missing_entries_mean_no_details() -> void:
 	var rd := RoomDetails.load_file()
-	assert_bool(rd.has_details("office", 14)).is_false()
+	assert_bool(rd.has_details("office", 15)).is_false()
 	assert_bool(rd.has_details("office", -1)).is_false()
 	assert_bool(rd.has_details("cinema", 0)).is_false()
 	assert_array(rd.clocks("cinema", 0)).is_empty()
