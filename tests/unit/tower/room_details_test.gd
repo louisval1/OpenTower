@@ -238,3 +238,53 @@ func test_apartment_tv_anchors_load_and_validate() -> void:
 	for v in 6:
 		assert_array(rd.validate("apartment", v, 896)).is_empty()
 	assert_array(RoomDetails.from_dict({"apartment": [{"tv": [{"x": 880, "y": 10, "w": 40, "h": 20}]}]}).validate("apartment", 0, 896)).is_not_empty()
+
+
+# --- Wave 5: tanks and baked-tube neon ---
+
+func test_wave5_tank_anchors_load_and_validate() -> void:
+	var rd := RoomDetails.load_file()
+	assert_int(rd.tanks("office", 14).size()).is_equal(1)
+	assert_int(rd.tanks("apartment", 12).size()).is_equal(1)
+	assert_bool(rd.has_live("office", 14)).is_true()
+	assert_bool(rd.has_live("apartment", 12)).is_true()
+	assert_int(rd.tanks("office", 0).size()).is_equal(0)
+	assert_array(rd.validate("office", 14, OFFICE_W_PX)).is_empty()
+	assert_array(rd.validate("apartment", 12, 896)).is_empty()
+	assert_int(rd.neons("bistro", 7).size()).is_equal(1)
+	assert_int(rd.neons("snack_bar", 8).size()).is_equal(1)
+	assert_bool(bool(rd.neons("bistro", 7)[0].get("plate", true))).is_false()
+
+
+func test_tank_validate_flags_out_of_range() -> void:
+	var bad := RoomDetails.from_dict({"office": [{"tank": [{"x": 500, "y": 10, "w": 100, "h": 40}]}]})
+	assert_array(bad.validate("office", 0, OFFICE_W_PX)).is_not_empty()
+	var ok := RoomDetails.from_dict({"office": [{"tank": [{"x": 10, "y": 10, "w": 100, "h": 40}]}]})
+	assert_array(ok.validate("office", 0, OFFICE_W_PX)).is_empty()
+
+
+func test_tank_fish_count_in_range_and_deterministic() -> void:
+	for uid in 40:
+		var n: int = RoomDetails.tank_fish_count(uid, 0, 3, 5)
+		assert_int(n).is_between(3, 5)
+		assert_int(n).is_equal(RoomDetails.tank_fish_count(uid, 0, 3, 5))
+
+
+func test_tank_fish_stay_in_unit_box_and_move() -> void:
+	var moved := false
+	var first: Vector3 = RoomDetails.tank_fish(0.0, 9, 0, 1, 140.0, 7.0)
+	for s in 200:
+		var f: Vector3 = RoomDetails.tank_fish(float(s) * 0.5, 9, 0, 1, 140.0, 7.0)
+		assert_float(f.x).is_between(0.0, 1.0)
+		assert_float(f.y).is_between(0.0, 1.0)
+		assert_float(absf(f.z)).is_equal(1.0)
+		moved = moved or not is_equal_approx(f.x, first.x)
+	assert_bool(moved).is_true()
+
+
+func test_tank_bubbles_rise_in_range() -> void:
+	for s in 100:
+		for k in 4:
+			var b: Vector2 = RoomDetails.tank_bubble(float(s) * 0.37, 5, 0, k, 4, 3.5)
+			assert_float(b.x).is_between(0.0, 1.0)
+			assert_float(b.y).is_between(0.0, 1.0)

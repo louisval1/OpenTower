@@ -22,6 +22,8 @@ const CANDLE_COST := 3  ## halo, flame tip
 const LIVE_HZ := 4  ## real-time ticks per second while a live detail (steam, LED, lit neon) is in view
 const TV_COST := 8  ## patch, up to 4 content bands, night glow (2), standby dot
 const STEAM_WISPS := 3
+const TANK_COST := 14  ## water tint, light shaft, up to 5 fish (1 polygon each, no extra eye command), up to 4 bubbles, plus 2 spare
+const TANK_BUBBLES := 4
 
 var _model: TowerModel
 var _details: RoomDetails
@@ -117,6 +119,7 @@ func _refresh_entries() -> void:
 		var neon_list: Array = _details.neons(p.def_id, p.variant)
 		var candle_list: Array = _details.candles(p.def_id, p.variant)
 		var tv_list: Array = _details.tvs(p.def_id, p.variant)
+		var tank_list: Array = _details.tanks(p.def_id, p.variant)
 		var led_cols: Array[Color] = []
 		for l: Dictionary in led_list:
 			led_cols.append(Color(str(l.get("c", _details.kind_value("led", "on", "#46e06a")))))
@@ -125,11 +128,11 @@ func _refresh_entries() -> void:
 			neon_cols.append(Color(str(n.get("c", _details.kind_value("neon", "color", "#ff4f8b")))))
 		_entries.append({
 			"p": p, "rect": rect, "centre": rect.get_center(),
-			"clocks": clock_list, "ms": ms, "steams": steam_list, "leds": led_list, "neons": neon_list, "candles": candle_list, "tvs": tv_list,
+			"clocks": clock_list, "ms": ms, "steams": steam_list, "leds": led_list, "neons": neon_list, "candles": candle_list, "tvs": tv_list, "tanks": tank_list,
 			"led_cols": led_cols, "neon_cols": neon_cols,
 			"seats": _details.seat_count(p.def_id, p.variant),
 			"cost": clock_list.size() * CLOCK_COST + ms.size() * MONITOR_COST + steam_list.size() * STEAM_COST \
-					+ led_list.size() * LED_COST + neon_list.size() * NEON_COST + candle_list.size() * CANDLE_COST + tv_list.size() * TV_COST,
+					+ led_list.size() * LED_COST + neon_list.size() * NEON_COST + candle_list.size() * CANDLE_COST + tv_list.size() * TV_COST + tank_list.size() * TANK_COST,
 		})
 
 
@@ -149,6 +152,13 @@ func _build_style() -> void:
 		"candle_halo": float(_details.kind_value("candle", "halo_px", 8.0)),
 		"candle_col": _col("candle", "color", "#ffb347"), "candle_core": _col("candle", "core", "#fff1c2"),
 		"neon_on": float(_details.kind_value("neon", "on_darkness", 0.35)),
+		"tank_fish_min": int(_details.kind_value("tank", "fish_min", 3)),
+		"tank_fish_max": int(_details.kind_value("tank", "fish_max", 5)),
+		"tank_speed": float(_details.kind_value("tank", "fish_speed_px", 7.0)),
+		"tank_bubble_period": float(_details.kind_value("tank", "bubble_seconds", 3.5)),
+		"tank_fish_col": _col("tank", "fish", "#04323f"), "tank_bubble_col": _col("tank", "bubble", "#bfeeff"),
+		"tank_floor": float(_details.kind_value("tank", "floor_px", 7.0)),
+		"tank_tint": float(_details.kind_value("tank", "tint_alpha", 0.18)),
 		"tv_cycle": float(_details.kind_value("tv", "cycle_seconds", 6.0)),
 		"tv_rate": float(_details.kind_value("tv", "flicker_rate", 4.0)),
 		"tv_evening": int(_details.kind_value("tv", "evening_start", 1080)),
@@ -213,10 +223,13 @@ func _draw() -> void:
 		var candle_list: Array = e["candles"]
 		if not (steam_list.is_empty() and led_list.is_empty() and neon_list.is_empty() and candle_list.is_empty()):
 			_draw_live(p, origin, e, real_s, dark, neon_on)
+		var tank_list: Array = e["tanks"]
+		if not tank_list.is_empty():
+			_draw_tanks(p, origin, e, real_s, dark)
 		var tv_list: Array = e["tvs"]
 		if not tv_list.is_empty():
 			live = _draw_tvs(p, origin, tv_list, t, real_s, dark) or live
-		live = live or not steam_list.is_empty() or not led_list.is_empty() or not candle_list.is_empty() \
+		live = live or not steam_list.is_empty() or not led_list.is_empty() or not candle_list.is_empty() or not tank_list.is_empty() \
 				or (not neon_list.is_empty() and dark >= neon_on)
 		var ms: Array = e["ms"]
 		if ms.is_empty():
@@ -298,12 +311,59 @@ func _draw_live(p: TowerModel.Placement, origin: Vector2, e: Dictionary, real_s:
 		if level <= 0.0:
 			continue
 		var nc: Color = neon_cols[i]
+		if not bool(n.get("plate", true)):
+			# Baked tubes on a baked dark panel (wave 5): no patch, no text; the tubes' own colour glows over the art.
+			draw_rect(rect.grow(4.0), Color(nc, 0.10 * level))
+			draw_rect(rect, Color(nc.lightened(0.35), 0.30 * level))
+			draw_rect(rect.grow(-1.0), Color(nc.lightened(0.5), 0.6 * level), false, 1.5)
+			continue
 		draw_rect(rect.grow(3.0), Color(nc, 0.16 * level))
 		draw_rect(rect, Color(0.05, 0.03, 0.07, 0.8))
 		draw_rect(rect.grow(-1.0), Color(nc, level), false, 1.5)
 		var fs: int = maxi(6, int(rect.size.y * 0.55))
 		draw_string(font, Vector2(rect.position.x, rect.position.y + rect.size.y * 0.5 + fs * 0.36), str(n.get("text", "OPEN")),
 				HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, fs, Color(nc.lerp(Color.WHITE, 0.45), level))
+
+
+## Fish tanks (wave 5): translucent water tint and a soft light shaft, rising bubbles and 3..5 slow fish silhouettes.
+## Everything is laid out inside the anchor rect (fish ping-pong between the walls, bubbles wrap at the surface), so nothing
+## needs a clip and nothing spills onto the baked frame. Water dims a little after dark (the room light drops, the tank stays).
+func _draw_tanks(p: TowerModel.Placement, origin: Vector2, e: Dictionary, real_s: float, dark: float) -> void:
+	var list: Array = e["tanks"]
+	var fish_col: Color = _st["tank_fish_col"]
+	var bub_col: Color = _st["tank_bubble_col"]
+	var tint: float = _st["tank_tint"]
+	for i in list.size():
+		var tk: Dictionary = list[i]
+		var rect := Rect2(origin + Vector2(float(tk["x"]), float(tk["y"])), Vector2(float(tk["w"]), float(tk["h"])))
+		var water := Color(str(tk.get("c", "#08546A")))
+		draw_rect(rect, Color(water.lightened(0.25), tint * (1.0 - 0.4 * dark)))
+		# One soft light shaft that drifts slowly across the top.
+		var sx: float = rect.position.x + rect.size.x * (0.2 + 0.5 * (0.5 + 0.5 * sin(real_s * 0.25 + float(p.uid))))
+		draw_rect(Rect2(sx, rect.position.y, rect.size.x * 0.12, rect.size.y), Color(1, 1, 1, 0.035 * (1.0 - 0.5 * dark)))
+		var n: int = RoomDetails.tank_fish_count(p.uid, i, _st["tank_fish_min"], _st["tank_fish_max"])
+		var fl: float = clampf(rect.size.x * 0.16, 9.0, 18.0)  ## body length
+		var fh: float = fl * 0.42
+		var span: float = maxf(1.0, rect.size.x - fl - 2.0)
+		var floor_px: float = _st["tank_floor"]  ## gravel strip at the bottom of the baked tank, fish and bubbles stay above it
+		var vspan: float = maxf(1.0, rect.size.y - floor_px - fh - 2.0)
+		for k in n:
+			var f: Vector3 = RoomDetails.tank_fish(real_s, p.uid, i, k, span, _st["tank_speed"])
+			var cx: float = rect.position.x + 1.0 + fl * 0.5 + f.x * span
+			var cy: float = rect.position.y + 1.0 + fh * 0.5 + f.y * vspan
+			var d: float = f.z
+			var tail: float = fl * 0.5
+			draw_colored_polygon(PackedVector2Array([
+					Vector2(cx + d * fl * 0.5, cy), Vector2(cx, cy - fh * 0.5), Vector2(cx - d * fl * 0.25, cy - fh * 0.15),
+					Vector2(cx - d * (fl * 0.5 + tail * 0.3), cy - fh * 0.5), Vector2(cx - d * (fl * 0.5 + tail * 0.3), cy + fh * 0.5),
+					Vector2(cx - d * fl * 0.25, cy + fh * 0.15), Vector2(cx, cy + fh * 0.5)]), fish_col)
+		for k in TANK_BUBBLES:
+			var b: Vector2 = RoomDetails.tank_bubble(real_s, p.uid, i, k, TANK_BUBBLES, _st["tank_bubble_period"])
+			var bx: float = rect.position.x + 2.0 + b.x * (rect.size.x - 4.0) + sin(b.y * 9.0 + float(k)) * 1.5
+			var by: float = rect.end.y - floor_px - b.y * (rect.size.y - floor_px - 2.0)
+			draw_circle(Vector2(clampf(bx, rect.position.x + 2.0, rect.end.x - 2.0), by), 1.2 + 0.8 * float(k % 2), Color(bub_col, 0.55 * sin(b.y * PI)))
+		if debug_boxes:
+			draw_rect(rect, Color.LIME, false, 1.0)
 
 
 ## Candle flicker over the baked flames: a warm halo that pulses (stronger after dusk) and a small bright flame tip
