@@ -507,6 +507,8 @@ static func home_effective_act(uid: int, k: int, anchors: PackedFloat32Array, ho
 		if not household:  # same no-chores rule for the fallback pick (SWEEP/WATER_PLANTS sit inside TEA..STRETCH)
 			return [HomeAct.TEA, HomeAct.READ, HomeAct.STRETCH][mini(int(_home_hf(uid, k, 7) * 3.0), 2)]
 		return HomeAct.TEA + mini(int(_home_hf(uid, k, 7) * 5.0), 4)
+	if not household and (act == HomeAct.TV or act == HomeAct.LAPTOP):  # no floor cushion in a hotel room: sit in the chair
+		return HomeAct.REST_SIT if not anchors.is_empty() else HomeAct.READ
 	return act
 
 
