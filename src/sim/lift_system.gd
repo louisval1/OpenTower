@@ -27,6 +27,16 @@ var offline: bool = false  ## Power cut: cars frozen, riders stay inside, the pl
 var closed_floors: Dictionary = {}  ## floor -> true; cars skip these stops (spec m6 edge 6). The ground floor never closes.
 
 
+## Door hold default (game seconds) a facility type gives its shafts, or -1 for the lifts default. Under an
+## active pace block the facility's `depart_wait_screen_s` (screen seconds at the default speed) is converted
+## via G like the other lift motion values (rounded to whole seconds); otherwise, and when the facility has no
+## screen value, the legacy `default_depart_wait_s` (game seconds) applies unchanged.
+static func depart_wait_for(fs: FacilitySim, sim_config: SimConfig) -> int:
+	if sim_config.pace_active and sim_config.pace_g > 0.0 and fs.depart_wait_screen_s >= 0.0:
+		return roundi(fs.depart_wait_screen_s * sim_config.pace_g)
+	return fs.default_depart_wait_s
+
+
 func _init(p_model: TowerModel, p_config: SimConfig) -> void:
 	model = p_model
 	config = p_config
@@ -77,8 +87,9 @@ func sync() -> void:
 		sh.speed_mult = maxf(fs.speed_mult, 0.1)
 		if fs.car_capacity > 0:
 			sh.car_capacity = fs.car_capacity
-		if fs.default_depart_wait_s >= 0:
-			sh.default_depart_wait_s = fs.default_depart_wait_s
+		var dw: int = depart_wait_for(fs, config)
+		if dw >= 0:
+			sh.default_depart_wait_s = dw
 		var conf: Dictionary = p.config.duplicate(true)
 		if not fs.stop_floor_kind.is_empty():
 			var valid: Array[int] = []

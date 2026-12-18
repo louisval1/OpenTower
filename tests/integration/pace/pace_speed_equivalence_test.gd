@@ -34,10 +34,11 @@ func _tower() -> TowerModel:
 	return m
 
 
-## Real-time frame length per speed: 60 fps for the fast speeds, coarser frames for the slow ones so the
-## test stays short (a game minute is 60 real seconds at 1x). Either way the clock converts to whole ticks.
-func _frame_s(speed: int) -> float:
-	return 1.0 / 60.0 if speed >= 8 else 1.0
+## Real-time frame length: 60 fps at every speed, like the running game. A frame must stay under one game
+## minute of ticks (speed 16 is 3.84 ticks per frame of 12), so a frame never runs past the checkpoint minute;
+## coarser frames (1 s at speed 1 = 14.4 ticks) overshoot the checkpoint and compare different instants.
+func _frame_s(_speed: int) -> float:
+	return 1.0 / 60.0
 
 
 func _digest(sim: Simulation) -> String:

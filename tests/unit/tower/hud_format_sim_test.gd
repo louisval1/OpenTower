@@ -23,7 +23,22 @@ func test_quarter_label_is_one_based() -> void:
 
 func test_speed_label() -> void:
 	assert_str(HudFormat.speed_label(0)).is_equal("||")
-	assert_str(HudFormat.speed_label(10)).is_equal("10x")
+	assert_str(HudFormat.speed_label(1, 4)).is_equal("x0.25")
+	assert_str(HudFormat.speed_label(4, 4)).is_equal("x1")
+	assert_str(HudFormat.speed_label(8, 4)).is_equal("x2")
+	assert_str(HudFormat.speed_label(16, 4)).is_equal("x4")
+
+
+func test_speed_names_and_tooltips() -> void:
+	assert_str(HudFormat.speed_full_name(1, 4)).is_equal("Slow (x0.25)")
+	assert_str(HudFormat.speed_full_name(4, 4)).is_equal("Normal (x1)")
+	assert_str(HudFormat.speed_full_name(8, 4)).is_equal("Fast (x2)")
+	assert_str(HudFormat.speed_full_name(16, 4)).is_equal("Very fast (x4)")
+	assert_str(HudFormat.speed_full_name(0, 4)).is_equal("Pause")
+	assert_str(HudFormat.speed_tooltip(1, 1200.0, 4)).is_equal("Slow (x0.25): 1 game day = 20 min")
+	assert_str(HudFormat.speed_tooltip(4, 1200.0, 4)).is_equal("Normal (x1): 1 game day = 5 min")
+	assert_str(HudFormat.speed_tooltip(8, 1200.0, 4)).is_equal("Fast (x2): 1 game day = 2 min 30 s")
+	assert_str(HudFormat.speed_tooltip(16, 1200.0, 4)).is_equal("Very fast (x4): 1 game day = 1 min 15 s")
 
 
 func test_ledger_lines() -> void:

@@ -24,6 +24,7 @@
 	"schedules": {
 		"rng_seed": 20261217, "tenant_check_minute": 360, "move_in_min_minutes": 10, "move_in_max_minutes": 30,
 		"move_in_check_minutes": 5, "lunch_minutes": 30, "seat_wait_max": 15,
+		"commute_earliest": 300, "arrive_by_margin": 1.2, "arrive_by_events": ["arrive"], "lunch_trip_max_minutes": 40,
 		"office_worker": {
 			"weekday": [
 				{"event": "arrive", "base": 480, "span": 60},

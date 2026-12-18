@@ -1,12 +1,12 @@
 extends GdUnitTestSuite
 ## Playtest2 B2 end to end: a commuter is hidden until its departure, enters from the street (off the lot), walks
 ## through the lobby, waits for and rides the lift, walks to its floor and sits at the desk. Real data, real clock
-## at 1x, stepped by Simulation.advance(). Behaviour only: no funds, ratings or timings of the balance are pinned.
+## at the default speed, stepped by Simulation.advance(). Behaviour only: no funds, ratings or timings of the balance are pinned.
 ## Story type: Integration (BLOCKING).
 
 const PaceWorld := preload("res://tests/integration/pace/pace_world.gd")
 const FRAME: float = 1.0 / 20.0
-const MAX_GAME_MINUTES: int = 150
+const MAX_GAME_MINUTES: int = 2880  ## Upper bound only: the run stops at the first complete trip
 const WANTED: Array[Person.State] = [Person.State.WALKING, Person.State.LIFT_WAIT, Person.State.LIFT_RIDE,
 		Person.State.WALKING, Person.State.USING]
 
@@ -31,7 +31,8 @@ func _run_until_trip_done() -> void:
 	var traces: Dictionary = {}
 	var hidden: Dictionary = {}  # uid -> was seen OFFSITE (absent from people_views) before first onsite frame
 	var first_x: Dictionary = {}
-	var frames: int = int(float(MAX_GAME_MINUTES) * 60.0 / FRAME)
+	var skip: Dictionary = {}  # uid -> already mid-trip when first seen (a queue left over from the evening)
+	var frames: int = ceili(float(MAX_GAME_MINUTES) / sim.clock.minutes_per_real_second() / FRAME)
 	for i: int in range(frames):
 		sim.advance(FRAME)
 		_w.t += FRAME
@@ -46,8 +47,13 @@ func _run_until_trip_done() -> void:
 					hidden[uid] = true
 				continue
 			var seq: Array = seqs[uid]
+			if skip.has(uid):
+				continue
 			if seq.is_empty():
 				first_x[uid] = v.x
+				if v.state != Person.State.WALKING:  # not a fresh street arrival: follow someone else
+					skip[uid] = true
+					continue
 			if seq.is_empty() or seq[seq.size() - 1] != v.state:
 				seq.append(v.state)
 			(traces[uid] as Array).append([uid, v.state, v.x, v.floor_pos, v.floor_index, _w.t])

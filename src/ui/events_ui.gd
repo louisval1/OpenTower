@@ -368,7 +368,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_event_started(rec: EventRecord) -> void:
 	if not rec.is_major or not _sim.events.config.auto_slow_on_event:
 		return
-	_banner_label.text = tr(HudFormat.event_banner(rec.type, _sim.speed()))
+	_banner_label.text = tr(HudFormat.event_banner(rec.type, _sim.speed(), _sim.config.default_speed))
 	_banner.visible = true
 
 
