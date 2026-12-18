@@ -7,6 +7,13 @@ var current: Ledger = Ledger.new()
 var history: Array[Ledger] = []
 var max_history: int = 0  ## Quarters kept (oldest trimmed); 0 keeps all.
 
+## Staff ledger VIEW (utilities Stage A). Display only: the wages are already inside each facility's
+## `upkeep_per_quarter`, so nothing here is charged, saved or hashed.
+const STAFF_TRADES: Array[String] = ["technical", "cleaning", "security", "service"]
+## Facility id -> staff trade. Technical (maintenance offices) and service (desks, porters) have no
+## facility yet, so they read 0 until later stages add them. The Service Lift is a shaft, not wages.
+const STAFF_TRADE_OF: Dictionary = {"cleaning_crew": "cleaning", "security_post": "security"}
+
 
 ## rent_i = rent_per_quarter * occupied_days / days_per_quarter (integer).
 static func rent_for(rent_per_quarter: int, occupied_days: int, days_per_quarter: int) -> int:
@@ -102,3 +109,28 @@ func load_dict(d: Dictionary) -> bool:
 	current = cur
 	history = hist
 	return true
+
+
+## Splits staffed-facility upkeep by trade. `rows` is [{def_id: String, upkeep: int}]; returns
+## {technical, cleaning, security, service, total} (ints). Unstaffed facilities are ignored, and the
+## total is exactly the sum of the sub-lines.
+static func staff_split(rows: Array) -> Dictionary:
+	var out: Dictionary = {"technical": 0, "cleaning": 0, "security": 0, "service": 0, "total": 0}
+	for r: Variant in rows:
+		var trade: String = String(STAFF_TRADE_OF.get(String((r as Dictionary).get("def_id", "")), ""))
+		if trade == "":
+			continue
+		var amount: int = int((r as Dictionary).get("upkeep", 0))
+		out[trade] = int(out[trade]) + amount
+		out["total"] = int(out["total"]) + amount
+	return out
+
+
+## Base `upkeep_per_quarter` of every placed facility, as `staff_split` rows (before the size
+## multiplier that the quarter close applies to the whole upkeep).
+static func staff_rows(model: TowerModel) -> Array:
+	var rows: Array = []
+	for pl: TowerModel.Placement in model.placements():
+		if STAFF_TRADE_OF.has(pl.def_id):
+			rows.append({"def_id": pl.def_id, "upkeep": int(model.catalog.get_def(pl.def_id).sim.get("upkeep_per_quarter", 0))})
+	return rows

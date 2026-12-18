@@ -19,7 +19,7 @@ var _has_open: bool = false
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(0, 120)
+	custom_minimum_size = Vector2(0, 96)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 

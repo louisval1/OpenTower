@@ -20,7 +20,9 @@ static func register(dir: EventDirector) -> void:
 
 
 ## FD1: rebate for an unmitigated outage = fraction x one day of income (last quarter income / 4).
-static func outage_loss(cfg: EventConfig, quarter_income: int, days_per_quarter: int = 4) -> int:
+static func outage_loss(cfg: EventConfig, quarter_income: int, days_per_quarter: int = -1) -> int:
+	if days_per_quarter < 0:
+		days_per_quarter = EventDirector.configured_days_per_quarter()
 	return roundi(cfg.ev_float(TYPE, "unmitigated_loss_day_frac") * float(quarter_income) / float(maxi(days_per_quarter, 1)))
 
 
