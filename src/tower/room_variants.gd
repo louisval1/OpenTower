@@ -150,6 +150,26 @@ static func seat_x_at(origin_cell_x: int, width_cells: int, anchors: PackedFloat
 	return float(origin_cell_x) + px / float(TowerGrid.CELL_W)
 
 
+## Spacing (px) between neighbouring overflow people standing in a room (view-only; chairs are never shared).
+const STAND_STEP_PX := 40.0
+
+
+## Where the `rank`-th person (ordered by uid) of a placement is drawn. The first `anchors.size()` ranks sit on
+## distinct chairs; further ranks stand at distinct x offsets fanned out around the room centre (0, +1, -1, +2, ...
+## steps of STAND_STEP_PX), facing the room centre. No chair ever holds two people. Presentation only.
+## Returns {standing: bool, x: float (cells), index: int (chair, -1 standing), faces_left: bool}.
+static func seat_plan(rank: int, placement_uid: int, origin_cell_x: int, width_cells: int, anchors: PackedFloat32Array) -> Dictionary:
+	var n: int = anchors.size()
+	if n > 0 and rank < n:
+		var idx: int = seat_index(rank, placement_uid, n)
+		return {"standing": false, "x": seat_x_at(origin_cell_x, width_cells, anchors, idx), "index": idx, "faces_left": false}
+	var slot: int = maxi(rank - n, 0)
+	var off: int = (slot + 1) / 2 if slot % 2 == 1 else -(slot / 2)
+	var half: float = float(width_cells) * 0.5
+	var dx: float = clampf(float(off) * STAND_STEP_PX / float(TowerGrid.CELL_W), -half + 0.5, half - 0.5)
+	return {"standing": true, "x": float(origin_cell_x) + half + dx, "index": -1, "faces_left": off > 0}
+
+
 ## Number of variants for a facility id (0 = none listed).
 func count(def_id: String) -> int:
 	return (_names.get(def_id, []) as Array).size()

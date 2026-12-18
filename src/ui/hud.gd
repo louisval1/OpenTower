@@ -1821,13 +1821,18 @@ func _fit_top_bar_zones() -> void:
 	# Landscape touch keeps ONE slim row (no two-row phone bar): if equal zones still do not fit, drop the tier
 	# meter, then the tier plate, then population, so the centre cluster stays on the midline.
 	if _touch:
+		# Fold the speed row first, then drop the tier meter: the numeral tier and icon-only population plates stay.
+		if _top_row_min_width() > avail:
+			_fold_speeds(true)
+		# Then the Funds plate drops its caption (value alone, as on the phone bar); _apply_compact_top_bar restores it.
+		if _top_row_min_width() > avail and _funds_plate != null:
+			_funds_plate.custom_minimum_size.x = LayoutMetrics.funds_plate_w(true)
+			(_funds_plate.get_meta("caption") as Control).visible = false
 		for extra: Control in [_tier_bar, _tier_plate, _pop_plate]:
 			if _top_row_min_width() <= avail:
 				break
 			if extra != null:
 				extra.visible = false
-		if _top_row_min_width() > avail:
-			_fold_speeds(true)
 	if _top_row_min_width() > avail:
 		_zone_left.custom_minimum_size.x = 0.0
 		_zone_right.custom_minimum_size.x = 0.0
@@ -1874,6 +1879,10 @@ func _center_speed_cluster() -> void:
 			after += w
 		else:
 			before += w
+	if _speeds_folded and _speed_buttons.has(0):
+		# Folded row = pause + one cycling button: bias by half a button so the pair and the cycling button
+		# both stay near the midline.
+		before += ((_speed_buttons[0] as Control).get_combined_minimum_size().x + sep) * 0.5
 	_pad_l.custom_minimum_size.x = maxf(0.0, after - before - sep)
 	_pad_r.custom_minimum_size.x = maxf(0.0, before - after - sep)
 	_pad_l.visible = _pad_l.custom_minimum_size.x > 0.0
