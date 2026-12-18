@@ -6,3 +6,7 @@
 - **Files** in `assets/sprites/glossy/rooms/` (each with its `_glow.png` night mask updated for every lamp or light source): `env_apartment_l1p1_896`, `l1p2`, `l2p1`, `l2p2`, `l3p1`, `l3p2` (all six, 896 px) and `env_condo_l3p1_512`, `l3p2`, `l3p3`, `l3p4`.
 - **Zone layout table**: for each room report in a note file `design/asset-requests/AR-024-zones.md`, per file: bed centre x and head side (1 right, -1 left), couch seat centre x(es) and which way it faces, kitchen counter spot x (where a person stands to cook and wash up), shower spot x. All x in px from the image left edge. The game uses these for sleepers, sitters, cooks and so on.
 - **Pilot first**: `env_apartment_l2p1_896.png` (+ glow) and `env_condo_l3p1_512.png` (+ glow), preview at 1x, push to `codex/glossy-homes`, message me, wait for go-ahead, then the other eight. No PR.
+
+## Lighting masks (added 2026-12-18, day/night thread)
+- Make lamp and ceiling-light parts of each `_glow.png` bolder, with wider light pools (floor pools, wall wash around fixtures, lit lampshades) but keep windows from blowing out.
+- Split per room: `_glow.png` = main lights (ceiling, pendants, kitchen, wall lamps); new optional `_glow_night.png` = bedside lamp and TV only (the sleeping-room look). Keep the `<sprite>_glow.png` naming so masks auto-load. Add the list of which lights are main vs bedside/TV to the zones note.
