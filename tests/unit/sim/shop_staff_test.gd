@@ -57,21 +57,21 @@ func test_count_comes_from_data() -> void:
 
 func test_clerks_walk_in_from_the_street_and_out_again() -> void:
 	var sim: Simulation = VisitFixtures.make_sim(_model(2))
-	SimFixtures.run_to(sim, 1, 676)
+	SimFixtures.run_to(sim, 1, 571)
 	var cl: Array[Person] = _clerks(sim)
 	assert_int(cl.size()).is_equal(2)
 	var seg: Person.Seg = cl[0].trip.segs[0]
 	assert_bool(absf(seg.x0 - cl[0].home_x) > 3.0).is_true()  # first piece is away from the room: spawned at the street
-	SimFixtures.run_to(sim, 1, 856)
+	SimFixtures.run_to(sim, 1, 906)
 	for p: Person in _clerks(sim):
 		assert_object(p.trip).is_not_null()  # walking out
-	SimFixtures.run_to(sim, 1, 900)
+	SimFixtures.run_to(sim, 1, 929)
 	assert_int(_clerks(sim).size()).is_equal(0)
 
 
 func test_long_gap_sends_clerks_out_and_back() -> void:
 	var sim: Simulation = VisitFixtures.make_sim(_model(2))
-	SimFixtures.run_to(sim, 1, 950)
+	SimFixtures.run_to(sim, 1, 929)
 	assert_int(_clerks(sim).size()).is_equal(0)
 	SimFixtures.run_to(sim, 1, 1100)
 	assert_int(_clerks(sim).size()).is_equal(2)
@@ -125,7 +125,7 @@ func test_clerks_are_not_population_or_census() -> void:
 func test_save_round_trip_keeps_clerks() -> void:
 	var m: TowerModel = _model(2)
 	var sim: Simulation = VisitFixtures.make_sim(m)
-	SimFixtures.run_to(sim, 1, 678)  # mid walk-in
+	SimFixtures.run_to(sim, 1, 573)  # mid walk-in
 	var data: Variant = JSON.parse_string(JSON.stringify(sim.to_dict()))
 	var back: Simulation = VisitFixtures.make_sim(m)
 	assert_bool(back.load_dict(data as Dictionary)).is_true()
@@ -136,7 +136,7 @@ func test_save_round_trip_keeps_clerks() -> void:
 	assert_int(_clerks(back).size()).is_equal(2)
 	for p: Person in _clerks(back):
 		assert_int(p.loc).is_equal(Person.Loc.HOME)
-	SimFixtures.run_to(back, 1, 900)
+	SimFixtures.run_to(back, 1, 929)
 	assert_int(_clerks(back).size()).is_equal(0)
 	assert_int(back.population()).is_equal(HotelFixtures.count_role(back, "visitor"))
 
