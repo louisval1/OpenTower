@@ -27,8 +27,12 @@ var loaded: bool = false
 var step_seconds: int = 0
 var floor_steps: int = 0  ## Derived: steps per floor (rounded up); motion itself uses fixed-point progress.
 var door_steps: int = 0
-var board_per_step: int = 0
+var board_per_step: int = 0  ## Whole boardings per step (legacy step-count data; at least 1 in seconds data).
 var alight_per_step: int = 0
+## Milli-boardings (and milli-alightings) gained per step, the fixed-point boarding rate: 1000 = one person per
+## step, 260 at step_seconds 5 and board_s 19.2. Derived from board_s, or board_per_step * 1000 for legacy data.
+var board_milli: int = 0
+var alight_milli: int = 0
 ## Seconds per floor (local), per floor (express shafts; 0 = floor_seconds / speed_mult), to open or close
 ## the doors, and per boarding or alighting passenger. Data keys floor_s, express_floor_s, door_s, board_s.
 var floor_seconds: float = 0.0
@@ -70,10 +74,12 @@ func _read_motion(d: Dictionary) -> void:
 		express_floor_seconds = float(d.get("express_floor_s", 0.0))
 		door_seconds = float(d.get("door_s", 0.0))
 		board_seconds = float(d.get("board_s", 0.0))
-		floor_steps = maxi(1, ceili(floor_seconds / st - 0.000001)) if st > 0.0 else 0
-		door_steps = maxi(1, ceili(door_seconds / st - 0.000001)) if st > 0.0 else 0
+		floor_steps = maxi(1, roundi(floor_seconds / st)) if st > 0.0 else 0
+		door_steps = maxi(1, roundi(door_seconds / st)) if st > 0.0 else 0
 		board_per_step = maxi(1, floori(st / board_seconds + 0.000001)) if board_seconds > 0.0 else 0
 		alight_per_step = board_per_step
+		board_milli = maxi(1, roundi(1000.0 * st / board_seconds)) if board_seconds > 0.0 and st > 0.0 else 0
+		alight_milli = board_milli
 	else:
 		floor_steps = int(d.get("floor_steps", 0))
 		door_steps = int(d.get("door_steps", 0))
@@ -82,7 +88,28 @@ func _read_motion(d: Dictionary) -> void:
 		floor_seconds = float(floor_steps) * st
 		door_seconds = float(door_steps) * st
 		board_seconds = st / float(board_per_step) if board_per_step > 0 else 0.0
+		board_milli = board_per_step * 1000
+		alight_milli = alight_per_step * 1000
 		express_floor_seconds = 0.0
+
+
+## Copy of the "lifts" dictionary with the motion keys derived from a "pace" block (screen seconds at the
+## default speed times `g` game seconds per real second). Keys absent from the pace block keep the lifts
+## value. depart waits round to whole seconds.
+static func apply_pace(lifts: Dictionary, pace: Dictionary, g: float) -> Dictionary:
+	var out: Dictionary = lifts.duplicate(true)
+	if g <= 0.0:
+		return out
+	var map: Dictionary = {"lift_floor_s": "floor_s", "lift_express_floor_s": "express_floor_s",
+			"door_s": "door_s", "board_s": "board_s"}
+	for pk: String in map:
+		if pace.has(pk):
+			out[map[pk]] = float(pace[pk]) * g
+	if pace.has("depart_wait_s"):
+		out["default_depart_wait_s"] = roundi(float(pace["depart_wait_s"]) * g)
+	if pace.has("depart_wait_peak_s"):
+		out["peak_depart_wait_s"] = roundi(float(pace["depart_wait_peak_s"]) * g)
+	return out
 
 
 ## Builds from the parsed "lifts" dictionary.
@@ -167,6 +194,11 @@ func seconds_to_steps(seconds: float) -> int:
 	return ceili(seconds / float(step_seconds))
 
 
+## Seconds converted to ticks, rounded to the nearest tick (two-clock pace R2; depart 192 s at 5 s -> 38).
+func seconds_to_ticks(seconds: float) -> int:
+	return roundi(seconds / float(step_seconds))
+
+
 ## Block that covers a minute of day, or null.
 func block_for(minute_of_day: int, weekend: bool) -> Block:
 	var day_type: String = "weekend" if weekend else "weekday"
@@ -194,7 +226,7 @@ func door_s() -> float:
 
 const _COPY_KEYS: Array[String] = ["loaded", "step_seconds", "floor_seconds", "express_floor_seconds",
 		"door_seconds", "board_seconds", "floor_steps", "door_steps", "board_per_step",
-		"alight_per_step", "car_capacity", "default_depart_wait_s", "peak_depart_wait_s", "stop_prob",
+		"alight_per_step", "board_milli", "alight_milli", "car_capacity", "default_depart_wait_s", "peak_depart_wait_s", "stop_prob",
 		"max_lift_legs", "route_alternatives", "lift_giveup_minutes", "lift_wait_rate", "ride_rate",
 		"car_comfort", "ride_crowd_mult", "bin_minutes", "bins", "queue_draw_max"]
 

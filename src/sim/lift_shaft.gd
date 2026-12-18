@@ -371,6 +371,8 @@ func fold_hash(h: int) -> int:
 		h = SimHash.combine(h, c.idx * 1000 + c.floor + 500)
 		h = SimHash.combine(h, c.state * 100 + (c.dir + 1) * 10 + c.timer + c.progress)
 		h = SimHash.combine(h, c.dwell + c.target * 7)
+		if c.board_progress != 0:  # always 0 for whole-person-per-step data, so legacy hashes stay put
+			h = SimHash.combine(h, c.board_progress)
 		for r: LiftCar.Rider in c.riders:
 			h = SimHash.combine(h, r.uid * 64 + r.dest)
 	for dir: int in [UP, DOWN]:
@@ -507,6 +509,7 @@ func _tick_car(car: LiftCar, step: int) -> void:
 				car.state = LiftCar.State.LOADING
 				car.timer = 0
 				car.dwell = 0
+				car.board_progress = 0
 		LiftCar.State.LOADING:
 			_tick_loading(car, step)
 		LiftCar.State.DOORS_CLOSING:
@@ -599,7 +602,11 @@ func _tick_loading(car: LiftCar, step: int) -> void:
 	var f: int = car.floor
 	var alighted: int = 0
 	var i: int = 0
-	while i < car.riders.size() and alighted < _cfg.alight_per_step:
+	# Fixed-point boarding: each tick adds board_milli; every 1000 lets one person board (alight_milli: leave).
+	car.board_progress += _cfg.board_milli
+	var board_cap: int = car.board_progress / 1000
+	var alight_cap: int = (car.board_progress * _cfg.alight_milli / maxi(_cfg.board_milli, 1)) / 1000
+	while i < car.riders.size() and alighted < alight_cap:
 		var r: LiftCar.Rider = car.riders[i]
 		if r.dest == f:
 			car.riders.remove_at(i)
@@ -613,16 +620,20 @@ func _tick_loading(car: LiftCar, step: int) -> void:
 			i += 1
 	for r2: LiftCar.Rider in car.riders:
 		if r2.dest == f:
+			car.board_progress -= alighted * 1000 * _cfg.board_milli / maxi(_cfg.alight_milli, 1)
+			car.board_progress = maxi(car.board_progress, 0)
 			return  # still alighting
 	var mode_c: String = _car_mode(car)
 	var boarded: int = 0
+	var queued: bool = false
 	if not car.retiring:
 		if car.riders.is_empty() and mode_c == LiftConfig.MODE_NORMAL and not _queues(car.dir).has(f) \
 				and _queues(-car.dir).has(f):
 			car.dir = -car.dir
 		var qd: Dictionary = _queues(car.dir)
 		var q: LiftQueue = qd.get(f, null) as LiftQueue
-		while q != null and boarded < _cfg.board_per_step and car.riders.size() < car_capacity:
+		queued = q != null
+		while q != null and boarded < board_cap and car.riders.size() < car_capacity:
 			var e: LiftQueue.Entry = q.pop()
 			if e == null:
 				break
@@ -631,6 +642,12 @@ func _tick_loading(car: LiftCar, step: int) -> void:
 			if q.is_empty():
 				qd.erase(f)
 				q = null
+	if board_cap > 0 and boarded < board_cap:
+		car.board_progress = 0  # nobody (or no room) left to take the unused credit
+	elif board_cap == 0 and not queued:
+		car.board_progress = 0
+	else:
+		car.board_progress -= boarded * 1000
 	if boarded > 0:
 		car.dwell = 0
 	else:
@@ -647,7 +664,7 @@ func _tick_loading(car: LiftCar, step: int) -> void:
 			_close(car)
 	else:
 		var home_wait: bool = _home(car) == f
-		var wait: int = _cfg.seconds_to_steps(_cfg.peak_depart_wait_s if home_wait else depart_wait_s)
+		var wait: int = _cfg.seconds_to_ticks(_cfg.peak_depart_wait_s if home_wait else depart_wait_s)
 		if boarded == 0 and car.dwell >= wait:
 			_close(car)
 

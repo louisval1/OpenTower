@@ -256,7 +256,7 @@ func step_once() -> void:
 		return
 	if _seen_version != model.version:
 		sync()
-	var minute: int = _next_step / (60 / cfg.step_seconds)
+	var minute: int = _next_step / cfg.steps_per_minute()
 	if minute != _mode_minute:
 		_mode_minute = minute
 		_refresh_modes(minute)
