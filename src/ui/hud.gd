@@ -389,8 +389,11 @@ func set_touch_mode(on: bool) -> void:
 	if _lift_editor != null:
 		_lift_editor.set_touch_mode(on)
 	_apply_touch_hints(on)
+	if _bottom_bar != null:
+		_bottom_bar.custom_minimum_size.y = LayoutMetrics.strip_height(_touch_px, on)
 	_style_top_controls()
 	_fit_top_bar()
+	_update_footer()
 	_layout_touch()
 
 
@@ -420,6 +423,7 @@ func _apply_touch_hints(on: bool) -> void:
 	for id in _tab_buttons:
 		var t := _tab_buttons[id] as BuildTab
 		t.digit = 0 if on else _tab_digits.get(id, 0)
+		t.min_height = _touch_px if on else 0.0
 		t.set_lock(t.lock_reason)  # refits and refreshes the tooltip without the Shift hint
 
 
@@ -517,7 +521,7 @@ func _layout_attention() -> void:
 		rail_w = maxf(rail_w, _rail.get_global_rect().end.x - float(ins["left"]))
 	var a := LayoutMetrics.attention_rect(vp, ins, bar_bottom, rail_w, blocked, _touch_px)
 	_events_ui.set_icon_side(_touch_px if _touch else LayoutMetrics.TOUCH_TARGET_PX)
-	_events_ui.set_dock_rect(a["rect"], a["collapsed"])
+	_events_ui.set_dock_rect(a["rect"], a["collapsed"], a["open_rect"])
 
 
 ## Top bar height (the first full-width top panel), or 0 when not built.
@@ -738,7 +742,7 @@ func _make_zone(expand: bool, align: int) -> HBoxContainer:
 ## Gives the left and right zones the same minimum width (the wider one) so the centre cluster stays on the
 ## screen midline. Call after any change to what the zones contain.
 func _balance_zones() -> void:
-	if _zone_left == null or _zone_right == null or _compact:
+	if _zone_left == null or _zone_right == null:
 		return
 	_zone_left.custom_minimum_size.x = 0.0
 	_zone_right.custom_minimum_size.x = 0.0
@@ -1051,6 +1055,7 @@ func _update_footer() -> void:
 		shown = _catalog.get_def(_active_item)
 	if _endgame_card != null:
 		_endgame_card.show_for(shown.id if shown != null else "", _focus_floor)
+	_status.visible = not _touch or shown != null or is_tray_open()  # touch: no idle status line
 	if shown == null:
 		_status.text = _status_base
 		_preview_label.text = ""
@@ -1745,11 +1750,33 @@ func _fit_top_bar() -> void:
 	_set_report_buttons_compact(false)
 	_set_top_squeeze(0)
 	var avail := get_viewport().get_visible_rect().size.x - TOP_BAR_PAD
+	if _compact:
+		_fit_compact_top_bar(avail)
+		return
 	for step in range(1, TOP_SQUEEZE_STEPS + 1):
 		if _top_row_min_width() <= avail:
 			break
 		_set_top_squeeze(step)
-	# Re-balance for the final squeeze level; if equal zones still do not fit, let the centre drift instead.
+	# Re-balance for the final squeeze level. Touch: if equal zones still do not fit, switch to the phone bar so
+	# the centre cluster stays on the midline; otherwise let the centre drift instead.
+	if _touch and _top_row_min_width() > avail:
+		_apply_compact_top_bar(true)
+		_fit_compact_top_bar(avail)
+		return
+	if _top_row_min_width() > avail:
+		_zone_left.custom_minimum_size.x = 0.0
+		_zone_right.custom_minimum_size.x = 0.0
+	_layout_rail()
+
+
+## Phone bar fit: measures the row at each collapse level (tier bar, tier plate, population, long date) and
+## applies the first that fits (LayoutMetrics.collapse_level); only on real overflow does the centre drift.
+func _fit_compact_top_bar(avail: float) -> void:
+	var widths: Array = []
+	for lv in range(0, TOP_SQUEEZE_STEPS + 1):
+		_set_top_squeeze(lv)
+		widths.append(_top_row_min_width())
+	_set_top_squeeze(LayoutMetrics.collapse_level(avail, widths))
 	if _top_row_min_width() > avail:
 		_zone_left.custom_minimum_size.x = 0.0
 		_zone_right.custom_minimum_size.x = 0.0
@@ -1770,13 +1797,13 @@ func _top_row_min_width() -> float:
 ## Applies collapse steps 1..`level` (0 restores the full bar). In the compact bar the phone path owns hiding.
 func _set_top_squeeze(level: int) -> void:
 	_brand_squeezed = level >= 1 and not _compact
-	_date_short = level >= 2 and not _compact
-	_tier_short = level >= 3 and not _compact
+	_date_short = level >= 2 or _compact
+	_tier_short = level >= 3 or _compact
 	var pop_cap: Control = _pop_plate.get_meta("caption") if _pop_plate != null else null
 	if pop_cap != null:
-		pop_cap.visible = not (level >= 4 and not _compact)
+		pop_cap.visible = not (level >= 4 or _compact)
 	if _pop_plate != null:
-		_pop_plate.custom_minimum_size.x = 60.0 if (level >= 4 and not _compact) else 84.0
+		_pop_plate.custom_minimum_size.x = 60.0 if (level >= 4 or _compact) else 84.0
 	if not _compact:
 		if _brand != null:
 			_brand.visible = not _brand_squeezed and not (_touch and _is_portrait())
@@ -1785,6 +1812,12 @@ func _set_top_squeeze(level: int) -> void:
 				d.visible = not _date_short
 		_set_report_buttons_compact(level >= 3)
 	else:
+		# Phone bar: menu, clock (short form), speeds and funds always stay; drop tier bar, tier plate, population.
+		_tier_bar.visible = level < 1
+		_tier_plate.visible = level < 2
+		_pop_plate.visible = level < 3
+		_clock_label.visible = true
+		_quarter_label.visible = false
 		_set_report_buttons_compact(true)
 	_refresh_date_tier_text()
 
@@ -1814,11 +1847,11 @@ func _apply_compact_top_bar(on: bool) -> void:
 		(_funds_plate.get_meta("caption") as Control).visible = not on  # phone: the value alone, a $ amount needs no caption
 	for c: Control in [_pop_plate, _tier_plate, _tier_bar, _quarter_label, _clock_label]:
 		if c != null:
-			c.visible = not on
+			c.visible = not on or c != _quarter_label  # phone bar keeps clock, population, tier; _set_top_squeeze may drop
 	if on:
 		_zone_left.custom_minimum_size.x = 0.0  # drop the equal-width balance: the phone bar has no left zone
 		_zone_right.custom_minimum_size.x = 0.0
-	_zone_left.visible = not on  # menu and help move to row 2, the brand hides: nothing left in it
+	_zone_left.visible = true  # phone bar: only the menu button stays here (help moves to row 2, brand hides)
 	var rank := 0
 	for s: int in _speed_buttons:
 		var b := _speed_buttons[s] as Button
@@ -2065,6 +2098,8 @@ func _on_tab_pressed(tab_id: String, toggle: bool = true) -> void:
 		open_tray(tab_id)
 	_refresh_highlights()
 	tab_chosen.emit(tab_id)
+	if toggle and _tab_buttons.has(tab_id) and not (Input.is_key_pressed(KEY_ENTER) or Input.is_key_pressed(KEY_SPACE)):
+		(_tab_buttons[tab_id] as Control).release_focus()  # pointer/touch press: keep the tab from holding focus
 
 
 func _request_help() -> void:

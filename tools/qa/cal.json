@@ -1,0 +1,5 @@
+{"tab_xs":[85,210,325,480,648,788,940,1100],"tab_count":8,"strip_h":56,"attention_icon_x":112,"attention_icon_y":83,"fold_chevron_dx":259,"fold_chevron_dy":11,
+"by_tag":{
+"1024x600-touch":{"tab_xs_px":[52,105,159,214,268,335,430,530],"tab_y_px":568,"att_px":[115,88],"chev_px":[375,98]},
+"800x1280-touch":{"tab_xs_px":[45,87,130,174,217,280,360,440],"tab_y_px":1253,"att_px":[108,135],"chev_px":[360,145]},
+"1180x820-touch":{"tab_xs_px":[52,105,158,208,262,335,430,530],"tab_y_px":788,"att_px":[115,88],"chev_px":[395,98]}}}
