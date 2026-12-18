@@ -1,0 +1,99 @@
+MOVE walking frame pairs 83224, max step/frame 0.4167 (x30 = 12.50 cells/s), modal step 0.417 (x30 = 12.51), snap_bad 0 (at rollover 0)
+CLOCK real s at first frame of each game day { 0: 0.0, 1: 224.8, 2: 524.8, 3: 824.8 }
+MOVEIN cfg 10-30 ; scheduled move_in_minute (abs, n=33) min 371 max 391 list [371, 374, 375, 375, 378, 379, 380, 380, 380, 380, 380, 381, 381, 382, 382, 382, 382, 383, 383, 384, 384, 384, 386, 387, 387, 389, 389, 390, 391, 391, 391, 391, 391]
+MOVEIN first resident spawn minutes (abs minute: count) ["371:1", "374:1", "375:2", "378:1", "380:5", "381:2", "382:2", "383:1", "384:2", "386:1", "389:2", "390:1", "391:3"]
+EVE-LOW resident|7|1 steps 0: 20:47 transit | 23:12 SLEEP_BED
+EVE-LOW resident|15|1 steps 0: 19:46 transit | 23:04 SLEEP_BED
+EVE-LOW resident|23|1 steps 0: 20:43 transit | 23:23 SLEEP_BED
+EVE-LOW resident|24|1 steps 0: 20:35 transit | 23:19 SLEEP_BED
+EVE-LOW resident|40|1 steps 0: 20:49 transit | 23:13 SLEEP_BED
+EVE-LOW resident|46|1 steps 0: 20:18 transit | 22:54 SLEEP_BED
+EVE-LOW resident|48|1 steps 0: 20:11 transit | 23:23 SLEEP_BED
+EVE-LOW resident|8|2 steps 0: 20:47 transit
+EVE-LOW resident|15|2 steps 0: 20:53 transit | 23:59 SLEEP_BED
+EVE-LOW resident|24|2 steps 0: 20:51 transit | 22:32 TEETH | 22:34 SLEEP_BED
+EVE-LOW resident|27|2 steps 2: 19:50 transit | 22:13 DISHES | 22:20 TEETH | 22:30 SLEEP_BED
+EVE-LOW resident|40|2 steps 2: 20:52 transit | 22:26 DISHES | 22:32 TEETH | 22:42 SLEEP_BED
+EVE-LOW resident|46|2 steps 0: 20:14 transit | 23:48 SLEEP_BED
+EVE-LOW resident|48|2 steps 0: 20:18 transit
+HOME[resident] person-days with time at home 48; avg minutes per person-day per label { "SLEEP_BED": 408.6, "SHOWER": 15.0, "TOWEL": 10.0, "TEETH": 17.5, "FACE": 10.0, "COOK": 38.4, "WATER_PLANTS": 7.1, "LAUNDRY": 8.1, "REST_SIT": 14.0, "transit": 224.6, "away": 575.7, "TV": 44.3, "DISHES": 13.4, "IDLE": 6.2, "READ": 6.5, "LAPTOP": 2.9, "PHONE": 6.3, "WINDOW_GAZE": 8.0, "GUITAR": 3.8, "STRETCH": 3.4, "SWEEP": 3.5, "DUSTING": 2.2, "WANDER": 4.5, "YOGA": 3.6, "TEA": 2.4 }
+HOME[resident] person-days with >=1 min of label: { "SLEEP_BED": "48/48", "SHOWER": "48/48", "TOWEL": "48/48", "TEETH": "48/48", "FACE": "48/48", "COOK": "48/48", "WATER_PLANTS": "10/48", "LAUNDRY": "11/48", "REST_SIT": "20/48", "transit": "48/48", "away": "48/48", "TV": "34/48", "DISHES": "36/48", "IDLE": "7/48", "READ": "9/48", "LAPTOP": "6/48", "PHONE": "7/48", "WINDOW_GAZE": "11/48", "GUITAR": "6/48", "STRETCH": "8/48", "SWEEP": "6/48", "DUSTING": "7/48", "WANDER": "7/48", "YOGA": "4/48", "TEA": "4/48" } ; slept(bed/stand) 48
+HOME[resident] MORNING 05:00-12:00: steps seen (>=3 min each) histogram n_steps:person-days { 5: 48 } ; all 5 steps seen 48/48 ; all 5 at >=90% of nominal length 48/48 ; person-days per step { "SHOWER": 48, "TOWEL": 48, "TEETH": 48, "FACE": 48, "COOK": 48, "WATER_PLANTS": 10, "LAUNDRY": 9, "REST_SIT": 17, "IDLE": 5, "READ": 7, "LAPTOP": 6, "PHONE": 7, "WINDOW_GAZE": 10, "DISHES": 2, "STRETCH": 6, "SWEEP": 4, "TV": 2, "WANDER": 5, "DUSTING": 5, "GUITAR": 5, "YOGA": 2, "TEA": 3 }
+HOME[resident] EVENING 17:00-bed: steps seen (COOK, TV/seat, DISHES, TEETH) histogram { 3: 17, 0: 12, 4: 17, 2: 2 } ; all 4 seen 17/48 ; person-days per label { "TV": 34, "DISHES": 36, "TEETH": 37, "GUITAR": 1, "STRETCH": 2, "COOK": 17, "SWEEP": 2, "DUSTING": 2, "YOGA": 2, "READ": 2, "REST_SIT": 4, "LAUNDRY": 2, "IDLE": 2, "PHONE": 1, "TEA": 1, "WANDER": 2, "WINDOW_GAZE": 1 }
+HOME[guest] person-days with time at home 56; avg minutes per person-day per label { "SLEEP_BED": 226.3, "STRETCH": 12.7, "REST_SIT": 37.1, "away": 145.2, "transit": 131.2, "PHONE": 7.8, "IDLE": 1.9, "WINDOW_GAZE": 3.3, "SHOWER": 7.5, "TOWEL": 2.9, "TEETH": 4.1, "FACE": 2.9, "READ": 13.6, "TEA": 18.1, "WANDER": 5.4, "YOGA": 5.8 }
+HOME[guest] person-days with >=1 min of label: { "SLEEP_BED": "56/56", "STRETCH": "17/56", "REST_SIT": "32/56", "away": "56/56", "transit": "56/56", "PHONE": "11/56", "IDLE": "4/56", "WINDOW_GAZE": "5/56", "SHOWER": "28/56", "TOWEL": "16/56", "TEETH": "23/56", "FACE": "16/56", "READ": "16/56", "TEA": "23/56", "WANDER": "8/56", "YOGA": "10/56" } ; slept(bed/stand) 56
+HOME sprite kinds used (act/HomeKind 0=old 1=anim 2=home 3=home2 4=bath) per role: { "resident": { "SHOWER/kind4": 621, "SHOWER/kind1": 99, "TOWEL/kind1": 86, "TOWEL/kind4": 394, "TEETH/kind4": 840, "FACE/kind4": 480, "COOK/kind3": 1816, "COOK/kind1": 27, "WATER_PLANTS/kind1": 12, "READ/kind2": 300, "WATER_PLANTS/kind2": 328, "LAUNDRY/kind1": 8, "LAUNDRY/kind3": 383, "WINDOW_GAZE/kind1": 13, "WANDER/kind1": 214, "WINDOW_GAZE/kind3": 371, "DISHES/kind3": 586, "STRETCH/kind1": 10, "STRETCH/kind2": 154, "REST_SIT/kind1": 20, "REST_SIT/kind0": 654, "IDLE/kind1": 297, "SWEEP/kind1": 8, "SWEEP/kind2": 159, "DUSTING/kind3": 98, "TV/kind1": 31, "LAPTOP/kind3": 135, "TV/kind3": 2096, "PHONE/kind3": 293, "READ/kind1": 11, "DUSTING/kind1": 6, "DISHES/kind1": 59, "YOGA/kind3": 167, "GUITAR/kind3": 176, "TEETH/kind1": 2, "TEA/kind2": 110, "GUITAR/kind1": 5, "LAPTOP/kind1": 5, "YOGA/kind1": 4, "PHONE/kind1": 9, "TEA/kind1": 5 }, "guest": { "SHOWER/kind1": 18, "SHOWER/kind4": 402, "STRETCH/kind2": 701, "IDLE/kind1": 107, "TOWEL/kind4": 158, "READ/kind1": 5, "READ/kind2": 759, "PHONE/kind3": 432, "REST_SIT/kind1": 17, "REST_SIT/kind0": 2063, "TEETH/kind4": 222, "FACE/kind4": 160, "TEA/kind2": 997, "STRETCH/kind1": 12, "TEA/kind1": 18, "WANDER/kind1": 303, "WINDOW_GAZE/kind1": 4, "WINDOW_GAZE/kind3": 179, "PHONE/kind1": 4, "YOGA/kind3": 321, "YOGA/kind1": 2, "TEETH/kind1": 8, "TOWEL/kind1": 2 } }
+TIMES wake n=48 min 05:26 p25 05:34 median 05:45 p75 05:57 max 06:04
+TIMES leave n=48 min 08:18 p25 09:08 median 09:38 p75 10:44 max 12:07
+TIMES return(first non-away after 15:00) n=48 min 18:07 p25 18:51 median 19:33 p75 20:14 max 20:53
+TIMES bed n=46 min 22:26 p25 22:39 median 22:54 p75 23:04 max 23:59
+LIGHTS apartment asleep occupant-minutes total 9916 ; in MAIN-lit room 0 ; lamp/dim only 3137 ; dark 6779 ; awake-in-dark-no-lamp 101
+LIGHTS condo asleep occupant-minutes total 9697 ; in MAIN-lit room 0 ; lamp/dim only 3981 ; dark 5716 ; awake-in-dark-no-lamp 90
+LIGHTS hotel asleep occupant-minutes total 12671 ; in MAIN-lit room 99 ; lamp/dim only 3346 ; dark 9226 ; awake-in-dark-no-lamp 48
+LIGHTS asleep-in-main-lit by type|hour ["hotel|05=90", "hotel|22=7", "hotel|23=2"]
+LIGHTS snap 03:00|d1|apartment [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [12, 0, 0, 4, 8, 0]
+LIGHTS snap 03:00|d1|condo [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [12, 0, 0, 5, 7, 0]
+LIGHTS snap 03:00|d1|hotel [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [16, 0, 0, 4, 12, 0]
+LIGHTS snap 03:00|d2|apartment [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [12, 0, 0, 4, 8, 0]
+LIGHTS snap 03:00|d2|condo [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [12, 0, 0, 5, 7, 0]
+LIGHTS snap 03:00|d2|hotel [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [18, 0, 0, 5, 13, 0]
+LIGHTS snap 23:00|d1|apartment [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [8, 0, 0, 3, 5, 0]
+LIGHTS snap 23:00|d1|condo [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [6, 4, 0, 3, 3, 0]
+LIGHTS snap 23:00|d1|hotel [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [7, 0, 0, 2, 5, 0]
+LIGHTS snap 23:00|d2|apartment [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [10, 1, 0, 3, 7, 0]
+LIGHTS snap 23:00|d2|condo [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [5, 4, 0, 2, 3, 0]
+LIGHTS snap 23:00|d2|hotel [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [4, 1, 1, 0, 3, 0]
+LIGHTS snap 23:30|d1|apartment [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [12, 0, 0, 4, 8, 0]
+LIGHTS snap 23:30|d1|condo [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [12, 0, 0, 5, 7, 0]
+LIGHTS snap 23:30|d1|hotel [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [7, 0, 0, 2, 5, 0]
+LIGHTS snap 23:30|d2|apartment [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [11, 0, 0, 3, 8, 0]
+LIGHTS snap 23:30|d2|condo [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [9, 0, 0, 4, 5, 0]
+LIGHTS snap 23:30|d2|hotel [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [5, 0, 0, 0, 5, 0]
+LIGHTS snap 23:59|d1|apartment [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [12, 0, 0, 4, 8, 0]
+LIGHTS snap 23:59|d1|condo [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [12, 0, 0, 5, 7, 0]
+LIGHTS snap 23:59|d1|hotel [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [17, 0, 0, 5, 12, 0]
+LIGHTS snap 23:59|d2|apartment [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [11, 0, 0, 3, 8, 0]
+LIGHTS snap 23:59|d2|condo [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [11, 0, 0, 4, 7, 0]
+LIGHTS snap 23:59|d2|hotel [asleep, awake, asleep+main-lit, asleep+night-lamp, asleep+dark, asleep+other-dim] [5, 0, 0, 0, 5, 0]
+LIGHTS hotel asleep-in-main-lit split: all occupants asleep 0 min ; mixed (another occupant awake) 99 min
+SNACKDBG bar uid 19 f1 reachable true turned_away 0 completed 2
+SNACKDBG route from floor 2 x40 ok true minutes 165.7 (lunch_trip_max 40)
+SNACKDBG route from floor 3 x40 ok true minutes 171.2 (lunch_trip_max 40)
+SNACK lunch_served by def|hour {  }
+SNACKROWS day|uid 1|19 person-min 315 max 1 first 10:00 last 15:14 roles { "clerk": 315 }
+SNACKROWS day|uid 2|19 person-min 315 max 1 first 10:00 last 15:14 roles { "clerk": 315 }
+GUEST in-room guest-days 56, total in-room minutes 19565, mean 5.8 h per guest-day ; max guests in rooms by hour [18, 18, 18, 18, 18, 18, 18, 18, 18, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 5, 5, 7, 17]
+ROOMDAY day 1 bistro@f1 clerk 10:20-22:34 (631 min) | customers/others 13:47-23:27 (201 person-min, max 3 at once, unstaffed 50 min) roles { "visitor": 201 }
+ROOMDAY day 1 snack_bar@f1 clerk 10:00-15:14 (315 min) | customers/others --- (0 person-min, max 0 at once, unstaffed 0 min) roles {  }
+ROOMDAY day 1 event_hall@f13 clerk 17:12-21:44 (273 min) | customers/others 20:12-23:57 (226 person-min, max 12 at once, unstaffed 133 min) roles { "visitor": 226 }
+ROOMDAY day 1 event_hall@f13 clerk 17:13-21:44 (272 min) | customers/others 20:30-23:59 (210 person-min, max 12 at once, unstaffed 135 min) roles { "visitor": 210 }
+ROOMDAY day 1 clinic@f14 clerk 07:01-17:44 (644 min) | customers/others 12:53-15:43 (61 person-min, max 2 at once, unstaffed 0 min) roles { "visitor": 61 }
+ROOMDAY day 1 boutique@f14 clerk 09:17-19:39 (623 min) | customers/others 11:03-19:13 (75 person-min, max 2 at once, unstaffed 0 min) roles { "visitor": 75 }
+ROOMDAY day 1 boutique@f15 clerk 09:32-19:39 (608 min) | customers/others 14:12-16:53 (75 person-min, max 2 at once, unstaffed 0 min) roles { "visitor": 75 }
+ROOMDAY day 1 clinic@f15 clerk 07:11-17:44 (634 min) | customers/others 13:31-16:56 (90 person-min, max 1 at once, unstaffed 0 min) roles { "visitor": 90 }
+ROOMDAY day 2 bistro@f1 clerk 10:20-22:34 (631 min) | customers/others 12:26-23:59 (230 person-min, max 3 at once, unstaffed 47 min) roles { "visitor": 230 }
+ROOMDAY day 2 snack_bar@f1 clerk 10:00-15:14 (315 min) | customers/others --- (0 person-min, max 0 at once, unstaffed 0 min) roles {  }
+ROOMDAY day 2 event_hall@f13 clerk 17:12-21:44 (273 min) | customers/others 20:20-23:59 (220 person-min, max 10 at once, unstaffed 135 min) roles { "visitor": 220 }
+ROOMDAY day 2 event_hall@f13 clerk 17:13-21:44 (272 min) | customers/others 00:00-23:32 (248 person-min, max 13 at once, unstaffed 137 min) roles { "visitor": 248 }
+ROOMDAY day 2 clinic@f14 clerk 07:01-17:44 (644 min) | customers/others 13:52-17:40 (60 person-min, max 2 at once, unstaffed 0 min) roles { "visitor": 60 }
+ROOMDAY day 2 boutique@f14 clerk 09:17-19:39 (623 min) | customers/others 12:08-18:27 (101 person-min, max 2 at once, unstaffed 0 min) roles { "visitor": 101 }
+ROOMDAY day 2 boutique@f15 clerk 09:32-19:39 (608 min) | customers/others 11:39-22:59 (100 person-min, max 1 at once, unstaffed 25 min) roles { "visitor": 100 }
+ROOMDAY day 2 clinic@f15 clerk 07:11-17:44 (634 min) | customers/others 10:17-16:53 (120 person-min, max 1 at once, unstaffed 0 min) roles { "visitor": 120 }
+STINTS bistro open_hours [] windows [{ "from": 690.0, "to": 840.0, "weight": 0.45 }, { "from": 1050.0, "to": 1290.0, "weight": 0.55 }] dwell 50 stints [(570, 905), (930, 1355)]
+STINTS snack_bar open_hours [{ "from": 630.0, "to": 900.0 }] windows [] dwell 0 stints [(510, 915)]
+STINTS boutique open_hours [] windows [{ "from": 600.0, "to": 1140.0, "weight": 1.0 }] dwell 25 stints [(480, 1180)]
+STINTS clinic open_hours [] windows [{ "from": 480.0, "to": 1020.0, "weight": 1.0 }] dwell 30 stints [(360, 1065)]
+STINTS event_hall open_hours [] windows [{ "from": 1080.0, "to": 1170.0, "weight": 1.0 }] dwell 120 stints [(960, 1305)]
+CLERKTIME uid 76 clinic@f14 spawn 06:00 first onsite 06:00 first at room 07:01
+CLERKTIME uid 77 clinic@f15 spawn 06:00 first onsite 06:00 first at room 07:11
+CLERKTIME uid 78 boutique@f14 spawn 08:00 first onsite 08:00 first at room 09:17
+CLERKTIME uid 79 boutique@f15 spawn 08:00 first onsite 08:00 first at room 09:32
+CLERKTIME uid 80 snack_bar@f1 spawn 08:30 first onsite 08:30 first at room 10:00
+CLERKTIME uid 81 bistro@f1 spawn 09:30 first onsite 09:30 first at room 10:20
+CLERKTIME uid 82 bistro@f1 spawn 09:30 first onsite 09:30 first at room 10:20
+CLERKTIME uid 116 event_hall@f13 spawn 16:00 first onsite 16:00 first at room 17:12
+CLERKTIME uid 117 event_hall@f13 spawn 16:00 first onsite 16:00 first at room 17:13
+CLERKTIME uid 118 event_hall@f13 spawn 16:00 first onsite 16:00 first at room 17:13
+CLERKTIME uid 119 event_hall@f13 spawn 16:00 first onsite 16:00 first at room 17:14
+CLERKTIME uid 120 bistro@f1 spawn 16:05 first onsite 16:05 first at room 16:49
+CLERKTIME uid 121 bistro@f1 spawn 16:05 first onsite 16:05 first at room 16:49
