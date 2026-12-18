@@ -81,6 +81,15 @@ func test_unconnected_label_names_the_utility() -> void:
 	assert_str(UtilityTags.tag(UtilityService.NONE, "water")["label"]).is_equal("No water")
 
 
+func test_shed_tag_label_says_what_to_do_per_utility() -> void:
+	var p: Dictionary = UtilityTags.tag(UtilityService.SHED, "power")
+	var w: Dictionary = UtilityTags.tag(UtilityService.SHED, "water")
+	assert_str(p["label"]).is_equal("Overloaded: add a power station or another shaft")
+	assert_str(p["a11y"]).is_equal(p["label"])
+	assert_str(w["label"]).is_equal("Overloaded: add a water pumphouse or another shaft")
+	assert_str(w["a11y"]).is_equal(w["label"])
+
+
 func test_room_row_connected_not_connected_overloaded_line_cut() -> void:
 	var ok: Dictionary = UtilityTags.room_row(UtilityService.OK, "power")
 	assert_str(ok["id"]).is_equal("power")
@@ -89,7 +98,8 @@ func test_room_row_connected_not_connected_overloaded_line_cut() -> void:
 	assert_str(UtilityTags.room_row(UtilityService.STRAINED, "water")["value"]).is_equal("Connected")
 	assert_str(UtilityTags.room_row(UtilityService.NONE, "water")["label"]).is_equal("Water")
 	assert_str(UtilityTags.room_row(UtilityService.NONE, "water")["value"]).is_equal("Not connected: draw a line here")
-	assert_str(UtilityTags.room_row(UtilityService.SHED, "power")["value"]).is_equal("Overloaded")
+	assert_str(UtilityTags.room_row(UtilityService.SHED, "power")["value"]).is_equal("Overloaded: add a power station or another shaft")
+	assert_str(UtilityTags.room_row(UtilityService.SHED, "water")["value"]).is_equal("Overloaded: add a water pumphouse or another shaft")
 	assert_str(UtilityTags.room_row(UtilityService.DEAD, "power")["value"]).is_equal("Line cut")
 	assert_str(UtilityTags.room_row(UtilityService.FAULT, "power")["value"]).is_equal("Line cut")
 

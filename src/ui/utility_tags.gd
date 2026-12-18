@@ -54,8 +54,9 @@ static func tag(state: int, utility: String) -> Dictionary:
 			return {"kind": k, "glyph": GLYPH_TICK, "pattern": PATTERN_NONE, "color": COLOR_SERVED,
 					"label": "", "a11y": _t("util.tag.served")}
 		Kind.SHED:
+			var shed_lbl: String = _t("util.tag.shed.%s" % utility)
 			return {"kind": k, "glyph": GLYPH_TRIANGLE, "pattern": PATTERN_HATCH_BACK, "color": COLOR_SHED,
-					"label": _t("util.tag.shed"), "a11y": _t("util.tag.shed")}
+					"label": shed_lbl, "a11y": shed_lbl}
 		Kind.DEAD:
 			return {"kind": k, "glyph": GLYPH_SLASH, "pattern": PATTERN_HATCH_DENSE, "color": COLOR_DEAD,
 					"label": _t("util.tag.dead"), "a11y": _t("util.tag.dead")}
@@ -71,7 +72,7 @@ static func room_row(state: int, utility: String) -> Dictionary:
 		Kind.SERVED:
 			value = _t("util.row.connected")
 		Kind.SHED:
-			value = _t("util.row.overloaded")
+			value = _t("util.row.overloaded.%s" % utility)
 		Kind.DEAD:
 			value = _t("util.row.line_cut")
 		_:

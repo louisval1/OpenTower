@@ -54,3 +54,8 @@ Lines as placements (pollutes `_owner`, routes and undo by cell); Utility Shaft 
 | P6 | Overlays, tags, perf | ui-programmer, performance-analyst | new `src/tower/utility_overlay.gd`, room tags | overlay screenshots, perf trace |
 
 P5 needs P1 and P2; P6 needs P3. P5 and P6 may run in parallel.
+
+## Addendum (2026-12-18): trunk rule and sizing
+**Trunk rule.** In the UN1 solver (`src/sim/utility_solver.gd`) the purely horizontal run of branch cells from a live plant to the farthest riser cell on each side, is the plant's trunk. Each trunk edge is capped at that plant's capacity (`plant_cap`), not `cap_branch`; the plant cap still bounds the total, so a trunk can never carry more than its plant can supply. Overlapping trunks keep the larger capacity. Every other branch edge (the per-floor branches that leave a riser) keeps `cap_branch` and still sheds when exceeded. A branch with no riser is not a trunk. Without this rule the 60-per-edge default of `cap_branch` capped a whole tower at one branch's throughput, whatever its plant could supply.
+
+**Sizing rationale** (`assets/data/utilities.json`): plant_cap 800 power / 500 water, cap_riser 600 / 400, cap_branch 400 / 300. One starter plant plus one shaft serves a tier II tower. Larger towers expand: a second power station or water pumphouse on the same row adds plant capacity (each room draws from its nearest plant, so load shares by location), and a second utility shaft with its own risers adds riser capacity. The shed tag and inspector row tell the player this ("Overloaded: add a power station or another shaft" / "add a water pumphouse or another shaft"). Tests: `tests/unit/sim/utility_expansion_test.gd`, `tests/unit/ui/utility_tags_test.gd`.

@@ -28,6 +28,9 @@ var lift_pressure: bool = false  ## A red facility sits on a floor with a long w
 var stacks: Dictionary = {}  ## stack index k >= 1 -> {base, top, xs: Array[int]}: local lifts above a sky lobby (floor 30 k).
 const GARDEN_RETRY_DAYS: int = 10
 const GARDEN_REPLACEABLE: Array[String] = ["office", "condo", "hotel_double", "hotel_single", "snack_bar", "apartment"]
+var util_plants: Dictionary = {}  ## shaft x -> {utility: plant uid} (BalanceUtilities registry, filled lazily).
+var util_expansions: int = 0  ## Finished utility expansions (column `util_expansions`).
+var util_pending: Dictionary = {}  ## Expansion in progress: {utility, x}; retried each day until done.
 var express_top: int = -1  ## Top floor of the express lift column, -1 = none.
 var sky_note: String = ""  ## Why a sky/express step the sim refused (first occurrence), "" when none.
 var missing_ids: Dictionary = {}  ## build ids named by a tier row but absent from the catalog.
@@ -915,6 +918,7 @@ func sample_quarter(quarter: int, ledger: Ledger) -> Dictionary:
 	r["sky_lobby_count"] = lm["sky_lobby_count"]
 	r["garden_ok"] = lm["garden_ok"]
 	r["util_unserved"] = BalanceUtilities.unserved(self)
+	r["util_expansions"] = util_expansions
 	r.merge(event_counts)
 	rebuilds_q = 0
 	idle_rich_q = 0

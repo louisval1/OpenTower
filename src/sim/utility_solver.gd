@@ -106,18 +106,26 @@ static func solve_utility(utility: String, block: Dictionary, cfg: UtilityConfig
 		frontier = next
 		depth += 1
 
-	# Trunk edges (ADR-0001 addendum): the purely horizontal run from a live plant to a riser cell is the plant's own
-	# feed, so each of its edges is capped at that plant's capacity instead of cap_branch.
+	# Trunk edges (ADR-0001 addendum): the purely horizontal run from a live plant to the farthest riser cell on each side
+	# is that plant's own feed, so each of its edges is capped at that plant's capacity instead of cap_branch. Runs of
+	# several plants may overlap; an edge keeps the largest capacity.
 	var trunk: Dictionary = {}
-	for rid: Variant in riser:
-		var walk: Array[int] = []
-		var tid: int = int(rid)
-		while dist.has(tid) and parent.has(tid) and absi(tid - int(parent[tid])) == 1:
-			walk.append(_edge_key(tid, int(parent[tid])))
-			tid = int(parent[tid])
-		if dist.has(tid) and not parent.has(tid) and not walk.is_empty() and plant_cap.has(root[tid]):
-			for k: int in walk:
-				trunk[k] = int(plant_cap[root[tid]])
+	for p: Dictionary in plant_rows:
+		var tpid: int = LineNetwork.cell_id(p["cell"] as Vector2i)
+		if not bool(p.get("live", true)) or not nodes.has(tpid):
+			continue
+		var tcap: int = int(plant_cap[int(p["uid"])])
+		for step: int in [-1, 1]:
+			var walk: Array[int] = []
+			var cur: int = tpid
+			var last_riser: int = 0  ## edges up to the farthest riser cell reached
+			while branch.has(cur) and branch.has(cur + step):
+				walk.append(_edge_key(cur, cur + step))
+				cur += step
+				if riser.has(cur):
+					last_riser = walk.size()
+			for i: int in last_riser:
+				trunk[walk[i]] = maxi(int(trunk.get(walk[i], 0)), tcap)
 
 	# Rooms: entry cell, admission order.
 	var rooms: Array = []
