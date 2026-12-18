@@ -270,8 +270,8 @@
 	},
 	"staff_anchors": {
 		"boutique": [
-			[705],
-			[670],
+			[610],
+			[640],
 			[600],
 			[140],
 			[620],
@@ -373,7 +373,7 @@
 	},
 	"sleep": {"bed_minute": 1380, "wake_minute": 390, "offset_minutes": 45, "bed_lift_px": 58, "bed_side_px": 70},
 	"bed_anchors": {
-		"apartment": [92, 773, 307, 349, 93, 816, 717, 133, 803, 549, 512, 407, 800],
+		"apartment": [92, 773, -1, -1, 93, 816, 717, 133, 803, 549, 512, 407, 800],
 		"condo": [391, 79, 266, 477, 142, 145, 359, 217],
 		"hotel_single": [70, 138, 184],
 		"hotel_double": [297, 90, 165],
@@ -381,7 +381,7 @@
 		"penthouse_critic": [55, 690, 310]
 	},
 	"bed_lift": {
-		"apartment": [58, 58, 58, 58, 120, 131, 58, 58, 58, 58, 58, 58, 58],
+		"apartment": [58, 58, 58, 58, 150, 131, 58, 58, 58, 58, 58, 58, 58],
 		"condo": [58, 58, 58, 131, 58, 58, 58, 58],
 		"hotel_single": [58, 58, 58],
 		"hotel_double": [58, 58, 58],
@@ -398,12 +398,12 @@
 	},
 	"home_zones": {
 		"apartment": [
-			{"bed": 92, "bed_facing": -1, "couch": [405], "couch_facing": [1], "kitchen": 676, "shower": 840, "sink": 676},
-			{"bed": 773, "bed_facing": 1, "couch": [440], "couch_facing": [1], "kitchen": 220, "shower": 46, "sink": 220},
-			{"bed": 307, "bed_facing": -1, "couch": [87], "couch_facing": [1], "kitchen": 595, "shower": 861, "sink": 595},
-			{"bed": 349, "bed_facing": -1, "couch": [819], "couch_facing": [1], "kitchen": 614, "shower": 50, "sink": 614},
-			{"bed": 93, "bed_facing": -1, "couch": [499], "couch_facing": [1], "kitchen": 334, "shower": 850, "sink": 334},
-			{"bed": 816, "bed_facing": 1, "couch": [225], "couch_facing": [1], "kitchen": 491, "shower": 858, "sink": 491},
+			{"bed": 92, "bed_facing": -1, "couch": [405], "couch_facing": [1], "kitchen": 676, "shower": -1, "sink": 676},
+			{"bed": 773, "bed_facing": 1, "couch": [440], "couch_facing": [1], "kitchen": 220, "shower": -1, "sink": 220},
+			{"bed": -1, "bed_facing": -1, "couch": [87], "couch_facing": [1], "kitchen": 595, "shower": -1, "sink": 595},
+			{"bed": -1, "bed_facing": -1, "couch": [819], "couch_facing": [1], "kitchen": 614, "shower": -1, "sink": 614},
+			{"bed": 93, "bed_facing": -1, "couch": [499], "couch_facing": [1], "kitchen": 334, "shower": -1, "sink": 334},
+			{"bed": 816, "bed_facing": 1, "couch": [225], "couch_facing": [1], "kitchen": 491, "shower": -1, "sink": 491},
 			{"bed": 717, "bed_facing": 1, "couch": [407], "couch_facing": [1], "kitchen": 170, "shower": 858, "sink": 137},
 			{"bed": 133, "bed_facing": -1, "couch": [768], "couch_facing": [1], "kitchen": 544, "shower": 260, "sink": 480},
 			{"bed": 803, "bed_facing": 1, "couch": [393], "couch_facing": [1], "kitchen": 142, "shower": 261, "sink": 105},
