@@ -76,7 +76,10 @@ func test_every_apartment_and_condo_variant_has_a_bed() -> void:
 	var rv := _variants()
 	for id: String in ["apartment", "condo"]:
 		for v in rv.count(id):
-			assert_float(rv.bed_anchor(id, v)).is_greater(0.0)
+			if id == "apartment" and v in [2, 3]:  ## art has no bed: -1 keeps the resident standing (QA-PLAYTEST5 B6)
+				assert_float(rv.bed_anchor(id, v)).is_less(0.0)
+			else:
+				assert_float(rv.bed_anchor(id, v)).is_greater(0.0)
 
 
 func test_outside_the_window_is_awake() -> void:
