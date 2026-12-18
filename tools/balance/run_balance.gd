@@ -1,6 +1,6 @@
 extends SceneTree
 ## CLI: godot --headless --path . -s res://tools/balance/run_balance.gd -- --strategy=office --seed=20261217 \
-##     --quarters=14 --out=/tmp/bal [--wall=1500] [--variant=name]
+##     --quarters=14 --out=/tmp/bal [--wall=1500] [--variant=name] [--event_rate_scale=0.0]
 ## Exit code 0 on a finished run, 2 on bad arguments.
 
 
@@ -16,6 +16,7 @@ func _init() -> void:
 		quit(2)
 		return
 	BalanceRunner.variant = str(opts["variant"])
+	BalanceRunner.event_rate_scale = float(opts["event_rate_scale"]) if opts.has("event_rate_scale") else NAN
 	var runner := BalanceRunner.new()
 	var summary: Dictionary = runner.run(strat, int(opts["seed"]), int(opts["quarters"]), str(opts["out"]),
 			float(opts["wall"]))

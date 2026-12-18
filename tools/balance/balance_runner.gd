@@ -41,6 +41,8 @@ static func load_config(path: String = CONFIG_PATH) -> Dictionary:
 
 ## Name of the `variants` entry of the config merged over the base keys by run() ("" = none); set by run_balance.gd.
 static var variant: String = ""
+## Optional event_rate_scale override for the next run; NAN (default) leaves the sim event config untouched.
+static var event_rate_scale: float = NAN
 
 
 ## Returns `p_cfg` with the keys of `p_cfg["variants"][name]` laid over it (run-009 lift variants).
@@ -100,6 +102,8 @@ func run(strategy: BalanceStrategy, seed_value: int, quarters: int, out_dir: Str
 		_write_files(out_dir, run_id, summary, [] as Array[String])
 		return summary
 	var s: BalanceSession = BalanceSession.create(seed_value, cfg)
+	if not is_nan(event_rate_scale):
+		s.set_event_rate_scale(event_rate_scale)
 	s.set_rebuildable(strategy.rebuildable_ids())
 	_out_dir = out_dir
 	_strategy = strategy
@@ -279,6 +283,7 @@ func _finish_summary(summary: Dictionary, s: BalanceSession, strategy: BalanceSt
 	summary["sky_note"] = s.sky_note
 	summary["landmark"] = s.landmark_state()
 	summary["events"] = s.event_counts.duplicate()
+	summary["event_rate_scale"] = s.sim.events.config.event_rate_scale
 	summary["missing_build_ids"] = s.missing_ids
 	var unmet: Array[String] = []
 	for r: Dictionary in (s.sim.tier_progress()["rows"] as Array):
