@@ -174,12 +174,12 @@ func _on_person_removed(uid: int) -> void:
 	queue_redraw()
 
 
-## Foot position (world) of a person: inside the walking band of the floor, lane 0 nearest the
+## Foot position (world) of a person: lane 0 stands exactly on the slab top (painted floor line); other lanes lift up to band_frac * FLOOR_H (<= ~20 px) for depth separation. Lane 0 nearest the
 ## viewer (lowest on screen). `band_frac` and `lane_count` come from SimConfig.
 static func foot_position(x_cells: float, floor_pos: float, lane: int, band_frac: float, lane_count: int) -> Vector2:
 	var band_h: float = band_frac * float(TowerGrid.FLOOR_H)
 	var slab_top: float = -floor_pos * float(TowerGrid.FLOOR_H) - float(TowerGrid.SLAB_H)
-	var depth: float = (float(lane % maxi(lane_count, 1)) + 0.5) / float(maxi(lane_count, 1))
+	var depth: float = float(lane % maxi(lane_count, 1)) / float(maxi(lane_count, 1))
 	return Vector2(x_cells * float(TowerGrid.CELL_W), slab_top - depth * band_h)
 
 
