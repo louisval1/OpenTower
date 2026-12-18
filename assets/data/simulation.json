@@ -56,6 +56,7 @@
 		"park_bonus": 0.25, "park_ref": 60, "giveup_threshold": 100, "hash_slots": {"count": 8, "jitter": 9}},
 	"upkeep_growth": {"growth_rate": 0.14, "growth_free_pop": 123, "plant_pop": 400, "recycling_cut_max": 0.5},
 	"cleaning": {"shift_from": 480, "shift_to": 1020, "problem_feed_unservable": true},
+	"guards": {"day_from": 360, "day_to": 1080},
 	"staff": {"stairs_only_plus_staff_shafts": true, "clerk_lead_min": 15, "clerk_tail_min": 15, "clerk_leave_gap_min": 60},
 	"lifts": {
 		"step_seconds": 5, "floor_s": 2.5, "express_floor_s": 0.8, "door_s": 4, "board_s": 1,

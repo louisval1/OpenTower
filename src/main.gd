@@ -361,6 +361,15 @@ func _ready() -> void:
 		_evidence_m4_tower(3)
 		_hud.set_finance_report(true)
 		print("[evidence] finance report, %s, quarters settled %d" % [sim.clock.time_text(), sim.ledgers().size()])
+	elif args.has("--evidence-staff-ledger"):
+		# Tier II hotel tower (cleaning crew) plus a security post, two quarters closed, Finance report open.
+		_camera.edge_scroll_enabled = false
+		_build_evidence_hotel_tower()
+		model.place("security_post", Vector2i(catalog.start_lobby_x + 44, 1))
+		model.funds = model.funds * 3
+		_advance_through_quarter(2)
+		_hud.set_finance_report(true)
+		print("[evidence] staff ledger, %s, staff split %s" % [sim.clock.time_text(), Settlement.staff_split(Settlement.staff_rows(model))])
 	elif args.has("--evidence-fire") or args.has("--evidence-power-cut") or args.has("--evidence-events-log") or args.has("--evidence-pests"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_hotel_tower()
@@ -452,6 +461,36 @@ func _ready() -> void:
 				clerks += 1
 				print("[evidence] clerk x=%.1f loc=%d" % [sim.person(cuid).home_x, sim.person(cuid).loc])
 		print("[evidence] shop staff, %s, clerks %d (shops at x %d..%d)" % [sim.clock.time_text(), clerks, sx_lo, shop_x])
+	elif args.has("--evidence-guards"):
+		# Guards (utilities 07 s6): a Security Post on floor 1 with its day guard on shift at about 12:00. Sim is paused.
+		_camera.edge_scroll_enabled = false
+		sim.tier_state.current = 3
+		model.tier = 3
+		model.funds = model.funds * 10
+		var gx_lo := catalog.start_lobby_x
+		var gcells: Array[Vector2i] = []
+		for gx in range(gx_lo, gx_lo + catalog.start_lobby_width):
+			gcells.append(Vector2i(gx, 1))
+		model.place_many("floor", gcells)
+		model.place("stairs", Vector2i(gx_lo + 46, 0))
+		var post_x := gx_lo + 20
+		model.place("security_post", Vector2i(post_x, 1))
+		sim.sync_with_model()
+		var gleft := sim.config.minutes_per_day * 3
+		while gleft > 0 and not (sim.clock.minute_of_day() >= 12 * 60 and sim.clock.minute_of_day() < 13 * 60):
+			sim.step_minute()
+			gleft -= 1
+		for _i in range(5):
+			sim.step_minute()
+		sim.set_speed(0)
+		_camera.set_zoom_index(2)
+		_camera.center_on(Vector2(float((post_x + 6) * TowerGrid.CELL_W), -1.0 * TowerGrid.FLOOR_H))
+		var guards := 0
+		for guid in sim.person_ids():
+			if sim.person(guid).role == "guard":
+				guards += 1
+				print("[evidence] guard x=%.1f loc=%d" % [sim.person(guid).home_x, sim.person(guid).loc])
+		print("[evidence] guards, %s, guards %d, population %d (post at x %d)" % [sim.clock.time_text(), guards, sim.population(), post_x])
 	elif args.has("--evidence-m4-rooms") or args.has("--evidence-m4-rooms-wide"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_m4_rooms_tower()

@@ -192,10 +192,12 @@ func test_security_active_needs_reachable_post() -> void:
 
 
 func test_guards_are_not_persons_or_population() -> void:
+	# Utilities 07 s6: guards spawn as staff (one per shift) but are not residents, census, Size, Mix or population.
 	var m: TowerModel = HotelFixtures.make_model(2, 2)
 	assert(m.place("security_post", Vector2i(20, 2)) == TowerModel.Result.OK)
 	var sim: Simulation = HotelFixtures.make_sim(m)
 	SimFixtures.run_to(sim, 1, 1321)
-	assert_int(HotelFixtures.count_role(sim, "guard")).is_equal(0)
+	assert_int(HotelFixtures.count_role(sim, "guard")).is_equal(2)
 	assert_int(sim.last_census()["total"]).is_equal(0)
+	assert_int(sim.population()).is_equal(0)
 	assert_bool(sim.prestige.content_types.has("security_post")).is_false()

@@ -58,3 +58,5 @@ The cloud browser has no WebGL, so the Web build cannot be screenshotted there.
 - `evidence/glossy-escalator-anim.png`: escalator at 1.0x, frames 57 and 59 side by side, treads differ (`--fixed-fps 6 ... -- --evidence-escalator`; the tread clock follows the movie frame counter, 2026-12-17).
 - `evidence/visit-shops-dwelling-cloud-capture.png`: visitors drawn inside the bistro and boutiques during their dwell (`-- --evidence-visit-shops`, 2026-12-18).
 - `evidence/shop-staff-cloud-capture.png`: snack bar, bistro and boutique on floor 1 at Day 0 12:10 with a clerk inside each (`-- --evidence-shop-staff`, 2026-12-18).
+- `evidence/guards-cloud-capture.png`: Security Post on floor 1 at Day 1 12:05 with the day guard on shift inside (the night guard is offsite, population stays 0) (`-- --evidence-guards`, 2026-12-18).
+- `evidence/staff-ledger-cloud-capture.png`: Finance report with the staff ledger view (Staff -$3,900: Technical $0, Cleaning -$2,400, Security -$1,500, Service $0) after two closed quarters on a hotel tower (`-- --evidence-staff-ledger`, 2026-12-18).
