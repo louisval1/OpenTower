@@ -52,6 +52,8 @@ static func catalog_dict(occ_office: int, occ_apt: int) -> Dictionary:
 			fdef["sim"]["occupants"] = occ_office
 		elif fdef["id"] == "apartment":
 			fdef["sim"]["occupants"] = occ_apt
+		elif fdef["id"] == "stairs":
+			fdef["stackable"] = false  # the zigzag chain stays 2-floor pieces so benchmark and recorded hash are stable
 	return d
 
 
