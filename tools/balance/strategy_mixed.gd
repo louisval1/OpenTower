@@ -9,6 +9,7 @@ extends StrategyOffice
 const CONDO: String = "condo"
 const HOTEL: String = "hotel_double"
 const HUB: String = "transit_hub"
+const LANDMARK_FROM_TIER: int = 5
 
 var _converted_today: int = 0
 
@@ -26,6 +27,8 @@ func _step(s: BalanceSession) -> bool:
 	if s.working_floor == 0:
 		return s.advance_floor()
 	if _build_step(s):
+		return true
+	if _landmark_step(s):
 		return true
 	if _want_early_security(s) and s.place_anywhere(SECURITY):
 		return true
@@ -51,6 +54,21 @@ func _step(s: BalanceSession) -> bool:
 		s.note_idle_if_rich()
 		return false
 	return s.advance_floor()
+
+
+## Landmark prerequisites once tier V is held (`landmark_from_tier`, 5): missing sky lobby runs on floors already built
+## (concourse floors 30, 60, 90 get theirs as the tower climbs; this retries a refused one), then the Sky Garden.
+## The garden's express stop is switched on by the model when it is placed. True when something was built.
+func _landmark_step(s: BalanceSession) -> bool:
+	if s.sim.tier() < LANDMARK_FROM_TIER or s.sim.tier_state.landmark_achieved:
+		return false
+	if s.sim.sky_lobby_count() < int(s.sim.prestige.landmark_sky_lobbies):
+		for c: int in range(s.sky_first(), mini(s.working_floor, s.h_max()) + 1, s.sky_every()):
+			if s.model.structure_at(Vector2i(0, c)) != "sky_lobby" and s.is_concourse(c) and s.ensure_concourse(c):
+				return true
+	if not s.sim.garden_ok():
+		return s.place_garden()
+	return false
 
 
 ## Room kind to place next: a condo while residents are under the target share, else an office.
