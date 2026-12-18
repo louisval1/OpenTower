@@ -4,8 +4,11 @@ extends RefCounted
 
 
 ## score = w_stress * (100 - A) + w_service * 100 * (completed / scheduled).
-static func score(stress_avg: float, completed: int, scheduled: int, cfg: SimConfig) -> float:
+## `svc_pen` (utilities stage B) is subtracted from the service points (100 * service) before the blend, floor 0.
+static func score(stress_avg: float, completed: int, scheduled: int, cfg: SimConfig, svc_pen: float = 0.0) -> float:
 	var service: float = float(completed) / float(scheduled) if scheduled > 0 else 0.0
+	if svc_pen > 0.0:
+		return cfg.w_stress * (100.0 - stress_avg) + cfg.w_service * maxf(100.0 * service - svc_pen, 0.0)
 	return cfg.w_stress * (100.0 - stress_avg) + cfg.w_service * 100.0 * service
 
 
@@ -20,7 +23,8 @@ static func grade_for_score(value: float, cfg: SimConfig) -> FacilityState.Grade
 
 ## Grades one facility from its quarter counters and stores the result in last_*.
 ## Does not touch the streak. Returns the grade (GREY below min_samples).
-static func evaluate(fs: FacilityState, is_snack_bar: bool, cfg: SimConfig) -> FacilityState.Grade:
+static func evaluate(fs: FacilityState, is_snack_bar: bool, cfg: SimConfig, stress_add: float = 0.0,
+		svc_pen: float = 0.0) -> FacilityState.Grade:
 	var n: int = fs.served + fs.turned_away if is_snack_bar else fs.samples
 	if n < cfg.min_samples:
 		fs.last_score = 0.0
@@ -38,15 +42,16 @@ static func evaluate(fs: FacilityState, is_snack_bar: bool, cfg: SimConfig) -> F
 		avg = fs.peak_sum / fs.samples
 		completed = fs.completed
 		scheduled = fs.scheduled
+	avg += stress_add
 	fs.last_stress_avg = avg
 	fs.last_service = float(completed) / float(scheduled) if scheduled > 0 else 0.0
-	fs.last_score = score(avg, completed, scheduled, cfg)
+	fs.last_score = score(avg, completed, scheduled, cfg, svc_pen)
 	return grade_for_score(fs.last_score, cfg)
 
 
 ## Hotel room grade (FH3): A = mean daily peak stress of its guests, service = completed stays /
 ## (booked + lost nights); grey below hotel_min_samples successful rolls this quarter.
-static func evaluate_hotel(fs: FacilityState, cfg: SimConfig) -> FacilityState.Grade:
+static func evaluate_hotel(fs: FacilityState, cfg: SimConfig, stress_add: float = 0.0, svc_pen: float = 0.0) -> FacilityState.Grade:
 	if fs.rolls_ok < cfg.hotel_min_samples:
 		fs.last_score = 0.0
 		fs.last_stress_avg = 0.0
@@ -54,24 +59,26 @@ static func evaluate_hotel(fs: FacilityState, cfg: SimConfig) -> FacilityState.G
 		return FacilityState.Grade.GREY
 	var avg: float = fs.peak_sum / fs.samples if fs.samples > 0 else 0.0
 	var scheduled: int = fs.booked_nights + fs.lost_nights
+	avg += stress_add
 	fs.last_stress_avg = avg
 	fs.last_service = float(fs.completed_stays) / float(scheduled) if scheduled > 0 else 0.0
-	fs.last_score = score(avg, fs.completed_stays, scheduled, cfg)
+	fs.last_score = score(avg, fs.completed_stays, scheduled, cfg, svc_pen)
 	return grade_for_score(fs.last_score, cfg)
 
 
 ## Visit facility grade (spec m5 3.5): A = mean daily peak stress of its visitors, service = served /
 ## wanted visits; grey below min_samples_visits wanted visits this quarter.
-static func evaluate_visit(fs: FacilityState, cfg: SimConfig) -> FacilityState.Grade:
+static func evaluate_visit(fs: FacilityState, cfg: SimConfig, stress_add: float = 0.0, svc_pen: float = 0.0) -> FacilityState.Grade:
 	if fs.wanted < cfg.min_samples_visits:
 		fs.last_score = 0.0
 		fs.last_stress_avg = 0.0
 		fs.last_service = 0.0
 		return FacilityState.Grade.GREY
 	var avg: float = fs.peak_sum / fs.samples if fs.samples > 0 else 0.0
+	avg += stress_add
 	fs.last_stress_avg = avg
 	fs.last_service = float(fs.visits_served) / float(fs.wanted)
-	fs.last_score = score(avg, fs.visits_served, fs.wanted, cfg)
+	fs.last_score = score(avg, fs.visits_served, fs.wanted, cfg, svc_pen)
 	return grade_for_score(fs.last_score, cfg)
 
 

@@ -49,6 +49,7 @@ class Ev extends RefCounted:
 	var fac_uid: int = 0
 	var lift_wait: float = 0.0
 	var ride_stress: float = 0.0
+	var lift_trip: bool = false  ## Phase used lift legs (supply and demand counting; saved only when true).
 
 ## Result of laying one route out in time (internal).
 class Phase extends RefCounted:
@@ -58,6 +59,7 @@ class Phase extends RefCounted:
 	var walks: Array[Person.Seg] = []
 	var lift_wait: float = 0.0  ## Minutes waited in lift queues (included in `wait`).
 	var ride_stress: float = 0.0  ## Sum of FL2 ride terms.
+	var lift_trip: bool = false  ## The route had lift legs.
 
 ## A route in progress that contains lift legs: the person walks to the shaft, waits, rides and
 ## walks on; the lift events (BOARDED, ALIGHTED, GAVE_UP, ABORTED) advance it.
@@ -107,6 +109,8 @@ var tier_state: TierState = TierState.new()
 var neighbours: NeighbourModel = NeighbourModel.new()  ## Matrix and FN1/FN2 (spec m5 3.8); tests may replace it.
 var rent_levels: RentLevels = RentLevels.new()  ## Level table (spec m5 3.9).
 var event_config: EventConfig  ## events.json numbers (spec m6).
+var supply_config: SupplyDemandConfig  ## supply_demand.json (utilities stage B).
+var supply: SupplyDemand = null  ## Counters, fill and shortage score; null when disabled (nothing counted, nothing saved).
 var events: EventDirector  ## Event framework; read-only for the UI (use queries and orders only).
 var problem_feed: ProblemFeed = ProblemFeed.new()  ## Ranked attention list (read-only for the UI).
 var event_log: EventLog = EventLog.new()
@@ -185,6 +189,9 @@ func _init(p_model: TowerModel, p_config: SimConfig, p_prestige: PrestigeConfig 
 	neighbours = NeighbourModel.load_default()
 	rent_levels = RentLevels.load_default()
 	event_config = EventConfig.load_default()
+	supply_config = SupplyDemandConfig.load_default()
+	if supply_config.loaded and supply_config.enabled:
+		supply = SupplyDemand.new(supply_config)
 	problem_feed.capacity = event_config.feed_capacity
 	problem_feed.snooze_minutes = event_config.snooze_game_hours * 60
 	event_log.capacity = event_config.log_capacity
@@ -459,7 +466,8 @@ func complaints_for(uid: int) -> Array[String]:
 	refresh_reachability()
 	var fsim: FacilitySim = _fsim(pl.def_id)
 	return complaint_cfg.kinds_for(fs, fs.reachable, fsim.is_snack_bar(), fsim.is_visit_facility(),
-			fsim.is_hotel(), fsim.has_tenants(), config)
+			fsim.is_hotel(), fsim.has_tenants(), config,
+			supply.need_states(uid, supply_meals_active()) if supply != null else {})
 
 
 ## Everything the inspect panel shows about one placement (see InspectInfo.build); {} for an unknown uid.
@@ -759,6 +767,7 @@ func current_stress(p: Person, t: float) -> float:
 # --- time-driven work ------------------------------------------------------------------
 
 func _on_midnight(day: int) -> void:
+	_supply_daily(day)
 	_visitors_served_day = 0
 	for uid: int in _persons:
 		var p: Person = _persons[uid] as Person
@@ -779,10 +788,102 @@ func _on_midnight(day: int) -> void:
 		var fs2: FacilityState = _states[uid] as FacilityState
 		if fs2.occupied:
 			fs2.occupied_days += 1
+			if supply != null:
+				fs2.rent_mult_sum += _supply_rent_today(fs2)
 	for uid: int in _persons:
 		_schedule_day_events(_persons[uid] as Person, day, _now - 1)
 	_apply_neighbour_stress_tenants()
 	_roll_visits(day)
+
+
+## Consumer kind for the supply weights: office, apartment, condo, hotel ("" for others).
+func _supply_kind(fs: FacilityState) -> String:
+	var fsim: FacilitySim = _fsim(fs.def_id)
+	if fsim.role == "office_worker":
+		return "office"
+	if fsim.role == "resident":
+		return "condo" if fs.def_id == "condo" else "apartment"
+	if fsim.is_hotel():
+		return "hotel"
+	return ""
+
+
+## Counts one demanded or served unit of `need` on fs (no-op when disabled or the facility has no weights).
+func _supply_count(fs: FacilityState, need: String, demanded: bool) -> void:
+	if supply == null or fs == null:
+		return
+	var kind: String = _supply_kind(fs)
+	if kind == "":
+		return
+	if demanded:
+		supply.count_demand(fs.uid, kind, need)
+	else:
+		supply.count_served(fs.uid, kind, need)
+
+
+## Infested rooms and rush orders are event-blocked: not counted when exclude_event_blocked.
+func _supply_clean_excluded(room_uid: int) -> bool:
+	return supply_config.exclude_event_blocked and (infested_rooms.has(room_uid) or room_uid == rush_room_uid)
+
+
+## True once any snack bar is built (meals need inactive before that, spec builder decisions).
+func supply_meals_active() -> bool:
+	for pl: TowerModel.Placement in model.placements():
+		if _fsim(pl.def_id).is_snack_bar():
+			return true
+	return false
+
+
+func _supply_daily(day: int) -> void:
+	if supply == null:
+		return
+	supply.daily_update(day, supply_meals_active(), _states)
+	_supply_feed_pins()
+
+
+## Today's office rent factor (1 for other kinds): max(floor, 1 - prod_loss_max * U), U from the fresh fill_s.
+func _supply_rent_today(fs: FacilityState) -> float:
+	if supply == null or supply.kind_of(fs.uid) != "office":
+		return 1.0
+	return supply.rent_mult(supply.shortage_u(fs.uid, supply_meals_active()))
+
+
+## Quarterly rent factor: mean of the daily factor over occupied days; 1 when none was recorded.
+func _supply_rent_factor(fs: FacilityState) -> float:
+	if supply == null or fs.occupied_days <= 0 or fs.rent_mult_sum <= 0.0:
+		return 1.0
+	return fs.rent_mult_sum / float(fs.occupied_days)
+
+
+## Shortage Report rows from the stored fill (facility info: floor and people from the live placements).
+func supply_report() -> Array[Dictionary]:
+	if supply == null:
+		return []
+	var info: Dictionary = {}
+	for uid: int in _states:
+		var pl: TowerModel.Placement = _live.get(uid, null) as TowerModel.Placement
+		var fs: FacilityState = _states[uid] as FacilityState
+		if pl != null:
+			info[uid] = {"floor": pl.cell.y, "people": fs.tenants.size()}
+	return supply.build_report(info, supply_meals_active())
+
+
+## A severity-3 row pins one feed line (once per row, cleared when the row recovers). No RNG.
+func _supply_feed_pins() -> void:
+	var live_keys: Dictionary = {}
+	for row: Dictionary in supply_report():
+		if int(row["severity"]) < 3:
+			continue
+		var key: String = "supply:%s:%s" % [row["need_id"], row["class"]]
+		live_keys[key] = true
+		if not problem_feed.has_key(key):
+			var fl: Array = (row["affected"] as Dictionary)["floors"] as Array
+			problem_feed.push(key, "shortage", ProblemFeed.URGENT, "feed.shortage.%s" % row["need_id"], _now,
+					{"floor": int(fl[0]) if not fl.is_empty() else 0}, {"class": row["class"],
+					"people": int((row["affected"] as Dictionary)["people"])}, -1, "", true)
+	for k: String in problem_feed.keys_with_prefix("supply:"):
+		if not live_keys.has(k):
+			problem_feed.resolve(k)
 
 
 func _schedule_day_events(p: Person, day: int, after_minute: int) -> void:
@@ -977,15 +1078,22 @@ func _settle_quarter(day: int) -> void:
 			continue
 		var fsim: FacilitySim = _fsim(pl.def_id)
 		var grade: FacilityState.Grade
+		var s_add: float = 0.0  # utilities stage B: shortage effects on the evaluation (0 when supply is off)
+		var s_pen: float = 0.0
+		if supply != null:
+			var su: float = supply.shortage_u(uid, supply_meals_active())
+			s_add = supply.stress_add(su)
+			s_pen = supply.svc_pen(su)
+			fs.need_stress = s_add
 		if fsim.is_visit_facility():
-			grade = Evaluation.evaluate_visit(fs, config)
+			grade = Evaluation.evaluate_visit(fs, config, s_add, s_pen)
 		elif fsim.is_hotel():
-			grade = Evaluation.evaluate_hotel(fs, config)
+			grade = Evaluation.evaluate_hotel(fs, config, s_add, s_pen)
 		else:
-			grade = Evaluation.evaluate(fs, fsim.is_snack_bar(), config)
+			grade = Evaluation.evaluate(fs, fsim.is_snack_bar(), config, s_add, s_pen)
 		var leaves: bool = Evaluation.apply_streak(fs, grade, config)
 		if fsim.has_tenants():
-			var rent_i: int = Settlement.rent_for(roundi(float(fsim.rent_per_quarter) * rent_income(uid) * rent_mult_n(uid)),
+			var rent_i: int = Settlement.rent_for(roundi(float(fsim.rent_per_quarter) * rent_income(uid) * rent_mult_n(uid) * _supply_rent_factor(fs)),
 					fs.occupied_days, config.days_per_quarter)
 			rent_total += rent_i
 			_post_income(uid, rent_i)
@@ -1433,6 +1541,7 @@ func _street_trip(p: Person, t: float, to_home: bool) -> void:
 
 func _lunch(p: Person, t: float) -> void:
 	var fs: FacilityState = _begin_event(p, t)
+	_supply_count(fs, SupplyDemand.MEALS, true)
 	var best: TowerModel.Placement = null
 	var best_score: float = INF
 	var best_wait: float = 0.0
@@ -1499,7 +1608,7 @@ func _lunch_seated(p: Person, ph: Phase, t0: float, arrive: float, best: TowerMo
 	# many people may have picked the same seat. Re-pick at arrival and turn away past seat_wait_max.
 	seat = pool.best_slot(arrive, config.lunch_minutes)
 	if pool.peek_wait(arrive, config.lunch_minutes) > config.seat_wait_max:
-		_state_for(best).turned_away += 1
+		_state_for(best).turned_away += 1  # unserved: demand already counted in _lunch
 		p.stress = stress.clamp_stress(p.stress + config.no_lunch_stress)
 		p.day_peak = maxf(p.day_peak, p.stress)
 		_emit_phase(p, ph, t0, arrive, false, false, emit_legs)
@@ -1536,6 +1645,10 @@ func _desk_lunch(p: Person, fs: FacilityState, turned_from: TowerModel.Placement
 	if turned_from != null:
 		var bar_fs: FacilityState = _state_for(turned_from)
 		bar_fs.turned_away += 1
+	if not penalty and supply != null and fs != null:
+		var kind: String = _supply_kind(fs)
+		if kind != "":
+			supply.reclassify_unreach(fs.uid, kind)
 	if penalty:
 		p.stress = stress.clamp_stress(p.stress + config.no_lunch_stress)
 		p.day_peak = maxf(p.day_peak, p.stress)
@@ -1589,6 +1702,7 @@ func _emit_phase(p: Person, ph: Phase, t0: float, t_end: float, complete: bool, 
 	ev.wait = ph.wait
 	ev.lift_wait = ph.lift_wait
 	ev.ride_stress = ph.ride_stress
+	ev.lift_trip = supply != null and ph.lift_trip
 	ev.minutes = total
 	ev.at = t_end
 	ev.failed = ph.failed
@@ -1620,6 +1734,10 @@ func _enqueue_leg(p: Person, w: Person.Seg, total: float) -> void:
 
 func _on_phase_end(p: Person, ev: Ev) -> void:
 	var fs: FacilityState = facility_state(p.home_uid)
+	if ev.lift_trip and not (supply_config.exclude_event_blocked and _power_out):  # power cut: lifts frozen, not a fault
+		_supply_count(fs, SupplyDemand.LIFT, true)
+		if not ev.failed and ev.lift_wait <= supply_config.lift_wait_ok_minutes:
+			_supply_count(fs, SupplyDemand.LIFT, false)
 	var crowd_c: float = p.trip.phase_crowd if p.trip != null else 0.0
 	_apply_trip_stress(p, fs, ev.wait, ev.minutes, crowd_c, ev.failed, ev.lift_wait, ev.ride_stress)
 	if p.trip != null:
@@ -1656,6 +1774,7 @@ func _on_served(p: Person, ev: Ev) -> void:
 	if bar_fs == null or bar == null:
 		return
 	bar_fs.served += 1
+	_supply_count(facility_state(p.home_uid), SupplyDemand.MEALS, false)
 	bar_fs.visit_stress_sum += p.stress  # stress at the end of the visit, before relief
 	p.stress = stress.clamp_stress(p.stress - config.lunch_relief)
 	var snack: int = roundi(float(_fsim(bar.def_id).price_per_visit) * rent_income(bar.uid))
@@ -1948,6 +2067,7 @@ func _start_run(p: Person, route: RoutePlanner.Route, t0: float, complete: bool,
 	run.dest_x = route.end_x
 	run.est_total = maxf(route.minutes, 0.001)
 	run.staff = p.role == "staff" or p.role == "clerk"
+	run.ph.lift_trip = supply != null and route.lift_legs > 0
 	p.run = run
 	if go:
 		_run_legs(p, run, t0)
@@ -2466,6 +2586,8 @@ func _guest_done(p: Person, failed: bool) -> void:
 			fs.completed_stays += 1
 			fs.room = FacilityState.Room.DIRTY
 			fs.unservable = false
+			if not _supply_clean_excluded(fs.uid):
+				_supply_count(fs, SupplyDemand.CLEAN, true)
 			room_dirty_changed.emit(fs.uid, true)
 		_guest_leave(p, fs)
 
@@ -2794,6 +2916,8 @@ func _staff_done(p: Person, failed: bool, t: float) -> void:
 func _on_cleaned(p: Person, ev: Ev) -> void:
 	var fs: FacilityState = facility_state(p.job)
 	if fs != null and fs.room == FacilityState.Room.CLEANING:
+		if supply != null and not _supply_clean_excluded(fs.uid) and dirty_age(fs.uid) <= supply_config.clean_ok_minutes:
+			_supply_count(fs, SupplyDemand.CLEAN, false)
 		fs.room = FacilityState.Room.CLEAN
 		fs.cleaner_uid = 0
 		infested_rooms.erase(fs.uid)
@@ -3162,6 +3286,13 @@ static func _num(v: Variant) -> bool:
 ## RNG state: all randomness is `SimHash` of config.rng_seed. The route planner and stress model are
 ## derived from the model and config.
 func to_dict() -> Dictionary:
+	var out: Dictionary = _to_dict_core()
+	if supply != null and not supply.is_empty():  # optional key: nothing new is written when disabled
+		out["supply_demand"] = supply.to_dict()
+	return out
+
+
+func _to_dict_core() -> Dictionary:
 	return {"clock": clock.to_dict(), "settlement": settlement.to_dict(),
 			"tier_state": tier_state.to_dict(), "now": _now,
 			"census_days": _census_days_to_array(), "last_census": _census_to_dict(_last_census),
@@ -3201,6 +3332,8 @@ func load_dict(d: Dictionary) -> bool:
 	var backup: Dictionary = {"clock": clock.to_dict(), "settlement": settlement.to_dict(),
 			"tier_state": tier_state.to_dict(), "people": _people_to_dict(),
 			"lifts": _lifts_to_dict(), "facilities": _facilities_to_dict()}
+	if supply != null:
+		supply.load_dict(d["supply_demand"] as Dictionary if d.get("supply_demand") is Dictionary else {})
 	var ok: bool = clock.load_dict(d["clock"]) and settlement.load_dict(d["settlement"]) \
 			and tier_state.load_dict(d["tier_state"]) and _people_load_dict(d["people"]) \
 			and _lifts_load_dict(d["lifts"]) and _facilities_load_dict(d["facilities"])
@@ -3301,11 +3434,14 @@ const _EV_NUMS: Array = ["kind", "person_uid", "trip_id", "floor_index", "x", "w
 
 
 func _ev_to_dict(ev: Ev) -> Dictionary:
-	return {"kind": int(ev.kind), "person_uid": ev.person_uid, "trip_id": ev.trip_id, "label": ev.label,
+	var out: Dictionary = {"kind": int(ev.kind), "person_uid": ev.person_uid, "trip_id": ev.trip_id, "label": ev.label,
 			"floor_index": ev.floor_index, "x": ev.x, "weight": ev.weight, "wait": ev.wait,
 			"minutes": ev.minutes, "at": ev.at, "failed": ev.failed, "complete": ev.complete,
 			"end_home": ev.end_home, "fac_uid": ev.fac_uid, "lift_wait": ev.lift_wait,
 			"ride_stress": ev.ride_stress}
+	if ev.lift_trip:
+		out["lift_trip"] = true
+	return out
 
 
 func _ev_from_dict(d: Variant) -> Ev:
@@ -3336,6 +3472,7 @@ func _ev_from_dict(d: Variant) -> Ev:
 	ev.fac_uid = int(dd["fac_uid"])
 	ev.lift_wait = float(dd["lift_wait"])
 	ev.ride_stress = float(dd["ride_stress"])
+	ev.lift_trip = bool(dd.get("lift_trip", false))
 	return ev
 
 
@@ -3373,6 +3510,8 @@ func _run_to_dict(run: Run, trip: Person.Trip) -> Dictionary:
 			walks.append(w.to_dict())
 		ph = {"t_end": run.ph.t_end, "wait": run.ph.wait, "failed": run.ph.failed, "walks": walks,
 				"lift_wait": run.ph.lift_wait, "ride_stress": run.ph.ride_stress}
+		if run.ph.lift_trip:
+			(ph as Dictionary)["lift_trip"] = true
 	return {"legs": legs, "idx": run.idx, "ph": ph, "t0": run.t0, "complete": run.complete,
 			"end_home": run.end_home, "dest_floor": run.dest_floor, "dest_x": run.dest_x,
 			"est_total": run.est_total, "waiting": run.waiting, "riding": run.riding,
@@ -3411,6 +3550,7 @@ func _run_from_dict(d: Variant, trip: Person.Trip) -> Variant:
 		ph.failed = bool(pd["failed"])
 		ph.lift_wait = float(pd["lift_wait"])
 		ph.ride_stress = float(pd["ride_stress"])
+		ph.lift_trip = bool(pd.get("lift_trip", false))
 		for w: Variant in pd["walks"]:
 			var seg: Person.Seg = Person.Seg.from_dict(w as Dictionary) if w is Dictionary else null
 			if seg == null:

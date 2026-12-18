@@ -99,8 +99,11 @@ func _canon(v: Variant) -> Variant:
 
 func _digest(sim: Simulation) -> String:
 	var d: Dictionary = sim.to_dict()
-	return JSON.stringify(_canon({"people": d["people"], "lifts": d["lifts"], "minute": sim.clock.minute,
-			"ticks_done": _ticks(sim)}), "", true, true)
+	var dig: Dictionary = {"people": d["people"], "lifts": d["lifts"], "minute": sim.clock.minute,
+			"ticks_done": _ticks(sim)}
+	if d.has("supply_demand"):  # fill_s table, only when utilities stage B supply is on and has data
+		dig["supply_demand"] = d["supply_demand"]
+	return JSON.stringify(_canon(dig), "", true, true)
 
 
 func _riders(sim: Simulation) -> Array:

@@ -332,7 +332,8 @@ func _run_session(handled: bool) -> Dictionary:
 	res["violations"] = _violations.duplicate()
 	res["max_majors"] = _max_majors
 	res["funds"] = _model.funds
-	res["feed_size"] = _sim.problem_feed.size()
+	# Shortage pins (supply:*) are not event lines and may legitimately stay open.
+	res["feed_size"] = _sim.problem_feed.size() - _sim.problem_feed.keys_with_prefix("supply:").size()
 	res["log_rows"] = _sim.event_log.rows()
 	return res
 

@@ -27,6 +27,7 @@ func _run() -> Array[int]:
 	var b: Dictionary = BigTower.build(FLOORS, BigTower.catalog_dict(occ.x, occ.y))
 	var cfg: SimConfig = SimConfig.load_from_file("res://assets/data/simulation.json")
 	var sim := Simulation.new(b["model"] as TowerModel, cfg, PrestigeConfig.load_from_file())
+	sim.supply = null  # utilities stage B off (enabled=false path): the golden predates it and must stay identical
 	var steps: int = DAYS * cfg.minutes_per_day - cfg.start_minute_of_day
 	for i: int in steps:
 		sim.step_minute()

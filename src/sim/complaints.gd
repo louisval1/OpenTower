@@ -56,12 +56,31 @@ func want(kind: String) -> String:
 	return String((kinds.get(kind, {}) as Dictionary).get("want", ""))
 
 
+const _ALIASES: Dictionary = {"turned_away": "meals", "long_waits": "lift", "dirty_unservable": "clean",
+		"failed_checkin": "clean"}
+
+
+## Utilities stage B: an old kind whose need is in shortage becomes need.<id>.<short|critical|exposed>; a need
+## state with no old kind adds its key. Old kinds stay for non-need causes. `need_states`: need -> state.
+func _alias_needs(found: Dictionary, need_states: Dictionary) -> void:
+	for old: String in _ALIASES:
+		var need: String = _ALIASES[old]
+		if found.has(old) and need_states.has(need):
+			var strength: float = float(found[old])
+			found.erase(old)
+			found["need.%s.%s" % [need, need_states[need]]] = strength
+	for need: String in need_states:
+		var key: String = "need.%s.%s" % [need, need_states[need]]
+		if kinds.has(key) and not found.has(key) and need_states[need] != "exposed":
+			found[key] = 1.0
+
+
 ## Complaint kinds for one facility state, strongest first (severity, then strength, then name).
 ## `reachable`: public route from the lobby. Flags say what the facility is (snack bar, visit facility,
 ## hotel room, tenant facility). Counters come from last_causes when it is non-empty, else causes().
 ## Old saves lack the newer counter keys: those read as 0. Does not check the grade; the caller does.
 func kinds_for(fs: FacilityState, reachable: bool, snack: bool, visit: bool, hotel: bool, tenants: bool,
-		cfg: SimConfig) -> Array[String]:
+		cfg: SimConfig, need_states: Dictionary = {}) -> Array[String]:
 	var c: Dictionary = fs.last_causes if not fs.last_causes.is_empty() else fs.causes()
 	var found: Dictionary = {}  # kind -> strength
 	var pts_wait: float = cfg.wait_rate * float(c.get("wait_minutes", 0.0))
@@ -102,6 +121,7 @@ func kinds_for(fs: FacilityState, reachable: bool, snack: bool, visit: bool, hot
 	# A route exists but the vacant facility has not filled yet (a vacancy flag from before the route).
 	if tenants and not fs.occupied and fs.vacancy == FacilityState.Vacancy.UNREACHABLE and reachable:
 		found["vacant_unreached"] = 1.0
+	_alias_needs(found, need_states)
 	if found.is_empty():
 		found[GENERAL] = 0.0
 	var out: Array[String] = []
