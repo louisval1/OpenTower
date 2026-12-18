@@ -704,6 +704,7 @@ func _process(delta: float) -> void:
 	# while paused the time is constant, so the tint is frozen.
 	if _day_night != null and sim.clock.time_minutes() != _ambient_minute:
 		_apply_ambient()
+		_update_sky(_ambient_minute)  # per frame, not per minute tick: the sky never trails the clock
 
 
 ## Loads the day/night curve and builds the sky backdrop. A bad data file leaves the flat SKY colour.
@@ -737,9 +738,16 @@ func _glow_occupied(p: TowerModel.Placement) -> Vector2i:
 	return Vector2i(sim.present_count(p.uid), leased)
 
 
-## Sky and clear colour update on quantised steps (5 game minutes or a new 1/32 darkness step).
+## Sky and clear colour update on quantised steps (sky_minute_step game minutes, 1 in the data, or a new
+## 1/32 darkness step). Driven from _process with the smooth clock time, so the sky trails the clock by at
+## most one step at every speed; minute ticks (and loads/jumps) also call it.
 func _on_minute_ticked(_minute: int) -> void:
-	var t := sim.clock.time_minutes()
+	_update_sky(sim.clock.time_minutes())
+	_apply_ambient()
+
+
+## Redraws the sky only when the quantised minute or the quantised darkness changed.
+func _update_sky(t: float) -> void:
 	var q := DayNight.quantize_minute(t, _day_night.sky_minute_step)
 	var sample := _day_night.sample(q)
 	if q != _sky_step_minute or sample.darkness != _sky_step_dark:
@@ -747,7 +755,6 @@ func _on_minute_ticked(_minute: int) -> void:
 		_sky_step_dark = sample.darkness
 		RenderingServer.set_default_clear_color(sample.sky_horizon)
 		_sky.apply(sample, q)
-	_apply_ambient()
 
 
 ## Structure tint from the smooth (unquantised) clock time; skipped jumps snap because it is a pure function.

@@ -18,7 +18,10 @@ extends RefCounted
 ##    "closing-up" lamp for `closing.minutes` (needs `empty_minutes`, tracked by GlowLayer), then dark.
 ##    Cinema also holds a marquee lamp 17:00-23:00 when empty; clinic a steady night-light.
 ##  car park, recycling plant, sky lobby, security, lobby, stairs: steady lamps (always).
-## Fades (15 min) smooth the flicker down to a gentle shimmer; flicker is hash-stepped, never RNG.
+## Day lights: rule `day_level` (default 0) is the level while the darkness gate is closed and people are inside
+##  (staffed workplaces, lobby steady); homes keep 0 so residents' lights stay off by day and switch on as it
+##  gets dark (per-placement threshold, one by one). Result = gate*night + (1 - gate)*day.
+## Fades (6 min) smooth the flicker down to a gentle shimmer; flicker is hash-stepped, never RNG.
 
 const SALT_TH := 0x6C0A01
 const SALT_TINT := 0x6C0A02
@@ -39,7 +42,7 @@ const BED_BASE := 1350.0  ## 22:30
 const BED_SPAN := 150.0  ## to 01:00
 const WAKE_BASE := 330.0  ## 05:30
 const WAKE_SPAN := 60.0
-const MAX_OFF_DELAY := 8.0  ## Game minutes a switch-off waits (scaled by h3).
+const MAX_OFF_DELAY := 3.0  ## Game minutes a switch-off waits (scaled by h3).
 const TINT_NEUTRAL := Color.WHITE
 const TINT_SOFT := Color("#FFD9A0")
 const TINT_DEEP := Color("#FFB066")  ## Used at 90%.
@@ -97,11 +100,16 @@ static func glow_level(uid: int, cell: Vector2i, def_id: String, present: int, m
 	var rule: Dictionary = rules()[def_id] as Dictionary
 	var th: float = threshold(uid, cell, def_id)
 	var gate_dark: float = smoothstep(th, th + TH_WIDTH, darkness)
+	var day_peak: float = clampf(float(rule.get("day_level", 0.0)), 0.0, 1.0)
+	var inside: bool = present > 0
+	# Daylight share (1 - gate_dark): interior lights only while people are inside (always-rooms: steady).
+	var day_part: float = 0.0
+	if day_peak > 0.0 and (inside or str(rule["use"]) == "always"):
+		day_part = (1.0 - gate_dark) * day_peak
 	if gate_dark <= 0.0:
-		return 0.0
+		return day_part
 	var m: int = posmod(minute_of_day, 1440)
 	var peak: float = float(rule["level"])
-	var inside: bool = present > 0
 	match str(rule["use"]):
 		"occupied":
 			if not inside:
@@ -114,7 +122,7 @@ static func glow_level(uid: int, cell: Vector2i, def_id: String, present: int, m
 				peak = 0.0
 			elif is_asleep(hash01(3, uid, cell), m, float(rule.get("bed_shift", 0))):
 				peak = _night_lamp_level(rule, hash01(4, uid, cell), uid, m)
-	return gate_dark * peak
+	return gate_dark * peak + day_part
 
 
 ## Empty "occupied" room: closing-up lamp right after the last person left, else the idle lamp, else dark.
