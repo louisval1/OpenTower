@@ -551,6 +551,8 @@ func _ready() -> void:
 		var boutique_x := cx_lo + catalog.get_def("bistro").width
 		model.place("bistro", Vector2i(bistro_x, 1))
 		model.place("boutique", Vector2i(boutique_x, 1))
+		var snack_x := boutique_x + catalog.get_def("boutique").width
+		model.place("snack_bar", Vector2i(snack_x, 1))
 		for cf in range(1, 3):  # offices elsewhere so the census (visit demand) is not zero
 			var cox := cx_lo
 			while cox <= cx_hi - 8:
@@ -586,6 +588,15 @@ func _ready() -> void:
 		sim.set_speed(0)
 		_camera.set_zoom_index(1)
 		_camera.center_on(Vector2(float((bistro_x + (bw + tw) / 2.0) * TowerGrid.CELL_W), -1.0 * TowerGrid.FLOOR_H))
+		for carg in args:  # --evidence-clerk-focus=snack|bistro|boutique, --evidence-clerk-cell=N (forced clerk cell, e.g. 17)
+			if carg.begins_with("--evidence-clerk-focus="):
+				var fx := {"bistro": 40.0, "boutique": 56.0, "snack": 68.0}  # clerk x of this scenario
+				var fk := carg.substr("--evidence-clerk-focus=".length())
+				if fx.has(fk):
+					_camera.set_zoom_index(2)
+					_camera.center_on(Vector2(float(fx[fk]) * TowerGrid.CELL_W, -1.5 * TowerGrid.FLOOR_H))
+			elif carg.begins_with("--evidence-clerk-cell="):
+				_people_view.debug_clerk_cell = int(carg.substr("--evidence-clerk-cell=".length()))
 		for cqv in sim.people_views():
 			if cqv.role == "clerk" or cqv.role == "visitor":
 				print("[evidence] %s state=%d x=%.1f floor=%.1f" % [cqv.role, cqv.state, cqv.x, cqv.floor_pos])
