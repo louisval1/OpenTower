@@ -1,10 +1,10 @@
 # AR-026: More office, apartment/condo and shop variants
 
-- **Status:** requested (nothing delivered)
+- **Status:** requested (nothing delivered). Pilot `env_office_l4p1_576` was reviewed as too plain, with a pure black bottom strip, and is being redone to the l1p2/l3p2 richness (10-15 props, dark navy slab). The rest of Batch A waits for the redone pilot.
 - **Priority:** takes priority over the batches of AR-023.
 - **Why:** Tsuda's playtest (2026-12-18): offices, apartments (bedrooms) and shops "all look the same". `production/polish/audit-rooms.md` finding 4 (office bays repeat the same desk, chair and monitors). Current counts in `assets/data/room_variants.json`: office 8, apartment 6, condo 4, snack_bar 4, boutique 3, bistro 3. New layouts must differ in **silhouette and furniture placement**, not tint (art bible section 7). Same style as AR-005 and AR-013: glossy 3D, straight-on orthographic cutaway, black cut walls and slabs, 6 px cut-wall edges, palette family of the room type (art bible section 3), floor tone #B88A5A (snack bar tile #CBB9A4), no text or readable signs, one story prop per variant, 10-15 props, walking band rule (art bible section 2: bottom 110 px, at least 65% of width free of floor props taller than 40 px).
 - **Wiring is not part of this request.** Data and code come after delivery, from the anchors reported below. Every sprite needs its glow mask or `tests/unit/tower/room_variants_schema_test.gd` fails. Deliver to `assets/sprites/glossy/rooms/` on branch `codex/glossy-rooms-wave3`.
-- **Batches (report after each, wait for go-ahead):** A (offices), C (shops), then B (apartments and condos, gated, see below). A and C may run in parallel; B must not start before its gate.
+- **Batches (report after each, wait for go-ahead):** A (offices), C (shops), E (clerk sheets, may run alongside C), then B (apartments and condos, gated, see below). A and C may run in parallel; B must not start before its gate.
 - **Pilot rule:** generate one sprite per batch first, look, fix, then continue.
 
 ## Common rules
@@ -15,7 +15,7 @@
   - `seat_anchors`: chair / stool / couch-seat centre x for every seat.
   - `seat_facing`: 1 faces right, -1 faces left, per seat, same order.
   - Offices additionally: `work_spots` (the 2 or more chair anchors a worker uses).
-  - Shops additionally: `staff_stand_x` (behind the counter or till) and `browse_spots` (x positions where a customer can stand to browse or queue).
+  - Shops additionally: `staff_anchors` (px from room left edge, behind the counter or till, same format as `seat_anchors`), optional `staff_facing` (1 right, -1 left), and `browse_spots` (x positions where a customer can stand to browse or queue). Stored in `assets/data/room_variants.json` per variant.
   - Apartments and condos additionally: `bed_x`, `shower_x`, `kitchen_x`, `couch_x` (centre of each required item).
   - Every anchor must sit on a visible prop (no seat spot without a chair or couch under it).
 - **Naming:** `env_<type>_l<layout>p<propset>_<widthpx>.png`; new layouts continue the numbering, never overwrite an existing file.
@@ -64,7 +64,7 @@ Condos read a little more upscale than apartments (feature wall, better lamps, s
 
 ## Batch C: shops, at least 4 new each
 
-Every shop variant has (1) a **clear counter or till with a staff standing position** behind it, visible and free of props, and (2) **customer seating or browsing spots** (stools, tables, display tables, mirrored try-on area) so staff and customers can be added later. Report `staff_stand_x`, `browse_spots` and `seat_anchors`/`seat_facing` per sprite.
+Every shop variant has (1) a **clear counter or till with free floor behind it** for staff, and (2) **customer seating or browsing spots** (stools, tables, display tables, mirrored try-on area). Report per sprite: `staff_anchors` (px from room left edge, behind the counter, same format as `seat_anchors`), optional `staff_facing` (1 right, -1 left), `browse_spots` and `seat_anchors`/`seat_facing`. These are stored in `assets/data/room_variants.json` per variant. Customers use `seat_anchors` or browse spots; staff use `staff_anchors`.
 
 | Type | Files (+ `_glow`) | Size | Layout ideas, one per file |
 |---|---|---|---|
@@ -73,6 +73,10 @@ Every shop variant has (1) a **clear counter or till with a staff standing posit
 | Bistro | `env_bistro_l3p4_1280.png` to `l3p7` | 1280 x 256 | Bar at the left with tables; central open kitchen pass with banquette; bar in the middle with two table groups; window counter, a wine rack and an upright piano nook |
 
 Palette: boutique per `env_boutique_*` siblings, snack bar terracotta and cream with tile floor #CBB9A4, bistro per `env_bistro_*` siblings. Each shop shows different counter shape, shelving, lighting fixture and story prop. Glow masks light shop lamps, pendants and display cases (no signage letters).
+
+## Batch E: shop clerk character sheets
+
+Replaces reuse of the cleaner sprites for shop staff. Two or three distinct clerk characters (apron or uniform, different body, hair and colourway; no text or logos). Same sheet convention as the existing people sheets (AR-018): `assets/sprites/glossy/people/<character>_anim_sheet_96x128.png`, cells of 96 x 128, same scale, 124 px baseline, lighting and outline as the existing people, facing right, transparent background, no cell clipped. Required poses per character: **idle behind the counter** (2 frames, standing, slow breath, hands resting or tidying) and **serve** (2 to 4 frames, handing over goods or ringing up the till). The sheet may also include a short walk cycle (AR-018 frames 0-7 layout) so clerks can enter and leave. The figure stands at counter height, with no counter drawn. Report the cell index of each pose in the delivery note. Pilot one character first, then wait for go-ahead.
 
 ## Acceptance (art direction)
 
