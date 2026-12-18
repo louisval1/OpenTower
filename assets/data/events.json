@@ -5,14 +5,14 @@
    "hash_slots": {"roll": 11, "target": 12, "response": 13, "schedule": 14, "capsule": 15}, "log_capacity": 200},
  "events": {
   "fire": {"class": "major", "min_tier": 2, "min_quarter": 0, "rate_q": 0.08, "cooldown_days": 6, "ignition_window": [360, 1080], "spread_min": 30, "burn_destroy_min": 180, "security_try_min": 10, "security_floor_slope": 0.04, "security_p_min": 0.2,
-    "brigade_cost": 20000, "brigade_arrival_min": 30, "max_burning": 4, "repair_pct": 0.05, "repair_closed_min": 240, "evac_stress": 15, "evac_floor_min": 0.125},
+    "brigade_cost": 20000, "brigade_arrival_min": 30, "max_burning": 4, "repair_pct": 0.05, "repair_closed_min": 240, "evac_stress": 15, "evac_floor_min": 2.4},
   "security_scare": {"class": "major", "min_tier": 2, "min_quarter": 0, "rate_q": 0.06, "cooldown_days": 6, "deadline_min": 120, "post_range": 20, "search_base_min": 30, "search_per_floor_min": 4.5, "police_cost": 5000, "police_arrival_min": 60,
     "evac_radius_floors": 1, "evac_ordered_loss_mult": 0.6, "evac_forced_loss_mult": 1.0, "loss_quarter_frac": 0.25, "evac_closed_min": 180, "evac_stress_ordered": 10, "evac_stress_forced": 20, "loss_cap": 150000},
   "power_cut": {"class": "major", "min_tier": 3, "min_quarter": 0, "rate_q": 0.03, "cooldown_days": 12, "warning_min": 30, "outage_min": 60, "generator_cost": 8000, "generator_arrival_min": 20, "handled_max_min": 30,
     "unmitigated_loss_day_frac": 0.25, "plant_fuel_cost": 1500, "escalator_climb_min_floor": 3.0, "escalator_capacity": 6, "dim_factor": 0.35},
   "pests": {"class": "minor", "min_tier": 2, "spawn_p": 0.15, "dirty_age_min": 1440, "max_spawn_per_day": 2, "spread_p": 0.5, "max_infested_total": 12, "apartment_notice_days": 3, "exterminate_min": 60,
     "exterminator_cost": 4000, "pest_guest_stress": 25, "pest_nearby_stress": 4, "lost_nights_handled": 4, "nearby_floors": 1, "nearby_cells": 12, "apartment_ids": ["apartment", "condo"]},
-  "critic": {"class": "minor", "min_tier": 3, "delay_days": [1, 3], "arrival_minute": 600, "stay_min": 120, "pass_score": 60, "retry_quarters": 2, "trip_free_min": 4, "trip_penalty": 6, "clean_penalty": 25,
+  "critic": {"class": "minor", "min_tier": 3, "delay_days": [1, 3], "arrival_minute": 600, "stay_min": 120, "pass_score": 60, "retry_quarters": 2, "trip_free_min": 77, "trip_penalty": 6, "clean_penalty": 25,
     "neighbour_penalty": 15, "neighbour_floors": 2, "rush_clean_cost": 2000, "quiet_days_before": 1, "gate_tier": 4, "required_ids": ["clinic", "recycling_plant"]},
   "time_capsule": {"class": "minor", "triggers": ["basement_first_built"], "p": 0.02, "pity_floor": 4, "bonus": 20000, "max": 3, "milestone_floors": [20, 40]}},
  "feed": {"capacity": 50, "snooze_game_hours": 24, "resolved_strike_s": 3, "severity": {"fire": 3, "security_scare": 3, "power_cut": 3, "pests": 2, "critic": 2, "time_capsule": 1}}}

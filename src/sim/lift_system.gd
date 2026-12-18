@@ -46,7 +46,22 @@ func _init(p_model: TowerModel, p_config: SimConfig) -> void:
 	for b: LiftConfig.Block in cfg.blocks:
 		if not model.lift_block_ids.has(b.id):
 			model.lift_block_ids.append(b.id)
+	_init_depart_override()
 	sync()
+
+
+## Pace-active lift editor override limits (two-clock-pace R5): min = boarding one rider + 1 tick, max 2 screen s.
+func _init_depart_override() -> void:
+	if not (config.pace_active and config.pace_g > 0.0) or cfg.step_seconds <= 0:
+		model.depart_pace_g = 0.0
+		return
+	var board_ticks: int = ceili(cfg.board_seconds / float(cfg.step_seconds) - 0.0001)
+	var min_s: int = (board_ticks + 1) * cfg.step_seconds
+	var g: float = config.pace_g
+	var min_screen: float = ceilf(float(min_s) / g / TowerModel.DEPART_PACE_STEP_S - 0.001) * TowerModel.DEPART_PACE_STEP_S
+	model.depart_pace_g = g
+	model.depart_pace_min_s = roundi(min_screen * g)
+	model.depart_pace_max_s = roundi(TowerModel.DEPART_PACE_MAX_SCREEN_S * g)
 
 
 ## Replaces the closed-floor set (the Simulation owns it) and re-syncs the stops on the next sync().

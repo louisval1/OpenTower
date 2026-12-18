@@ -214,8 +214,14 @@ func _refresh() -> void:
 	_car_hint.text = tr("Each added car costs %s; removing refunds %s.") % [
 			HudFormat.money(fs.car_cost), HudFormat.money(floori(fs.car_cost * _model.catalog.refund_ratio))]
 	var g: float = _screen_g()
-	_depart.max_value = float(TowerModel.SHAFT_DEPART_MAX_S) / g  # the shaft stores game s; the editor shows screen s
-	_depart.step = float(TowerModel.SHAFT_DEPART_STEP_S) / g
+	if _model.depart_pace_g > 0.0:  # pace active: screen seconds, 0.1 s steps, min = board one rider + 1 tick
+		_depart.min_value = _model.depart_pace_min_screen_s()
+		_depart.max_value = TowerModel.DEPART_PACE_MAX_SCREEN_S
+		_depart.step = TowerModel.DEPART_PACE_STEP_S
+	else:  # legacy: the shaft stores game s; the editor shows game s / g
+		_depart.min_value = 0.0
+		_depart.max_value = float(TowerModel.SHAFT_DEPART_MAX_S) / g
+		_depart.step = float(TowerModel.SHAFT_DEPART_STEP_S) / g
 	_depart.set_value_no_signal(float(cfg.get("depart_wait_s", 0)) / g)
 	_depart.tooltip_text = HudFormat.depart_text(float(cfg.get("depart_wait_s", 0)) / g)
 	var stops: Array[int] = _stops(cfg)
@@ -310,6 +316,13 @@ func _on_cars(value: float) -> void:
 
 func _on_depart(value: float) -> void:
 	if _syncing or _uid < 0:
+		return
+	if _model.depart_pace_g > 0.0:
+		var rs: TowerModel.Result = _model.set_shaft_depart_wait_screen(_uid,
+				roundf(value / TowerModel.DEPART_PACE_STEP_S) * TowerModel.DEPART_PACE_STEP_S)
+		_say(rs)
+		if rs != TowerModel.Result.OK:
+			_refresh()
 		return
 	var step: int = TowerModel.SHAFT_DEPART_STEP_S  # the spinner is in screen s; the shaft stores game s in model steps
 	var game_s: int = clampi(roundi(value * _screen_g() / float(step)) * step, 0, TowerModel.SHAFT_DEPART_MAX_S)

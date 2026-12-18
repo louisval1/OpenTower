@@ -182,7 +182,7 @@ func test_evacuation_stress_is_added_once_per_person() -> void:
 
 func test_evac_walk_is_analytic_walk_plus_stairs() -> void:
 	var cfg: EventConfig = EventConfig.load_default()
-	assert_float(FireEvent.evac_minutes(cfg, SimFixtures.make_config(), 10.0, 4)).is_equal_approx(10.5, 0.001)
+	assert_float(FireEvent.evac_minutes(cfg, SimFixtures.make_config(), 10.0, 4)).is_equal_approx(19.6, 0.001)  # 10 / walk 1.0 + 2.4 x 4 (evac_floor_min x k)
 
 
 func test_fire_state_round_trips_mid_fire() -> void:
