@@ -191,7 +191,7 @@ func _ready() -> void:
 			_camera.set_zoom_index(1)
 			_camera.center_on(Vector2(lcx, 0.16 * TowerGrid.FLOOR_H))
 		print("[evidence] lobby run, %d lobby cells" % _count_structure("lobby"))
-	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-anim") and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices") and not args.has("--evidence-wave3") and not args.has("--evidence-details") and not args.has("--evidence-details-food") and not args.has("--evidence-food") and not args.has("--evidence-home") and not args.has("--evidence-sleep") and not args.has("--evidence-zones"):
+	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-anim") and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices") and not args.has("--evidence-wave3") and not args.has("--evidence-shops") and not args.has("--evidence-details") and not args.has("--evidence-details-food") and not args.has("--evidence-food") and not args.has("--evidence-home") and not args.has("--evidence-sleep") and not args.has("--evidence-zones"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_fast_forward_to_rush(_evidence_daynight_minute(args))
@@ -531,6 +531,16 @@ func _ready() -> void:
 			_fast_forward_to_rush(_evidence_daynight_minute(args))
 		_camera.set_zoom_index(1)
 		_camera.center_on(Vector2(float((catalog.start_lobby_x + 14) * TowerGrid.CELL_W), -2.5 * TowerGrid.FLOOR_H))
+	elif args.has("--evidence-shops"):
+		# Wave 3 shops: floors 1-2 boutiques 3-6, 3-4 snack bars 4-7, 5-6 bistros 3-6 (two per floor); time from --evidence-daynight.
+		_camera.edge_scroll_enabled = false
+		_build_evidence_shops_tower()
+		sim.set_speed(0)
+		if _evidence_daynight_minute(args) >= 0:
+			_fast_forward_to_rush(_evidence_daynight_minute(args))
+		_camera.set_zoom_index(0)
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + 28) * TowerGrid.CELL_W), -3.5 * TowerGrid.FLOOR_H))
+		print("[evidence] shops, %s" % sim.clock.time_text())
 	elif args.has("--evidence-wave3"):
 		# Wave 3 art: the six new offices on floors 1-2, stairs and escalator variants (0-2) on floors 3-5.
 		_camera.edge_scroll_enabled = false
@@ -1272,6 +1282,33 @@ func _build_evidence_wave3_tower() -> void:
 		var ec := Vector2i(x_lo + 18 + i * 6, 3)
 		if model.place("escalator", ec) == TowerModel.Result.OK:
 			model.placement_at(ec).variant = i
+	model.funds = saved_funds
+	model.funds_changed.emit(model.funds)
+
+
+## Evidence tower for the wave 3 shops (tier 3 forced): the new variants only, forced by index, packed left to right.
+func _build_evidence_shops_tower() -> void:
+	sim.tier_state.current = 3
+	model.tier = 3
+	var saved_funds := model.funds
+	model.funds = saved_funds * 1000
+	var x_lo := catalog.start_lobby_x
+	for f in range(1, 7):
+		var cells: Array[Vector2i] = []
+		for x in range(x_lo, x_lo + 56):
+			cells.append(Vector2i(x, f))
+		model.place_many("floor", cells)
+	for f in range(0, 6):
+		model.place("stairs", Vector2i(x_lo + (0 if f % 2 == 0 else 6), f))
+	var plans: Array = [["boutique", 3, 2], ["boutique", 5, 2], ["snack_bar", 4, 2], ["snack_bar", 6, 2], ["bistro", 3, 2], ["bistro", 5, 2]]
+	for f in range(1, 7):
+		var plan: Array = plans[f - 1]
+		var x := x_lo + 12
+		for k in int(plan[2]):
+			var cell := Vector2i(x, f)
+			if model.place(str(plan[0]), cell) == TowerModel.Result.OK:
+				model.placement_at(cell).variant = int(plan[1]) + k
+				x += catalog.get_def(str(plan[0])).width
 	model.funds = saved_funds
 	model.funds_changed.emit(model.funds)
 
