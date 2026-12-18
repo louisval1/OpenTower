@@ -132,13 +132,13 @@ func check_place(def_id: String, cell: Vector2i, ignore_uid: int = 0) -> Result:
 	var h: int = 1 if def.is_structure() else def.floors_tall
 	var cost: int = cost_at(def, cell.y)
 	var nb: Dictionary = {}
-	if def.is_shaft():
+	if def.is_vertical_run():  # lifts and the Utility Shaft share placement, pricing and merging
 		nb = _shaft_neighbors(def_id, cell)
 		var total: int = 1 + _shaft_floors(nb["below"]) + _shaft_floors(nb["above"])
 		if total > def.floors_max:
 			return Result.TOO_TALL
-		if nb["below"] == null and nb["above"] == null:
-			cost += FacilitySim.from_def(def).car_cost
+		if def.is_shaft() and nb["below"] == null and nb["above"] == null:
+			cost += FacilitySim.from_def(def).car_cost  # a lift's first segment buys its car
 	var bottom: int = footprint_bottom(def, cell)
 	if cell.x < 0 or cell.x + w > TowerGrid.LOT_CELLS or bottom < lowest_build_floor() \
 			or bottom + h - 1 > TowerGrid.MAX_FLOOR:
@@ -476,6 +476,9 @@ func destroy_placement(uid: int) -> bool:
 	var p: Placement = _placements.get(uid, null) as Placement
 	if p == null or not p.config.is_empty():
 		return false
+	var dp: FacilityDef = catalog.get_def(p.def_id)
+	if dp != null and dp.is_utility_shaft():
+		return false  # like lifts, a fire does not take the shaft
 	_remove_placement(p)
 	_undo_stack.clear()
 	version += 1
@@ -771,6 +774,9 @@ func _new_entry() -> Dictionary:
 
 func _apply_place(def_id: String, cell: Vector2i, entry: Dictionary) -> void:
 	var def: FacilityDef = catalog.get_def(def_id)
+	if def.is_utility_shaft():
+		_apply_utility_segment(def, cell, entry)
+		return
 	if def.is_shaft():
 		_apply_shaft_segment(def, cell, entry)
 		return
@@ -866,6 +872,41 @@ func _snapshot(entry: Dictionary, p: Placement) -> void:
 			return
 	(entry["before"] as Array).append({"uid": p.uid, "def_id": p.def_id, "cell": p.cell, "width": p.width,
 			"floors_tall": p.floors_tall, "config": p.config.duplicate(true)})
+
+
+## One Utility Shaft segment (ADR-0001): priced per floor, merged with same-column neighbours into one
+## placement. No cars, stops or config: `config` stays empty so `shaft()` / `shaft_at()` and every lift
+## consumer ignore it.
+func _apply_utility_segment(def: FacilityDef, cell: Vector2i, entry: Dictionary) -> void:
+	var nb: Dictionary = _shaft_neighbors(def.id, cell)
+	var below: Placement = nb["below"] as Placement
+	var above: Placement = nb["above"] as Placement
+	var spent: int = cost_at(def, cell.y)
+	_spend(spent)
+	_note_basement(cell.y)
+	entry["spent"] = int(entry["spent"]) + spent
+	if below == null and above == null:
+		var p := Placement.new()
+		p.uid = _next_uid
+		_next_uid += 1
+		p.def_id = def.id
+		p.cell = cell
+		p.width = def.width
+		p.floors_tall = 1
+		_insert_placement(p)
+		(entry["uids"] as Array[int]).append(p.uid)
+		return
+	var target: Placement = below if below != null else above
+	_snapshot(entry, target)
+	var floors: int = target.floors_tall + 1
+	if above != null and below != null:
+		_snapshot(entry, above)
+		floors += above.floors_tall
+		_remove_placement(above)
+	if below == null:
+		target.cell = cell
+	target.floors_tall = floors
+	_insert_placement(target)
 
 
 func _apply_shaft_segment(def: FacilityDef, cell: Vector2i, entry: Dictionary) -> void:
@@ -966,7 +1007,10 @@ func _remove_placement(p: Placement) -> void:
 func _bulldoze_raw(cell: Vector2i) -> Result:
 	var p: Placement = placement_at(cell)
 	if p != null:
-		if p.config.is_empty():
+		var bd: FacilityDef = catalog.get_def(p.def_id)
+		if bd != null and bd.is_utility_shaft():
+			_bulldoze_utility_segment(p, cell.y)
+		elif p.config.is_empty():
 			_refund(refund_for_placement(p))
 			_remove_placement(p)
 		else:
@@ -994,6 +1038,8 @@ func shaft_cost(def: FacilityDef, floors: int, cars: int) -> int:
 ## Money returned when a placement is bulldozed (shafts include their cars).
 func refund_for_placement(p: Placement) -> int:
 	var def: FacilityDef = catalog.get_def(p.def_id)
+	if def != null and def.is_utility_shaft():
+		return floori(shaft_cost(def, p.floors_tall, 0) * catalog.refund_ratio)
 	if def != null and def.is_shaft():
 		return floori(shaft_cost(def, p.floors_tall, int(p.config.get("cars", 1))) * catalog.refund_ratio)
 	return catalog.refund_for(def)
@@ -1196,6 +1242,33 @@ func _bulldoze_segment(p: Placement, f: int) -> void:
 		stops.sort()
 		cfg["stops"] = stops
 		q.config = cfg
+		_insert_placement(q)
+
+
+## Removes the Utility Shaft segment on floor `f`; a middle segment splits the run in two. Refunds one floor.
+func _bulldoze_utility_segment(p: Placement, f: int) -> void:
+	var def: FacilityDef = catalog.get_def(p.def_id)
+	var lo: int = p.cell.y
+	var hi: int = lo + p.floors_tall - 1
+	_refund(floori(def.cost * catalog.refund_ratio))
+	_remove_placement(p)
+	if lo == hi:
+		return
+	var ranges: Array[Vector2i] = []
+	if f > lo:
+		ranges.append(Vector2i(lo, f - 1))
+	if f < hi:
+		ranges.append(Vector2i(f + 1, hi))
+	for i: int in range(ranges.size()):
+		var q: Placement = p
+		if i == 1:
+			q = Placement.new()
+			q.uid = _next_uid
+			_next_uid += 1
+			q.def_id = p.def_id
+			q.width = p.width
+		q.cell = Vector2i(p.cell.x, ranges[i].x)
+		q.floors_tall = ranges[i].y - ranges[i].x + 1
 		_insert_placement(q)
 
 
