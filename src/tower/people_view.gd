@@ -213,6 +213,8 @@ var _home2_sheets: Dictionary = {}  ## sheet index -> home2 Texture2D (or null w
 var _bath_sheets: Dictionary = {}  ## sheet index -> bath Texture2D (or null when absent)
 var _rhythm := PackedFloat32Array()  ## scratch [minutes per day, bed, wake, offset, midday] for the zone rhythm
 var _home_out := PackedFloat64Array()  ## scratch for home_life
+var _home_arrive: Dictionary = {}  ## uid -> game minute (absolute) the resident was last seen arriving home (late-evening shrink)
+var _was_away: Dictionary = {}  ## uid -> true when last drawn outside the home room; the next home draw is an arrival
 var _sleep_lift: Dictionary = {}  ## uid -> mattress lift px of the bed the resident sleeps in (room_variants.json "bed_lift")
 var _sleep_out := PackedFloat64Array()  ## scratch for sleep_life
 var _sleep_sheets: Dictionary = {}  ## sheet index -> sleep Texture2D (or null when absent)
@@ -239,6 +241,7 @@ var _stand := PackedByteArray()  ## scratch: per row 1 = overflow person standin
 var _serve_start: Dictionary = {}  ## room uid -> real seconds when a visitor last arrived (clerk serve trigger)
 var _room_visitors: Dictionary = {}  ## room uid -> {visitor uid: true} seen last frame
 var _serve_primed := false
+var debug_log_serves := false  ## evidence only: print when a serve is triggered
 var _clerk_rank: Dictionary = {}  ## scratch: room uid -> clerks placed so far this draw
 var _seat_rank: Dictionary = {}  ## scratch: person uid -> rank among seated people of its room (cleared per draw)
 var _sheet_of := PackedInt32Array()  ## scratch: sheet index per row (reused)
@@ -605,6 +608,16 @@ static func home_segment_act(uid: int, k: int) -> int:
 ## A wave-2 activity without a home2 sheet, or in a room it does not suit, becomes a wave-1 activity (TEA..STRETCH).
 static func home_effective_act(uid: int, k: int, anchors: PackedFloat32Array, household: bool = true,
 		has_home2: bool = false) -> int:
+	var res := _home_effective_act_raw(uid, k, anchors, household, has_home2)
+	if not household and (res == HomeAct.STRETCH or res == HomeAct.YOGA or res == HomeAct.TOWEL \
+			or res == HomeAct.FACE or res == HomeAct.TEETH):
+		# Hotel rule: no towel/face/teeth away from the shower zone (those come only from the chain) and no stretch/yoga.
+		return HomeAct.REST_SIT if not anchors.is_empty() else HomeAct.IDLE
+	return res
+
+
+static func _home_effective_act_raw(uid: int, k: int, anchors: PackedFloat32Array, household: bool,
+		has_home2: bool) -> int:
 	var act := home_segment_act(uid, k)
 	if act == HomeAct.REST_SIT and anchors.is_empty():
 		return HomeAct.IDLE
@@ -1279,6 +1292,14 @@ func _sleep_sheet(index: int) -> Texture2D:
 	return _sleep_sheets[index] as Texture2D
 
 
+## Game minute the resident `uid` arrived home (seen away, then at home), -1 when never seen arriving. View-side, O(1).
+func _note_home_arrival(uid: int, clock_min: float) -> float:
+	if _was_away.has(uid):
+		_home_arrive[uid] = clock_min
+		_was_away.erase(uid)
+	return float(_home_arrive.get(uid, -1.0))
+
+
 func _home_sheet(index: int) -> Texture2D:
 	if not _home_sheets.has(index):
 		var path := home_path_for(sheet_path_for_index(index))
@@ -1779,6 +1800,18 @@ func _clerk_cell_for(ro: int, base_cell: int) -> int:
 	return clerk_cell(base_cell < A_IDLE_FIRST or cpl == null, base_cell, now, age, int(_rows[ro + 5]))
 
 
+## Visitor uids in `cur` that are not in `prev` (view only). Nothing counts as new before `primed` (first frame).
+## A room absent last frame has an empty `prev`, so the first visitor into an empty shop is new.
+static func new_arrivals(prev: Dictionary, cur: Dictionary, primed: bool) -> Array:
+	var out: Array = []
+	if not primed:
+		return out
+	for vuid in cur:
+		if not prev.has(vuid):
+			out.append(vuid)
+	return out
+
+
 ## Records, per room, when a visitor row newly appeared (USING in a room that has a clerk sheet shop type): the serve trigger.
 func _update_serves(n: int) -> void:
 	if sim.model == null:
@@ -1797,11 +1830,10 @@ func _update_serves(n: int) -> void:
 			cur[pl.uid] = {}
 		cur[pl.uid][int(_rows[ro + 5])] = true
 	for room in cur:
-		var prev: Dictionary = _room_visitors.get(room, {})
-		if _room_visitors.has(room) or not _serve_primed:
-			for vuid in cur[room]:
-				if not prev.has(vuid) and _serve_primed:
-					_serve_start[room] = now
+		if not new_arrivals(_room_visitors.get(room, {}), cur[room], _serve_primed).is_empty():
+			_serve_start[room] = now
+			if debug_log_serves:
+				print("[serve] room %d serve start at %.2f" % [room, now])
 	_room_visitors = cur
 	_serve_primed = true
 
