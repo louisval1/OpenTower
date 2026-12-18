@@ -194,9 +194,11 @@ func _run_session(handled: bool) -> Dictionary:
 		_step(241)
 		res["fire_closed_after_repair"] = _sim.closed_floor_list()
 	else:
-		_step(177)  # minute 178 after ignition
-		res["fire_destroyed_before_180"] = fire.destroyed
-		res["fire_origin_alive_before_180"] = _model.placement(origin) != null
+		var burn_min: int = cfg.ev_int("fire", "burn_destroy_min")  # data-driven (was 180)
+		res["burn_min"] = burn_min
+		_step(burn_min - 3)  # minute burn_min - 2 after ignition
+		res["fire_destroyed_before_burn"] = fire.destroyed
+		res["fire_origin_alive_before_burn"] = _model.placement(origin) != null
 		res["fire_feed_mid"] = _feed_has(fire)
 		res["fire_burning_mid"] = fire.burning.size()
 		res["fire_closed_mid"] = _sim.closed_floor_list()
@@ -375,11 +377,11 @@ func test_six_events_handled_versus_lost_in_two_worlds() -> void:
 	assert_int(int(h["fire_costs"])).is_equal(hf.scorched.size() * 900)  # 5 % of 18,000 per scorched survivor
 	assert_int(hf.scorched.size()).is_greater(0)
 	var lf: FireEvent = l["fire"]
-	assert_int(int(l["fire_destroyed_before_180"])).is_equal(0)
-	assert_bool(l["fire_origin_alive_before_180"]).is_true()
+	assert_int(int(l["fire_destroyed_before_burn"])).is_equal(0)
+	assert_bool(l["fire_origin_alive_before_burn"]).is_true()
 	assert_bool(l["fire_feed_mid"]).is_true()
 	assert_int(int(l["fire_burning_mid"])).is_equal(3)
-	assert_int(int(l["fire_first_destroy_at"])).is_between(180, 181)
+	assert_int(int(l["fire_first_destroy_at"])).is_between(int(l["burn_min"]), int(l["burn_min"]) + 1)
 	assert_bool(l["fire_origin_alive_after"]).is_false()
 	assert_int(int(l["fire_ignited"])).is_equal(3)
 	assert_str(lf.outcome).is_equal(EventRecord.LOST)

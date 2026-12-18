@@ -15,7 +15,9 @@ const MEASURE_MINUTES: int = 1440
 const CI_SLACK: float = 3.0
 ## Upper bound on warm-up days spent waiting for the route cache to fill (the loop stops earlier once a whole
 ## day runs no cold plan). Day 0 has no trips, so the cache fills over the following days.
-const MAX_WARM_DAYS: int = 8
+## Raised 8 -> 12 for the slower pace (f=1.5): longer trips spread the first plans over more days, measured cold plans per
+## day 1540, 606, 1001, 335, 171, 67, 44, 24 (warm on day 8 of 8, no headroom). The loop still stops at the first warm day.
+const MAX_WARM_DAYS: int = 12
 ## The route cache is keyed by (from, to) pair, and visit/shop destinations are random, so the cold-plan count
 ## per day decays geometrically (2741, 481, 203, 160, 72, 39, 30, 13 ...) and never reaches exactly zero in a
 ## bounded run. The cache counts as warm once a whole day runs fewer cold plans than this share of the people.
@@ -29,6 +31,8 @@ static var _steps: Array[float] = []
 static var _bad: int = 0
 static var _max_cold_per_minute: int = 0
 static var _warm_days: int = 0
+static var _warmed: bool = false  ## True when the warm criterion was met (a break), not merely the day cap reached
+static var _cold_by_day: Array[int] = []
 
 
 func before() -> void:
@@ -58,7 +62,9 @@ func before() -> void:
 			_sim.step_minute()
 			_max_cold_per_minute = maxi(_max_cold_per_minute, _sim.planner.cold_plan_count - before_min)
 		_warm_days = d + 1
+		_cold_by_day.append(_sim.planner.cold_plan_count - plans_before)
 		if float(_sim.planner.cold_plan_count - plans_before) < WARM_COLD_SHARE * float(_sim.population()):
+			_warmed = true
 			break
 	for j: int in range(MEASURE_MINUTES):
 		var c0: int = _sim.planner.cold_plan_count
@@ -117,10 +123,11 @@ func test_cold_route_plans_per_minute_stay_within_cap() -> void:
 	## The cold-day burst excluded from the timing above is bounded: no step (warm-up or measured) runs more
 	## cold RoutePlanner.plan calls than max_cold_plans_per_minute.
 	var cap: int = _sim.config.max_cold_plans_per_minute
+	print("SCALE_BENCH cold_by_day=", _cold_by_day, " people=", _sim.population())
 	print("SCALE_BENCH warm_days=%d max_cold_plans_in_a_minute=%d cap=%d" % [_warm_days, _max_cold_per_minute, cap])
 	assert_int(cap).is_greater(0)
 	assert_int(_max_cold_per_minute).is_less_equal(cap)
-	assert_int(_warm_days).is_less(MAX_WARM_DAYS)  # cache actually warmed before measuring
+	assert_bool(_warmed).is_true()  # cache actually warmed (criterion met within MAX_WARM_DAYS) before measuring
 
 
 func test_culled_rows_are_a_subset_of_the_whole_tower() -> void:
