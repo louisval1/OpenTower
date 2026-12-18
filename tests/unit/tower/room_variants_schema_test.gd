@@ -217,6 +217,9 @@ func test_shop_seat_lists_cover_every_variant_with_matching_facings() -> void:
 	assert_array(problems).is_empty()
 
 
+const WAVE3_LATER := {"snack_bar": 1, "bistro": 1}
+
+
 func test_wave3_shop_variants_are_appended_with_day_and_glow_and_no_dirty_twin() -> void:
 	var variants: Dictionary = _data.get("variants", {}) as Dictionary
 	var expect: Dictionary = {
@@ -226,15 +229,17 @@ func test_wave3_shop_variants_are_appended_with_day_and_glow_and_no_dirty_twin()
 	for id: String in expect:
 		var names: Array = variants[id] as Array
 		var w: int = int(WAVE3_SHOPS[id])
-		var base_count: int = names.size() - 4
+		var base_count: int = names.size() - 4 - int(WAVE3_LATER.get(id, 0))  # AR-027 appends one later variant
 		for k: int in 4:
 			assert_str(str(names[base_count + k])).is_equal((expect[id] as Array)[k])
 			assert_bool(_files.has("%s_%d.png" % [names[base_count + k], w])).is_true()
 			assert_bool(_files.has("%s_%d_glow.png" % [names[base_count + k], w])).is_true()
 		assert_bool((_data.get("dirty_infix", {}) as Dictionary).has(id)).is_false()
 	assert_int((variants["boutique"] as Array).size()).is_equal(7)
-	assert_int((variants["snack_bar"] as Array).size()).is_equal(8)
-	assert_int((variants["bistro"] as Array).size()).is_equal(7)
+	assert_int((variants["snack_bar"] as Array).size()).is_equal(9)
+	assert_int((variants["bistro"] as Array).size()).is_equal(8)
+	assert_str(str((variants["snack_bar"] as Array)[8])).is_equal("env_snackbar_l3p5")
+	assert_str(str((variants["bistro"] as Array)[7])).is_equal("env_bistro_l3p8")
 
 
 func test_loader_staff_and_browse_accessors() -> void:
