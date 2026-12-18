@@ -389,7 +389,8 @@ func _ready() -> void:
 		_build_evidence_hotel_tower()
 		_fast_forward_to_hotel_evening()
 		var gguard := sim.config.minutes_per_day * 3
-		while sim.clock.minute_of_day() != 1290 and gguard > 0:
+		var gtarget := _evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 1290  # --evidence-daynight=HH:MM overrides 21:30
+		while sim.clock.minute_of_day() != gtarget and gguard > 0:
 			sim.step_minute()
 			gguard -= 1
 		var gx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
@@ -1032,7 +1033,7 @@ func _setup_day_night() -> void:
 	_glow = GlowLayer.new()
 	_glow.name = "GlowLayer"
 	_view.get_parent().add_child(_glow)  # sibling after TowerView: not tinted by the structure modulate
-	_glow.setup(model, _day_night, _camera, func() -> float: return sim.clock.time_minutes(), _glow_occupied, func(p: TowerModel.Placement) -> PackedInt32Array: return sim.residents_of(p.uid))
+	_glow.setup(model, _day_night, _camera, func() -> float: return sim.clock.time_minutes(), _glow_occupied, func(p: TowerModel.Placement) -> PackedInt32Array: return sim.guests_of(p.uid) if p.def_id.begins_with("hotel_") else sim.residents_of(p.uid))
 	sim.minute_ticked.connect(_on_minute_ticked)
 	_on_minute_ticked(sim.clock.minute)
 
@@ -1050,7 +1051,8 @@ func _setup_details() -> void:
 				return 99 if OS.get_cmdline_user_args().has("--evidence-details") or OS.get_cmdline_user_args().has("--evidence-details-food") or OS.get_cmdline_user_args().has("--evidence-tv") else sim.present_count(p.uid),
 			# Evidence only: screen content follows game minutes so a 10:10 and a 14:40 capture differ.
 			(func() -> float: return sim.clock.time_minutes() * 1.7) if OS.get_cmdline_user_args().has("--evidence-details") or OS.get_cmdline_user_args().has("--evidence-details-food") else Callable(),
-			(func() -> float: return _day_night.sample(sim.clock.time_minutes()).darkness) if _day_night != null else Callable())
+			(func() -> float: return _day_night.sample(sim.clock.time_minutes()).darkness) if _day_night != null else Callable(),
+			func(p: TowerModel.Placement) -> PackedInt32Array: return sim.guests_of(p.uid) if p.def_id.begins_with("hotel_") else sim.residents_of(p.uid))
 	_detail_layer.set_details_enabled(bool(settings.get_value("room_details")))
 	settings.changed.connect(func(key: String, _v: Variant) -> void:
 		if key == "room_details":
