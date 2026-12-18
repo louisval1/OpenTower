@@ -81,8 +81,15 @@ func test_compact_top_bar_fits_phone_width() -> void:
 	hud._apply_compact_top_bar(true)
 	hud._set_report_buttons_compact(true)
 	hud._set_top_squeeze(3)  # real overflow: population and tier plate drop (menu and clock stay)
+	hud._center_speed_cluster()  # drop the centring pad left by the single-row (landscape touch) fit
 	assert_bool(hud._compact).is_true()
 	assert_bool(hud._clock_label.visible).is_true()
 	assert_bool(hud._pop_plate.visible).is_false()
 	assert_bool(hud._tier_plate.visible).is_false()
 	assert_float(hud._top_row.get_combined_minimum_size().x).is_less(800.0)  # menu + short clock + 4 speeds + funds; a 412 px phone overflows and the centre drifts
+
+
+func test_landscape_touch_uses_single_row_not_phone_bar() -> void:
+	assert_bool(LayoutMetrics.is_compact(Vector2(1024, 600), true)).is_false()
+	assert_bool(LayoutMetrics.is_compact(Vector2(1180, 820), true)).is_false()
+	assert_bool(LayoutMetrics.is_compact(Vector2(800, 1280), true)).is_true()

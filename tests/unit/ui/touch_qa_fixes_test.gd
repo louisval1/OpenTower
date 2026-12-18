@@ -96,6 +96,22 @@ func test_centre_cluster_on_midline_touch_sizes() -> void:
 		await get_tree().process_frame
 
 
+func test_landscape_tablet_keeps_single_slim_row_without_overflow() -> void:
+	for sz: Vector2 in [Vector2(1024, 600), Vector2(1180, 820)]:
+		var built := _build(sz)
+		var hud: Hud = built[0]
+		await _settle()
+		assert_bool(hud._compact).override_failure_message("%s: must not use the compact bar" % sz).is_false()
+		assert_bool(hud._top_row2.visible).is_false()
+		assert_bool(hud._menu_button.is_visible_in_tree()).is_true()
+		assert_bool(hud._clock_label.is_visible_in_tree()).is_true()
+		var vw := hud.get_viewport().get_visible_rect().size.x
+		assert_float(hud._top_row.get_combined_minimum_size().x).override_failure_message("%s: overflow" % sz).is_less_equal(vw)
+		assert_float(hud._top_bar.get_global_rect().end.x).is_less_equal(vw + 0.5)
+		(built[1] as Window).queue_free()
+		await get_tree().process_frame
+
+
 func test_empty_status_hidden_in_both_layouts() -> void:
 	for touch in [true, false]:
 		var built := _build(Vector2(1024, 600))

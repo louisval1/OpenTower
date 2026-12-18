@@ -1773,12 +1773,14 @@ func _fit_top_bar_zones() -> void:
 		if _top_row_min_width() <= avail:
 			break
 		_set_top_squeeze(step)
-	# Re-balance for the final squeeze level. Touch: if equal zones still do not fit, switch to the phone bar so
-	# the centre cluster stays on the midline; otherwise let the centre drift instead.
-	if _touch and _top_row_min_width() > avail:
-		_apply_compact_top_bar(true)
-		_fit_compact_top_bar(avail)
-		return
+	# Landscape touch keeps ONE slim row (no two-row phone bar): if equal zones still do not fit, drop the tier
+	# meter, then the tier plate, then population, so the centre cluster stays on the midline.
+	if _touch:
+		for extra: Control in [_tier_bar, _tier_plate, _pop_plate]:
+			if _top_row_min_width() <= avail:
+				break
+			if extra != null:
+				extra.visible = false
 	if _top_row_min_width() > avail:
 		_zone_left.custom_minimum_size.x = 0.0
 		_zone_right.custom_minimum_size.x = 0.0
