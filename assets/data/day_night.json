@@ -36,7 +36,7 @@
 		"lit_b": {"from": 0.60, "to": 0.95},
 		"zoom_factor": 0.5
 	},
-	"bloom": {"_comment": "CPU-built soft halo drawn under each glow mask (additive). strength = max halo alpha, night_floor = fraction of strength at darkness 0, scale = halo stretch about the room centre, divisor = downscale of the mask, gain = brightness baked into the blurred texture.", "strength": 0.55, "night_floor": 0.3, "scale": 1.1, "blur_passes": 4, "radius": 3, "divisor": 4, "gain": 2.2},
+	"bloom": {"_comment": "CPU-built soft halo drawn under each glow mask (additive). strength = max halo alpha, night_floor = fraction of strength at darkness 0, scale = halo stretch about the room centre, divisor = downscale of the mask, gain = brightness baked into the blurred texture, ref_luma = mask mean luminance above which bloom strength is scaled by ref_luma/mean (bold masks do not blow out), min_norm = floor of that factor, night_gain = extra bloom gain for the near-black _glow_night masks, night_alpha = draw alpha of a night mask (the main masks use ALPHA_SCALE).", "strength": 0.45, "night_floor": 0.3, "scale": 1.1, "blur_passes": 4, "radius": 3, "divisor": 4, "gain": 2.0, "ref_luma": 0.05, "min_norm": 0.35, "night_gain": 5.0, "night_alpha": 1.0},
 	"redraw": {
 		"sky_minute_step": 1
 	}

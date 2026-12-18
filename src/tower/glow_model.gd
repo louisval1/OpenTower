@@ -42,6 +42,7 @@ const BED_BASE := 1350.0  ## 22:30
 const BED_SPAN := 150.0  ## to 01:00
 const WAKE_BASE := 330.0  ## 05:30
 const WAKE_SPAN := 60.0
+const WAKE_MAX := 405.0  ## 06:45: no home lamp is lit by wake-up after this, whatever the shift.
 const MAX_OFF_DELAY := 3.0  ## Game minutes a switch-off waits (scaled by h3).
 const TINT_NEUTRAL := Color.WHITE
 const TINT_SOFT := Color("#FFD9A0")
@@ -87,14 +88,18 @@ static func threshold(uid: int, cell: Vector2i, def_id: String) -> float:
 	var rule: Dictionary = rules().get(def_id, {}) as Dictionary
 	if rule.has("th"):
 		return float(rule["th"])
-	return TH_BASE + TH_SPREAD * hash01(1, uid, cell)
+	var lo: float = float(rule.get("th_min", TH_BASE))
+	var hi: float = float(rule.get("th_max", TH_BASE + TH_SPREAD))
+	return lo + (hi - lo) * hash01(1, uid, cell)
 
 
 ## Target glow level 0..1 (before the 0.6 alpha scale and before fading).
 ## `present`: people inside the room right now; `leased`: the room has a tenant (only the office desk lamp
 ## needs one); `minute_of_day` 0..1439; `empty_minutes`: game minutes since the last person left (default
 ## unknown = long ago, so no closing-up lamp; GlowLayer supplies it).
-static func glow_level(uid: int, cell: Vector2i, def_id: String, present: int, minute_of_day: int, darkness: float, leased: bool = true, empty_minutes: float = 1.0e9) -> float:
+## `residents_asleep`: -1 = unknown (hash bedtime, hotels), 0 = awake, 1 = all residents asleep per PeopleView.all_asleep_time
+## (used only by rules with "sleep_from_residents": true, see `follows_residents`).
+static func glow_level(uid: int, cell: Vector2i, def_id: String, present: int, minute_of_day: int, darkness: float, leased: bool = true, empty_minutes: float = 1.0e9, residents_asleep: int = -1) -> float:
 	if not rules().has(def_id):
 		return 0.0
 	var rule: Dictionary = rules()[def_id] as Dictionary
@@ -120,9 +125,43 @@ static func glow_level(uid: int, cell: Vector2i, def_id: String, present: int, m
 		"bedtime":
 			if not inside:
 				peak = 0.0
-			elif is_asleep(hash01(3, uid, cell), m, float(rule.get("bed_shift", 0))):
+			elif _is_sleeping(rule, uid, cell, m, residents_asleep):
 				peak = _night_lamp_level(rule, hash01(4, uid, cell), uid, m)
 	return gate_dark * peak + day_part
+
+
+## True when the room is in its asleep / late-lamp state: residents asleep AND this placement is in the
+## bedside / TV lamp subset AND the darkness gate is open. The layer then draws the `_glow_night` mask
+## (bedside / TV only) instead of the main-lights mask. False for non-bedtime rules and in the evening.
+static func night_lamp_active(uid: int, cell: Vector2i, def_id: String, minute: int, darkness: float, residents_asleep: int = -1) -> bool:
+	var rule: Dictionary = rules().get(def_id, {}) as Dictionary
+	if str(rule.get("use", "")) != "bedtime":
+		return false
+	var lamp: Dictionary = rule.get("night_lamp", {}) as Dictionary
+	if lamp.is_empty() or hash01(4, uid, cell) >= float(lamp["fraction"]):
+		return false
+	if darkness <= threshold(uid, cell, def_id):
+		return false
+	return _is_sleeping(rule, uid, cell, posmod(minute, 1440), residents_asleep)
+
+
+## True when the rule takes its sleep state from the room's residents (PeopleView sleep window), not the hash bedtime.
+static func follows_residents(def_id: String) -> bool:
+	return bool((rules().get(def_id, {}) as Dictionary).get("sleep_from_residents", false))
+
+
+static func _is_sleeping(rule: Dictionary, uid: int, cell: Vector2i, m: int, residents_asleep: int) -> bool:
+	if residents_asleep >= 0 and bool(rule.get("sleep_from_residents", false)):
+		return residents_asleep == 1
+	return _asleep_for(rule, hash01(3, uid, cell), m)
+
+
+## Asleep test for a rule: optional `sleep` {bed, bed_span, wake, wake_span} (minutes of day) else the
+## legacy 22:30 + 150 h3 / 05:30 + 60 h3 window; plus `bed_shift`.
+static func _asleep_for(rule: Dictionary, h3: float, m: int) -> bool:
+	var sl: Dictionary = rule.get("sleep", {}) as Dictionary
+	return is_asleep(h3, m, float(rule.get("bed_shift", 0)), float(sl.get("bed", BED_BASE)),
+			float(sl.get("bed_span", BED_SPAN)), float(sl.get("wake", WAKE_BASE)), float(sl.get("wake_span", WAKE_SPAN)))
 
 
 ## Empty "occupied" room: closing-up lamp right after the last person left, else the idle lamp, else dark.
@@ -164,10 +203,11 @@ static func _empty_office_level(h4: float, m: int, leased: bool) -> float:
 	return 0.0
 
 
-## True between bedtime (22:30 + 150 * h3 min) and wake-up (05:30 + 60 * h3 min), both plus `shift`.
-static func is_asleep(h3: float, minute_of_day: int, shift: float = 0.0) -> bool:
-	var bed: float = BED_BASE + BED_SPAN * h3 + shift
-	var wake: float = WAKE_BASE + WAKE_SPAN * h3 + shift
+## True between bedtime and wake-up (defaults 22:30 + 150 h3 / 05:30 + 60 h3, shift added, wake capped at 06:45).
+static func is_asleep(h3: float, minute_of_day: int, shift: float = 0.0, bed_base: float = BED_BASE,
+		bed_span: float = BED_SPAN, wake_base: float = WAKE_BASE, wake_span: float = WAKE_SPAN) -> bool:
+	var bed: float = bed_base + bed_span * h3 + shift
+	var wake: float = minf(wake_base + wake_span * h3 + shift, WAKE_MAX)
 	if bed >= 2880.0:
 		bed -= 1440.0
 	var m: float = float(minute_of_day)

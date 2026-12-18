@@ -46,3 +46,21 @@ func test_config_overrides_defaults() -> void:
 	var cfg := GlowBloom.config_from({"bloom": {"strength": 0.9}})
 	assert_float(cfg["strength"]).is_equal(0.9)
 	assert_int(cfg["blur_passes"]).is_equal(3)
+
+
+func test_norm_factor_limits_bold_masks() -> void:
+	assert_float(GlowBloom.norm_factor(0.1, 0.2, 0.35)).is_equal(1.0)
+	assert_float(GlowBloom.norm_factor(0.4, 0.2, 0.35)).is_equal_approx(0.5, 0.0001)
+	assert_float(GlowBloom.norm_factor(0.9, 0.2, 0.35)).is_equal_approx(0.35, 0.0001)
+
+
+func test_mean_luminance_of_flat_and_black_images() -> void:
+	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 1))
+	assert_float(GlowBloom.mean_luminance(img)).is_equal_approx(0.0, 0.001)
+	img.fill(Color(1, 1, 1, 1))
+	assert_float(GlowBloom.mean_luminance(img)).is_equal_approx(1.0, 0.01)
+
+
+func test_night_mask_path() -> void:
+	assert_str(GlowLayer.night_mask_path("res://a/env_x_glow.png")).is_equal("res://a/env_x_glow_night.png")

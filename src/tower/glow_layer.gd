@@ -12,7 +12,7 @@ extends Node2D
 ## instant) and 0.3 s at x4. The old 15 made windows trail the clock by 3 s at x1.
 const FADE_MINUTES := 6.0
 const LEVEL_STEPS := 32.0
-const ALPHA_SCALE := 0.6
+const ALPHA_SCALE := 0.45
 const MIN_LEVEL := 0.02
 ## The per-placement pass runs at most once per this many game minutes (fade step accumulates meanwhile).
 const PASS_MINUTES := 1.0
@@ -23,6 +23,8 @@ var _day_night: DayNight
 var _camera: CameraRig
 ## Callable(placement) -> Vector2i(present count, 1 if leased else 0). Defaults to (1, 1).
 var _occupancy: Callable
+## Optional Callable(placement) -> PackedInt32Array of resident person uids (rules with sleep_from_residents).
+var _residents: Callable
 var _levels: Dictionary = {}  ## uid -> float current level
 var _drawn: Dictionary = {}  ## uid -> int quantised step last drawn
 var _flags: Dictionary = {}  ## uid -> bool someone was inside at the last evaluation
@@ -44,10 +46,12 @@ var _bloom_node: Node2D  ## child drawn with linear filtering (additive, so orde
 var _bloom_items: Array = []  ## [texture, dst Rect2, src Rect2 (size 0 = whole), Color]
 var _drawn_dark: int = -1  ## quantised darkness at the last draw
 var _last_inside: bool = false  ## Set by _target: someone is inside the placement just evaluated.
+var _bloom_norm: Dictionary = {}  ## bloom cache key -> float strength factor (reference luminance / mask mean luminance, <= 1)
 
 
 ## `time_source`: Callable() -> float game minutes (continuous, wraps at day length by itself).
-func setup(model: TowerModel, day_night: DayNight, camera: CameraRig, time_source: Callable, occupancy: Callable) -> void:
+func setup(model: TowerModel, day_night: DayNight, camera: CameraRig, time_source: Callable, occupancy: Callable, residents: Callable = Callable()) -> void:
+	_residents = residents
 	_model = model
 	_variants = model.variants
 	_day_night = day_night
@@ -101,11 +105,17 @@ func _bloom_for(key: String, tex: Texture2D, pad: int) -> Texture2D:
 		var img: Image = tex.get_image() if tex != null else null
 		if img != null and not img.is_empty():
 			var im: Image = GlowBloom.build(img, int(_bloom_cfg["divisor"]), int(_bloom_cfg["blur_passes"]),
-					int(_bloom_cfg["radius"]), pad, float(_bloom_cfg["gain"]))
+					int(_bloom_cfg["radius"]), pad, float(_bloom_cfg["gain"]) * (float(_bloom_cfg["night_gain"]) if key.ends_with("_night.png") else 1.0))
+			_bloom_norm[k] = GlowBloom.norm_factor(GlowBloom.mean_luminance(img), float(_bloom_cfg["ref_luma"]), float(_bloom_cfg["min_norm"]))
 			bt = ImageTexture.create_from_image(im)
 			_bloom_bytes += im.get_width() * im.get_height() * 4
 		_bloom_tex[k] = bt
 	return _bloom_tex[k]
+
+
+## Bloom strength factor (<= 1) for a cached bloom, so bold masks do not double up into white-hot light.
+func _norm_for(key: String, pad: int) -> float:
+	return float(_bloom_norm.get("%s|%d" % [key, pad], 1.0))
 
 
 func _on_model_changed() -> void:
@@ -219,7 +229,17 @@ func _target(p: TowerModel.Placement, t: float) -> float:
 		_last_present[p.uid] = t
 	var empty_for: float = t - float(_last_present[p.uid]) if _last_present.has(p.uid) else 1.0e9
 	var d: float = _darkness_at(t)
-	return GlowModel.glow_level(p.uid, p.cell, p.def_id, occ.x, minute, d, occ.y != 0, empty_for)
+	return GlowModel.glow_level(p.uid, p.cell, p.def_id, occ.x, minute, d, occ.y != 0, empty_for, _residents_asleep(p, t))
+
+
+## -1 unless the rule follows its residents; else 1 when all of them are asleep at `t` (PeopleView sleep window), 0 otherwise.
+func _residents_asleep(p: TowerModel.Placement, t: float) -> int:
+	if not _residents.is_valid() or not GlowModel.follows_residents(p.def_id):
+		return -1
+	var uids: PackedInt32Array = _residents.call(p) as PackedInt32Array
+	var asleep := PeopleView.all_asleep_time(uids, t, 1440.0, _variants.sleep_value("bed_minute", PeopleView.SLEEP_BED_MIN),
+			_variants.sleep_value("wake_minute", PeopleView.SLEEP_WAKE_MIN), _variants.sleep_value("offset_minutes", PeopleView.SLEEP_OFFSET_MIN))
+	return 1 if asleep else 0
 
 
 ## Placement rect in world space (same as TowerView).
@@ -251,9 +271,11 @@ func _draw() -> void:
 		if not rect.intersects(vis):
 			continue
 		var c := GlowModel.tint(p.uid, p.cell, p.def_id)
-		c.a = level * ALPHA_SCALE
-		_draw_mask(p, rect, c)
-		_queue_room_bloom(p, rect, c, level, dark)
+		var night: bool = _night_lamp(p, dark) and _has_night_mask(p)
+		# Night masks are already low-light (bedside lamp, TV): drawn near full level, not scaled down again.
+		c.a = level * (float(_bloom_cfg["night_alpha"]) if night else ALPHA_SCALE)
+		_draw_mask(p, rect, c, night)
+		_queue_room_bloom(p, rect, c, level, dark, night)
 	_refresh_runs()
 	_run_drawn.clear()
 	for r: Dictionary in _runs:
@@ -292,10 +314,12 @@ func _flush_bloom() -> void:
 		_bloom_node.queue_redraw()
 
 
-func _queue_room_bloom(p: TowerModel.Placement, rect: Rect2, c: Color, level: float, dark: float) -> void:
+func _queue_room_bloom(p: TowerModel.Placement, rect: Rect2, c: Color, level: float, dark: float, night: bool = false) -> void:
 	var w_px: int = p.width * TowerGrid.CELL_W
 	var key: String = mask_path(_variants, p.def_id, p.variant, w_px)
-	var tex: Texture2D = _real_mask(p, w_px)
+	var tex: Texture2D = _real_mask(p, w_px, night)
+	if night and tex != null:
+		key = night_mask_path(key)
 	if tex == null:
 		key = "ph:%dx%d" % [w_px, int(rect.size.y)]
 		tex = _placeholder(w_px, int(rect.size.y))
@@ -308,7 +332,8 @@ func _queue_room_bloom(p: TowerModel.Placement, rect: Rect2, c: Color, level: fl
 	var sc: float = float(_bloom_cfg["scale"])
 	var ctr := big.get_center()
 	big = Rect2(ctr - big.size * sc * 0.5, big.size * sc)
-	var bc := Color(c.r, c.g, c.b, GlowBloom.halo_alpha(level, dark, float(_bloom_cfg["strength"]), float(_bloom_cfg["night_floor"])))
+	var halo: float = GlowBloom.halo_alpha(level, dark, float(_bloom_cfg["strength"]), float(_bloom_cfg["night_floor"]))
+	var bc := Color(c.r, c.g, c.b, halo * _norm_for(key, pad))
 	_bloom_items.append([bt, big, Rect2(), bc])
 
 
@@ -316,7 +341,8 @@ func _queue_run_bloom(path: String, tex: Texture2D, seg: Dictionary, dst: Rect2,
 	var bt := _bloom_for(path, tex, 0)  # no pad: tiles join seamlessly
 	if bt == null:
 		return
-	var bc := Color(c.r, c.g, c.b, GlowBloom.halo_alpha(level, dark, float(_bloom_cfg["strength"]), float(_bloom_cfg["night_floor"])))
+	var halo: float = GlowBloom.halo_alpha(level, dark, float(_bloom_cfg["strength"]), float(_bloom_cfg["night_floor"]))
+	var bc := Color(c.r, c.g, c.b, halo * _norm_for(path, 0))
 	var div: float = float(_bloom_cfg["divisor"])
 	var n: int = int(seg["n"])
 	var src := Rect2(float(int(seg["src_x"])) / div, 0.0, float(n * TowerGrid.CELL_W) / div, float(TowerGrid.FLOOR_H) / div)
@@ -404,9 +430,9 @@ static func structure_mask_segments(variants: RoomVariants, kind: String, xa: in
 	return out
 
 
-func _draw_mask(p: TowerModel.Placement, rect: Rect2, c: Color) -> void:
+func _draw_mask(p: TowerModel.Placement, rect: Rect2, c: Color, night: bool = false) -> void:
 	var w_px: int = p.width * TowerGrid.CELL_W
-	var real: Texture2D = _real_mask(p, w_px)
+	var real: Texture2D = _real_mask(p, w_px, night)
 	if real != null:
 		draw_texture_rect(real, rect, false, c)
 		return
@@ -414,10 +440,17 @@ func _draw_mask(p: TowerModel.Placement, rect: Rect2, c: Color) -> void:
 
 
 ## `<basename>_glow.png` beside the day sprite, or null when absent.
-func _real_mask(p: TowerModel.Placement, w_px: int) -> Texture2D:
+## With `night` the `_glow_night` mask (bedside lamp and TV only) is preferred; rooms without one use the main mask.
+func _real_mask(p: TowerModel.Placement, w_px: int, night: bool = false) -> Texture2D:
 	var path: String = mask_path(_variants, p.def_id, p.variant, w_px)
 	if path == "":
 		return null
+	if night:
+		var npath: String = night_mask_path(path)
+		if not _textures.has(npath):
+			_textures[npath] = load(npath) as Texture2D if ResourceLoader.exists(npath) else null
+		if _textures[npath] != null:
+			return _textures[npath]
 	if not _textures.has(path):
 		_textures[path] = load(path) as Texture2D if ResourceLoader.exists(path) else null
 	return _textures[path]
@@ -429,6 +462,27 @@ static func mask_path(variants: RoomVariants, def_id: String, variant: int, w_px
 	if day == "" and def_id == "lobby":
 		day = str(variants.tile_info("lobby").get("path", ""))
 	return "" if day == "" else day.get_basename() + "_glow.png"
+
+
+## True when the placement's variant ships a `_glow_night` mask.
+func _has_night_mask(p: TowerModel.Placement) -> bool:
+	var path: String = mask_path(_variants, p.def_id, p.variant, p.width * TowerGrid.CELL_W)
+	if path == "":
+		return false
+	var npath: String = night_mask_path(path)
+	if not _textures.has(npath):
+		_textures[npath] = load(npath) as Texture2D if ResourceLoader.exists(npath) else null
+	return _textures[npath] != null
+
+
+## `<x>_glow.png` -> `<x>_glow_night.png`.
+static func night_mask_path(path: String) -> String:
+	return path.get_basename() + "_night.png"
+
+
+## True when the room is in its night-lamp state (only bedside lamp and TV lit): GlowModel.night_lamp_active.
+func _night_lamp(p: TowerModel.Placement, dark: float) -> bool:
+	return GlowModel.night_lamp_active(p.uid, p.cell, p.def_id, int(floor(_last_time)) % 1440, dark, _residents_asleep(p, _last_time))
 
 
 ## Procedural stand-in mask: black, warm window panes on the back wall, one lamp pool. Built once per size.

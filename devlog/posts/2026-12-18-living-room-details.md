@@ -2,7 +2,7 @@
 title: Clocks that tell the time, screens that do things
 date: 2026-12-18 16:00
 tags: art, offices, polish
-summary: Office wall clocks now show the in-game time, computer screens switch between a spreadsheet, a browser, a chat and a screensaver, a second round adds coffee steam, blinking lights and cafe clocks, and a third adds restaurant candles, hotel and shop clocks, and a switch to turn it all off.
+summary: Office wall clocks now show the in-game time, computer screens switch between a spreadsheet, a browser, a chat and a screensaver, a second round adds coffee steam, blinking lights and cafe clocks, a third adds restaurant candles, hotel and shop clocks, and a switch to turn it all off, and a fourth turns on the TVs in apartment living rooms.
 cover: room-details-A.jpg
 ---
 Tsuda loved seeing the office workers type at their desks, so we kept going in that direction: small
@@ -75,3 +75,21 @@ the neon "OPEN" sign are also still waiting: their animations are built, but the
 artwork for them to sit on yet.
 
 **Speed.** Still about 0.3 milliseconds per redraw on average on a desktop computer, the same as before this round.
+
+## Update: the TVs come on in the evening
+
+A fourth round brings the first of these details to apartments, now that the new apartment artwork is in.
+
+**Living-room TVs come on.** The TV on the living-room wall now plays something when someone is home in the
+evening: the news, a colourful show or a film, switching programme every few seconds and flickering gently. After
+dark the set also throws a soft glow onto the wall around it. Some households switch the TV on for a while in the
+morning too, before work.
+
+**Standby the rest of the time.** When nobody is home, everyone is asleep, or it is the middle of the day, the
+screen goes dark with a small red standby light in the corner, like a real TV.
+
+![Apartments at 21:00 with the TVs on](room-details-tv-evening.jpg "Real build screenshot: apartments at 21:00, the living-room TVs on the right showing a programme")
+
+**Still waiting for artwork.** The fish tank and the neon "OPEN" sign are built but still need a tank and a sign
+drawn into the room artwork before they can appear. The *Room details* switch in Options turns the TVs off along
+with everything else.

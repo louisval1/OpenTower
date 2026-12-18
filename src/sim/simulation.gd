@@ -150,6 +150,7 @@ var _reach: Dictionary = {}  ## placement uid -> bool, last known public reachab
 var _reach_version: int = -1
 var _now: int = 0
 var _present: Dictionary = {}  ## placement uid -> people inside (see present_count)
+var _residents: Dictionary = {}  ## placement uid -> PackedInt32Array resident uids (see residents_of)
 var _present_minute: int = -1
 var _present_version: int = -1
 var _census_days: Array[Dictionary] = []  ## This quarter's 22:00 censuses.
@@ -528,13 +529,25 @@ func present_count(placement_uid: int) -> int:
 	return int(_present.get(placement_uid, 0))
 
 
+## Resident person uids of a placement (everyone whose home it is), cached with the present counts per game minute.
+func residents_of(placement_uid: int) -> PackedInt32Array:
+	if _present_minute != _now or _present_version != _seen_version:
+		_rebuild_present()
+	return _residents.get(placement_uid, PackedInt32Array()) as PackedInt32Array
+
+
 func _rebuild_present() -> void:
 	_present.clear()
+	_residents.clear()
 	_present_minute = _now
 	_present_version = _seen_version
 	var t: float = float(_now)
 	for uid: int in _persons:
 		var p: Person = _persons[uid] as Person
+		if p.home_uid != 0:
+			var res: PackedInt32Array = _residents.get(p.home_uid, PackedInt32Array()) as PackedInt32Array
+			res.append(uid)
+			_residents[p.home_uid] = res
 		var fac: int = 0
 		if p.trip == null:
 			if p.loc == Person.Loc.HOME:
