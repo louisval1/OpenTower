@@ -180,6 +180,70 @@ static func _build_upper(s: BalanceSession, x: int, ytop: int, top: int, utils: 
 	return false
 
 
+## Ties every upper stack (shaft with no basement column) to every lower stack by one branch row per utility on a
+## floor both stacks carry risers on, so the solver can overflow upper-stack rooms to any lower stack's plants. A pair
+## is tied once (`util_ties`); an unaffordable or refused tie is retried on the next call.
+static func tie_upper_stacks(s: BalanceSession) -> void:
+	var m: TowerModel = s.model
+	var cfg: UtilityConfig = m.lines.config
+	var xs: Array[int] = shaft_xs(s)
+	for u: int in xs:
+		if _has_base(s, u):
+			continue
+		for l: int in xs:
+			if not _has_base(s, l) or s.util_ties.has(str(u, "_", l)):
+				continue
+			var lo: int = 1 << 30
+			var hi_u: int = -(1 << 30)
+			var hi_l: int = -(1 << 30)
+			for ut: String in cfg.utilities:
+				for r: Vector2i in m.lines.cells(ut, LineNetwork.RISER):
+					if r.x == u:
+						lo = mini(lo, r.y)
+						hi_u = maxi(hi_u, r.y)
+					elif r.x == l:
+						hi_l = maxi(hi_l, r.y)
+			var hi: int = mini(hi_u, hi_l)
+			if hi < lo:
+				continue
+			for f: int in range(hi, maxi(lo, hi - 30) - 1, -1):
+				var run: Array[Vector2i] = []
+				for xx: int in range(mini(u, l), maxi(u, l) + 1):
+					run.append(Vector2i(xx, f))
+				var utils: Array[String] = []
+				for ut: String in cfg.utilities:
+					if m.lines.has_cell(ut, LineNetwork.RISER, Vector2i(u, f)) and m.lines.has_cell(ut, LineNetwork.RISER, Vector2i(l, f)):
+						utils.append(ut)
+				if utils.is_empty():
+					continue
+				var valid: bool = true
+				var cost: int = 0
+				for ut: String in utils:
+					for cell: Vector2i in run:
+						if m.lines.has_cell(ut, LineNetwork.BRANCH, cell):
+							continue
+						cost += cfg.cell_cost(ut, LineNetwork.BRANCH)
+						var r: int = m.check_line(ut, LineNetwork.BRANCH, cell)
+						if r != TowerModel.Result.OK and r != TowerModel.Result.NO_FUNDS:
+							valid = false
+							break
+					if not valid:
+						break
+				if not valid:
+					continue
+				if not s._afford(cost):
+					return
+				for ut: String in utils:
+					var fresh: Array[Vector2i] = []
+					for cell: Vector2i in run:
+						if not m.lines.has_cell(ut, LineNetwork.BRANCH, cell):
+							fresh.append(cell)
+					if not fresh.is_empty():
+						m.add_line_cells(ut, LineNetwork.BRANCH, fresh)
+				s.util_ties[str(u, "_", l)] = true
+				break
+
+
 ## True when columns c and c+1 are free of rooms on every floor in [lo, hi] and no slab-less gap blocks them.
 static func _span_clear(m: TowerModel, c: int, lo: int, hi: int) -> bool:
 	for f: int in range(lo, hi + 1):
@@ -257,6 +321,7 @@ static func sweep(s: BalanceSession) -> void:
 	if not s.model.lines.config.enforce:
 		return
 	extend_riser(s, s.model.top_floor())
+	tie_upper_stacks(s)
 	step_expansion(s)
 	for pl: TowerModel.Placement in s.model.placements():
 		if s.model.lines.config.loads.has(pl.def_id) and not s.sim.utilities.is_served(pl.uid):
@@ -305,8 +370,11 @@ static func step_expansion(s: BalanceSession) -> void:
 	var u2: String = String(s.util_pending["utility"])
 	var sx: int = int(s.util_pending["x"])
 	if not _build_shaft(s, sx):
+		if m.placement_at(Vector2i(sx, BASEMENT)) != null:
+			_note_fail(s)  # occupied basement: not a funds problem, never going to work
 		if OS.get_environment("BALANCE_UTIL_DEBUG") != "":
-			print("[dbg] shaft build fails x=", sx, " at -1: ", m.placement_at(Vector2i(sx, BASEMENT)), " funds=", m.funds, " ok=", s._afford(100000))
+			var _p: TowerModel.Placement = m.placement_at(Vector2i(sx, BASEMENT))
+			print("[dbg] shaft build fails x=", sx, " at -1: ", _p.def_id if _p != null else "none", " cell=", _p.cell if _p != null else "-", " funds=", m.funds, " ok=", s._afford(100000))
 		return
 	var reg2: Dictionary = registry(s)
 	if not reg2.has(sx):
@@ -316,6 +384,7 @@ static func step_expansion(s: BalanceSession) -> void:
 	if int(s.util_pending["plant"]) == 0:
 		var plan: Dictionary = _plan_plant(s, u2, sx)
 		if plan.is_empty():
+			_note_fail(s)
 			return
 		var pf: int = int(plan["floor"])
 		if not _extend_down(s, sx, pf) or not _fill_risers(s, u2, sx):
@@ -378,10 +447,31 @@ static func _uids(v: Variant) -> Array[int]:
 
 
 ## Shaft x (nearest `cx`) that carries fewer than PLANTS_PER_SHAFT plants of `utility` (at least one); -1 if none.
+## True when the shaft at x stands in the basement (floor -1), i.e. a plant can join it. Upper stacks do not.
+static func _has_base(s: BalanceSession, x: int) -> bool:
+	var pl: TowerModel.Placement = s.model.placement_at(Vector2i(x, BASEMENT))
+	return pl != null and pl.def_id == SHAFT  # another room in the basement cell is not a shaft base
+
+
+## Counts a refused expansion step on the pending target; after 3 the target x is blacklisted and the pending cleared,
+## so `_pick_shaft_x` runs again instead of retrying the same column forever.
+static func _note_fail(s: BalanceSession) -> void:
+	if s.util_pending.is_empty():
+		return
+	s.util_pending["fails"] = int(s.util_pending.get("fails", 0)) + 1
+	if int(s.util_pending["fails"]) >= 3:
+		var bx: int = int(s.util_pending["x"])
+		if not s.util_bad_x.has(bx):
+			s.util_bad_x.append(bx)
+		s.util_pending = {}
+
+
 static func _shaft_with_room(s: BalanceSession, utility: String, cx: int) -> int:
 	var best: int = -1
 	var reg: Dictionary = registry(s)
 	for x: int in shaft_xs(s):
+		if not _has_base(s, x):
+			continue  # an upper stack has no basement column: no plant can ever join it
 		var d: Dictionary = reg.get(x, {}) as Dictionary
 		if not d.has(utility) or _uids(d[utility]).size() >= PLANTS_PER_SHAFT:
 			continue
@@ -395,7 +485,7 @@ static func _shaft_lacking(s: BalanceSession, utility: String, cx: int) -> int:
 	var best: int = -1
 	var reg: Dictionary = registry(s)
 	for x: int in shaft_xs(s):
-		if (reg.get(x, {}) as Dictionary).has(utility):
+		if not _has_base(s, x) or s.util_bad_x.has(x) or (reg.get(x, {}) as Dictionary).has(utility):
 			continue
 		if best < 0 or absi(x - cx) < absi(best - cx):
 			best = x
@@ -412,7 +502,7 @@ static func _pick_shaft_x(s: BalanceSession, cx: int) -> int:
 	var have: Array[int] = shaft_xs(s)
 	var best_gain: int = 0
 	for c: int in util_cols(s):  # reserved columns: pick the one that brings the most load closest to a riser
-		if have.has(c):
+		if have.has(c) or s.util_bad_x.has(c):
 			continue
 		if m.placement_at(Vector2i(c, BASEMENT)) != null or m.placement_at(Vector2i(c + 1, BASEMENT)) != null:
 			continue
@@ -432,7 +522,7 @@ static func _pick_shaft_x(s: BalanceSession, cx: int) -> int:
 	if best >= 0:
 		return best
 	for x: int in range(0, TowerGrid.LOT_CELLS - 1):
-		var clear: bool = true
+		var clear: bool = not s.util_bad_x.has(x)
 		for f: int in range(BASEMENT, top + 1):
 			if m.placement_at(Vector2i(x, f)) != null or m.placement_at(Vector2i(x + 1, f)) != null:
 				clear = false
@@ -474,7 +564,10 @@ static func _in_gap(s: BalanceSession, x: int) -> bool:
 static func _build_shaft(s: BalanceSession, x: int) -> bool:
 	var m: TowerModel = s.model
 	if m.placement_at(Vector2i(x, BASEMENT)) != null:
-		return m.is_riser_column(Vector2i(x, BASEMENT)) or m.placement_at(Vector2i(x, BASEMENT)).def_id == SHAFT
+		if m.is_riser_column(Vector2i(x, BASEMENT)) or m.placement_at(Vector2i(x, BASEMENT)).def_id == SHAFT:
+			return true
+		_note_fail(s)  # basement cell held by something else: count it so the column is dropped, not retried forever
+		return false
 	var def: FacilityDef = m.catalog.get_def(SHAFT)
 	var top: int = maxi(m.top_floor(), 0)
 	var n: int = top - BASEMENT + 1
@@ -483,8 +576,12 @@ static func _build_shaft(s: BalanceSession, x: int) -> bool:
 		return false
 	for f: int in range(BASEMENT, top + 1):
 		if not s.ensure_slab(f, x, def.width):
+			_note_fail(s)
 			return false
-	return m.place_shaft(SHAFT, Vector2i(x, BASEMENT), n) == TowerModel.Result.OK
+	if m.place_shaft(SHAFT, Vector2i(x, BASEMENT), n) != TowerModel.Result.OK:
+		_note_fail(s)
+		return false
+	return true
 
 
 ## Draws `utility` risers on every floor of the shaft at x that lacks one; true when complete.

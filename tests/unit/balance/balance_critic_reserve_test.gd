@@ -39,15 +39,20 @@ func test_other_rooms_keep_off_the_reserved_slot() -> void:
 
 func test_no_24_wide_gap_under_l2_express_column_at_zero() -> void:
 	var s: BalanceSession = _session("L2")
-	var widest: int = 0
+	var col_w: int = int(s.cfg["express_w"])
+	var widest_under_column: int = 0
 	for g: Variant in (s.cfg["gaps"] as Array):
 		var gx: int = int((g as Array)[0])
 		var gw: int = int((g as Array)[1])
+		var usable: int = gw
+		var overlaps: bool = false
 		for ex: int in s.express_xs():
-			if ex >= gx and ex < gx + gw and ex - gx > 0:
-				gw = ex - gx  # crude: gap shrinks to the part left of the column
-			elif ex == gx:
-				gx += int(s.cfg["express_w"])
-				gw -= int(s.cfg["express_w"])
-		widest = maxi(widest, gw)
-	assert_int(widest).is_less(24)
+			var lo: int = maxi(gx, ex)
+			var hi: int = mini(gx + gw, ex + col_w)
+			if hi > lo:
+				overlaps = true
+				usable -= hi - lo  # the column's own span is not usable gap width
+		# Only gaps sharing x-span with an express column are constrained; a 24-wide gap elsewhere is fine.
+		if overlaps:
+			widest_under_column = maxi(widest_under_column, usable)
+	assert_int(widest_under_column).is_less(24)
