@@ -2,7 +2,7 @@
 title: Clocks that tell the time, screens that do things
 date: 2026-12-18 16:00
 tags: art, offices, polish
-summary: Office wall clocks now show the in-game time, and computer screens switch between a spreadsheet, a browser, a chat and a screensaver.
+summary: Office wall clocks now show the in-game time, computer screens switch between a spreadsheet, a browser, a chat and a screensaver, and a second round adds coffee steam, blinking lights and cafe clocks.
 cover: room-details-A.jpg
 ---
 Tsuda loved seeing the office workers type at their desks, so we kept going in that direction: small
@@ -21,7 +21,32 @@ row of desks never flips all at once. When nobody is sitting at a desk, or the w
 
 These are the same offices four and a half game hours apart. Look at the clock faces: the hands have moved.
 
-**What might come next.** We have a list of other small touches we would like to try: TVs on apartment and
-lobby walls, steam rising from coffee cups, blinking lights on the office routers, a flicker on neon signs,
-a fish tank with swimming fish, and potted plants that sway a little. None of these are promised yet; we will
-pick the ones that look best in the build.
+## Update: steam, blinking lights and cafe clocks
+
+A few hours later, a second round of small touches landed.
+
+**Coffee machines steam.** The espresso machines in the cafes, and the coffee makers in the offices, now give
+off thin wisps of steam that rise and fade every few seconds.
+
+**Little lights blink.** Some office desks have a small green light that blinks on and off, the way a router or
+a printer does. Each one keeps its own rhythm, so they never pulse together.
+
+**Cafes have working clocks too.** The wall clocks in the cafes now follow the game clock, just like the ones in
+the offices.
+
+![A cafe at 12:50](room-details-food-day.jpg "Real build screenshot: a cafe at 12:50, steam over the espresso machine and the wall clock showing ten to one")
+
+![The same cafe at 22:00](room-details-food-night.jpg "Real build screenshot: the same cafe at 22:00, the clock now showing ten o'clock")
+
+**Neon signs are not in yet.** We built a gentle flicker for "OPEN" signs that only switches on after dusk, but
+we could not line one up neatly with a sign in the shop artwork in time, so we took that sign out rather than
+ship one floating in the wrong place. The flicker is ready and waiting for a sign to sit on.
+
+**Does it slow the game down?** Very little. These details redraw about four times a second. In our largest
+test tower, 100 floors tall, they cost about 0.3 milliseconds per redraw on a desktop computer on average, and
+always under 1 millisecond. On a tablet we estimate about 7 milliseconds, but we have not measured that on a
+real tablet yet.
+
+**What might come next.** TVs on apartment walls (we are lining this up with other apartment work), a fish tank
+with swimming fish, and a settings switch to turn these little animations off if you prefer a calmer tower.
+As before, nothing here is promised yet.
