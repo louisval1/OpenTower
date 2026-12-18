@@ -13,7 +13,7 @@
 	"facilities": [
 		{"id": "lobby", "name": "Lobby", "kind": "structure", "tab": "structure", "tier": 1, "width": 1, "floors_tall": 1, "cost": 300, "floors": "ground", "color": "#E9E1D3"},
 		{"id": "floor", "name": "Floor", "kind": "structure", "tab": "structure", "tier": 1, "width": 1, "floors_tall": 1, "cost": 150, "floors": "any", "color": "#3B4250"},
-		{"id": "office", "name": "Office Suite", "kind": "facility", "tab": "work", "tier": 1, "width": 9, "floors_tall": 1, "cost": 18000, "floors": "above", "color": "#9CC9E8", "sim": {"role": "office_worker", "occupants": 1, "rent_per_quarter": 5000, "upkeep_per_quarter": 600}},
+		{"id": "office", "name": "Office Suite", "kind": "facility", "tab": "work", "tier": 1, "width": 9, "floors_tall": 1, "cost": 18000, "floors": "above", "color": "#9CC9E8", "sim": {"role": "office_worker", "occupants": 2, "rent_per_quarter": 5000, "upkeep_per_quarter": 600}},
 		{"id": "apartment", "name": "Apartment", "kind": "facility", "tab": "living", "tier": 1, "width": 14, "floors_tall": 1, "cost": 30000, "floors": "above", "color": "#B5654A", "sim": {"role": "resident", "occupants": 1, "sale_price": 42000, "upkeep_per_quarter": 300}},
 		{"id": "condo", "name": "Condo", "kind": "facility", "tab": "living", "tier": 3, "width": 8, "floors_tall": 1, "cost": 32000, "floors": "above", "color": "#7A8F5C", "sim": {"role": "resident", "occupants": 1, "sale_price": 45000, "upkeep_per_quarter": 450}},
 		{"id": "snack_bar", "name": "Snack Bar", "kind": "facility", "tab": "food", "tier": 1, "width": 12, "floors_tall": 1, "cost": 12000, "floors": "any", "color": "#F2B33D", "sim": {"seats": 6, "price_per_visit": 60, "upkeep_per_quarter": 400}},

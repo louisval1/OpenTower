@@ -6,13 +6,13 @@ func _sim() -> Simulation:
 	return PrestigeFixtures.make_sim(SimFixtures.make_tower(2))
 
 
-func test_size_gate_19_vs_20_with_real_data() -> void:
+func test_size_gate_29_vs_30_with_real_data() -> void:
 	var p: PrestigeConfig = PrestigeConfig.load_from_file()
 	var r: PrestigeConfig.Row = p.row_for(2)
-	assert_bool(PrestigeConfig.qualifies(r, 19.0, 0.9, -1.0, -1.0)).is_false()
-	assert_bool(PrestigeConfig.qualifies(r, 20.0, 0.9, -1.0, -1.0)).is_true()
-	assert_bool(PrestigeConfig.qualifies(r, 20.0, 0.4999, -1.0, -1.0)).is_false()
-	assert_bool(PrestigeConfig.qualifies(r, 20.0, 0.50, -1.0, -1.0)).is_true()
+	assert_bool(PrestigeConfig.qualifies(r, 29.0, 0.9, -1.0, -1.0)).is_false()
+	assert_bool(PrestigeConfig.qualifies(r, 30.0, 0.9, -1.0, -1.0)).is_true()
+	assert_bool(PrestigeConfig.qualifies(r, 30.0, 0.4999, -1.0, -1.0)).is_false()
+	assert_bool(PrestigeConfig.qualifies(r, 30.0, 0.50, -1.0, -1.0)).is_true()
 
 
 func test_hold_then_miss_resets_and_two_award() -> void:

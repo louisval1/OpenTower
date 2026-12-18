@@ -4,6 +4,21 @@ Status: PROPOSAL for the R6 data part of `design/quick-specs/two-clock-pace.md` 
 
 **Every number below is a starting point for the balance bots, not a tuned value.** Run-011/012 baselines (pre two-clock) cannot confirm or refute any of it; the first bot run after R6 decides the final gates. Sources read: `assets/data/{facilities,prestige_tiers,simulation,events}.json`, `design/quick-specs/{two-clock-pace,realism-density-options,realism-density-economy,m5-tier3-facilities,m2-people-and-time}.md`, `production/balance/run-012.md`, `tests/integration/sim/scale_perf_test.gd`, and the census/visit/event code (`simulation.gd` `_count_roles`, `visit_model.gd`, `event_director.gd`). Claims marked UNVERIFIED were taken from a spec, not re-read in code. No `design/registry/entities.yaml` entries exist for these items.
 
+## 0. Decision: 2 per office (D-office, director, 2026-12-18)
+
+Office occupants 1 -> **2** (apartment and condo stay 1). The cap rises to about 1,100 and gates and lift cars about 1.45x. Applied values (sections 4 and 5 below show the 1-worker numbers they replace):
+
+| Key | 1 per office | 2 per office |
+|---|---|---|
+| Tier II / III / IV / V size | 20 / 85 / 280 / 600 | **30 / 120 / 400 / 870** |
+| `landmark_population`, `landmark.size` | 640 | **930** |
+| Wait gates III / IV / V (game s) | 1150 / 1920 / 1730 | unchanged |
+| events `size_free` | 85 | **123** (`size_slope` 2.6 unchanged) |
+| visits `pop_ref` | 85 | **123** (`park_ref` 60, `visitors_max_concurrent` 40 unchanged) |
+| upkeep_growth `growth_free_pop` / `plant_pop` | 85 / 280 | **123 / 400** (`growth_rate` 0.14 unchanged) |
+| Tutorial seed `s_tier2_ready` | 44 workers, 44 offices | **88 workers**, 44 offices; T15 text "reach 30 people" |
+
+
 ## 1. Basis and scale factor
 
 - Today's shipped cap (run-012): about 2,100-2,200 people on 99 floors for a mixed tower (mixed bot peak 2,200; office 2,021; residential 2,108; hotel 1,914). The 3,891 figure is the all-condo fixture (13 condos x 100 floors x 3, less sky-lobby gaps), a worst case no real tower reaches.

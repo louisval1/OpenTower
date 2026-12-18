@@ -49,10 +49,10 @@
 		"checkin": {"base": 1020, "span": 300}, "checkout": {"base": 540, "span": 120}, "booking_slot": 7},
 	"escalator": {"capacity": 20, "climb_min_floor": 0.0833, "escalator_max_floors": 6},
 	"sky": {"sky_lobby_every": 15, "sky_lobby_min_width": 20, "concourse_walk_mult": 3.0, "queue_counts_in_crowd_on": ["sky_lobby"]},
-	"visits": {"pop_ref": 85, "pull_min": 0.3, "pull_max": 2.0, "min_samples_visits": 20, "visitor_pop_weight": 0.25,
+	"visits": {"pop_ref": 123, "pull_min": 0.3, "pull_max": 2.0, "min_samples_visits": 20, "visitor_pop_weight": 0.25,
 		"visitors_max_concurrent": 40, "grade_mult": {"green": 1.0, "amber": 0.85, "grey": 0.95, "red": 0.5},
 		"park_bonus": 0.25, "park_ref": 60, "giveup_threshold": 100, "hash_slots": {"count": 8, "jitter": 9}},
-	"upkeep_growth": {"growth_rate": 0.14, "growth_free_pop": 85, "plant_pop": 280, "recycling_cut_max": 0.5},
+	"upkeep_growth": {"growth_rate": 0.14, "growth_free_pop": 123, "plant_pop": 400, "recycling_cut_max": 0.5},
 	"cleaning": {"shift_from": 480, "shift_to": 1020, "problem_feed_unservable": true},
 	"staff": {"stairs_only_plus_staff_shafts": true},
 	"lifts": {

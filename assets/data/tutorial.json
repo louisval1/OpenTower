@@ -85,7 +85,7 @@
 		"s_tier2_ready": {
 			"preview": true,
 			"scripted": true,
-			"workers": 44,
+			"workers": 88,
 			"offices": 44,
 			"settled": true,
 			"hold_count": 1
@@ -873,7 +873,7 @@
 		"tutorial.t14.done": "Wish granted.",
 		"tutorial.t14.optional": "Wishes are optional. You can meet them whenever you like.",
 		"tutorial.t15.title": "Hand-over to sandbox",
-		"tutorial.t15.body": "The tower is yours. Funds are {funds}. Two things to try: reach 20 people, and build a Snack Bar on the office floor.",
+		"tutorial.t15.body": "The tower is yours. Funds are {funds}. Two things to try: reach 30 people, and build a Snack Bar on the office floor.",
 		"tutorial.t15.action": "Press Continue to start playing freely.",
 		"tutorial.t15.hint1": "Read the closing card.",
 		"tutorial.t15.hint2": "Press Continue when ready.",

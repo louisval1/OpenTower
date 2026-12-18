@@ -207,7 +207,7 @@ Later seeds are the *player's own tower* unless stated.
   ("requirements") AND two `requirement_row_inspected`.
 - Teach with the player's real numbers: "Size 36 / 250", "Content x %", "Hold 0 / 2" (all read from
   `TierState` and `prestige_tiers.json` rows; copy variables, no literals). Tier II needs no Build item.
-- Optional demo `t13_demo` (default on): load the staged seed `s_tier2_ready` (260 workers via 44 offices,
+- Optional demo `t13_demo` (default on): load the staged seed `s_tier2_ready` (88 workers via 44 offices,
   already settled, `hold_count` 1), run 1 quarter silently, and show the unlock panel from `tier_changed`
   with the real grant (150,000 from data). A second ~40 s of real time at 10x or 0 s headless. The player's
   own tower is preserved separately and restored afterwards; the demo is clearly labelled "Preview".
