@@ -19,6 +19,8 @@ func test_every_anchor_has_a_known_kind_and_lift() -> void:
 			var anchors := rv.seat_anchors(id, v)
 			var kinds := rv.seat_kinds(id, v)
 			assert_int(kinds.size()).override_failure_message("%s variant %d: kinds vs anchors" % [id, v]).is_equal(anchors.size())
+			if kinds.size() != anchors.size():
+				continue  # reported above; indexing would abort the whole test
 			for i in anchors.size():
 				checked += 1
 				assert_str(kinds[i]).override_failure_message("%s v%d anchor %d lacks a kind" % [id, v, i]).is_not_empty()
