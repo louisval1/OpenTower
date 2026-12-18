@@ -16,6 +16,10 @@ const CI_SLACK: float = 3.0
 ## Upper bound on warm-up days spent waiting for the route cache to fill (the loop stops earlier once a whole
 ## day runs no cold plan). Day 0 has no trips, so the cache fills over the following days.
 const MAX_WARM_DAYS: int = 8
+## The route cache is keyed by (from, to) pair, and visit/shop destinations are random, so the cold-plan count
+## per day decays geometrically (2741, 481, 203, 160, 72, 39, 30, 13 ...) and never reaches exactly zero in a
+## bounded run. The cache counts as warm once a whole day runs fewer cold plans than this share of the people.
+const WARM_COLD_SHARE: float = 0.01
 const CAMERA := Rect2(30.0, 40.0, 60.0, 10.0)
 const WHOLE_TOWER := Rect2(0.0, 0.0, 120.0, 101.0)
 
@@ -43,7 +47,7 @@ func before() -> void:
 	# (every person plans once, 3,891 plans at ~0.9 ms), spread over the morning rush by
 	# max_cold_plans_per_minute (simulation.json). That bounded one-off cost (asserted below) is not the
 	# steady state the budgets describe, so run day 0 (move-in, no trips), then whole days until one runs no
-	# cold plan (cache warm), capped at MAX_WARM_DAYS.
+	# cold plan (cache warm: under WARM_COLD_SHARE of the people), capped at MAX_WARM_DAYS.
 	var per_day: int = _sim.config.minutes_per_day
 	for i: int in range(per_day):
 		_sim.step_minute()
@@ -54,7 +58,7 @@ func before() -> void:
 			_sim.step_minute()
 			_max_cold_per_minute = maxi(_max_cold_per_minute, _sim.planner.cold_plan_count - before_min)
 		_warm_days = d + 1
-		if _sim.planner.cold_plan_count == plans_before:
+		if float(_sim.planner.cold_plan_count - plans_before) < WARM_COLD_SHARE * float(_sim.population()):
 			break
 	for j: int in range(MEASURE_MINUTES):
 		var c0: int = _sim.planner.cold_plan_count

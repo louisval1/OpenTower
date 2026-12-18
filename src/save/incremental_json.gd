@@ -1,6 +1,6 @@
 class_name IncrementalJson
 extends RefCounted
-## Compact JSON writer (same text as `JSON.stringify(value, "", true)`) that runs in time slices.
+## Compact JSON writer (same text as `JSON.stringify(value, "", true, true)`; full precision, so floats read back bit-identical) that runs in time slices.
 ## Large containers are walked element by element, so a multi-megabyte save is encoded over several
 ## frames instead of one long stall. Small subtrees go through the native stringifier.
 ##
@@ -75,7 +75,7 @@ func _emit_value(v: Variant, depth: int) -> void:
 		_put("[")
 		_stack.append({"c": a, "n": a.size(), "i": 0, "dict": false, "depth": depth})
 	else:
-		_put(JSON.stringify(v, "", true))
+		_put(JSON.stringify(v, "", true, true))
 
 
 func _walk(size: int, depth: int) -> bool:

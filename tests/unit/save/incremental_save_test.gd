@@ -44,7 +44,19 @@ func test_incremental_json_matches_stringify() -> void:
 	while not j.step(0):
 		calls += 1
 	assert_int(calls).is_greater(1)
-	assert_str("".join(out)).is_equal(JSON.stringify(value, "", true))
+	assert_str("".join(out)).is_equal(JSON.stringify(value, "", true, true))
+
+
+func test_floats_survive_save_text_bit_identical() -> void:
+	var tricky: Array = [0.1 + 0.2, 79.5806666666665, 8.0 / 13.0, 1.0e20, 5.0, -1.0 / 3.0]
+	var out: Array[String] = []
+	var j := IncrementalJson.new({"f": tricky}, func(s: String) -> void: out.append(s))
+	while not j.step(0):
+		pass
+	var back: Array = (JSON.parse_string("".join(out)) as Dictionary)["f"]
+	for i: int in range(tricky.size()):
+		assert_float(back[i]).is_equal(tricky[i])
+		assert_bool(float(back[i]) == float(tricky[i])).is_true()
 
 
 func test_deferred_autosave_file_equals_sync_and_loads() -> void:

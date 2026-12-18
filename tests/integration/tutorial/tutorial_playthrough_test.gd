@@ -159,6 +159,16 @@ func _synth(id: String) -> void:
 		_synthetic.append(id)
 
 
+## Fastest rung of the speed ladder (read from simulation.json, two-clock pace: 16 = x4 on the HUD).
+func _top_speed() -> int:
+	return int(_sim.config.speeds[_sim.config.speeds.size() - 1])
+
+
+## The ladder's default rung (HUD "Normal x1").
+func _default_speed() -> int:
+	return _sim.config.default_speed
+
+
 func _minute() -> int:
 	return int(_sim.clock.minute)
 
@@ -214,7 +224,7 @@ func _do_t04() -> void:
 func _do_t05() -> void:
 	# Player presses 10x; the stager pauses once at day 1 09:00 and the clock trigger completes the step.
 	var stop: int = MPD + int(_host.config.param("t05", "stop_minute"))
-	var used: int = _run_at(60, 2000)
+	var used: int = _run_at(_top_speed(), 2000)
 	assert_int(_minute()).is_equal(stop)
 	assert_int(used).is_equal(stop - int(_host.config.globals["tutorial_start_minute"]))
 	assert_int(_sim.speed()).is_equal(0)
@@ -246,7 +256,7 @@ func _do_t07() -> void:
 	_hud.lift_overlay_toggled.emit(true)
 	_expect_step("t07")  # overlay on, no queue yet
 	var stop: int = MPD + int(_host.config.param("t07", "stop_minute"))
-	_run_at(60, 2000)
+	_run_at(_top_speed(), 2000)
 	if _rich and _step() != "t07":
 		# New tenants now walk in within minutes of the offices being placed (first move-in delay), so the
 		# real queue of 4 can form and complete T07 before its stop minute. That is the success path.
@@ -260,7 +270,7 @@ func _do_t07() -> void:
 	if _rich and _step() == "t07":
 		# New offices fill on the next 06:00; the player resumes and watches mornings until a queue of 4 forms.
 		var t0: int = _minute()
-		_sim.set_speed(60)
+		_sim.set_speed(_top_speed())
 		_step_until_leaves("t07", 12 * MPD)
 		_sim.set_speed(0)
 		_log.append("note:t07_queue_after_%d_game_minutes_resumed" % (_minute() - t0))
@@ -281,7 +291,7 @@ func _do_t08() -> void:
 			waits.append(p))
 	assert_int(_model.set_shaft_cars(_shaft_uid(), 2)).is_equal(TowerModel.Result.OK)
 	_expect_step("t08")  # the car alone is not enough: wait_improved or retry_max is also required
-	_sim.set_speed(60)
+	_sim.set_speed(_top_speed())
 	var guard: int = 0
 	while _step() == "t08" and guard < 5 * MPD:
 		_sim.step_minute()
@@ -499,7 +509,7 @@ func test_end_guide_mid_run_keeps_the_tower_and_stops_listening() -> void:
 	_play_until("t06")
 	var funds: int = _model.funds
 	var count: int = _model.placements().size()
-	_sim.set_speed(5)
+	_sim.set_speed(_default_speed())
 	_host.controller.end_guide()
 	assert_str(_host.controller.state.status).is_equal(TutorialState.LEFT)
 	assert_array(_finished).contains_exactly([TutorialState.LEFT])
@@ -513,7 +523,7 @@ func test_end_guide_mid_run_keeps_the_tower_and_stops_listening() -> void:
 	_emit("shaft_usable", {})
 	assert_int(_completed().size()).is_equal(done_before)
 	assert_str(_step()).is_equal("")
-	assert_int(_sim.speed()).override_failure_message("the player's speed is kept after End guide").is_equal(5)
+	assert_int(_sim.speed()).override_failure_message("the player's speed is kept after End guide").is_equal(_default_speed())
 
 
 func test_help_after_end_guide_replays_from_t01_on_the_same_tower() -> void:
@@ -568,7 +578,7 @@ func test_hint_ladder_reaches_level_3_on_a_running_step() -> void:
 	_help()
 	_play_until("t05")  # run_until step: the player has pressed a speed
 	_host.layer._process(2.0)  # let the done-hold of the previous step end, as frames would
-	_sim.set_speed(1)
+	_sim.set_speed(int(_sim.config.speeds[1]))
 	var stuck: float = float(_host.config.step("t05")["stuck_s"])
 	_host._process(stuck * 1.0 + 0.1)
 	assert_int(_host.layer.hint_level()).is_equal(1)
@@ -648,7 +658,7 @@ func test_bug_t07_completes_at_its_stop_minute_when_no_queue_formed() -> void:
 	_place("office", Vector2i(X0 + 9, TOP))
 	_place("office", Vector2i(X0 + 18, TOP))
 	_hud.lift_overlay_toggled.emit(true)
-	_run_at(60, 2000)
+	_run_at(_top_speed(), 2000)
 	assert_int(_sim.speed()).is_equal(0)
 	assert_str(_step()).override_failure_message("T07 sits on its stop minute with no way forward but Skip") \
 			.is_not_equal("t07")
@@ -667,13 +677,13 @@ func test_bug_t12_completes_on_the_real_quarter_1_settlement() -> void:
 
 
 func test_bug_t11_completes_when_quarter_0_settled_before_the_step_began() -> void:
-	# Player lets the clock run through T09 and T16 (unpausing is allowed): quarter 0 settles at day 4.
+	# Player lets the clock run through T09 and T16 (unpausing is allowed): quarter 0 settles at the quarter end.
 	_make_host()
 	_help()
 	_play_until("t09")
-	_sim.set_speed(60)
+	_sim.set_speed(_top_speed())
 	var n: int = 0
-	while int(_sim.clock.minute) < 4 * MPD + 60 and n < 5 * MPD:
+	while int(_sim.clock.minute) < _sim.config.days_per_quarter * MPD + 2 * 60 and n < (_sim.config.days_per_quarter + 2) * MPD:
 		_sim.step_minute()
 		n += 1
 	_sim.set_speed(0)

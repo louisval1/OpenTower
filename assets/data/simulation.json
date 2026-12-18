@@ -20,7 +20,7 @@
 		"recycling_plant": 1, "snack_bar": 2, "bistro": 2, "event_hall": 2, "apartment": 3, "condo": 3,
 		"hotel_single": 3, "hotel_double": 3, "hotel_penthouse": 3, "penthouse_critic": 3, "cinema": 3},
 	"evaluation": {"w_stress": 0.6, "w_service": 0.4, "green_min": 65, "amber_min": 40,
-		"min_samples": 3, "red_quarters_to_leave": 2, "relet_days": 4},
+		"min_samples": 2, "red_quarters_to_leave": 2, "relet_days": 4},
 	"schedules": {
 		"rng_seed": 20261217, "tenant_check_minute": 360, "move_in_min_minutes": 10, "move_in_max_minutes": 30,
 		"move_in_check_minutes": 5, "lunch_minutes": 30, "seat_wait_max": 15,

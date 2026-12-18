@@ -62,7 +62,7 @@ static func config_dict() -> Dictionary:
 				"home_recovery_per_hour": 3.0, "idle_decay_per_hour": 0.5,
 				"lunch_relief": 12, "no_lunch_stress": 5, "tint_uneasy": 30, "tint_angry": 60},
 		"evaluation": {"w_stress": 0.6, "w_service": 0.4, "green_min": 65, "amber_min": 40,
-				"min_samples": 3, "red_quarters_to_leave": 2, "relet_days": 4},
+				"min_samples": 2, "red_quarters_to_leave": 2, "relet_days": 4},
 		"lifts": {
 			"step_seconds": 5, "floor_steps": 1, "door_steps": 1, "board_per_step": 2, "alight_per_step": 3,
 			"car_capacity": 10, "default_depart_wait_s": 10, "peak_depart_wait_s": 20, "stop_prob": 0.5,

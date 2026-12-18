@@ -21,6 +21,9 @@ const SKY_FLOORS: Array[int] = [15, 30, 45, 60]
 const START_FUNDS: int = 40000000
 const QUARTERS: int = 5
 const RUNTIME_GUARD_MSEC: int = 90000
+## Peak-window wait bound in game seconds: the old 60 s screen-experience bound x19.2 (two-clock pace,
+## design/quick-specs/two-clock-occupancy-gates.md wait gates; matches the tier III gate 1,150).
+const WAIT_BOUND_GAME_S: float = 60.0 * 19.2
 const EXPRESS_XS: Array[int] = [52, 58]
 const EXPRESS_CARS: int = 8
 ## Local zone shafts: [x, bottom floor, top floor, cars].
@@ -293,7 +296,7 @@ func test_sky_tower_five_quarters_meets_the_session_assertions() -> void:
 	assert_int(_trace.size()).is_equal(QUARTERS)
 	for q: int in [QUARTERS - 2, QUARTERS - 1]:
 		var w: float = float(_trace[q]["wait"])
-		assert_float(w).is_between(0.0, 60.0)
+		assert_float(w).is_between(0.0, WAIT_BOUND_GAME_S)
 	assert_float(_gave_up_share()).is_less_equal(0.02)
 	# (d) visit facilities and ledger lines
 	var served: int = 0

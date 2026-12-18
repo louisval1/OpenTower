@@ -12,6 +12,9 @@ const OFFICE_X: int = 30
 ## Second office column. One office per floor (3 occupants at the shipping density) gave only ~280 boardings in
 ## three days, below MIN_BOARDINGS; two per floor restores the lift load the tuning contrast needs.
 const OFFICE2_X: int = 70
+## Two more columns (one worker per office at the two-clock pace: four suites per floor restore the lift load).
+const OFFICE3_X: int = 51
+const OFFICE4_X: int = 79
 const STAIRS_X: int = 45
 const DAYS: int = 3  ## three weekdays (the weekend day is index 3 of each quarter)
 ## Measured on the first green run (see the report): baseline mean wait vs tuned mean wait.
@@ -28,6 +31,8 @@ func _tower(tuned: bool, with_shaft: bool = true) -> TowerModel:
 	for f: int in range(1, TOP + 1):
 		assert_int(m.place("office", Vector2i(OFFICE_X, f))).is_equal(TowerModel.Result.OK)
 		assert_int(m.place("office", Vector2i(OFFICE2_X, f))).is_equal(TowerModel.Result.OK)
+		assert_int(m.place("office", Vector2i(OFFICE3_X, f))).is_equal(TowerModel.Result.OK)
+		assert_int(m.place("office", Vector2i(OFFICE4_X, f))).is_equal(TowerModel.Result.OK)
 	if not with_shaft:
 		return m
 	assert_int(m.place_shaft("lift", Vector2i(SHAFT_X, 0), TOP + 1)).is_equal(TowerModel.Result.OK)
@@ -97,10 +102,10 @@ func test_every_office_is_reachable_only_with_the_shaft() -> void:
 	assert_int(control.population()).is_less(_expected_pop())
 
 
-## 24 floors x 2 offices x the catalog's office occupants (never a hardcoded head count).
+## 24 floors x 4 offices x the catalog's office occupants (never a hardcoded head count).
 func _expected_pop() -> int:
 	var root: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(CATALOG_PATH))
 	for d: Dictionary in root["facilities"]:
 		if d["id"] == "office":
-			return TOP * 2 * int(d["sim"]["occupants"])
+			return TOP * 4 * int(d["sim"]["occupants"])
 	return -1

@@ -43,7 +43,7 @@ func test_office_with_enough_samples_is_graded() -> void:
 
 
 func test_grey_below_min_samples() -> void:
-	var fs: FacilityState = _tenant_state(2, 200.0, 2, 0)
+	var fs: FacilityState = _tenant_state(1, 100.0, 1, 0)
 	assert_int(Evaluation.evaluate(fs, false, _cfg())).is_equal(G.GREY)
 
 
@@ -72,10 +72,10 @@ func test_snack_bar_uses_served_over_served_plus_turned_away() -> void:
 	assert_float(fs.last_score).is_equal_approx(0.6 * 80.0 + 0.4 * 75.0, 0.0001)
 
 
-func test_snack_bar_with_two_visits_is_grey() -> void:
+func test_snack_bar_with_one_visit_is_grey() -> void:
 	var fs := FacilityState.new()
 	fs.served = 1
-	fs.turned_away = 1
+	fs.turned_away = 0
 	assert_int(Evaluation.evaluate(fs, true, _cfg())).is_equal(G.GREY)
 
 
