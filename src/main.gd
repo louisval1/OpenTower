@@ -210,6 +210,16 @@ func _ready() -> void:
 		_camera.center_on(Vector2(_camera.position.x, -800.0 * TowerGrid.LEGACY_SCALE))
 		_controller.select_tool(BuildController.Tool.PLACE, "floor")
 		_controller.set_hover_cell(EVIDENCE_HOVER)
+		if args.has("--evidence-touch"):
+			_hud.set_touch_mode(true)
+		if args.has("--evidence-inspect-card"):  # opens the top-right pop-up for a non-lobby facility (layout evidence)
+			var ps := model.placements()
+			var pick: TowerModel.Placement = ps[ps.size() - 1] if not ps.is_empty() else null
+			for cand in ps:
+				if cand.def_id != "lobby" and cand.def_id != "stairs":
+					pick = cand
+					break
+			_hud.show_inspect_card(pick)
 		print("[evidence] tower")
 	elif args.has("--evidence-move") or args.has("--evidence-move-rail"):
 		# MOVE tool: rail with the Move button active; --evidence-move also carries an office (ghost shown).

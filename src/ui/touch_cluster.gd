@@ -14,6 +14,8 @@ signal confirm_pressed
 signal zoom_pressed(step: int)
 signal hand_toggled(on: bool)
 signal quick_build_toggled(on: bool)
+## The cluster moved or its buttons were re-sorted (zoom_rects() changed); listeners relayout around them.
+signal layout_changed
 
 const MIN_TARGET: float = 48.0
 const PRIMARY_HEIGHT: float = 56.0
@@ -27,6 +29,7 @@ var _confirm: Button
 var _hand: Button
 var _quick: Button
 var _buttons: Array[Button] = []
+var _zoom_buttons: Array[Button] = []
 var _target_px: float = MIN_TARGET
 
 
@@ -57,10 +60,21 @@ func _init() -> void:
 	nav.add_theme_constant_override("separation", NAV_GAP)
 	nav.alignment = BoxContainer.ALIGNMENT_END
 	add_child(nav)
-	_add_button(nav, "Zoom +", zoom_pressed.emit.bind(1), MIN_TARGET)
-	_add_button(nav, "Zoom -", zoom_pressed.emit.bind(-1), MIN_TARGET)
+	nav.sort_children.connect(layout_changed.emit)
+	item_rect_changed.connect(layout_changed.emit)
+	visibility_changed.connect(layout_changed.emit)
+	_zoom_buttons.append(_add_button(nav, "Zoom +", zoom_pressed.emit.bind(1), MIN_TARGET))
+	_zoom_buttons.append(_add_button(nav, "Zoom -", zoom_pressed.emit.bind(-1), MIN_TARGET))
 	_hand = _add_button(nav, "Hand", func() -> void: hand_toggled.emit(_hand.button_pressed), MIN_TARGET, true)
 	_quick = _add_button(nav, "Quick build", func() -> void: quick_build_toggled.emit(_quick.button_pressed), MIN_TARGET, true)
+
+
+## Global rects of the Zoom +/- buttons (for layouts that must stay clear of them).
+func zoom_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for b: Button in _zoom_buttons:
+		out.append(b.get_global_rect())
+	return out
 
 
 ## Shows or hides the Confirm bar. `info` is BuildController.pending_info(); `active` false hides it.
