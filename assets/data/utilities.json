@@ -7,7 +7,7 @@
 	"undo_refund": 1.0,
 	"bulldoze_refund": 0.5,
 	"plant_cap": {"power": 800, "water": 500},
-	"cap_riser": {"power": 600, "water": 400},
+	"cap_riser": {"power": 1600, "water": 1100},
 	"cap_branch": {"power": 400, "water": 300},
 	"strain_pct": 0.9,
 	"grandfather_days": 6,

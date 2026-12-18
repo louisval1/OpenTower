@@ -37,6 +37,8 @@ func test_config_defaults_from_json() -> void:
 	assert_int(int(c.riser_cost_per_floor[P])).is_equal(200)
 	assert_int(int(c.plant_cap[P])).is_equal(800)
 	assert_int(int(c.plant_cap[W])).is_equal(500)
+	assert_int(int(c.cap_riser[P])).is_equal(1600)
+	assert_int(int(c.cap_riser[W])).is_equal(1100)
 	assert_int(c.grandfather_days).is_equal(6)
 	assert_int(c.load_of("office", P)).is_equal(4)
 	assert_int(c.load_of("car_park", W)).is_equal(0)
