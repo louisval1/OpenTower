@@ -20,7 +20,7 @@ var riser_cost_per_floor: Dictionary = {"power": 200, "water": 160}
 var undo_refund: float = 1.0
 var bulldoze_refund: float = 0.5
 var plant_cap: Dictionary = {"power": 800, "water": 500}
-var cap_riser: Dictionary = {"power": 600, "water": 400}
+var cap_riser: Dictionary = {"power": 1600, "water": 1100}
 var cap_branch: Dictionary = {"power": 400, "water": 300}
 var strain_pct: float = 0.9
 ## Days of grace for rooms present when a save gains `lines`.
