@@ -199,3 +199,20 @@ func test_new_resident_walks_in_from_street_without_teleport() -> void:
 	assert_bool(reached).is_true()
 	assert_int(sim.person_view(uid).floor_index).is_equal(m.placement_at(Vector2i(20, 2)).cell.y)
 	assert_int(home_floor).is_greater_equal(0)
+
+
+## BUG-A (QA-PLAYTEST4): the first move-in lands 10..30 game minutes after the room becomes reachable.
+## The pending check runs every minute (schedules.move_in_check_minutes = 1) so no check-cadence slack is added.
+func test_first_move_in_lands_within_10_to_30_minutes_of_availability() -> void:
+	for seed_value: int in range(1, 25):
+		var m: TowerModel = _reachable_tower()
+		m.place("office", Vector2i(20, 2))
+		var sim: Simulation = SimFixtures.make_sim(m, {"schedules": {"rng_seed": seed_value * 7919}})
+		var avail: int = sim.clock.minute
+		var spawn: int = -1
+		for i: int in range(60):
+			sim.step_minute()
+			if sim.population() > 0:
+				spawn = sim.clock.minute
+				break
+		assert_int(spawn - avail).is_between(sim.config.move_in_min_minutes, sim.config.move_in_max_minutes + 1)
