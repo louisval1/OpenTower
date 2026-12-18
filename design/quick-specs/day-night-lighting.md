@@ -44,7 +44,7 @@ Rules are data: `assets/data/glow_rules.json` (schema in its `_doc`), evaluated 
 | Room | Rule |
 |---|---|
 | Office | Lit while a worker is inside, also by day (`day_level` 0.55: subtle against the day art; off a few minutes after the last worker leaves). Empty at night: 10% keep a desk lamp (level 0.35, leased, 18:00-23:00), 8% a cleaner light (0.3, 19:00-21:00). Vacant never lit. |
-| Apartment | Lights OFF by day even when home (`day_level` 0); switch on one by one as it gets dark (per-placement `th`) while a resident is home and awake; wake-up lights show only while still dark, then fade off with the day. Lit while a resident is home and awake. Bedtime `22:30 + 150 * h3` min, wake `05:30 + 60 * h3`. After bedtime 12% (`h4`) keep a dim cool TV-flicker level (0.2 +/- 0.06, steps every 3 game min). Residents out: dark. |
+| Apartment, condo | Lights OFF by day even when home (`day_level` 0); switch on one by one as it gets dark (per-placement `th`) while a resident is home and awake; wake-up lights show only while still dark, then fade off with the day. Lit while a resident is home and awake. Home `th = 0.40 + 0.40 * h1` (on staggered 18:30-21:00, all off by 06:30 while dawn d=0.40; no home lamp at 07:00). Bedtime `23:00 + 45 * h3` min, wake `05:45 + 45 * h3` (data: `sleep`, matches `room_variants.json`; wake capped 06:45). Condo uses the same rule. After bedtime 12% (`h4`) keep a dim cool TV-flicker level (0.2 +/- 0.06, steps every 3 game min). Residents out: dark. |
 | Hotel single / double | Lit while the guest is checked in and awake (same bedtime). After bedtime 30% keep a bedside lamp (0.2). Vacant or dirty: dark. |
 | Hotel penthouse | Same, bedtime and wake 90 min later, 50% bedside lamp (0.25). |
 | Snack bar, bistro, boutique | Lit while a customer or staff is inside. After the last leaves, a dim "closing-up" lamp (0.35; boutique 0.3) for 30 game min, then dark. Bistro `th = 0.1`. |
@@ -53,10 +53,12 @@ Rules are data: `assets/data/glow_rules.json` (schema in its `_doc`), evaluated 
 | Car park, recycling plant | Steady lamps, level 0.6, whenever dark enough. |
 | Cleaning crew | Lit while staff are inside. |
 | Security | Always (24h post), level 0.8, cool-white. |
-| Lobby | Always, `th = 0.15` fixed (lights first), brass #FFD08A, level 1.0. |
-| Sky lobby | Always, level 0.9, `th = 0.15`, brass. |
-| Stairs | Always, single wall lamp, level 0.7. |
+| Lobby | Always, `th = 0.35` fixed (lights first at dusk, mild 0.25 by day), brass #FFD08A, level 1.0. |
+| Sky lobby | Always, level 0.9, `th = 0.35`, brass. |
+| Stairs | Always, single wall lamp, level 0.7; `th` 0.40..0.70 by hash (off by day, on from about 18:30; car park, recycling, security same band). |
 | Empty floor / vacant / under construction | Never. |
+
+`GlowModel.night_lamp_active(uid, cell, def_id, minute, darkness) -> bool` is true in the asleep bedside/TV subset state (layer draws the `_glow_night` mask instead of the main-lights mask).
 
 Status stays readable without colour: glow never carries state (art bible: icons and overlays do that). Alert red and signal amber are never used in glow tints.
 
