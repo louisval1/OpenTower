@@ -40,7 +40,7 @@ func test_pick_falls_back_when_all_avoided() -> void:
 
 func test_json_lists_sprite_paths_with_width() -> void:
 	var rv: RoomVariants = _variants()
-	assert_int(rv.count("office")).is_equal(14)
+	assert_int(rv.count("office")).is_equal(15)
 	assert_str(rv.sprite_path("office", 0, 9 * TowerGrid.CELL_W)).is_equal(
 			"res://assets/sprites/glossy/rooms/env_office_l1p1_576.png")
 	assert_str(rv.sprite_path("office", 99, 576)).is_equal("")
@@ -114,7 +114,7 @@ func test_seat_anchors_listed_sorted_and_in_room() -> void:
 
 func test_food_room_seat_tables_well_formed() -> void:
 	var rv: RoomVariants = _variants()
-	var rooms: Dictionary = {"snack_bar": [8, 768.0], "bistro": [7, 1280.0]}
+	var rooms: Dictionary = {"snack_bar": [9, 768.0], "bistro": [8, 1280.0]}
 	for id: String in rooms:
 		assert_int(rv.count(id)).is_equal(int((rooms[id] as Array)[0]))
 		for v: int in rv.count(id):

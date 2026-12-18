@@ -114,12 +114,14 @@ func is_snack_bar() -> bool:
 ## Minute-of-day stints [from, to] (Vector2i) a staffed facility has clerks present on a day type. The open
 ## periods are `open_hours` (every day) or the visit windows; periods whose gap is at most `gap` minutes merge
 ## (staff stay), a longer gap splits them (staff leave and walk back). Each stint is padded by `lead` before and
-## `tail` after, clamped to the day.
+## `tail` after, clamped to the day. Visit-window facilities (no `open_hours`) take their windows as ARRIVAL
+## windows: customers stay `dwell_min` past the window end, so the stint ends at `to + dwell_min + tail`.
 func clerk_stints(weekend: bool, lead: int, tail: int, gap: int) -> Array[Vector2i]:
 	var src: Array[Dictionary] = open_hours if not open_hours.is_empty() else windows_for(weekend)
 	var spans: Array[Vector2i] = []
+	var dwell: int = 0 if not open_hours.is_empty() else maxi(0, dwell_min)
 	for w: Dictionary in src:
-		spans.append(Vector2i(int(w.get("from", 0)), int(w.get("to", 0))))
+		spans.append(Vector2i(int(w.get("from", 0)), int(w.get("to", 0)) + dwell))
 	spans.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x < b.x)
 	var out: Array[Vector2i] = []
 	for s: Vector2i in spans:

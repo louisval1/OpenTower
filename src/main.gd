@@ -191,7 +191,7 @@ func _ready() -> void:
 			_camera.set_zoom_index(1)
 			_camera.center_on(Vector2(lcx, 0.16 * TowerGrid.FLOOR_H))
 		print("[evidence] lobby run, %d lobby cells" % _count_structure("lobby"))
-	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-anim") and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices") and not args.has("--evidence-wave3") and not args.has("--evidence-shops") and not args.has("--evidence-details") and not args.has("--evidence-details-food") and not args.has("--evidence-tv") and not args.has("--evidence-food") and not args.has("--evidence-home") and not args.has("--evidence-sleep") and not args.has("--evidence-zones"):
+	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-anim") and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices") and not args.has("--evidence-wave3") and not args.has("--evidence-shops") and not args.has("--evidence-details") and not args.has("--evidence-details-food") and not args.has("--evidence-tv") and not args.has("--evidence-food") and not args.has("--evidence-home") and not args.has("--evidence-sleep") and not args.has("--evidence-zones") and not args.has("--evidence-homes") and not args.has("--evidence-tanks"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_fast_forward_to_rush(_evidence_daynight_minute(args))
@@ -666,6 +666,23 @@ func _ready() -> void:
 		_camera.set_zoom_index(1)
 		_camera.center_on(Vector2(float((catalog.start_lobby_x + 20) * TowerGrid.CELL_W), -2.5 * TowerGrid.FLOOR_H))
 		print("[evidence] home, %s, population %d" % [sim.clock.time_text(), sim.population()])
+	elif args.has("--evidence-homes"):
+		# AR-026 homes: floors 1-6 each one new apartment (variants 6-11) with new condos (variants 4-7) beside them on floors 1-4;
+		# default 20:00 (residents home, on couches); `--evidence-daynight=02:00` shows sleepers in the new beds.
+		_camera.edge_scroll_enabled = false
+		_build_evidence_homes_tower()
+		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 1200)
+		_camera.set_zoom_index(0)
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + 24) * TowerGrid.CELL_W), -3.5 * TowerGrid.FLOOR_H))
+		print("[evidence] homes, %s, population %d" % [sim.clock.time_text(), sim.population()])
+	elif args.has("--evidence-tanks"):
+		# AR-027 tank and neon rooms: floor 1 aquarium office, 2 neon bistro, 3 neon snack bar, 4 tank apartment; `--evidence-daynight=HH:MM` sets the time (default 20:00).
+		_camera.edge_scroll_enabled = false
+		_build_evidence_tanks_tower()
+		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 1200)
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + 22) * TowerGrid.CELL_W), -2.5 * TowerGrid.FLOOR_H))
+		print("[evidence] tanks, %s" % sim.clock.time_text())
 	elif args.has("--evidence-sleep"):
 		# Night sleep (AR-023): apartments and hotel rooms at 02:00 (or the daynight minute), residents in bed with Zzz bubbles.
 		_camera.edge_scroll_enabled = false
@@ -1444,6 +1461,56 @@ func _build_evidence_rooms_tower() -> void:
 
 
 ## Home-life evidence tower (tier 3 forced): floors 1-4 of apartments with a condo at the end, stairs at the left.
+## AR-027 evidence tower (tier 3 forced): one new tank or neon room per floor, floors 1-4, stairs at the left.
+func _build_evidence_tanks_tower() -> void:
+	sim.tier_state.current = 3
+	model.tier = 3
+	var saved_funds := model.funds
+	model.funds = saved_funds * 1000
+	var x_lo := catalog.start_lobby_x
+	for f in range(1, 5):
+		var cells: Array[Vector2i] = []
+		for x in range(x_lo, x_lo + 48):
+			cells.append(Vector2i(x, f))
+		model.place_many("floor", cells)
+	for f in range(0, 4):
+		model.place("stairs", Vector2i(x_lo + (0 if f % 2 == 0 else 6), f))
+	var plans: Array = [["office", 14], ["bistro", 7], ["snack_bar", 8], ["apartment", 12]]
+	for f in range(1, 5):
+		var cell := Vector2i(x_lo + 12, f)
+		if model.place(str(plans[f - 1][0]), cell) == TowerModel.Result.OK:
+			model.placement_at(cell).variant = int(plans[f - 1][1])
+	model.funds = saved_funds
+	model.funds_changed.emit(model.funds)
+
+
+func _build_evidence_homes_tower() -> void:
+	sim.tier_state.current = 3
+	model.tier = 3
+	var saved_funds := model.funds
+	model.funds = saved_funds * 1000
+	var x_lo := catalog.start_lobby_x
+	for f in range(1, 7):
+		var cells: Array[Vector2i] = []
+		for x in range(x_lo, x_lo + 60):
+			cells.append(Vector2i(x, f))
+		model.place_many("floor", cells)
+	for f in range(0, 6):
+		model.place("stairs", Vector2i(x_lo + (0 if f % 2 == 0 else 6), f))
+	for f in range(1, 7):
+		var x := x_lo + 12
+		var acell := Vector2i(x, f)
+		if model.place("apartment", acell) == TowerModel.Result.OK:
+			model.placement_at(acell).variant = 5 + f
+			x += catalog.get_def("apartment").width
+		if f <= 4:
+			var ccell := Vector2i(x, f)
+			if model.place("condo", ccell) == TowerModel.Result.OK:
+				model.placement_at(ccell).variant = 3 + f
+	model.funds = saved_funds
+	model.funds_changed.emit(model.funds)
+
+
 func _build_evidence_home_tower(plan: Array[String] = ["apartment", "apartment", "condo", "condo"]) -> void:
 	sim.tier_state.current = 3
 	model.tier = 3
