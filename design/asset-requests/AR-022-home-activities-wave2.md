@@ -1,6 +1,7 @@
 # AR-022: Glossy 3D people, home activities wave 2 (10 more chores and pastimes)
 
-- **Status:** proposed (awaiting Tsuda's pick and go-ahead; nothing delivered)
+- **Status:** in progress (batch 1 delivered, remaining characters pending)
+- **Batch 1:** Bodies 1-4, cw1-3. Approved pilot unchanged. See `production/qa/evidence/home2_batch1_check.png`. Generated colour variants have minor shading and pose differences. All 240 cells verified for margins, height and baseline.
 - **Why:** AR-021 gave residents five activities (tea, reading, sweeping, watering plants, stretching) plus rest-sit, idle and wander. Tsuda: those were examples, so add more variety, so neighbours at home look busy in different ways. Code hook is `home_life` in `src/tower/people_view.gd` (not touched by this request; wiring comes after the art lands, as AR-021 did).
 - **Note on AR-021:** `design/asset-requests/AR-021-glossy-people-home-activities.md` was not on disk when this was written. The AR-021 cell layout below is taken from the constants in `people_view.gd` and the devlog post `2026-12-18-home-life.md`: cells 0-1 tea, 2-3 read, 4-7 sweep, 8-9 water plants, 10-11 stretch. Re-check against the real AR-021 file before delivery.
 - **Deliverable per character:** `assets/sprites/glossy/people/<name>_home2_sheet_96x128.png`, **20 cells** of 96 x 128 (1920 x 128), same character as its `<name>_sheet_96x128.png` (hair, clothes, colours, proportions, scale, lighting), fully transparent background, feet or seat base on y = 124 like every other sheet.
