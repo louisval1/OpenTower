@@ -929,7 +929,7 @@ func _setup_day_night() -> void:
 	_glow = GlowLayer.new()
 	_glow.name = "GlowLayer"
 	_view.get_parent().add_child(_glow)  # sibling after TowerView: not tinted by the structure modulate
-	_glow.setup(model, _day_night, _camera, func() -> float: return sim.clock.time_minutes(), _glow_occupied)
+	_glow.setup(model, _day_night, _camera, func() -> float: return sim.clock.time_minutes(), _glow_occupied, func(p: TowerModel.Placement) -> PackedInt32Array: return sim.residents_of(p.uid))
 	sim.minute_ticked.connect(_on_minute_ticked)
 	_on_minute_ticked(sim.clock.minute)
 
