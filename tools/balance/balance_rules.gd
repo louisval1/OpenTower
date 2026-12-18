@@ -64,3 +64,24 @@ static func crews_wanted(critic_rooms: int, hotel_rooms: int, per_crew: int) -> 
 	if critic_rooms <= 0:
 		return 0
 	return 1 + (critic_rooms + hotel_rooms) / maxi(per_crew, 1)
+
+
+## Mixed bot at tier IV and up (tier V mix gate: no role above 0.50 of the census): which room to add next from the
+## people already housed. "hotel" while guests are under `guest_target` of the total (and under `hotel_max` rooms),
+## else "condo" while residents are under `res_max`, else "office" only while workers are under `office_max`, else
+## "hotel". The shares are of (workers + residents + guests), at least 1.
+static func tier_v_pick(workers: int, residents: int, guests: int, hotel_rooms: int, v: Dictionary) -> String:
+	var total: float = maxf(float(workers + residents + guests), 1.0)
+	if float(guests) < float(v["guest_share_target"]) * total and hotel_rooms < int(v["hotel_max_rooms"]):
+		return "hotel"
+	if float(residents) < float(v["resident_share_max"]) * total:
+		return "condo"
+	if float(workers) < float(v["office_share_max"]) * total:
+		return "office"
+	return "hotel"
+
+
+## True when workers hold more than `trigger` of (workers + residents + guests): the tier V mix gate is at risk.
+static func office_over(workers: int, residents: int, guests: int, trigger: float) -> bool:
+	var total: int = workers + residents + guests
+	return total > 0 and float(workers) > trigger * float(total)

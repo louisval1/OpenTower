@@ -102,9 +102,15 @@ func _build_step(s: BalanceSession) -> bool:
 			continue
 		if s.count(id) > 0 or s.model.check_place(id, Vector2i(0, 1)) == TowerModel.Result.LOCKED:
 			continue
-		if s.place_anywhere(id):
+		if _place_build_id(s, id):
 			return true
 	return false
+
+
+## Places one tier build-list id; the office bot puts it on the first floor with a free slot. Overridden by bots
+## that know rooms `place_anywhere` cannot reach (the mixed bot's underground Transit Hub).
+func _place_build_id(s: BalanceSession, id: String) -> bool:
+	return s.place_anywhere(id)
 
 
 ## Critic Suite and its crew on the slots reserved on a low floor (`critic_reserve`): crew first, then the suite.

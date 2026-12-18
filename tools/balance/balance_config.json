@@ -141,6 +141,17 @@
 	"condo_res_share": 0.56,
 	"condo_mix_margin": 0.04,
 	"mixed_resident_target": 0.45,
+	"hub_x": 6,
+	"hub_stairs_x": 0,
+	"mixed_v": {
+		"from_tier": 4,
+		"office_share_max": 0.46,
+		"resident_share_max": 0.46,
+		"guest_share_target": 0.06,
+		"hotel_max_rooms": 120,
+		"convert_trigger": 0.48,
+		"convert_per_day": 4
+	},
 	"variants": {
 		"L1": {
 			"sky_first": 30,
