@@ -1,6 +1,7 @@
 # AR-021: Glossy 3D people at home: tea, reading, cleaning, plants, stretching
 
-- **Status:** in progress (pilot approved, batch 1 delivered)
+- **Status:** in progress (pilot and batch 1 approved, batch 2 delivered)
+- **Batch 2:** char_var01–12 delivered. All 144 cells have clear edges and baseline 124. Heights match movement sheets (107 px for var01, 119 for var02, 112 otherwise). Slight face and proportion differences, sweep stance shifted left for clearance. See `production/qa/evidence/home_batch2_check.png`.
 - **Batch 1:** Bodies 1–4 cw1–3 including unchanged pilot. All 144 cells measure 112 px at baseline 124 with clear edges. See `production/qa/evidence/home_batch1_check.png`. Generated recolours show minor face, pose and prop variation, especially body 1. Sweep stance shifted left for clearance.
 - **Pilot:** char_body1_cw1 sheet and production/qa/evidence/home_pilot_body1_cw1.png delivered. All 12 cells measure 112 px at baseline 124. Generated likeness varies slightly from the approved sheets. Sweep stance shifts left for broom clearance.
 - **Why:** playtest feedback (Tsuda, 2026-12-18): tenants at home just sit there, which breaks immersion. They should move around and do things: drink tea, read a book, clean the floor, and so on, with some resting. The game will move residents between spots in their apartment, condo or hotel room and play these activities in between.
