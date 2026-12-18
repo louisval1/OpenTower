@@ -6,6 +6,7 @@ extends Node2D
 
 const FILL_ALPHA: float = 0.24
 const LINE_PX: float = 6.0
+const DIM := Color(0.04, 0.04, 0.06, 0.75)  # tower to ~25% in the Utility view
 const OUTLINE := Color(0.08, 0.06, 0.06, 0.9)
 
 var _model: TowerModel
@@ -20,9 +21,10 @@ func setup(model: TowerModel, controller: BuildController, camera: CameraRig) ->
 	_controller = controller
 	_camera = camera
 	controller.tool_changed.connect(func(_t: int, _d: String) -> void: queue_redraw())
+	controller.utility_view_changed.connect(func(_on: bool) -> void: queue_redraw())
 	controller.lines_utility_changed.connect(func(_u: String) -> void: queue_redraw())
 	model.changed.connect(queue_redraw)
-	camera.moved.connect(func() -> void: if _controller.tool == BuildController.Tool.LINES: queue_redraw())
+	camera.moved.connect(func() -> void: if _controller.utility_view: queue_redraw())
 	queue_redraw()
 
 
@@ -35,16 +37,22 @@ func bind_simulation(sim: Simulation) -> void:
 
 
 func _tags_visible() -> bool:
-	return _sim != null and UtilityTags.should_show(_sim.utilities.cfg.enforce, _controller.tool == BuildController.Tool.LINES)
+	return _sim != null and UtilityTags.should_show(_sim.utilities.cfg.enforce, _controller.utility_view)
+
+
+## True when line cells are drawn: only in the Utility view. Normal view draws no branch/riser cells.
+static func draws_lines(view_on: bool) -> bool:
+	return view_on
 
 
 func _draw() -> void:
 	if _model == null:
 		return
-	var armed: bool = _controller.tool == BuildController.Tool.LINES
-	if not armed:
+	if not draws_lines(_controller.utility_view):
 		_draw_tags(false)  # enforce on, overlay off: problem badges only
 		return
+	var dim_rect: Rect2 = _camera.get_visible_world_rect().grow(float(TowerGrid.CELL_W)) if _camera != null else Rect2(-1e6, -1e6, 2e6, 2e6)
+	draw_rect(dim_rect, DIM)  # flat X-ray backdrop; room nodes are untouched
 	var u: String = _controller.lines_utility
 	var col: Color = LinesStroke.color_of(u)
 	var frac: float = 0.65 if u == "water" else 0.35  # the two utilities sit on different sub-lanes of a cell

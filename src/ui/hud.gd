@@ -134,6 +134,7 @@ var _focus_floor: int = 0  ## floor in focus (hover or camera); `below` cards sh
 var _last_cam_floor: int = 0
 var _endgame_card: EndgameCard  ## Transit Hub / Sky Garden info card
 var _active_tool: int = BuildController.Tool.INSPECT
+var _utility_view: bool = false
 var _over_count: int = 0
 
 var _funds_label: Label
@@ -342,6 +343,12 @@ func _nav_problems() -> Dictionary:
 func set_status(text: String) -> void:
 	_status_base = text
 	_update_footer()
+
+
+## Mirrors BuildController.utility_view (chips and the second-tap exit read it).
+func set_utility_view(on: bool) -> void:
+	_utility_view = on
+	_update_lines_chips()
 
 
 ## Highlights the active tool and item (and switches to the item's tab).
@@ -980,7 +987,7 @@ func _build_lines_chips() -> void:
 func _update_lines_chips() -> void:
 	if _lines_chips == null:
 		return
-	_lines_chips.visible = _active_tool == BuildController.Tool.LINES
+	_lines_chips.visible = _utility_view or _active_tool == BuildController.Tool.LINES
 	# Below the rail, clear of the attention badge that sits right of it at the top-left.
 	_lines_chips.position = Vector2(_rail.position.x, _rail.position.y + _rail.get_combined_minimum_size().y + 8.0)
 
@@ -1002,7 +1009,8 @@ func _add_tool(parent: Control, label: String, tool: int, tooltip: String = "") 
 	b.toggle_mode = true
 	b.pressed.connect(func() -> void:
 		if _allow(&"choose_tool", _tool_target_id(tool)):
-			tool_chosen.emit(tool)
+			# Second tap on Lines leaves the Utility view (Inspect disarms it).
+			tool_chosen.emit(BuildController.Tool.INSPECT if tool == BuildController.Tool.LINES and _utility_view else tool)
 		else:
 			_refresh_highlights())
 	parent.add_child(b)
@@ -1385,7 +1393,7 @@ func facility_info(p: TowerModel.Placement) -> Dictionary:
 ## Only when utilities.enforce is on or the Lines overlay is armed, so enforce=false towers are unchanged.
 func _add_utility_info(info: Dictionary, p: TowerModel.Placement, def: FacilityDef) -> void:
 	var svc: UtilityService = _sim.utilities
-	if not UtilityTags.should_show(svc.cfg.enforce, _active_tool == BuildController.Tool.LINES):
+	if not UtilityTags.should_show(svc.cfg.enforce, _utility_view or _active_tool == BuildController.Tool.LINES):
 		return
 	for u: String in svc.cfg.utilities:
 		if svc.draws(p.uid, u):
@@ -1514,7 +1522,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if k != null and k.pressed and not k.echo and InputActions.pressed(event, &"toggle_lines"):
-		var want: int = BuildController.Tool.INSPECT if _active_tool == BuildController.Tool.LINES else BuildController.Tool.LINES
+		var want: int = BuildController.Tool.INSPECT if (_utility_view or _active_tool == BuildController.Tool.LINES) else BuildController.Tool.LINES
 		if _allow(&"choose_tool", &"hud.tools.lines"):
 			tool_chosen.emit(want)
 		get_viewport().set_input_as_handled()

@@ -150,6 +150,7 @@ func _ready() -> void:
 			_controller.handle_escape())  # X on the pop-up clears the selection like Esc
 	_wire_touch_ui()
 	_controller.tool_changed.connect(_hud.set_active)
+	_controller.utility_view_changed.connect(_hud.set_utility_view)
 	_controller.selection_changed.connect(_on_selection_changed)
 
 	_hud.lift_overlay_toggled.connect(_lift_view.set_overlay)

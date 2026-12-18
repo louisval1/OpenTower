@@ -36,6 +36,8 @@ signal moved(uid: int, from_cell: Vector2i, to_cell: Vector2i)
 signal move_cancelled(uid: int)
 ## LINES tool: the utility being drawn changed ("power" or "water").
 signal lines_utility_changed(utility: String)
+## Utility view entered (true) or left (false). The view arms the LINES tool and blocks room placement tools.
+signal utility_view_changed(on: bool)
 ## LINES tool: a stroke built `count` cells of `layer` for `utility`.
 signal lines_built(utility: String, layer: String, count: int)
 
@@ -59,6 +61,9 @@ var camera: CameraRig
 var catalog: FacilityCatalog
 
 var tool: int = Tool.INSPECT
+## True while the Utility view (design/utilities/12 s1) is on: lines are drawn and shown, the tower is dimmed,
+## and PLACE / MOVE are refused. Ephemeral UI state, never saved.
+var utility_view: bool = false
 var def_id: String = ""
 
 const DISMISS_GRACE_MS: int = 500
@@ -138,6 +143,13 @@ func _touch() -> bool:
 
 
 func select_tool(t: int, id: String = "") -> void:
+	if utility_view and (t == Tool.PLACE or t == Tool.MOVE):
+		status_changed.emit("Leave the utility view (U or Esc) to place or move rooms.")
+		return
+	if t == Tool.LINES:
+		_set_utility_view_flag(true)  # the Lines tool is the default tool of the Utility view
+	elif t == Tool.INSPECT:
+		_set_utility_view_flag(false)  # Inspect is the neutral tool: leaving the view disarms it
 	_cancel_move()
 	if t == Tool.PLACE and (catalog == null or catalog.get_def(id) == null):
 		t = Tool.INSPECT
@@ -935,6 +947,9 @@ func handle_escape() -> bool:
 		_cancel_drag()
 		status_changed.emit("Cancelled.")
 		return true
+	if utility_view:  # Esc leaves the Utility view
+		select_tool(Tool.INSPECT)
+		return true
 	if tool != Tool.INSPECT:
 		select_tool(Tool.INSPECT)
 		return true
@@ -955,6 +970,25 @@ func set_lines_utility(u: String) -> void:
 
 
 ## True while a Lines stroke is being dragged.
+## Enters (arming the Lines tool) or leaves (back to Inspect) the Utility view.
+func set_utility_view(on: bool) -> void:
+	if on == utility_view:
+		return
+	select_tool(Tool.LINES if on else Tool.INSPECT)
+
+
+## Key U / second tap on the Lines button.
+func toggle_utility_view() -> void:
+	set_utility_view(not utility_view)
+
+
+func _set_utility_view_flag(on: bool) -> void:
+	if utility_view == on:
+		return
+	utility_view = on
+	utility_view_changed.emit(on)
+
+
 func is_lines_stroking() -> bool:
 	return _lines != null
 
