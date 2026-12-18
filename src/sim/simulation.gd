@@ -667,7 +667,7 @@ func _append_view_row(p: Person, t: float, rect_cells: Rect2, out: PackedFloat32
 	var state: int
 	var fac_uid: int = 0
 	if p.trip == null:
-		if p.loc != Person.Loc.HOME and not _is_dwelling_drawn(p):
+		if p.loc != Person.Loc.HOME and not _is_dwelling_drawn(p) and not _is_guest_in_room_drawn(p, t):
 			return 0
 		fac_uid = p.home_uid
 		x = p.home_x
@@ -713,6 +713,19 @@ func _is_dwelling_drawn(p: Person) -> bool:
 		return false
 	_ensure_floor_index()
 	return _dwell_drawn.has(p.uid)
+
+
+## True for a checked-in hotel guest (guest_phase 2, no trip) during the in-room hours (simulation.json
+## "guest_room_hours", wrapping midnight). View-only: sim state, income and room status are untouched.
+func _is_guest_in_room_drawn(p: Person, t: float) -> bool:
+	if p.role != "guest" or p.guest_phase != 2 or p.trip != null:
+		return false
+	var mod: float = fposmod(t, float(config.minutes_per_day))
+	var from_m: float = float(config.guest_room_from_min)
+	var to_m: float = float(config.guest_room_to_min)
+	if from_m <= to_m:
+		return mod >= from_m and mod < to_m
+	return mod >= from_m or mod < to_m
 
 
 ## Snapshot of one person, or null.
@@ -1813,7 +1826,7 @@ func _view_of(p: Person, t: float) -> PersonView:
 		v.state = Person.State.OFFSITE
 		return v
 	if p.trip == null:
-		if p.loc == Person.Loc.HOME or _is_dwelling_drawn(p):
+		if p.loc == Person.Loc.HOME or _is_dwelling_drawn(p) or _is_guest_in_room_drawn(p, t):
 			v.state = Person.State.USING
 			v.x = p.home_x
 			v.floor_index = p.home_floor
