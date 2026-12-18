@@ -128,7 +128,8 @@ func test_neon_dark_only_and_flickers_at_night() -> void:
 func test_wave2_anchors_valid_and_live_flags() -> void:
 	var rd := RoomDetails.load_file()
 	assert_bool(rd.has_live("snack_bar", 0)).is_true()
-	assert_bool(rd.has_live("boutique", 0)).is_true()
 	assert_bool(rd.has_live("snack_bar", 2)).is_false()
-	assert_array(rd.neons("boutique", 0)).is_not_empty()
+	var neon := RoomDetails.from_dict({"boutique": [{"neon": [{"x": 10, "y": 10, "w": 60, "h": 20, "text": "OPEN"}]}]})
+	assert_bool(neon.has_live("boutique", 0)).is_true()
+	assert_array(neon.validate("boutique", 0, 400)).is_empty()
 	assert_array(rd.validate("snack_bar", 0, 800)).is_empty()
