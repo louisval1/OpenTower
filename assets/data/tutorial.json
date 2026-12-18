@@ -552,7 +552,7 @@
 				"all": [
 					{
 						"event": "quarter_settled",
-						"match": {
+						"min": {
 							"quarter": 0
 						}
 					},
@@ -604,26 +604,24 @@
 						"any": [
 							{
 								"event": "quarter_settled",
-								"match": {
-									"quarter": 1
-								},
 								"min": {
+									"quarter": 1,
 									"score_gain": "min_gain"
 								}
 							},
 							{
 								"event": "quarter_settled",
 								"match": {
-									"quarter": 1,
 									"grade_improved": true
+								},
+								"min": {
+									"quarter": 1
 								}
 							},
 							{
 								"event": "quarter_settled",
-								"match": {
-									"quarter": 1
-								},
 								"min": {
+									"quarter": 1,
 									"attempts": "retry_max"
 								}
 							}
@@ -874,7 +872,7 @@
 		"tutorial.t14.done": "Wish granted.",
 		"tutorial.t14.optional": "Wishes are optional. You can meet them whenever you like.",
 		"tutorial.t15.title": "Hand-over to sandbox",
-		"tutorial.t15.body": "The tower is yours. Funds are {funds}. Two things to try: reach 250 people, and build a Snack Bar on the office floor.",
+		"tutorial.t15.body": "The tower is yours. Funds are {funds}. Two things to try: reach 60 people, and build a Snack Bar on the office floor.",
 		"tutorial.t15.action": "Press Continue to start playing freely.",
 		"tutorial.t15.hint1": "Read the closing card.",
 		"tutorial.t15.hint2": "Press Continue when ready.",

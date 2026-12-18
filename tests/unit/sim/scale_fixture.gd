@@ -1,6 +1,6 @@
 class_name ScaleFixture
 extends RefCounted
-## Test helper (M7 A5): deterministic 100-floor, 10k+ person tower, prebuilt in one stage (not placed by a
+## Test helper (M7 A5): deterministic 100-floor, ~3.9k-person tower (shipping density: condo = 3), prebuilt in one stage (not placed by a
 ## player). Slab on floors 1-100, condos on both sides, three lift columns (two locals plus an express)
 ## and sky lobbies every 25 floors. Funds and tier are preset like the M5 session fixture.
 

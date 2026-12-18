@@ -15,7 +15,7 @@ func test_defaults_load_and_validate() -> void:
 func test_shipping_data_loads_and_validates() -> void:
 	var cfg: SimConfig = SimConfig.load_from_file("res://assets/data/simulation.json")
 	assert_array(cfg.validate()).is_empty()
-	assert_int(cfg.lifts.car_capacity).is_equal(10)
+	assert_int(cfg.lifts.car_capacity).is_equal(13)
 	var cat: FacilityCatalog = FacilityCatalog.load_from_file("res://assets/data/facilities.json")
 	var def: FacilityDef = cat.get_def("lift")
 	assert_bool(def.is_shaft()).is_true()

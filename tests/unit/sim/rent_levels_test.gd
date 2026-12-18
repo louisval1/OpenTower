@@ -99,9 +99,9 @@ func test_demand_multiplier_in_visit_formula() -> void:
 	var normal: int = VisitModel.v_day(fsim, 1300.0, false, FacilityState.Grade.GREEN, 1.0, cfg)
 	var high: int = VisitModel.v_day(fsim, 1300.0, false, FacilityState.Grade.GREEN, 1.0, cfg, 1.0, 0.8)
 	var low: int = VisitModel.v_day(fsim, 1300.0, false, FacilityState.Grade.GREEN, 1.0, cfg, 1.0, 1.15)
-	assert_int(normal).is_equal(43)
-	assert_int(high).is_equal(35)
-	assert_int(low).is_equal(50)
+	assert_int(normal).is_equal(20)
+	assert_int(high).is_equal(16)
+	assert_int(low).is_equal(22)
 
 
 func test_sold_apartment_never_reprices() -> void:

@@ -81,12 +81,25 @@ func setup(p_model: TowerModel, p_sim: Simulation, p_camera: CameraRig) -> void:
 	model = p_model
 	sim = p_sim
 	camera = p_camera
-	# Lift state only changes inside sim minute steps (sub-minute lift steps run within them), so redraw then.
+	# Lift steps run once per sim tick (60 per game minute), and car_floor_pos() interpolates between ticks,
+	# so the view must redraw every frame while the sim runs (_process); minute_ticked alone made cars
+	# jump once per game minute (realtime-pace-architecture R10 bug). Redraw on minute ticks too (paused edits).
+	set_process(true)
 	if not sim.minute_ticked.is_connected(_on_sim_changed):
 		sim.minute_ticked.connect(_on_sim_changed)
 	if not model.changed.is_connected(queue_redraw):
 		model.changed.connect(queue_redraw)
 	queue_redraw()
+
+
+## True when the sim is running and the view must redraw every frame so cars glide between floors.
+static func wants_frame_redraw(sim_speed: int) -> bool:
+	return sim_speed > 0
+
+
+func _process(_delta: float) -> void:
+	if sim != null and wants_frame_redraw(sim.speed()):
+		queue_redraw()
 
 
 ## Turns the wait overlay on or off (connected to Hud.lift_overlay_toggled).

@@ -168,6 +168,9 @@ var _minimap: Minimap
 var _clock_label: Label
 var _quarter_label: Label
 var _speed_buttons: Dictionary = {}  ## speed (int) -> Button
+var _last_run_speed: int = 1  ## Last non-zero speed seen; the compact cycle button shows it while paused.
+var _speeds_folded: bool = false  ## True while the speed row is folded into pause + the cycle button (compact bar, or squeeze step 5).
+var _speed_cycle: Button  ## Compact bar only: one button that steps through the running speeds (replaces the 1x..240x row).
 var _speed_before_pause: int = 1
 var _sim_dirty: bool = false
 var _toast: PanelContainer
@@ -1174,10 +1177,16 @@ func bind_simulation(sim: Simulation) -> void:
 		b.text = HudFormat.speed_label(s)
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_NONE  # keep Space for the pause shortcut
-		b.tooltip_text = tr("Pause (Space)") if s == 0 else tr("Speed %dx") % s
+		b.tooltip_text = tr(HudFormat.speed_tooltip(s, sim.config.real_seconds_per_day))
 		b.pressed.connect(_choose_speed.bind(s))
 		speeds.add_child(b)
 		_speed_buttons[s] = b
+	_speed_cycle = Button.new()
+	_speed_cycle.theme_type_variation = ThemeBuilder.HUD_BUTTON
+	_speed_cycle.focus_mode = Control.FOCUS_NONE
+	_speed_cycle.visible = false
+	_speed_cycle.pressed.connect(_cycle_speed)
+	speeds.add_child(_speed_cycle)
 	_zone_centre.add_child(speeds)
 	_speed_box = speeds
 	_zone_centre.move_child(speeds, 2)
@@ -1307,7 +1316,43 @@ func _refresh_sim() -> void:
 		_refresh_report_tooltip()
 	for s: int in _speed_buttons:
 		(_speed_buttons[s] as Button).set_pressed_no_signal(s == _sim.speed())
+	_refresh_speed_cycle()
 	_note_speed(_sim.speed())
+
+
+## Compact bar: steps to the next running speed (wrapping; from pause, the first one).
+func _cycle_speed() -> void:
+	if _sim == null:
+		return
+	var running: Array[int] = []
+	for s: int in _speed_buttons:
+		if s != 0:
+			running.append(s)
+	if running.is_empty():
+		return
+	var i: int = running.find(_sim.speed() if _sim.speed() != 0 else _last_run_speed)
+	if _sim.speed() == 0:
+		i = running.find(_last_run_speed)
+	_choose_speed(running[(i + 1) % running.size()])
+
+
+## Caption and highlight of the cycling button: the current speed, or the last one while paused.
+func _refresh_speed_cycle() -> void:
+	if _speed_cycle == null or _sim == null:
+		return
+	var rank := 0
+	var cur := 0
+	for s: int in _speed_buttons:
+		if s == 0:
+			continue
+		rank += 1
+		if s == _sim.speed():
+			cur = rank
+	if _sim.speed() != 0:
+		_last_run_speed = _sim.speed()
+	_speed_cycle.text = HudFormat.speed_label(_last_run_speed)
+	_speed_cycle.tooltip_text = tr("Tap to change speed")
+	_speed_cycle.modulate = Color.WHITE if cur > 0 else Color(1, 1, 1, 0.6)
 
 
 func _choose_speed(s: int) -> void:
@@ -1366,12 +1411,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if s != 0:
 			nonzero.append(s)
 	var idx: int = -1
-	for i: int in 3:
+	for i: int in 5:
 		if InputActions.pressed(event, StringName("speed_%d" % (i + 1))):
 			idx = i
 	if InputActions.pressed(event, &"speed_pause"):
 		_choose_speed(_speed_before_pause if _sim.speed() == 0 else 0)
-	elif idx >= 0 and idx < mini(3, nonzero.size()):
+	elif idx >= 0 and idx < mini(5, nonzero.size()):
 		_choose_speed(nonzero[idx])
 	else:
 		return
@@ -1781,10 +1826,15 @@ func _fit_top_bar_zones() -> void:
 				break
 			if extra != null:
 				extra.visible = false
+		if _top_row_min_width() > avail:
+			_fold_speeds(true)
 	if _top_row_min_width() > avail:
 		_zone_left.custom_minimum_size.x = 0.0
 		_zone_right.custom_minimum_size.x = 0.0
 	_layout_rail()
+
+
+const TOP_SQUEEZE_STEPS := 5
 
 
 ## Phone bar fit: measures the row at each collapse level (tier bar, tier plate, population, long date) and
@@ -1830,7 +1880,7 @@ func _center_speed_cluster() -> void:
 	_pad_r.visible = _pad_r.custom_minimum_size.x > 0.0
 
 
-const TOP_SQUEEZE_STEPS := 4
+
 ## Horizontal room the bar panel itself uses (12 px padding and 2 px border per side, plus slack).
 const TOP_BAR_PAD := 32.0
 
@@ -1852,6 +1902,7 @@ func _set_top_squeeze(level: int) -> void:
 	if _pop_plate != null:
 		_pop_plate.custom_minimum_size.x = 60.0 if (level >= 4 or _compact) else 84.0
 	if not _compact:
+		_tighten_speed_buttons(level >= 5)
 		if _brand != null:
 			_brand.visible = not _brand_squeezed and not (_touch and _is_portrait())
 		for d: Control in [_quarter_label]:
@@ -1867,6 +1918,35 @@ func _set_top_squeeze(level: int) -> void:
 		_quarter_label.visible = false
 		_set_report_buttons_compact(true)
 	_refresh_date_tier_text()
+
+
+## Squeeze step 5: trims the horizontal padding of the speed buttons (the speed row is the widest part of
+## the centre cluster). Restored by the next call with `on` false.
+func _tighten_speed_buttons(on: bool) -> void:
+	var states: Array[StringName] = [&"normal", &"hover", &"pressed", &"hover_pressed", &"disabled"]
+	for s: int in _speed_buttons:
+		var b := _speed_buttons[s] as Button
+		for st: StringName in states:
+			if on:
+				var sb := b.get_theme_stylebox(st).duplicate() as StyleBox
+				sb.content_margin_left = 6.0
+				sb.content_margin_right = 6.0
+				b.add_theme_stylebox_override(st, sb)
+			else:
+				b.remove_theme_stylebox_override(st)
+
+
+## Last resort on landscape touch (48 px targets): folds the 1x..240x row into pause plus the one cycling
+## button, as the phone bar does. Restored by the next call with `on` false.
+func _fold_speeds(on: bool) -> void:
+	_speeds_folded = on
+	for s: int in _speed_buttons:
+		(_speed_buttons[s] as Button).visible = not (on and s != 0)
+	if _speed_cycle != null:
+		_speed_cycle.visible = on
+		if on:
+			_speed_cycle.custom_minimum_size = Vector2(maxf(_touch_px, 48.0), maxf(_touch_px, 48.0))
+		_refresh_speed_cycle()
 
 
 ## Re-renders the labels whose short form depends on the squeeze level.
@@ -1905,6 +1985,7 @@ func _apply_compact_top_bar(on: bool) -> void:
 		if s != 0:
 			rank += 1
 		b.text = HudFormat.speed_glyph(s, rank) if on else HudFormat.speed_label(s)
+	_fold_speeds(on)  # compact: pause plus the cycling button only
 	if _brand != null:
 		_brand.visible = not on and not _brand_squeezed and not (_touch and _is_portrait())
 	_move_buttons_to_row2(on)
@@ -2198,6 +2279,8 @@ func _target_controls(id: StringName) -> Array[Control]:
 		c = _item_buttons.get(item) as Control
 	elif speed >= 0:
 		c = _speed_buttons.get(speed) as Control
+		if _speeds_folded and speed != 0 and _speed_cycle != null:
+			c = _speed_cycle  # the 1x..240x row is folded into the cycle button
 	else:
 		match String(id):
 			"hud.top.menu": c = _menu_button

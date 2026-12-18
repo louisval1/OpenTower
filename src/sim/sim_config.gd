@@ -20,7 +20,9 @@ var max_steps_per_frame: int = 0
 ## Wall-clock budget (ms) for the minute steps of one frame; 0 = unlimited. Optional key; the view applies it.
 var frame_budget_ms: float = 0.0
 # movement
-var walk_speed: float = 0.0
+var walk_speed: float = 0.0  ## Cells per game minute (75 = 1.25 m/s, real time).
+var street_approach_cells: float = 0.0  ## Street segment length outside the lot edge before the lobby entry.
+var departure_jitter_seconds: int = 0  ## Deterministic sub-minute offset span for schedule departures (0 = off).
 var climb_minutes_per_floor: float = 0.0
 var stairs_max_floors: int = 0
 var stairs_capacity: int = 0
@@ -164,6 +166,8 @@ static func from_dict(d: Dictionary) -> SimConfig:
 		c.speeds.append(int(s))
 	var m: Dictionary = _sec(d, "movement")
 	c.walk_speed = float(m.get("walk_speed", 0.0))
+	c.street_approach_cells = float(m.get("street_approach_cells", c.street_approach_cells))
+	c.departure_jitter_seconds = int(m.get("departure_jitter_seconds", c.departure_jitter_seconds))
 	c.climb_minutes_per_floor = float(m.get("climb_minutes_per_floor", 0.0))
 	c.stairs_max_floors = int(m.get("stairs_max_floors", 0))
 	c.stairs_capacity = int(m.get("stairs_capacity", 0))
@@ -328,6 +332,12 @@ func is_weekend(day: int) -> bool:
 ## Jitter in [0, span) for one scheduled event; identical for the same (seed, uid, day, slot).
 func jitter(person_uid: int, day: int, slot: int, span: int) -> int:
 	return SimHash.hash_range(rng_seed, person_uid, day, slot, span)
+
+
+## Absolute minute (since day 0, 00:00) at which a person's scheduled event fires.
+## Sub-minute departure offset in game minutes: SimHash(seed, uid, minute) % jitter seconds, / 60. Deterministic.
+func departure_offset(person_uid: int, minute: int) -> float:
+	return float(SimHash.hash_range(rng_seed, person_uid, minute, 7919, departure_jitter_seconds)) / 60.0
 
 
 ## Absolute minute (since day 0, 00:00) at which a person's scheduled event fires.

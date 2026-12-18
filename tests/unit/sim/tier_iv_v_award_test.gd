@@ -55,9 +55,9 @@ func test_mix_cap_equality_passes_and_over_cap_fails() -> void:
 
 func test_tier_iv_needs_content_and_size_gates() -> void:
 	var sim: Simulation = _sim(3)
-	_quarter(sim, 0, 3999, 2000, 70)
+	_quarter(sim, 0, 799, 2000, 70)
 	assert_int(sim.tier_state.hold_count).is_equal(0)
-	_quarter(sim, 1, 4000, 2000, 69)
+	_quarter(sim, 1, 800, 2000, 69)
 	assert_int(sim.tier_state.hold_count).is_equal(0)
 
 

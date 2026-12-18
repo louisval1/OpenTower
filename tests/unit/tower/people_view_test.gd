@@ -292,3 +292,13 @@ func test_deskback_cell_alternates_frames_with_anim_flip() -> void:
 
 func test_deskback_lift_is_38() -> void:
 	assert_float(PeopleView.DESKBACK_LIFT_PX).is_equal(38.0)
+
+
+func test_cull_rect_keeps_off_lot_street_approach_x() -> void:
+	# Camera showing the left lot edge plus the street approach strip: x = -street_approach_cells must stay inside the rect.
+	var cw := float(TowerGrid.CELL_W)
+	var vis := Rect2(-9.0 * cw, -2.0 * float(TowerGrid.FLOOR_H), 12.0 * cw, 2.0 * float(TowerGrid.FLOOR_H))
+	var cells := PeopleView.cull_rect_cells(vis)
+	assert_bool(cells.has_point(Vector2(-8.0, 0.5))).is_true()
+	var right := Rect2(float(TowerGrid.LOT_CELLS - 3) * cw, vis.position.y, 12.0 * cw, vis.size.y)
+	assert_bool(PeopleView.cull_rect_cells(right).has_point(Vector2(float(TowerGrid.LOT_CELLS + 8), 0.5))).is_true()
