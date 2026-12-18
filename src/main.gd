@@ -413,6 +413,9 @@ func _ready() -> void:
 		model.place("stairs", Vector2i(56, 0))
 		model.place("stairs", Vector2i(62, 1))
 		model.place("bistro", Vector2i(vx_lo, 1))
+		var bv := _evidence_arg_int(args, "--evidence-bistro-variant=", -1)  # evidence-only: force the bistro's sprite variant (2 = blue velvet chairs)
+		if bv >= 0 and model.placement_at(Vector2i(vx_lo, 1)) != null:
+			model.placement_at(Vector2i(vx_lo, 1)).variant = bv
 		model.place("boutique", Vector2i(vx_lo + 22, 1))
 		model.place("boutique", Vector2i(vx_lo + 10, 2))
 		for vf in range(1, 3):  # offices fill the free floor cells so the census (visit demand) is not zero
@@ -427,6 +430,8 @@ func _ready() -> void:
 					ox += 1
 		sim.sync_with_model()
 		var vguard := sim.config.minutes_per_day * 6
+		var ease_first := args.has("--evidence-bistro-ease")  # stop at the first visitor just arrived in the bistro (mid-ease) and close in on it
+		var ease_x := -1.0
 		while vguard > 0:
 			sim.step_minute()
 			vguard -= 1
@@ -434,13 +439,64 @@ func _ready() -> void:
 			for pv in sim.people_views():
 				if pv.role == "visitor" and pv.state == Person.State.USING:
 					inside += 1
-			if inside >= 2:
+					if ease_first and pv.floor_pos > 0.5 and pv.floor_pos < 1.5 and pv.x < vx_lo + 22:
+						ease_x = pv.x
+			if ease_first and ease_x >= 0.0:
 				break
+			if not ease_first and inside >= 2:
+				break
+		if ease_first:  # --evidence-bistro-extra=N: run N more minutes so the visitor has reached its chair (seated frame)
+			for _m in _evidence_arg_int(args, "--evidence-bistro-extra=", 0):
+				sim.step_minute()
 		sim.set_speed(0)
 		var vcx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
 		_camera.set_zoom_index(1)
 		_camera.center_on(Vector2(vcx - 6.0 * TowerGrid.CELL_W, -1.8 * TowerGrid.FLOOR_H))
+		if ease_first:
+			_camera.set_zoom_index(3)
+			_camera.center_on(Vector2((float(vx_lo) + 6.0) * TowerGrid.CELL_W, -1.5 * TowerGrid.FLOOR_H))
 		print("[evidence] visit shops, %s, population %d, drawn %d" % [sim.clock.time_text(), sim.population(), sim.people_views().size()])
+	elif args.has("--evidence-snack-lunch"):
+		# Snack bar with lunch diners seated on its chairs: offices on floors 1-2, run to about 12:30, then paused.
+		_camera.edge_scroll_enabled = false
+		var lx_lo := catalog.start_lobby_x
+		var lx_hi := lx_lo + catalog.start_lobby_width - 1
+		for lf in range(1, 3):
+			var lcells: Array[Vector2i] = []
+			for lx in range(lx_lo, lx_hi + 1):
+				lcells.append(Vector2i(lx, lf))
+			model.place_many("floor", lcells)
+		model.place("stairs", Vector2i(lx_lo + 46, 0))
+		model.place("stairs", Vector2i(lx_lo + 50, 1))
+		model.place("snack_bar", Vector2i(lx_lo, 1))
+		for lf in range(1, 3):
+			var lox := lx_lo
+			while lox <= lx_hi - 8:
+				if model.placement_at(Vector2i(lox, lf)) != null:
+					var lex := model.placement_at(Vector2i(lox, lf))
+					lox = lex.cell.x + lex.width
+				elif model.place("office", Vector2i(lox, lf)) == TowerModel.Result.OK:
+					lox += catalog.get_def("office").width
+				else:
+					lox += 1
+		sim.sync_with_model()
+		var lguard := sim.config.minutes_per_day * 3
+		var ldiners := 0
+		while lguard > 0:
+			sim.step_minute()
+			lguard -= 1
+			if sim.clock.minute_of_day() < 12 * 60 + 20:
+				continue
+			ldiners = 0
+			for lv in sim.people_views():
+				if lv.state == Person.State.USING and lv.role != "clerk" and lv.floor_pos > 0.5 and lv.floor_pos < 1.5 and lv.x < lx_lo + 12:
+					ldiners += 1
+			if ldiners >= 3 or sim.clock.minute_of_day() > 13 * 60:
+				break
+		sim.set_speed(0)
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(float((lx_lo + 6) * TowerGrid.CELL_W), -1.5 * TowerGrid.FLOOR_H))
+		print("[evidence] snack lunch, %s, diners %d" % [sim.clock.time_text(), ldiners])
 	elif args.has("--evidence-shop-staff"):
 		# Shop clerks: snack bar, bistro and boutique on floor 1, staffed at about 12:00. Sim is paused.
 		_camera.edge_scroll_enabled = false

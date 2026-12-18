@@ -1206,6 +1206,12 @@ func _draw_zzz(at: Vector2) -> void:
 		draw_string(font, pos, "Z", HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0.25, 0.32, 0.6, sin(PI * p)))
 
 
+## Seat lift (px) a figure is drawn with: the chair's lift only while seated; a figure still easing toward its chair
+## walks on the floor (B4: it was drawn lifted, so it looked seated in mid-air between chairs). Pure.
+static func eased_seat_lift(lift: float, easing: bool) -> float:
+	return 0.0 if easing else lift
+
+
 ## Ease pass (People audit fix 1): a USING person's drawn x is the seat anchor or home-life spot, which can be far from
 ## the sim x the trip ends at. Instead of popping there (and back at departure) the drawn x travels at EASE_SPEED_MULT
 ## times walk speed, in the walk pose, toward `_seat_x`. State lives in `_ease_px` only while a figure is displaced from
@@ -1247,6 +1253,7 @@ func _ease_rows(n: int) -> void:
 			continue
 		_seat_x[i] = cur / float(TowerGrid.CELL_W)
 		_seat_left[i] = -1  # face the direction of motion
+		_seat_lift[i] = eased_seat_lift(_seat_lift[i], easing)  # walking: feet on the floor, not hips on the chair height
 		_lane_of[i] = int(_rows[ro + 2]) % lc  # a walker's lane, not the seated layer
 		var sidx := _index_for_uid(uid)
 		if stress_level(int(_rows[ro + 3]) as StressModel.Tint) < 3 and _anim_sheet(sidx) != null:
