@@ -46,3 +46,20 @@ func test_sky_lobby_and_express_reach_floor_30_and_stack_opens_above() -> void:
 func test_h_max_stays_29_before_tier_iii() -> void:
 	var s: BalanceSession = BalanceSession.create(20261217, BalanceRunner.load_config())
 	assert_int(s.h_max()).is_equal(29)
+
+
+func test_occupied_stack_column_closes_the_stack_without_holding_the_climb() -> void:
+	var s: BalanceSession = _session()
+	var guard: int = 0
+	while s.working_floor < 32 and guard < 400:
+		guard += 1
+		s.begin_day()
+		s.advance_floor()
+	var st: Dictionary = s.stacks[1] as Dictionary
+	var x: int = int((s.cfg["shaft_xs"] as Array)[1]) + s._stack_dx(1)
+	for f: int in range(30, 36):
+		s.ensure_slab(f, x, 4)
+	assert_int(s.model.place_shaft("service_lift", Vector2i(x, 33), 2)).is_equal(TowerModel.Result.OK)
+	assert_bool(s._stack_open_shaft(st, x, int(st["top"]))).is_false()
+	assert_bool(bool(st.get("closed", false))).is_true()
+	assert_str(s.sky_note).contains("refused (8)")
