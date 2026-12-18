@@ -247,6 +247,13 @@ func _do_t07() -> void:
 	_expect_step("t07")  # overlay on, no queue yet
 	var stop: int = MPD + int(_host.config.param("t07", "stop_minute"))
 	_run_at(60, 2000)
+	if _rich and _step() != "t07":
+		# New tenants now walk in within minutes of the offices being placed (first move-in delay), so the
+		# real queue of 4 can form and complete T07 before its stop minute. That is the success path.
+		assert_array(_synthetic).not_contains(["t07"])
+		_log.append("note:t07_real_queue_completed_before_stop_minute")
+		_expect_step("t08")
+		return
 	assert_int(_minute()).override_failure_message("T07 must auto-pause at its stop minute").is_equal(stop)
 	assert_int(_sim.speed()).is_equal(0)
 	assert_array(_autopauses).contains(["t07"])
