@@ -5,8 +5,6 @@ extends GdUnitTestSuite
 const VARIANTS_PATH := "res://assets/data/room_variants.json"
 const ROOM_W_PX := 768.0  ## boutique room width (12 cells)
 const WALL_MARGIN_PX := 80.0  ## clerk body half-width plus wall
-const NO_SHOWER_APT := [0, 1, 2, 3, 4, 5]  ## apartment variants whose art has no shower fixture
-const NO_BED_APT := [2, 3]  ## apartment variants whose art has no bed
 
 
 func _data() -> Dictionary:
@@ -30,13 +28,12 @@ func test_boutique_staff_anchors_inside_room() -> void:
 			assert_float(x).override_failure_message("boutique %d" % v).is_between(WALL_MARGIN_PX, ROOM_W_PX - WALL_MARGIN_PX)
 
 
-func test_variants_without_shower_fixture_have_no_shower_zone() -> void:
+func test_every_home_variant_has_bed_shower_kitchen_and_couch() -> void:
 	var rv := RoomVariants.load_from_file(VARIANTS_PATH)
-	for v: int in NO_SHOWER_APT:
-		assert_float(rv.zone_pack("apartment", v)[1]).override_failure_message("apartment %d" % v).is_less(0.0)
-
-
-func test_variants_without_bed_art_have_no_bed_anchor() -> void:
-	var rv := RoomVariants.load_from_file(VARIANTS_PATH)
-	for v: int in NO_BED_APT:
-		assert_float(rv.bed_anchor("apartment", v)).override_failure_message("apartment %d" % v).is_less(0.0)
+	for id: String in ["apartment", "condo"]:
+		for v in rv.count(id):
+			var label := "%s %d" % [id, v]
+			assert_float(rv.bed_anchor(id, v)).override_failure_message(label + " bed").is_greater(0.0)
+			assert_float(rv.zone_pack(id, v)[1]).override_failure_message(label + " shower").is_greater_equal(0.0)
+			assert_float(rv.zone_pack(id, v)[0]).override_failure_message(label + " kitchen").is_greater_equal(0.0)
+			assert_int(rv.zone_couch(id, v).size()).override_failure_message(label + " couch").is_greater(0)
