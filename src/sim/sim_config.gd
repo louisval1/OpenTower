@@ -367,8 +367,15 @@ func jitter(person_uid: int, day: int, slot: int, span: int) -> int:
 
 
 ## Absolute minute (since day 0, 00:00) at which a person's scheduled event fires.
-## Sub-minute departure offset in game minutes: SimHash(seed, uid, minute) % jitter seconds, / 60. Deterministic.
+## Sub-minute departure offset in game minutes. Pace data (two-clock pace R3a): a whole-tick offset,
+## SimHash(seed, uid, minute) % ticks_per_minute, / ticks_per_minute. Legacy data: % jitter seconds, / 60.
+## Zero when departure_jitter_seconds is 0. Deterministic.
 func departure_offset(person_uid: int, minute: int) -> float:
+	if departure_jitter_seconds <= 0:
+		return 0.0
+	if pace_active and lifts != null and lifts.loaded:
+		var tpm: int = lifts.steps_per_minute()
+		return float(SimHash.hash_range(rng_seed, person_uid, minute, 7919, tpm)) / float(tpm)
 	return float(SimHash.hash_range(rng_seed, person_uid, minute, 7919, departure_jitter_seconds)) / 60.0
 
 

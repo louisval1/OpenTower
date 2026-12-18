@@ -155,10 +155,10 @@ func test_lifecycle_signals_feed_log_and_order() -> void:
 	assert_int(feed_changes[0]).is_greater(1)
 
 
-func test_major_start_auto_slows_to_three() -> void:
+func test_major_start_auto_slows_to_four() -> void:
 	var sim: Simulation = _sim()
 	sim.set_speed(10)
 	sim.events.force(sim, "pests")
 	assert_int(sim.speed()).is_equal(10)  # minor: no slow
 	sim.events.force(sim, "fire")
-	assert_int(sim.speed()).is_equal(3)
+	assert_int(sim.speed()).is_equal(4)

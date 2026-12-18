@@ -63,13 +63,15 @@ func test_file_without_pace_yields_todays_values() -> void:
 	assert_float(cfg.climb_minutes_per_floor).is_equal(3.0)
 
 
-func test_shipping_data_pace_block_inactive_and_legacy_values_hold() -> void:
+func test_shipping_data_pace_block_active_and_derives_spec_numbers() -> void:
 	var cfg: SimConfig = SimConfig.load_from_file("res://assets/data/simulation.json")
-	assert_bool(cfg.pace_active).is_false()
-	assert_float(cfg.walk_speed).is_equal(75.0)
-	assert_float(cfg.climb_minutes_per_floor).is_equal(0.25)
-	assert_float(cfg.lifts.floor_seconds).is_equal(2.5)
-	assert_float(cfg.lifts.door_seconds).is_equal(4.0)
+	assert_bool(cfg.pace_active).is_true()
+	assert_float(cfg.walk_speed).is_equal_approx(3.90625, 0.0001)
+	assert_float(cfg.climb_minutes_per_floor).is_equal_approx(4.8, 0.0001)
+	assert_float(cfg.lifts.floor_seconds).is_equal_approx(48.0, 0.001)
+	assert_float(cfg.lifts.door_seconds).is_equal_approx(76.8, 0.001)
+	assert_int(cfg.lifts.step_seconds).is_equal(5)
+	assert_int(cfg.default_speed).is_equal(4)
 
 
 func test_shipping_pace_block_targets_derive_spec_numbers_when_activated() -> void:

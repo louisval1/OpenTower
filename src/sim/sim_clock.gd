@@ -6,7 +6,7 @@ extends RefCounted
 
 var config: SimConfig
 var minute: int = 0  ## Whole game minutes since day 0, 00:00.
-var speed: int = 1
+var speed: int = 1  ## Starts at config.default_speed (1 when the data has none).
 var ticks_per_minute: int = 1  ## Ticks in one game minute (the lift steps per minute; 1 = minute stepping).
 var ticks_done: int = 0  ## Ticks run in the current minute, 0..ticks_per_minute (full = minute finished).
 var _acc: float = 0.0  ## Fractional ticks not yet run, in [0, 1) after advance().
@@ -15,6 +15,8 @@ var _acc: float = 0.0  ## Fractional ticks not yet run, in [0, 1) after advance(
 func _init(p_config: SimConfig) -> void:
 	config = p_config
 	minute = config.start_minute_of_day
+	if config.speeds.has(config.default_speed):
+		speed = config.default_speed
 
 
 ## Sets the speed; ignored (returns false) unless it is one of config.speeds.

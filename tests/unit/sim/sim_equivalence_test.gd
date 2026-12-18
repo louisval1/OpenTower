@@ -11,8 +11,9 @@ const DAYS: int = 3
 ## pre-optimisation code. Update only for an intended, reviewed change of sim behaviour.
 ## Re-recorded for R4 (walk 75 cells/min, climb 0.25 min/floor, street leg, departure offset): intended behaviour change.
 ## Re-recorded for R5+R6 (occupancy table, scaled gates and grant timing): intended behaviour change.
-const GOLDEN_SIM_HASH: int = 1176828445
-const GOLDEN_LIFT_HASH: int = 1413995375
+## Re-recorded for two-clock pace R3a (pace block active, 5 s ticks, 20-min day at speed 1, tick departure offsets): intended.
+const GOLDEN_SIM_HASH: int = 1243624860
+const GOLDEN_LIFT_HASH: int = 3110195872
 
 
 func _run() -> Array[int]:

@@ -72,7 +72,7 @@ func test_clock_render_time_never_goes_backwards() -> void:
 
 
 func test_walkers_never_exceed_one_stride_per_frame() -> void:
-	var stride: float = _w.sim.config.walk_speed / 60.0 * PaceWorld.FRAME  # cells per frame at 1x
+	var stride: float = _w.sim.config.walk_speed * _w.sim.clock.minutes_per_real_second() * PaceWorld.FRAME  # cells per frame at the run speed
 	assert_float(_worst_step).is_greater(0.0)
 	assert_float(_worst_step).is_less_equal(stride * SLACK)
 

@@ -87,7 +87,7 @@ func test_commuter_is_hidden_before_departure_and_first_seen_off_lot() -> void:
 
 
 func test_commuter_walk_never_jumps_and_reaches_the_lobby() -> void:
-	var stride: float = _w.sim.config.walk_speed / 3600.0 * FRAME * 60.0  # cells per frame at 1x
+	var stride: float = _w.sim.config.walk_speed * _w.sim.clock.minutes_per_real_second() * FRAME  # cells per frame at the run speed
 	var entered_lot: bool = false
 	for i: int in range(1, _trace.size()):
 		var a: Array = _trace[i - 1]
