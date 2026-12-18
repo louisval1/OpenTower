@@ -2,7 +2,7 @@
 title: Clocks that tell the time, screens that do things
 date: 2026-12-18 16:00
 tags: art, offices, polish
-summary: Office wall clocks now show the in-game time, computer screens switch between a spreadsheet, a browser, a chat and a screensaver, and a second round adds coffee steam, blinking lights and cafe clocks.
+summary: Office wall clocks now show the in-game time, computer screens switch between a spreadsheet, a browser, a chat and a screensaver, a second round adds coffee steam, blinking lights and cafe clocks, and a third adds restaurant candles, hotel and shop clocks, and a switch to turn it all off.
 cover: room-details-A.jpg
 ---
 Tsuda loved seeing the office workers type at their desks, so we kept going in that direction: small
@@ -50,3 +50,28 @@ real tablet yet.
 **What might come next.** TVs on apartment walls (we are lining this up with other apartment work), a fish tank
 with swimming fish, and a settings switch to turn these little animations off if you prefer a calmer tower.
 As before, nothing here is promised yet.
+
+## Update: candlelight, more clocks, and an off switch
+
+A third round of small touches landed later the same day.
+
+**Restaurant candles flicker.** The candles on restaurant tables now flicker softly, each at its own pace, so a
+dining room in the evening feels warm rather than frozen.
+
+**Hotel rooms and shops have working clocks.** Wall clocks in hotel rooms and in the boutiques now follow the game
+clock, like the ones in the offices and cafes.
+
+![A restaurant, hotel rooms and shops at 22:50](room-details-bistro-night.jpg "Real build screenshot: at 22:50, candles lit on the restaurant tables (bottom), with hotel rooms (top) and shops (middle)")
+
+**A switch to turn it all off.** There is a new *Room details* setting under Options, Display. It is on by default.
+If the game feels slow on an older computer or tablet, switch it off and all of these little animations stop:
+clocks, screens, steam, blinking lights and candles. This was on our "what might come next" list above, and it is in now.
+
+![The Room details switch in Options](room-details-option.jpg "Real build screenshot: Options, Display page, with the new Room details switch set to On")
+
+**What is not in yet.** Apartments do not have any of these details so far. Apartment artwork is being redrawn,
+and we would rather add clocks and TVs to the new rooms than to ones that are about to change. The fish tank and
+the neon "OPEN" sign are also still waiting: their animations are built, but there is no tank or sign in the
+artwork for them to sit on yet.
+
+**Speed.** Still about 0.3 milliseconds per redraw on average on a desktop computer, the same as before this round.
