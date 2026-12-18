@@ -1,0 +1,73 @@
+MOVE walking frame pairs 83067, max step/frame 0.4167 cells (x30 = 12.50 cells/real s), modal nonzero step 0.417 (x30 = 12.51), snap_bad 0 (at minute rollover frames 0), expected 0.4167
+MOVE step histogram top8 [[82822, 0.417], [155, 0.0], [6, 0.035], [6, 0.339], [5, 0.382], [5, 0.182], [4, 0.156], [4, 0.026]]
+VISIBLE max onsite by hour resident [24, 24, 24, 24, 24, 24, 24, 24, 24, 24, 18, 10, 10, 10, 10, 10, 10, 10, 12, 21, 24, 24, 24, 24]
+VISIBLE max onsite by hour worker [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+VISIBLE max onsite by hour guest [5, 0, 0, 0, 0, 0, 0, 0, 0, 9, 18, 18, 12, 2, 0, 0, 0, 2, 5, 7, 9, 13, 13, 9]
+VISIBLE max onsite by hour visitor [25, 18, 2, 0, 0, 0, 0, 0, 0, 2, 4, 7, 11, 11, 12, 11, 11, 7, 23, 31, 31, 30, 30, 30]
+VISIBLE max onsite by hour clerk [0, 0, 0, 0, 0, 0, 0, 2, 2, 4, 5, 7, 7, 7, 7, 7, 5, 10, 10, 9, 8, 2, 2, 0]
+VISIBLE max onsite by hour guard [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+VISIBLE max onsite by hour staff [0, 0, 0, 0, 0, 0, 0, 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 0, 0, 0, 0]
+VISIBLE max onsite by hour office_worker [0, 0, 0, 0, 0, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 3, 0, 0, 0, 0]
+SLEEP residents 24
+SLEEP snap 03:00|1|ZZZ = 24
+SLEEP snap 23:30|1|ZZZ = 17
+SLEEP snap 23:30|1|TEETH = 4
+SLEEP snap 23:30|1|transit = 3
+SLEEP snap 03:00|2|ZZZ = 24
+SLEEP snap 23:30|2|ZZZ = 19
+SLEEP snap 23:30|2|TEETH = 4
+SLEEP snap 23:30|2|transit = 1
+SLEEP bed minute-of-day (as drawn) n=48 min 00:00 median 23:03 max 23:48
+SLEEP wake minute-of-day (as drawn) n=48 min 05:46 median 06:20 max 07:13
+ROUTINE morning (wake until leaving home), top: [[3, "YOGA > SHOWER > TOWEL"], [3, "LAUNDRY > SHOWER > TOWEL"], [3, "DUSTING > SHOWER"], [2, "TEA > SHOWER"], [2, "PHONE > SHOWER"], [2, "REST_SIT > SHOWER > TOWEL"], [2, "COOK > SHOWER"], [2, "DISHES > SHOWER > TOWEL"]]
+ROUTINE evening (arrive home until bed), top: [[10, "DISHES > TEETH"], [9, "TV > READ > DISHES > TEETH"], [9, "READ > DISHES > TEETH"], [8, ""], [3, "TEETH"], [3, "other"], [3, "other > TEETH"], [1, "TV > READ > DISHES"]]
+BED used by residents (def variant bed_x head): { "condo v2 bed_x 266 head -1 of room_px 512": 4, "apartment v5 bed_x 677 head 1 of room_px 896": 3, "condo v0 bed_x 391 head 1 of room_px 512": 3, "condo v1 bed_x 79 head -1 of room_px 512": 3, "apartment v3 bed_x 349 head -1 of room_px 896": 3, "apartment v2 bed_x 307 head -1 of room_px 896": 3, "condo v3 bed_x 363 head 1 of room_px 512": 2, "apartment v1 bed_x 773 head 1 of room_px 896": 2, "apartment v4 bed_x 83 head -1 of room_px 896": 1 }
+SLEEP sheets missing for drawn sleepers: []
+LIGHTS darkness by hour (:30) [1.0, 0.97, 0.94, 0.88, 0.84, 0.72, 0.41, 0.19, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.13, 0.44, 0.72, 0.94, 1.0, 1.0, 1.0]
+LIGHTS office per hour (:30, mean of day1-2) n/present/lit/lit_empty/dark_present/main_lit/night_lamp: ["8/0/0/0/0/0/0", "8/0/0/0/0/0/0", "8/0/0/0/0/0/0", "8/0/0/0/0/0/0", "8/0/0/0/0/0/0", "8/0/0/0/0/0/0", "8/8/8/0/0/3/0", "8/8/8/0/0/0/0", "8/8/8/0/0/0/0", "8/8/8/0/0/0/0", "8/8/8/0/0/0/0", "8/8/8/0/0/0/0", "8/8/8/0/0/0/0", "8/8/8/0/0/0/0", "8/8/8/0/0/0/0", "8/8/8/0/0/0/0", "8/8/8/0/0/0/0", "8/5/5/0/0/0/0", "8/0/0/0/0/0/0", "8/0/0/0/0/0/0", "8/0/0/0/0/0/0", "8/0/0/0/0/0/0", "8/0/0/0/0/0/0", "8/0/0/0/0/0/0"]
+LIGHTS apartment per hour (:30, mean of day1-2) n/present/lit/lit_empty/dark_present/main_lit/night_lamp: ["12/12/4/0/8/0/4", "12/12/4/0/8/0/4", "12/12/4/0/8/0/4", "12/12/4/0/8/0/4", "12/12/4/0/8/0/4", "12/12/1/0/11/0/3", "12/12/0/0/12/0/0", "12/12/0/0/12/0/0", "12/5/0/0/5/0/0", "12/0/0/0/0/0/0", "12/0/0/0/0/0/0", "12/0/0/0/0/0/0", "12/0/0/0/0/0/0", "12/0/0/0/0/0/0", "12/0/0/0/0/0/0", "12/0/0/0/0/0/0", "12/0/0/0/0/0/0", "12/0/0/0/0/0/0", "12/0/0/0/0/0/0", "12/0/0/0/0/0/0", "12/3/3/0/0/3/0", "12/5/5/0/0/5/0", "12/8/8/0/0/8/0", "12/10/5/0/5/3/2"]
+LIGHTS condo per hour (:30, mean of day1-2) n/present/lit/lit_empty/dark_present/main_lit/night_lamp: ["12/12/5/0/7/0/5", "12/12/5/0/7/0/5", "12/12/5/0/7/0/5", "12/12/5/0/7/0/5", "12/12/5/0/7/0/5", "12/12/4/0/8/0/4", "12/12/0/0/12/0/0", "12/12/0/0/12/0/0", "12/4/0/0/4/0/0", "12/0/0/0/0/0/0", "12/0/0/0/0/0/0", "12/0/0/0/0/0/0", "12/0/0/0/0/0/0", "12/0/0/0/0/0/0", "12/0/0/0/0/0/0", "12/0/0/0/0/0/0", "12/0/0/0/0/0/0", "12/0/0/0/0/0/0", "12/0/0/0/0/0/0", "12/1/1/0/0/1/0", "12/3/3/0/0/3/0", "12/6/6/0/0/6/0", "12/9/9/0/0/9/0", "12/11/11/0/0/11/0"]
+LIGHTS hotel_single per hour (:30, mean of day1-2) n/present/lit/lit_empty/dark_present/main_lit/night_lamp: ["8/6/2/0/3/1/1", "8/6/1/0/4/0/1", "8/6/1/0/4/0/1", "8/6/1/0/4/0/1", "8/6/1/0/4/0/1", "8/6/1/0/4/0/1", "8/6/0/0/6/0/0", "8/6/0/0/6/0/0", "8/6/0/0/6/0/0", "8/6/0/0/6/0/0", "8/6/0/0/6/0/0", "8/6/0/0/6/0/0", "8/3/0/0/3/0/0", "8/0/0/0/0/0/0", "8/0/0/0/0/0/0", "8/0/0/0/0/0/0", "8/0/0/0/0/0/0", "8/0/0/0/0/0/0", "8/0/0/0/0/0/0", "8/0/0/0/0/0/0", "8/1/1/0/0/1/0", "8/1/1/0/0/1/0", "8/2/2/0/0/2/0", "8/2/2/0/0/2/0"]
+LIGHTS hotel_double per hour (:30, mean of day1-2) n/present/lit/lit_empty/dark_present/main_lit/night_lamp: ["6/4/1/0/2/0/1", "6/4/1/0/3/0/1", "6/4/1/0/3/0/1", "6/4/1/0/3/0/1", "6/4/1/0/3/0/1", "6/4/1/0/3/0/1", "6/4/0/0/4/0/0", "6/4/0/0/4/0/0", "6/4/0/0/4/0/0", "6/4/0/0/4/0/0", "6/4/0/0/4/0/0", "6/4/0/0/4/0/0", "6/1/0/0/1/0/0", "6/0/0/0/0/0/0", "6/0/0/0/0/0/0", "6/0/0/0/0/0/0", "6/0/0/0/0/0/0", "6/0/0/0/0/0/0", "6/0/0/0/0/0/0", "6/0/0/0/0/0/0", "6/1/1/0/0/1/0", "6/2/2/0/0/2/0", "6/2/2/0/0/2/0", "6/2/1/0/1/0/0"]
+LIGHTS hotel_penthouse per hour (:30, mean of day1-2) n/present/lit/lit_empty/dark_present/main_lit/night_lamp: ["2/1/1/0/0/1/0", "2/1/0/0/1/0/0", "2/1/0/0/1/0/0", "2/1/0/0/1/0/0", "2/1/0/0/1/0/0", "2/1/0/0/1/0/0", "2/1/0/0/1/0/0", "2/1/0/0/1/0/0", "2/1/0/0/1/0/0", "2/1/0/0/1/0/0", "2/1/0/0/1/0/0", "2/1/0/0/1/0/0", "2/0/0/0/0/0/0", "2/0/0/0/0/0/0", "2/0/0/0/0/0/0", "2/0/0/0/0/0/0", "2/0/0/0/0/0/0", "2/0/0/0/0/0/0", "2/0/0/0/0/0/0", "2/0/0/0/0/0/0", "2/0/0/0/0/0/0", "2/0/0/0/0/0/0", "2/1/1/0/0/1/0", "2/1/1/0/0/1/0"]
+LIGHTS mismatch asleep-in-lit-room occupant-minutes 1661 by hour { "00": 54, "05": 4, "06": 14, "22": 413, "23": 1176 } ; awake-in-dark-room (glow says bedtime, no night lamp) occupant-minutes 52 by hour { "23": 52 } ; occupant-minutes sampled by hour { "00": 2880, "01": 2880, "02": 2880, "03": 2880, "04": 2880, "05": 2880, "06": 2880, "07": 2639, "08": 1005, "09": 0, "10": 0, "11": 2, "12": 3, "18": 0, "19": 234, "20": 886, "21": 1353, "22": 2048, "23": 2618, "13": 0 }
+LIGHTS snapshots day1+2 key time|def = [asleep occupants, awake occupants, asleep in MAIN-lit room, asleep with only bedside/TV night lamp]: { "03:00|apartment": [24, 0, 0, 8], "03:00|condo": [24, 0, 0, 10], "03:00|hotel_penthouse": [0, 0, 0, 0], "03:00|hotel_double": [0, 0, 0, 0], "03:00|hotel_single": [0, 0, 0, 0], "23:30|apartment": [17, 4, 5, 4], "23:30|condo": [19, 4, 19, 0], "23:30|hotel_penthouse": [0, 0, 0, 0], "23:30|hotel_double": [0, 0, 0, 0], "23:30|hotel_single": [0, 0, 0, 0] }
+LIGHTS examples [["asleep_lit", 1440, "condo", 35, 1.0, "glow bed window says awake"], ["asleep_lit", 1440, "condo", 45, 1.0, "glow bed window says awake"], ["asleep_lit", 1440, "condo", 51, 1.0, "glow bed window says awake"], ["asleep_lit", 1441, "condo", 35, 1.0, "glow bed window says awake"], ["asleep_lit", 1441, "condo", 45, 1.0, "glow bed window says awake"], ["asleep_lit", 1441, "condo", 51, 1.0, "glow bed window says awake"], ["awake_dark", 2836, "apartment", 38, 1.0, "glow bed window says asleep"], ["awake_dark", 2836, "apartment", 40, 1.0, "glow bed window says asleep"], ["awake_dark", 2837, "apartment", 38, 1.0, "glow bed window says asleep"], ["awake_dark", 2837, "apartment", 40, 1.0, "glow bed window says asleep"], ["awake_dark", 2838, "apartment", 38, 1.0, "glow bed window says asleep"], ["awake_dark", 2838, "apartment", 40, 1.0, "glow bed window says asleep"]]
+STAFF bistro per hour (:30) mean per room staff_want/clerks_drawn/customers_drawn: ["2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/2.0/0.0", "2.0/2.0/0.0", "2.0/0.0/1.5", "2.0/0.0/0.5", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/2.0/0.0", "2.0/2.0/1.0", "2.0/2.0/0.0", "2.0/2.0/1.0", "2.0/0.0/0.0", "2.0/0.0/0.5"]
+STAFF snack_bar per hour (:30) mean per room staff_want/clerks_drawn/customers_drawn: ["1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/1.0/0.0", "1.0/1.0/0.0", "1.0/1.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0"]
+STAFF event_hall per hour (:30) mean per room staff_want/clerks_drawn/customers_drawn: ["2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.0", "2.0/0.0/0.5", "2.0/0.0/3.2", "2.0/0.0/8.8", "2.0/0.0/8.8", "2.0/0.0/3.2"]
+STAFF clinic per hour (:30) mean per room staff_want/clerks_drawn/customers_drawn: ["1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/1.0/0.0", "1.0/1.0/0.0", "1.0/1.0/0.0", "1.0/1.0/0.2", "1.0/1.0/0.2", "1.0/1.0/0.2", "1.0/1.0/0.8", "1.0/1.0/0.8", "1.0/0.0/0.2", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0"]
+STAFF boutique per hour (:30) mean per room staff_want/clerks_drawn/customers_drawn: ["1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/1.0/0.2", "1.0/1.0/0.5", "1.0/1.0/0.2", "1.0/1.0/0.2", "1.0/1.0/0.5", "1.0/1.0/0.8", "1.0/1.0/0.0", "1.0/1.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.0", "1.0/0.0/0.2", "1.0/0.0/0.0", "1.0/0.0/0.0"]
+CLERKSPAN day 1 clinic@floor14 drawn 08:46-17:14 (509 min, max 1 at once) stints [(465, 1035)]
+CLERKSPAN day 1 clinic@floor15 drawn 08:56-17:14 (499 min, max 1 at once) stints [(465, 1035)]
+CLERKSPAN day 1 boutique@floor14 drawn 11:02-19:14 (493 min, max 1 at once) stints [(585, 1155)]
+CLERKSPAN day 1 boutique@floor15 drawn 11:17-19:14 (478 min, max 1 at once) stints [(585, 1155)]
+CLERKSPAN day 1 snack_bar@floor1 drawn 11:45-15:14 (210 min, max 1 at once) stints [(615, 915)]
+CLERKSPAN day 1 bistro@floor1 drawn 12:05-21:44 (332 min, max 2 at once) stints [(675, 855), (1035, 1305)]
+CLERKSPAN day 1 event_hall@floor13 drawn 19:38-19:44 (7 min, max 2 at once) stints [(1065, 1185)]
+CLERKSPAN day 1 event_hall@floor13 drawn 19:39-19:44 (6 min, max 2 at once) stints [(1065, 1185)]
+CLERKSPAN day 2 clinic@floor14 drawn 08:46-17:14 (509 min, max 1 at once) stints [(465, 1035)]
+CLERKSPAN day 2 clinic@floor15 drawn 08:56-17:14 (499 min, max 1 at once) stints [(465, 1035)]
+CLERKSPAN day 2 boutique@floor14 drawn 11:02-19:14 (493 min, max 1 at once) stints [(585, 1155)]
+CLERKSPAN day 2 boutique@floor15 drawn 11:17-19:14 (478 min, max 1 at once) stints [(585, 1155)]
+CLERKSPAN day 2 snack_bar@floor1 drawn 11:45-15:14 (210 min, max 1 at once) stints [(615, 915)]
+CLERKSPAN day 2 bistro@floor1 drawn 12:05-21:44 (332 min, max 2 at once) stints [(675, 855), (1035, 1305)]
+CLERKSPAN day 2 event_hall@floor13 drawn 19:38-19:44 (7 min, max 2 at once) stints [(1065, 1185)]
+CLERKSPAN day 2 event_hall@floor13 drawn 19:39-19:44 (6 min, max 2 at once) stints [(1065, 1185)]
+CLERKTIME uid 76 clinic@floor14 spawn 07:45 first onsite 07:45 first at room 08:46
+CLERKTIME uid 77 clinic@floor15 spawn 07:45 first onsite 07:45 first at room 08:56
+CLERKTIME uid 78 boutique@floor14 spawn 09:45 first onsite 09:45 first at room 11:02
+CLERKTIME uid 79 boutique@floor15 spawn 09:45 first onsite 09:45 first at room 11:17
+CLERKTIME uid 81 snack_bar@floor1 spawn 10:15 first onsite 10:15 first at room 11:45
+CLERKTIME uid 83 bistro@floor1 spawn 11:15 first onsite 11:15 first at room 12:05
+CLERKTIME uid 84 bistro@floor1 spawn 11:15 first onsite 11:15 first at room 12:05
+CLERKTIME uid 117 bistro@floor1 spawn 17:15 first onsite 17:15 first at room 18:23
+CLERKTIME uid 118 bistro@floor1 spawn 17:15 first onsite 17:15 first at room 18:24
+CLERKTIME uid 120 event_hall@floor13 spawn 17:45 first onsite 17:45 first at room 19:38
+CLERKTIME uid 121 event_hall@floor13 spawn 17:45 first onsite 17:45 first at room 19:38
+CLERKTIME uid 122 event_hall@floor13 spawn 17:45 first onsite 17:45 first at room 19:39
+CLERKTIME uid 123 event_hall@floor13 spawn 17:45 first onsite 17:45 first at room 19:39
+GUARDS visible by hour (day|hour) { "1|00": 1, "1|01": 1, "1|02": 1, "1|03": 1, "1|04": 1, "1|05": 1, "1|06": 1, "1|07": 1, "1|08": 1, "1|09": 1, "1|10": 1, "1|11": 1, "1|12": 1, "1|13": 1, "1|14": 1, "1|15": 1, "1|16": 1, "1|17": 1, "1|18": 1, "1|19": 1, "1|20": 1, "1|21": 1, "1|22": 1, "1|23": 1, "2|00": 1, "2|01": 1, "2|02": 1, "2|03": 1, "2|04": 1, "2|05": 1, "2|06": 1, "2|07": 1, "2|08": 1, "2|09": 1, "2|10": 1, "2|11": 1, "2|12": 1, "2|13": 1, "2|14": 1, "2|15": 1, "2|16": 1, "2|17": 1, "2|18": 1, "2|19": 1, "2|20": 1, "2|21": 1, "2|22": 1, "2|23": 1 }
+FINANCE staff_split { "technical": 0, "cleaning": 2400, "security": 1500, "service": 0, "total": 3900 } ; posts 1 crews 1 ; expected security 1500 cleaning 2400 ; guards persons 2 (posts x occupants 2) ; population() 52 ; persons total 54 clerks 0
+CENSUS {  }
+GUEST persons seen at room: 0, label-minutes {  }

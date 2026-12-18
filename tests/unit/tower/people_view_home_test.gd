@@ -193,7 +193,7 @@ func test_all_wave2_activities_appear_in_a_household_room() -> void:
 
 func test_hotel_rooms_get_only_the_open_wave2_activities() -> void:
 	var allowed := {}
-	for act in [PeopleView.HomeAct.PHONE, PeopleView.HomeAct.TV, PeopleView.HomeAct.YOGA, PeopleView.HomeAct.WINDOW_GAZE, PeopleView.HomeAct.LAPTOP]:
+	for act in [PeopleView.HomeAct.PHONE, PeopleView.HomeAct.YOGA, PeopleView.HomeAct.WINDOW_GAZE]:  # no floor-cushion TV or laptop in a hotel
 		allowed[(act - PeopleView.HomeAct.COOK) * 2] = true
 		allowed[(act - PeopleView.HomeAct.COOK) * 2 + 1] = true
 	var frames := _wave2_kinds(6, false, true)

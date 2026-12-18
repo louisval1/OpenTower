@@ -41,3 +41,23 @@ func test_garden_goes_above_floor_50_with_an_express_stop() -> void:
 			assert_int(pl.cell.y).is_greater_equal(50)
 			assert_bool(s.model.garden_has_express_stop(pl)).is_true()
 	assert_bool(s.place_garden()).is_false()  # one garden only
+
+
+func test_extending_the_express_column_keeps_the_garden_stop() -> void:
+	var s: BalanceSession = _session()
+	var guard: int = 0
+	while s.working_floor < 62 and guard < 1500:
+		guard += 1
+		s.begin_day()
+		s.advance_floor()
+	var ok0: bool = s.place_garden()
+	assert_bool(ok0).override_failure_message("place_garden refused: %s" % s.sky_note).is_true()
+	while s.working_floor < 92 and guard < 3000:
+		guard += 1
+		s.begin_day()
+		s.advance_floor()
+	var top: int = s.express_top
+	assert_int(top).override_failure_message("express column should have grown past the garden floor").is_greater(60)
+	for pl: TowerModel.Placement in s.model.placements():
+		if pl.def_id == "sky_garden":
+			assert_bool(s.model.garden_has_express_stop(pl)).is_true()

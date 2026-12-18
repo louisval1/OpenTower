@@ -1835,6 +1835,7 @@ func _on_report_meta(meta: Variant) -> void:
 	elif m.begins_with("row:"):
 		requirement_row_inspected.emit(StringName(m.substr(4)))
 	elif m.begins_with("cx:"):
+		set_tower_report(false)  # the report would cover the jump destination
 		focus_facility(int(m.substr(3)))
 
 

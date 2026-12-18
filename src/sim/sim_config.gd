@@ -57,7 +57,7 @@ var relet_days: int = 0
 # schedules
 var rng_seed: int = 0
 var tenant_check_minute: int = 0  ## Minute of day of the daily re-let check (RELET_WAIT facilities).
-var clerk_lead_min: int = 15  ## Shop clerks arrive this many minutes before opening ("staff" section)
+var clerk_lead_min: int = 120  ## Shop clerks leave the street this many minutes before opening (covers the walk + lift trip at the slower pace) ("staff" section)
 var clerk_tail_min: int = 15  ## ...and leave this many minutes after closing
 var clerk_leave_gap_min: int = 60  ## A gap between open windows longer than this sends the clerks out and back
 var move_in_min_minutes: int = 0  ## First tenants arrive this many game minutes after a facility is built or reachable...
@@ -101,6 +101,8 @@ var visit_pull_max: float = 2.0
 var min_samples_visits: int = 20
 var visitor_pop_weight: float = 0.25
 var visitors_max_concurrent: int = 400
+var guest_room_from_min: int = 1080  ## hotel guests are drawn in their room from this minute of day ...
+var guest_room_to_min: int = 510  ## ... until this one (wraps midnight)
 var visit_giveup_threshold: float = 100.0
 var visit_grade_mult: Array[float] = [0.95, 1.0, 0.85, 0.5]  ## indexed by FacilityState.Grade
 var park_bonus: float = 0.25
@@ -280,6 +282,9 @@ static func from_dict(d: Dictionary) -> SimConfig:
 	c.checkout_base = int(co.get("base", c.checkout_base))
 	c.checkout_span = int(co.get("span", c.checkout_span))
 	c.booking_slot = int(h.get("booking_slot", c.booking_slot))
+	var grh: Dictionary = _sec(d, "guest_room_hours")
+	c.guest_room_from_min = int(grh.get("from_min", c.guest_room_from_min))
+	c.guest_room_to_min = int(grh.get("to_min", c.guest_room_to_min))
 	var vs: Dictionary = _sec(d, "visits")
 	c.visit_pop_ref = float(vs.get("pop_ref", c.visit_pop_ref))
 	c.visit_pull_min = float(vs.get("pull_min", c.visit_pull_min))
