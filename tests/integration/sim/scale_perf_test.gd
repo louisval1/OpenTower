@@ -45,7 +45,7 @@ func before() -> void:
 	# Stay inside quarter 0 for the whole warm-up and measured day: the first settlement evicts the fixture.
 	# Quarter length is a bench knob here (the shipping 2-day quarter leaves no room to warm the cache).
 	cfg.days_per_quarter = MAX_WARM_DAYS + 3
-	_sim = Simulation.new(model, cfg, PrestigeConfig.load_from_file(ScaleFixture.PRESTIGE_PATH))
+	_sim = UtilityOff.apply(Simulation.new(model, cfg, PrestigeConfig.load_from_file(ScaleFixture.PRESTIGE_PATH)))
 	_bad = ScaleFixture.build(model, _sim)
 	# Warm-up, deliberately excluded from the measurement: the first day with trips pays a cold-route burst
 	# (every person plans once, 3,891 plans at ~0.9 ms), spread over the morning rush by

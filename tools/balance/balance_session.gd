@@ -28,6 +28,11 @@ var lift_pressure: bool = false  ## A red facility sits on a floor with a long w
 var stacks: Dictionary = {}  ## stack index k >= 1 -> {base, top, xs: Array[int]}: local lifts above a sky lobby (floor 30 k).
 const GARDEN_RETRY_DAYS: int = 10
 const GARDEN_REPLACEABLE: Array[String] = ["office", "condo", "hotel_double", "hotel_single", "snack_bar", "apartment"]
+var util_plants: Dictionary = {}  ## shaft x -> {utility: plant uid} (BalanceUtilities registry, filled lazily).
+var util_expansions: int = 0  ## Finished utility expansions (column `util_expansions`).
+var util_bad_x: Array[int] = []  ## Shaft columns whose build was refused 3 times: never picked again.
+var util_ties: Dictionary = {}  ## "upper_lower" -> true once an upper stack is branch-tied to a lower stack.
+var util_pending: Dictionary = {}  ## Expansion in progress: {utility, x}; retried each day until done.
 var express_top: int = -1  ## Top floor of the express lift column, -1 = none.
 var sky_note: String = ""  ## Why a sky/express step the sim refused (first occurrence), "" when none.
 var missing_ids: Dictionary = {}  ## build ids named by a tier row but absent from the catalog.
@@ -59,6 +64,7 @@ static func create(p_seed: int, p_cfg: Dictionary) -> BalanceSession:
 	s.sim = Simulation.new(s.model, scfg, PrestigeConfig.load_from_file(str(d["prestige"])))
 	s.sim.events.event_started.connect(s._on_event_started)
 	s.sim.events.event_ended.connect(s._on_event_ended)
+	StarterCore.apply(s.model, s.sim.utilities.cfg)  # new game: free plants and the 8-floor utility shaft
 	return s
 
 
@@ -163,6 +169,7 @@ func _afford(cost: int) -> bool:
 
 ## Called at the start of every daily decision.
 func begin_day() -> void:
+	BalanceUtilities.sweep(self)
 	_day_n += 1
 	actions_today = 0
 	_last_peak = _day_peak
@@ -205,8 +212,11 @@ func place(def_id: String, cell: Vector2i) -> bool:
 		return false
 	if lift_hold and def_id != "security_post":
 		return false
+	if model.lines.config.loads.has(def_id):
+		BalanceUtilities.extend_riser(self, cell.y + def.floors_tall - 1)  # the riser must reach the room first
 	if model.place(def_id, cell) != TowerModel.Result.OK:
 		return false
+	BalanceUtilities.connect_room(self, cell)  # tier I auto-branch already drew what is in reach; this adds the rest
 	actions_today += 1
 	actions_total += 1
 	actions_q += 1
@@ -250,6 +260,9 @@ func _slot_free(x: int, f: int, w: int, def_id: String = "") -> bool:
 			continue
 		var r: Dictionary = reserved_slot(rid)
 		if not r.is_empty() and int(r["floor"]) == f and x < int(r["x"]) + int(r["w"]) and x + w > int(r["x"]):
+			return false
+	for uc: int in BalanceUtilities.util_cols(self):  # keep the reserved utility shaft columns free of rooms
+		if x < uc + 2 and x + w > uc:
 			return false
 	if int(cfg.get("h_max_sky", 0)) > 0 and f >= 1:
 		for ex: int in express_xs():
@@ -909,6 +922,10 @@ func sample_quarter(quarter: int, ledger: Ledger) -> Dictionary:
 	r["landmark_achieved"] = lm["landmark_achieved"]
 	r["sky_lobby_count"] = lm["sky_lobby_count"]
 	r["garden_ok"] = lm["garden_ok"]
+	r["util_unserved"] = BalanceUtilities.unserved(self)
+	r["util_expansions"] = util_expansions
+	if OS.get_environment("BALANCE_UTIL_DEBUG") != "":
+		BalanceUtilities.debug_dump(self, int(r.get("q", -1)))
 	r.merge(event_counts)
 	rebuilds_q = 0
 	idle_rich_q = 0

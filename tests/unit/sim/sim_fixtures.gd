@@ -14,7 +14,7 @@ const STAIRS_EVEN_X: int = 12  ## anchor 13.5
 const STAIRS_ODD_X: int = 15  ## anchor 16.5
 
 
-static func catalog_dict(funds: int = START_FUNDS) -> Dictionary:
+static func catalog_dict(funds: int = START_FUNDS, stackable_stairs: bool = true) -> Dictionary:
 	return {
 		"rules": {"start_funds": funds, "refund_ratio": 0.5,
 				"start_lobby_x": LOBBY_X, "start_lobby_width": LOBBY_W},
@@ -32,7 +32,7 @@ static func catalog_dict(funds: int = START_FUNDS) -> Dictionary:
 					"sale_price": 42000, "upkeep_per_quarter": 300}},
 			{"id": "snack_bar", "kind": "facility", "tab": "structure", "width": BAR_W, "cost": 12000,
 					"floors": "any", "sim": {"seats": 12, "price_per_visit": 30, "upkeep_per_quarter": 400}},
-			{"id": "stairs", "kind": "facility", "tab": "structure", "width": STAIRS_W, "floors_tall": 2,
+			{"id": "stairs", "kind": "facility", "tab": "structure", "width": STAIRS_W, "floors_tall": 2, "stackable": stackable_stairs, "floors_max": 100,
 					"cost": 5000, "floors": "any", "sim": {"upkeep_per_quarter": 100}},
 			{"id": "lift", "kind": "shaft", "tab": "structure", "width": 4, "floors_min": 2,
 					"floors_max": 30, "cost": 2500, "floors": "any", "sim": {"cars_min": 1, "cars_max": 8,
@@ -98,13 +98,14 @@ static func make_config() -> SimConfig:
 	return SimConfig.from_dict(config_dict())
 
 
-static func make_model(funds: int = START_FUNDS) -> TowerModel:
-	return TowerModel.new(FacilityCatalog.from_dict(catalog_dict(funds)))
+static func make_model(funds: int = START_FUNDS, stackable_stairs: bool = true) -> TowerModel:
+	return TowerModel.new(FacilityCatalog.from_dict(catalog_dict(funds, stackable_stairs)))
 
 
 ## Model with floors 1..top built over the whole lobby width.
-static func make_tower(top: int, funds: int = START_FUNDS) -> TowerModel:
-	var m: TowerModel = make_model(funds)
+## `stackable_stairs` false keeps stairs as fixed 2-floor pieces (what the legacy planner models).
+static func make_tower(top: int, funds: int = START_FUNDS, stackable_stairs: bool = true) -> TowerModel:
+	var m: TowerModel = make_model(funds, stackable_stairs)
 	for f: int in range(1, top + 1):
 		m.place_many("floor", TowerFixtures.row(LOBBY_X, f, LOBBY_W))
 	return m
@@ -121,7 +122,7 @@ static func make_sim(m: TowerModel, config_override: Dictionary = {}) -> Simulat
 	var d: Dictionary = config_dict()
 	for section: String in config_override:
 		(d[section] as Dictionary).merge(config_override[section] as Dictionary, true)
-	return Simulation.new(m, SimConfig.from_dict(d))
+	return UtilityOff.apply(Simulation.new(m, SimConfig.from_dict(d)))
 
 
 ## Steps `minutes` whole minutes.

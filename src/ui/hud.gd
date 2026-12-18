@@ -9,6 +9,8 @@ signal item_chosen(def_id: String)
 signal tool_chosen(tool: int)
 ## Emitted when the Undo button is pressed.
 signal undo_pressed
+## A Lines utility chip (Power / Water) was pressed.
+signal lines_utility_chosen(utility: String)
 ## Emitted when the pointer enters or leaves either bar.
 signal pointer_over_ui_changed(over: bool)
 ## Emitted when the Lift overlay toggle (button or L key) changes.
@@ -144,6 +146,8 @@ var _tab_row: HBoxContainer
 var _item_row: HBoxContainer
 var _undo_button: Button
 var _tool_buttons: Dictionary = {}
+var _lines_chips: Control  ## Power / Water chip row, shown while the Lines tool is armed.
+var _lines_chip_buttons: Dictionary = {}
 var _item_buttons: Dictionary = {}
 var _status_base: String = ""  ## Last set_status text; the footer shows it unless a card is hovered.
 var _hover_def: FacilityDef
@@ -233,6 +237,7 @@ func setup(model: TowerModel, catalog: FacilityCatalog) -> void:
 	_catalog = catalog
 	_theme = ThemeBuilder.build_hud()
 	ShortageStrings.install()  # feed.shortage.<need> lines
+	UtilityTagStrings.install()  # utility room tags and inspector rows
 	_build_top_bar()
 	_build_bottom_bar()
 	_build_lift_overlay_ui()
@@ -345,13 +350,15 @@ func set_active(tool: int, def_id: String) -> void:
 	if tool != BuildController.Tool.INSPECT:
 		hide_inspect_card()  # another tool: the pop-up goes away
 	_active_item = def_id if tool == BuildController.Tool.PLACE else ""
-	if tool == BuildController.Tool.PLACE or tool == BuildController.Tool.BULLDOZE or tool == BuildController.Tool.MOVE:
+	if tool == BuildController.Tool.PLACE or tool == BuildController.Tool.BULLDOZE or tool == BuildController.Tool.MOVE \
+			or tool == BuildController.Tool.LINES:
 		_fold_attention()  # building: the problem feed must not cover the tower (fold only, never re-expands)
 	if _active_item != "":
 		var def := _catalog.get_def(_active_item)
 		if def != null and def.tab != _tab:
 			_show_tab(def.tab, true)
 	_refresh_highlights()
+	_update_lines_chips()
 	_update_footer()
 
 
@@ -918,6 +925,8 @@ func _build_bottom_bar() -> void:
 	_add_tool(tools, "Bulldoze", BuildController.Tool.BULLDOZE)
 	_add_tool(tools, "Move", BuildController.Tool.MOVE, "Move a placed room")
 	_add_tool(tools, "Pan", BuildController.Tool.PAN)
+	_add_tool(tools, "Lines", BuildController.Tool.LINES, "Utilities view (U)")
+	_build_lines_chips()
 	_undo_button = Button.new()
 	_undo_button.theme_type_variation = ThemeBuilder.HUD_BUTTON
 	_undo_button.icon = _icon("undo")
@@ -938,12 +947,58 @@ func _build_bottom_bar() -> void:
 	scroll.add_child(_item_row)
 
 
+## Builds the Power / Water chip row (48 px min height, 04-ux 2.1). Hidden until the Lines tool is armed.
+func _build_lines_chips() -> void:
+	var panel := PanelContainer.new()
+	panel.theme = _theme
+	panel.theme_type_variation = ThemeBuilder.HUD_BAR
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.mouse_entered.connect(_pointer_entered)
+	panel.mouse_exited.connect(_pointer_exited)
+	panel.visible = false
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	panel.add_child(row)
+	for u: String in LinesStroke.UTILITIES:
+		var b := Button.new()
+		b.theme_type_variation = ThemeBuilder.HUD_BUTTON
+		b.toggle_mode = true
+		b.text = tr(LinesStroke.label_of(u))
+		b.tooltip_text = tr("%s lines (%s)" % [LinesStroke.label_of(u), "dashed" if LinesStroke.is_dashed(u) else "solid"])
+		b.custom_minimum_size = Vector2(96.0, LayoutMetrics.TOUCH_TARGET_PX)
+		b.add_theme_color_override("font_color", LinesStroke.color_of(u))
+		b.add_theme_color_override("font_pressed_color", LinesStroke.color_of(u))
+		b.button_pressed = u == "power"
+		b.pressed.connect(func() -> void: lines_utility_chosen.emit(u))
+		row.add_child(b)
+		_lines_chip_buttons[u] = b
+	_lines_chips = panel
+	add_child(panel)
+
+
+## Shows the chip row beside the rail while the Lines tool is armed.
+func _update_lines_chips() -> void:
+	if _lines_chips == null:
+		return
+	_lines_chips.visible = _active_tool == BuildController.Tool.LINES
+	# Below the rail, clear of the attention badge that sits right of it at the top-left.
+	_lines_chips.position = Vector2(_rail.position.x, _rail.position.y + _rail.get_combined_minimum_size().y + 8.0)
+
+
+## Highlights the chip of the utility the Lines tool draws.
+func set_lines_utility(u: String) -> void:
+	for k: String in _lines_chip_buttons:
+		(_lines_chip_buttons[k] as Button).set_pressed_no_signal(k == u)
+
+
 func _add_tool(parent: Control, label: String, tool: int, tooltip: String = "") -> void:
 	var b := Button.new()
 	b.tooltip_text = tr(tooltip if tooltip != "" else label)
 	b.theme_type_variation = ThemeBuilder.HUD_BUTTON
 	b.icon = _icon(label.to_lower())
 	b.add_theme_constant_override("icon_max_width", TOOL_ICON_PX)
+	if b.icon == null:
+		b.text = tr(label)  # pending art: a text label until the glossy icon lands
 	b.toggle_mode = true
 	b.pressed.connect(func() -> void:
 		if _allow(&"choose_tool", _tool_target_id(tool)):
@@ -1298,6 +1353,7 @@ func facility_info(p: TowerModel.Placement) -> Dictionary:
 		info["upkeep"] = fsim.upkeep_per_quarter
 	if fsim.rent_per_quarter > 0 and _model.rent_level_applies(p.uid):
 		info["income"] = roundi(float(fsim.rent_per_quarter) * _sim.rent_income(p.uid))
+	_add_utility_info(info, p, def)
 	if fs == null:
 		return info
 	info["grade"] = HudFormat.grade_name(fs.grade)
@@ -1323,6 +1379,20 @@ func facility_info(p: TowerModel.Placement) -> Dictionary:
 		elif fs.status_text(_sim.clock.minute) != "":
 			info["problem"] = fs.status_text(_sim.clock.minute)
 	return info
+
+
+## Adds the Power/Water rows of a room that draws them, or the load line of a plant, to `info` (04-ux s3.2).
+## Only when utilities.enforce is on or the Lines overlay is armed, so enforce=false towers are unchanged.
+func _add_utility_info(info: Dictionary, p: TowerModel.Placement, def: FacilityDef) -> void:
+	var svc: UtilityService = _sim.utilities
+	if not UtilityTags.should_show(svc.cfg.enforce, _active_tool == BuildController.Tool.LINES):
+		return
+	for u: String in svc.cfg.utilities:
+		if svc.draws(p.uid, u):
+			info["util_" + u] = str(UtilityTags.room_row(svc.state(p.uid, u), u)["value"])
+	var use: Dictionary = svc.plant_usage(p.uid)
+	if not use.is_empty():
+		info["plant_load"] = UtilityTags.plant_text(tr(def.name), int(use["load"]), int(use["capacity"]))
 
 
 func _process(_delta: float) -> void:
@@ -1441,6 +1511,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			and _lift_button != null:
 		_lift_button.button_pressed = not _lift_button.button_pressed
 		_on_lift_overlay_pressed()
+		get_viewport().set_input_as_handled()
+		return
+	if k != null and k.pressed and not k.echo and InputActions.pressed(event, &"toggle_lines"):
+		var want: int = BuildController.Tool.INSPECT if _active_tool == BuildController.Tool.LINES else BuildController.Tool.LINES
+		if _allow(&"choose_tool", &"hud.tools.lines"):
+			tool_chosen.emit(want)
 		get_viewport().set_input_as_handled()
 		return
 	if _sim == null or k == null or not k.pressed or k.echo:
@@ -2493,6 +2569,7 @@ func _tool_target_id(tool: int) -> StringName:
 		BuildController.Tool.BULLDOZE: return &"hud.tools.bulldoze"
 		BuildController.Tool.PAN: return &"hud.tools.pan"
 		BuildController.Tool.MOVE: return &"hud.tools.move"
+		BuildController.Tool.LINES: return &"hud.tools.lines"
 	return &""
 
 
@@ -2587,6 +2664,7 @@ func _target_controls(id: StringName) -> Array[Control]:
 			"hud.tools.bulldoze": c = _tool_buttons.get(BuildController.Tool.BULLDOZE) as Control
 			"hud.tools.pan": c = _tool_buttons.get(BuildController.Tool.PAN) as Control
 			"hud.tools.move": c = _tool_buttons.get(BuildController.Tool.MOVE) as Control
+			"hud.tools.lines": c = _tool_buttons.get(BuildController.Tool.LINES) as Control
 			"hud.tools.overlays", "hud.lift.button": c = _lift_button
 			"hud.tools.undo": c = _undo_button
 			"hud.window.tower_report": c = _report

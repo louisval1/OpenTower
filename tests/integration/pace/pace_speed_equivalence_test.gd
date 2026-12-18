@@ -51,7 +51,7 @@ func _digest(sim: Simulation) -> String:
 
 ## Runs one speed from START_MINUTE; returns {minute: digest} at the checkpoints plus "rides" (max in flight).
 func _run_at(speed: int) -> Dictionary:
-	var sim := Simulation.new(_tower(), SimConfig.load_from_file(SIM_PATH))
+	var sim := UtilityOff.apply(Simulation.new(_tower(), SimConfig.load_from_file(SIM_PATH)))
 	sim.sync_with_model()
 	while sim.clock.minute < START_MINUTE:
 		sim.step_minute()
@@ -86,7 +86,7 @@ func test_speeds_in_config_are_the_expected_set() -> void:
 
 
 func test_game_minutes_per_real_second_scale_with_speed() -> void:
-	var sim := Simulation.new(_tower(), SimConfig.load_from_file(SIM_PATH))
+	var sim := UtilityOff.apply(Simulation.new(_tower(), SimConfig.load_from_file(SIM_PATH)))
 	sim.set_speed(1)
 	var base: float = sim.clock.minutes_per_real_second()
 	assert_float(base).is_greater(0.0)

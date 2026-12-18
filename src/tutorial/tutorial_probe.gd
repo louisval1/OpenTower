@@ -243,12 +243,25 @@ func _diff_structures() -> void:
 		var start: int = xs[0]
 		var prev: int = xs[0]
 		for i: int in range(1, xs.size() + 1):
+			# Runs separated only by cells that already hold the same structure (e.g. the starter core's shaft
+			# slab) are one drag to the player: bridge the gap so the run width is not split by the pre-built cells.
+			if i < xs.size() and xs[i] != prev + 1 and _bridged(now, parts[0], y, prev + 1, xs[i] - 1):
+				prev = xs[i]
+				continue
 			if i == xs.size() or xs[i] != prev + 1:
 				emit_event("placed", {"def_id": parts[0], "cell": Vector2i(start, y), "width": prev - start + 1, "floor": y})
 				if i < xs.size():
 					start = xs[i]
 			if i < xs.size():
 				prev = xs[i]
+
+
+## True when every cell x in [x_from, x_to] on floor y already holds `def_id`.
+func _bridged(now: Dictionary, def_id: String, y: int, x_from: int, x_to: int) -> bool:
+	for x: int in range(x_from, x_to + 1):
+		if str(now.get(Vector2i(x, y), "")) != def_id:
+			return false
+	return true
 
 
 func _diff_placements() -> void:

@@ -10,10 +10,11 @@
 	"reserve_queue_mult": 0.5,
 	"shaft_xs": [
 		24,
-		48,
+		44,
 		72,
 		96
 	],
+	"util_cols": [22, 94],
 	"service_lift_x": 110,
 	"h_max": 29,
 	"wait_add_car_frac": 0.5,
@@ -33,11 +34,11 @@
 		],
 		[
 			28,
-			20
+			16
 		],
 		[
-			52,
-			20
+			48,
+			24
 		],
 		[
 			76,
@@ -123,11 +124,11 @@
 		],
 		[
 			29,
-			20
+			16
 		],
 		[
-			53,
-			20
+			49,
+			24
 		],
 		[
 			77,
@@ -141,8 +142,8 @@
 	"condo_res_share": 0.56,
 	"condo_mix_margin": 0.04,
 	"mixed_resident_target": 0.45,
-	"hub_x": 6,
-	"hub_stairs_x": 0,
+	"hub_x": 70,
+	"hub_stairs_x": 100,
 	"mixed_v": {
 		"from_tier": 4,
 		"office_share_max": 0.46,

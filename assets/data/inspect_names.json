@@ -42,6 +42,8 @@
   "transit_hub": "operator",
   "recycling_plant": "operator",
   "plant_room": "operator",
+  "power_station": "operator",
+  "water_pumphouse": "operator",
   "sky_garden": "operator",
   "stairs": "",
   "escalator": ""

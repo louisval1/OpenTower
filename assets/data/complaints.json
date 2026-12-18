@@ -21,6 +21,8 @@
     "need.lift.critical": {"severity": 3, "headline": "Lift trips fail", "want": "Add lift capacity or reconnect the floors"},
     "need.clean.short": {"severity": 2, "headline": "Rooms stay dirty too long", "want": "Add a cleaning crew with a route to the rooms"},
     "need.clean.critical": {"severity": 3, "headline": "Most rooms are never cleaned in time", "want": "Add cleaning crews and keep their routes open"},
+    "no_power": {"severity": 3, "headline": "No power (placeholder)", "want": "Connect the room to a powered line"},
+    "no_water": {"severity": 3, "headline": "No water (placeholder)", "want": "Connect the room to a watered line"},
     "general": {"severity": 1, "headline": "Tenants are unhappy", "want": "Check the stress shown for this facility"}
   }
 }

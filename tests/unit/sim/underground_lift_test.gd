@@ -58,7 +58,9 @@ func test_stairs_and_escalators_work_underground() -> void:
 	var bar: TowerModel.Placement = m.placement_at(Vector2i(X + 14, -3))
 	var r: RoutePlanner.Route = RoutePlanner.new(m, _cfg()).plan_from_street(bar)
 	assert_bool(r.ok).is_true()
-	assert_int(r.stair_floors).is_equal(2)  # the escalator floor is counted apart
+	# The two stairs touch in one column (-3..-2 and -1..0), so they merge into one 4-floor stack: 3 stair hops.
+	# The escalator is then only an alternative to the middle hop; either way the climb is 3 floors.
+	assert_int(r.stair_floors + r.escalator_floors).is_equal(3)
 
 
 func test_the_planner_reaches_a_basement_by_lift() -> void:

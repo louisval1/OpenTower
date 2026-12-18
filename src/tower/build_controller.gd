@@ -8,7 +8,8 @@ extends Node
 ## active drag; with no drag active it returns to the inspect tool.
 
 ## MOVE (appended, = 4): click a facility to pick it up, click a free spot to put it down for free.
-enum Tool { INSPECT, PLACE, BULLDOZE, PAN, MOVE }
+## LINES (appended, = 5): press, drag axis-locked (vertical riser, horizontal branch), release builds utility lines.
+enum Tool { INSPECT, PLACE, BULLDOZE, PAN, MOVE, LINES }
 
 signal tool_changed(tool: int, def_id: String)
 signal status_changed(text: String)
@@ -33,6 +34,10 @@ signal move_picked_up(uid: int)
 signal moved(uid: int, from_cell: Vector2i, to_cell: Vector2i)
 ## MOVE tool: carrying was abandoned (Esc, right click, tool change, or the placement vanished).
 signal move_cancelled(uid: int)
+## LINES tool: the utility being drawn changed ("power" or "water").
+signal lines_utility_changed(utility: String)
+## LINES tool: a stroke built `count` cells of `layer` for `utility`.
+signal lines_built(utility: String, layer: String, count: int)
 
 ## The hovered floor changed (feeds the HUD: `below` items are offered only on basement floors, spec m7 11 B1).
 signal hover_floor_changed(floor: int)
@@ -71,6 +76,10 @@ var _last_cam_pos: Vector2 = Vector2.INF
 var _last_zoom: Vector2 = Vector2.ZERO
 var _selected: TowerModel.Placement
 var _move_uid: int = 0  ## Placement carried by the MOVE tool, 0 when none.
+## LINES tool: utility the next stroke draws.
+var lines_utility: String = "power"
+var _lines: LinesStroke = null  ## Stroke in progress (mouse or one finger), null when none.
+var _pending_lines: LinesStroke = null  ## Touch stroke left as a ghost, waiting for Confirm / Cancel.
 ## Quick build (spec section 3): on touch, build on release without Confirm. Mouse is always quick.
 var quick_build: bool = false
 ## Screen px the ghost floats above a finger that is dragging a facility (data: touch_input.json ghost_offset_px).
@@ -81,6 +90,11 @@ var edge_pan_speed: float = 600.0
 var _drag_pointer: Vector2 = Vector2.ZERO
 var _pending: bool = false  ## A ghost is waiting for Confirm / Cancel (touch, quick build off).
 var _pending_cells: Array[Vector2i] = []  ## Structure / bulldoze run awaiting Confirm.
+var _vrun: bool = false  ## The live drag is a vertical lift/stairs run (column locked to `_run_col`).
+var _run_pending: bool = false  ## The pending ghost is a vertical run (touch Confirm flow).
+var _run_col: int = 0  ## Left cell x of the run's column.
+var _run_from: int = 0  ## Floor the press landed on.
+var _run_to: int = 0  ## Floor the drag has reached.
 var _finger_ghosting: bool = false  ## A finger is moving a facility ghost right now.
 ## Returns the screen x run handles must stay left of (Hud.right_dock_left_edge); unset = no limit.
 var handle_limit_provider: Callable = Callable()
@@ -144,6 +158,9 @@ func select_tool(t: int, id: String = "") -> void:
 			status_changed.emit("Drag to pan the view.")
 		Tool.MOVE:
 			status_changed.emit("Move: tap a facility to pick it up." if _touch() else "Move: click a facility to pick it up.")
+		Tool.LINES:
+			status_changed.emit("Utilities: paint a stroke from a floor or shaft cell, then Confirm. Vertical is a riser, horizontal a branch." if _touch() \
+					else "Utilities: drag from a floor or shaft cell. Vertical is a riser, horizontal a branch.")
 		_:
 			status_changed.emit("Inspect: tap a facility." if _touch() else "Inspect: click a facility.")
 	_refresh_preview()
@@ -180,7 +197,11 @@ func confirm() -> bool:
 	var applied := false
 	if tool == Tool.PLACE:
 		var def := catalog.get_def(def_id)
-		if _is_sky_run(def):
+		if _run_pending:
+			var rr: TowerModel.Result = model.place_run(def_id, Vector2i(_run_col, _run_from), _run_to)
+			_report_place(def, rr, 1 if rr == TowerModel.Result.OK else 0, Vector2i(_run_col, mini(_run_from, _run_to)))
+			applied = rr == TowerModel.Result.OK
+		elif _is_sky_run(def):
 			var rs: TowerModel.Result = model.place_sky_run(def_id, _pending_cells)
 			_report_place(def, rs, _pending_cells.size() if rs == TowerModel.Result.OK else 0)
 			applied = rs == TowerModel.Result.OK
@@ -198,6 +219,8 @@ func confirm() -> bool:
 		applied = true
 	elif tool == Tool.MOVE and _move_uid != 0:
 		applied = _try_move()
+	elif tool == Tool.LINES and _pending_lines != null:
+		applied = _build_stroke(_pending_lines)
 	if applied:
 		_clear_pending()
 	_refresh_preview()
@@ -217,7 +240,14 @@ func pending_info() -> Dictionary:
 		return info
 	if tool == Tool.PLACE:
 		var def := catalog.get_def(def_id)
-		if def.is_structure():
+		if _run_pending:
+			var pv := model.preview_run(def_id, Vector2i(_run_col, _run_from), _run_to)
+			var rr: int = pv["result"]
+			info["count"] = int(pv["new_floors"]) if rr == TowerModel.Result.OK else 0
+			info["cost"] = int(pv["cost"])
+			info["valid"] = rr == TowerModel.Result.OK
+			info["reason"] = "" if rr == TowerModel.Result.OK else EndgameUi.ghost_reason(def, rr)
+		elif def.is_structure():
 			var ok := 0
 			var first := TowerModel.Result.OK
 			for c in _pending_cells:
@@ -236,6 +266,9 @@ func pending_info() -> Dictionary:
 			info["cost"] = def.cost
 			info["valid"] = r == TowerModel.Result.OK
 			info["reason"] = "" if r == TowerModel.Result.OK else TowerModel.result_text(r)
+	elif tool == Tool.LINES and _pending_lines != null:
+		var s: LinesStroke = _pending_lines
+		return LinesStroke.pending_info_of(LinesStroke.evaluate(model, s.utility, s.layer(), s.cells()))
 	elif tool == Tool.MOVE and _move_uid != 0:
 		var mr := model.check_move(_move_uid, _move_cell())
 		info["count"] = 1 if mr == TowerModel.Result.OK else 0
@@ -295,6 +328,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _panning:
 			camera.pan_by_screen(-(event as InputEventMouseMotion).relative)
 			return
+		if _lines != null:
+			var mpos: Vector2 = (event as InputEventMouseMotion).position
+			_update_hover_from_mouse(mpos)
+			_lines.update(_hover, mpos)
+			_refresh_preview(true)
+			return
 		if not _over_ui:
 			var prev := _hover
 			_update_hover_from_mouse((event as InputEventMouseMotion).position)
@@ -327,6 +366,8 @@ func _input(event: InputEvent) -> void:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
 			_panning = false
+			if _lines != null:
+				_finish_lines()
 			if _dragging:
 				_finish_drag()
 
@@ -339,6 +380,8 @@ func _touch_paints() -> bool:
 		return true
 	if tool == Tool.PLACE:
 		return catalog != null and catalog.get_def(def_id) != null
+	if tool == Tool.LINES:
+		return true  # one finger paints a stroke, two pan / zoom (04-ux 2.3)
 	return tool == Tool.MOVE and _move_uid != 0  # a finger drags the carried ghost
 
 
@@ -363,13 +406,16 @@ func _load_edge_pan_config() -> void:
 func _edge_pan_step(delta: float) -> void:
 	if camera == null or view == null or not camera.input_mode.is_touch():
 		return
-	if not (_dragging or _finger_ghosting):
+	if not (_dragging or _finger_ghosting or _lines != null):
 		return
 	var v := EdgePan.velocity(_drag_pointer, camera.get_viewport_rect(), edge_pan_band, edge_pan_speed)
 	if v == Vector2.ZERO:
 		return
 	camera.pan_by_screen(v * delta)
 	var prev := _hover
+	if _lines != null:
+		_lines_touch_move(_drag_pointer)
+		return
 	_touch_world_pos(_drag_pointer if _dragging else _touch_ghost_pos(_drag_pointer))
 	if _hover != prev:
 		_refresh_preview(true)
@@ -392,6 +438,10 @@ func _on_touch_tap(pos: Vector2) -> void:
 		return
 	if _handle_at(pos) != RunHandles.Handle.NONE:
 		return  # a tap on a handle is not a new ghost
+	if tool == Tool.LINES and _touch_paints():
+		_lines_touch_begin(pos)
+		_lines_touch_end()  # a tap is a one-cell stroke
+		return
 	_touch_world_pos(pos)
 	if _over_ui:
 		return
@@ -400,6 +450,7 @@ func _on_touch_tap(pos: Vector2) -> void:
 		inspect_card_dismissed.emit()
 	if _wants_pending():
 		# Ghost first, Confirm builds (spec section 3). A tap moves an existing ghost.
+		_run_pending = false
 		_pending_cells = [_hover]
 		_set_pending(true)
 		_refresh_preview(true)
@@ -420,7 +471,7 @@ func _wants_pending() -> bool:
 ## Position whose cell the ghost occupies: floated `ghost_offset_px` above the finger for facilities.
 func _touch_ghost_pos(screen_pos: Vector2) -> Vector2:
 	var def := _ghost_def()
-	if def != null and not def.is_structure():
+	if def != null and not def.is_structure() and not _is_run_def(def):
 		return screen_pos - Vector2(0.0, ghost_offset_px)
 	return screen_pos
 
@@ -446,8 +497,11 @@ func _on_touch_drag_started(start: Vector2) -> void:
 		_handle_grab = (edges[0] if h == RunHandles.Handle.LEFT else edges[1]) - start
 		return
 	_finger_ghosting = false
+	if tool == Tool.LINES:
+		_lines_touch_begin(start)
+		return
 	var def := _ghost_def()
-	if tool == Tool.BULLDOZE or (def != null and def.is_structure()):
+	if tool == Tool.BULLDOZE or (def != null and def.is_structure()) or (tool == Tool.PLACE and _is_run_def(def)):
 		_set_pending(false)  # a new run replaces the pending one
 		_touch_world_pos(start)
 		_left_pressed(start)
@@ -465,6 +519,9 @@ func _on_touch_drag_moved(pos: Vector2) -> void:
 	if _handle_drag != RunHandles.Handle.NONE:
 		_drag_handle_to(pos)
 		return
+	if _lines != null:
+		_lines_touch_move(pos)
+		return
 	var prev := _hover
 	_touch_world_pos(pos if _dragging else _touch_ghost_pos(pos))
 	if _hover != prev:
@@ -477,6 +534,9 @@ func _on_touch_drag_ended(_pos: Vector2) -> void:
 		_handle_snapshot = []
 		return
 	_finger_ghosting = false
+	if _lines != null:
+		_lines_touch_end()
+		return
 	if _dragging:
 		_finish_drag()
 
@@ -488,6 +548,12 @@ func _on_touch_paint_cancelled() -> void:
 		_pending_cells = _handle_snapshot.duplicate()  # a cancelled resize keeps the run as it was
 		_handle_snapshot = []
 		_refresh_preview(true)
+		return
+	if _lines != null:
+		_lines = null
+		_clear_pending()
+		_refresh_preview()
+		status_changed.emit("Cancelled.")
 		return
 	if _dragging or _finger_ghosting:
 		_finger_ghosting = false
@@ -522,6 +588,13 @@ func _left_pressed(screen_pos: Vector2) -> void:
 				_dragging = true
 				_drag_start = _hover
 				_refresh_preview()
+			elif _is_run_def(def):
+				_dragging = true
+				_vrun = true
+				_run_col = _facility_cell(def, _hover).x
+				_run_from = _hover.y
+				_run_to = _hover.y
+				_refresh_preview()
 			else:
 				var r := model.place(def_id, _facility_cell(def, _hover))
 				_report_place(def, r, 1 if r == TowerModel.Result.OK else 0, _facility_cell(def, _hover))
@@ -529,9 +602,17 @@ func _left_pressed(screen_pos: Vector2) -> void:
 			_dragging = true
 			_drag_start = _hover
 			_refresh_preview()
+		Tool.LINES:
+			if not _touch():  # mouse path; touch strokes start in _on_touch_drag_started
+				_lines = LinesStroke.new()
+				_lines.begin(lines_utility, _hover, screen_pos)
+				_refresh_preview(true)
 
 
 func _finish_drag() -> void:
+	if _vrun:
+		_finish_run_drag()
+		return
 	var cells := _drag_cells()
 	_dragging = false
 	if _wants_pending() and not cells.is_empty():
@@ -552,6 +633,38 @@ func _finish_drag() -> void:
 	elif tool == Tool.BULLDOZE:
 		_apply_bulldoze(cells)
 	_refresh_preview()
+
+
+## Ends a vertical lift/stairs drag: no vertical travel is a plain single-floor click; otherwise the run is placed
+## (mouse / Quick build) or left as a ghost for Confirm (touch).
+func _finish_run_drag() -> void:
+	var def := catalog.get_def(def_id)
+	_dragging = false
+	_vrun = false
+	_run_to = _hover.y
+	if _run_to == _run_from:
+		if _wants_pending():
+			_pending_cells = [_hover]
+			_set_pending(true)
+			_refresh_preview(true)
+			return
+		var cell := Vector2i(_run_col, _run_from)
+		var r := model.place(def_id, cell)
+		_report_place(def, r, 1 if r == TowerModel.Result.OK else 0, cell)
+	elif _wants_pending():
+		_run_pending = true
+		_set_pending(true)
+		_refresh_preview(true)
+		return
+	else:
+		var rr := model.place_run(def_id, Vector2i(_run_col, _run_from), _run_to)
+		_report_place(def, rr, 1 if rr == TowerModel.Result.OK else 0, Vector2i(_run_col, mini(_run_from, _run_to)))
+	_refresh_preview()
+
+
+## True for lifts and stackable stairs: placed by dragging a vertical run (`TowerModel.place_run`).
+func _is_run_def(def: FacilityDef) -> bool:
+	return def != null and not def.is_structure() and (def.is_shaft() or def.stackable)
 
 
 ## Definition of the facility whose ghost follows the pointer: the placed item, or the carried one (MOVE).
@@ -657,6 +770,8 @@ func _set_pending(on: bool) -> void:
 	_pending = on
 	if not on:
 		_pending_cells = []
+		_pending_lines = null
+		_run_pending = false
 		_handle_drag = RunHandles.Handle.NONE
 	_emit_pending()
 
@@ -801,6 +916,11 @@ func esc_would_consume() -> bool:
 ## Esc step: cancel pending placement > cancel drag > back to INSPECT tool > clear selection.
 ## Returns true if it consumed the press (so the pause menu must not open).
 func handle_escape() -> bool:
+	if _lines != null:  # a stroke in progress: Esc / right click drops it and keeps the Lines tool
+		_lines = null
+		status_changed.emit("Cancelled.")
+		_refresh_preview()
+		return true
 	if _move_uid != 0:  # carrying: Esc puts the facility back and keeps the MOVE tool
 		_cancel_move()
 		status_changed.emit("Cancelled.")
@@ -825,12 +945,129 @@ func handle_escape() -> bool:
 	return false
 
 
+## LINES tool: chooses the utility the next stroke draws ("power" or "water").
+func set_lines_utility(u: String) -> void:
+	if not LinesStroke.UTILITIES.has(u) or u == lines_utility:
+		return
+	lines_utility = u
+	lines_utility_changed.emit(u)
+	_refresh_preview()
+
+
+## True while a Lines stroke is being dragged.
+func is_lines_stroking() -> bool:
+	return _lines != null
+
+
+## Evidence staging: arms the Lines tool with a stroke from `from` to `to` as if dragged by `screen_delta` px.
+func stage_lines_stroke(u: String, from: Vector2i, to: Vector2i, screen_delta: Vector2) -> void:
+	select_tool(Tool.LINES)
+	set_lines_utility(u)
+	_lines = LinesStroke.new()
+	_lines.begin(u, from, Vector2.ZERO)
+	_lines.update(to, screen_delta)
+	set_hover_cell(to)
+
+
+## Evidence staging: paints a touch stroke from `from` to `to` and lifts the finger (pending ghost, Confirm bar).
+func stage_lines_touch_stroke(u: String, from: Vector2i, to: Vector2i) -> void:
+	set_lines_utility(u)
+	_lines = LinesStroke.new()
+	_lines.begin(u, from, Vector2.ZERO)
+	_lines.update(to, Vector2(float(absi(to.x - from.x)) * 96.0, 0.0))
+	_lines_touch_end()
+
+
+## Ghost rects for the Lines tool: the stroke (or the hovered cell), red where refused, cost tag and reason on the end cell.
+func _lines_rects(report: bool) -> Array[Dictionary]:
+	var rects: Array[Dictionary] = []
+	var cells: Array[Vector2i] = [_hover]
+	var lyr: String = LineNetwork.BRANCH
+	var u: String = lines_utility
+	var live: LinesStroke = _lines if _lines != null else _pending_lines
+	if live != null:
+		cells = live.cells()
+		lyr = live.layer()
+		u = live.utility
+	var ev: Dictionary = LinesStroke.evaluate(model, u, lyr, cells)
+	var bad: Dictionary = ev["bad"]
+	var tag: String = String(ev["text"])
+	if String(ev["reason"]) != "":
+		tag = "%s - %s" % [tag, ev["reason"]]
+	for i in cells.size():
+		rects.append({"cell": cells[i], "size": Vector2i(1, 1), "valid": not bad.has(cells[i]),
+			"label": tag if i == cells.size() - 1 else ""})
+	if report:
+		status_changed.emit(tag)
+	return rects
+
+
+## Release: builds the stroke's valid cells as ONE undo step, or reports why nothing was built.
+func _finish_lines() -> void:
+	var s: LinesStroke = _lines
+	_lines = null
+	if s == null:
+		return
+	_build_stroke(s)
+	_refresh_preview()
+
+
+## Builds a stroke's valid cells as one undo step; reports the cost tag, or why nothing was built. True when built.
+func _build_stroke(s: LinesStroke) -> bool:
+	var lyr: String = s.layer()
+	var ev: Dictionary = LinesStroke.evaluate(model, s.utility, lyr, s.cells())
+	if bool(ev["valid"]):
+		var ok: Array[Vector2i] = []
+		ok.assign(ev["ok"])
+		var n: int = model.add_line_cells(s.utility, lyr, ok)
+		if n > 0:
+			lines_built.emit(s.utility, lyr, n)
+			status_changed.emit(String(ev["text"]))
+			return true
+	else:
+		status_changed.emit(String(ev["reason"]))
+	return false
+
+
+## Touch: one finger lands on `pos`. The stroke follows the point `ghost_offset_px` above the contact (04-ux 2.3).
+## A new stroke replaces a pending one.
+func _lines_touch_begin(pos: Vector2) -> void:
+	_over_ui = false
+	_set_pending(false)
+	var at: Vector2 = LinesStroke.offset_pos(pos, ghost_offset_px)
+	_drag_pointer = pos
+	_touch_world_pos(at)
+	_lines = LinesStroke.new()
+	_lines.begin(lines_utility, _hover, pos)
+	_refresh_preview(true)
+
+
+func _lines_touch_move(pos: Vector2) -> void:
+	_drag_pointer = pos
+	_touch_world_pos(LinesStroke.offset_pos(pos, ghost_offset_px))
+	_lines.update(_hover, pos)
+	_refresh_preview(true)
+
+
+## Touch: the finger lifts. Quick build builds now; otherwise the stroke stays as a pending ghost for Confirm.
+func _lines_touch_end() -> void:
+	if quick_build:
+		_finish_lines()
+		return
+	_pending_lines = _lines
+	_lines = null
+	_set_pending(true)
+	_refresh_preview(true)
+
+
 func _cancel_or_exit() -> void:
 	handle_escape()
 
 
 func _cancel_drag() -> void:
 	_dragging = false
+	_lines = null
+	_vrun = false
 	_panning = false
 	_refresh_preview()
 
@@ -870,7 +1107,7 @@ func _refresh_preview(report: bool = false) -> void:
 		view.clear_preview()
 		return
 	# Touch has no hover: outside a pending ghost or a live drag nothing is previewed (spec section 3, IDLE).
-	if camera != null and camera.input_mode.is_touch() and not _pending and not _dragging and not _hover_pinned:
+	if camera != null and camera.input_mode.is_touch() and not _pending and not _dragging and _lines == null and not _hover_pinned:
 		view.clear_preview()
 		return
 	var rects: Array[Dictionary] = []
@@ -904,6 +1141,18 @@ func _refresh_preview(report: bool = false) -> void:
 				var first := model.check_place(def_id, _hover)
 				if report:
 					status_changed.emit(def.name + (": ok" if first == TowerModel.Result.OK else ": " + TowerModel.result_text(first)))
+		elif _vrun or _run_pending:
+			if _vrun:
+				_run_to = _hover.y
+			var pv := model.preview_run(def_id, Vector2i(_run_col, _run_from), _run_to)
+			var rr: int = pv["result"]
+			var n := absi(_run_to - _run_from) + 1
+			var label := "%s x%d - %s" % [def.name, n, HudFormat.money(int(pv["cost"]))] if rr == TowerModel.Result.OK \
+					else "%s - %s" % [def.name, EndgameUi.ghost_reason(def, rr)]
+			rects.append({"cell": Vector2i(_run_col, mini(_run_from, _run_to)), "size": Vector2i(def.width, n),
+					"valid": rr == TowerModel.Result.OK, "label": label})
+			if report:
+				status_changed.emit(label)
 		else:
 			var c := _facility_cell(def, _hover)
 			var r := model.check_place(def_id, c)
@@ -913,6 +1162,8 @@ func _refresh_preview(report: bool = false) -> void:
 				"label": def.name if r == TowerModel.Result.OK else "%s - %s" % [def.name, EndgameUi.ghost_reason(def, r)]})
 			if report:
 				status_changed.emit(def.name + (": ok" if r == TowerModel.Result.OK else ": " + EndgameUi.ghost_reason(def, r)))
+	elif tool == Tool.LINES:
+		rects = _lines_rects(report)
 	elif tool == Tool.BULLDOZE:
 		var cells: Array[Vector2i] = [_hover]
 		if _dragging:

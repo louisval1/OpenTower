@@ -4,7 +4,7 @@ extends RefCounted
 
 enum Grade { GREY, GREEN, AMBER, RED }
 enum Room { CLEAN, BOOKED, OCCUPIED, DIRTY, CLEANING }  ## Hotel room stay state.
-enum Vacancy { NONE, NOT_CHECKED, UNREACHABLE, RELET_WAIT }
+enum Vacancy { NONE, NOT_CHECKED, UNREACHABLE, RELET_WAIT, NO_UTILITY }  ## NO_UTILITY: power or water missing (ADR-0001 s4; only with utilities.enforce).
 
 var uid: int = 0
 var def_id: String = ""
@@ -31,6 +31,11 @@ var turned_away: int = 0
 var visit_stress_sum: float = 0.0
 var occupied_days: int = 0
 var rent_mult_sum: float = 0.0  ## Sum of the daily office rent factor over occupied days (utilities stage B; 0 = none recorded).
+var no_power_minutes: float = 0.0  ## Quarter minutes this room was DOWN for power while it counted as occupied (utilities enforce; saved only when > 0).
+var no_water_minutes: float = 0.0
+var util_down_today: int = 0  ## Minutes of today DOWN for power or water (income pause at midnight; saved only when > 0).
+var utility_stress: float = 0.0  ## Outage stress added to the last evaluation average (not saved, copied into last_causes).
+var vacant_missing: String = ""  ## "power" or "water" while vacancy is NO_UTILITY (derived each pass, not saved).
 var need_stress: float = 0.0  ## Shortage stress added to the last evaluation average (tag "need"; not saved, copied into last_causes).
 # Cause counters (quarter)
 var wait_minutes: float = 0.0
@@ -60,6 +65,9 @@ var visits_deferred: int = 0  ## Pushed to the next minute by the concurrent cap
 func reset_quarter() -> void:
 	last_causes = causes()
 	need_stress = 0.0
+	utility_stress = 0.0
+	no_power_minutes = 0.0
+	no_water_minutes = 0.0
 	samples = 0
 	peak_sum = 0.0
 	scheduled = 0
@@ -90,6 +98,12 @@ func causes() -> Dictionary:
 	var c: Dictionary = _causes_base()
 	if need_stress > 0.0:
 		c["need_stress"] = need_stress
+	if utility_stress > 0.0:
+		c["utility_stress"] = utility_stress
+	if no_power_minutes > 0.0:
+		c["no_power_minutes"] = no_power_minutes
+	if no_water_minutes > 0.0:
+		c["no_water_minutes"] = no_water_minutes
 	return c
 
 
@@ -109,6 +123,7 @@ func status_text(now_minute: int = -1) -> String:
 	match vacancy:
 		Vacancy.UNREACHABLE: return "No tenants: unreachable"
 		Vacancy.RELET_WAIT: return "No tenants: being re-let"
+		Vacancy.NO_UTILITY: return "No tenants: no %s" % (vacant_missing if vacant_missing != "" else "power or water")
 		Vacancy.NOT_CHECKED:
 			if move_in_minute >= 0 and now_minute >= 0:
 				var left: int = maxi(move_in_minute - now_minute, 1)
@@ -133,6 +148,12 @@ func to_dict() -> Dictionary:
 		out[k] = int(v) if k in ["vacancy", "grade", "room"] else v
 	out["move_in_minute"] = move_in_minute
 	out["tenant_since_day"] = tenant_since_day
+	if no_power_minutes > 0.0:
+		out["no_power_minutes"] = no_power_minutes
+	if no_water_minutes > 0.0:
+		out["no_water_minutes"] = no_water_minutes
+	if util_down_today > 0:
+		out["util_down_today"] = util_down_today
 	if rent_mult_sum != 0.0:  # optional key: nothing new is written when supply is off
 		out["rent_mult_sum"] = rent_mult_sum
 	return out
@@ -146,7 +167,7 @@ func load_dict(d: Dictionary) -> bool:
 	for k: String in _BOOL_KEYS:
 		if not StateIO.has_bool(d, k):
 			return false
-	if int(d["vacancy"]) < 0 or int(d["vacancy"]) > int(Vacancy.RELET_WAIT) \
+	if int(d["vacancy"]) < 0 or int(d["vacancy"]) > int(Vacancy.NO_UTILITY) \
 			or int(d["grade"]) < 0 or int(d["grade"]) > int(Grade.RED) \
 			or int(d["room"]) < 0 or int(d["room"]) > int(Room.CLEANING):
 		return false
@@ -160,7 +181,7 @@ func load_dict(d: Dictionary) -> bool:
 	for k: Variant in causes_in:
 		if not StateIO.is_num(causes_in[k]):
 			return false
-		new_causes[String(k)] = float(causes_in[k]) if String(k) in ["wait_minutes", "long_stress", "crowd_stress", "need_stress"] \
+		new_causes[String(k)] = float(causes_in[k]) if String(k) in ["wait_minutes", "long_stress", "crowd_stress", "need_stress", "utility_stress", "no_power_minutes", "no_water_minutes"] \
 				else int(causes_in[k])
 	for k: String in _INT_KEYS:
 		set(k, int(d[k]))
@@ -170,6 +191,9 @@ func load_dict(d: Dictionary) -> bool:
 		set(k, bool(d[k]))
 	move_in_minute = int(d["move_in_minute"]) if StateIO.is_num(d.get("move_in_minute", null)) else -1
 	tenant_since_day = int(d["tenant_since_day"]) if StateIO.is_num(d.get("tenant_since_day", null)) else -1
+	no_power_minutes = float(d["no_power_minutes"]) if StateIO.is_num(d.get("no_power_minutes", null)) else 0.0
+	no_water_minutes = float(d["no_water_minutes"]) if StateIO.is_num(d.get("no_water_minutes", null)) else 0.0
+	util_down_today = int(d["util_down_today"]) if StateIO.is_num(d.get("util_down_today", null)) else 0
 	rent_mult_sum = float(d["rent_mult_sum"]) if StateIO.is_num(d.get("rent_mult_sum", null)) else 0.0
 	vacancy = int(d["vacancy"]) as Vacancy
 	grade = int(d["grade"]) as Grade

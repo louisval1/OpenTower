@@ -121,6 +121,10 @@ func kinds_for(fs: FacilityState, reachable: bool, snack: bool, visit: bool, hot
 	# A route exists but the vacant facility has not filled yet (a vacancy flag from before the route).
 	if tenants and not fs.occupied and fs.vacancy == FacilityState.Vacancy.UNREACHABLE and reachable:
 		found["vacant_unreached"] = 1.0
+	if float(c.get("no_power_minutes", 0.0)) > 0.0 or (fs.vacancy == FacilityState.Vacancy.NO_UTILITY and fs.vacant_missing != "water"):
+		found["no_power"] = maxf(float(c.get("no_power_minutes", 0.0)), 1.0)
+	if float(c.get("no_water_minutes", 0.0)) > 0.0 or (fs.vacancy == FacilityState.Vacancy.NO_UTILITY and fs.vacant_missing == "water"):
+		found["no_water"] = maxf(float(c.get("no_water_minutes", 0.0)), 1.0)
 	_alias_needs(found, need_states)
 	if found.is_empty():
 		found[GENERAL] = 0.0

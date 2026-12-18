@@ -53,7 +53,7 @@ func _tower(tuned: bool, with_shaft: bool = true) -> TowerModel:
 
 
 func _run(m: TowerModel) -> Simulation:
-	var sim := Simulation.new(m, SimConfig.load_from_file(SIM_PATH))
+	var sim := UtilityOff.apply(Simulation.new(m, SimConfig.load_from_file(SIM_PATH)))
 	var minutes: int = DAYS * 1440 - 360
 	for i: int in range(minutes):
 		sim.step_minute()
