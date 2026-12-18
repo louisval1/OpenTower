@@ -2,7 +2,7 @@ extends GdUnitTestSuite
 ## Tier gate boundaries (R3): for every shipped Size gate, population n-1 fails and n passes. Thresholds come
 ## from assets/data/prestige_tiers.json via PrestigeConfig. Story type: Logic (BLOCKING).
 
-const EXPECTED_SIZES: Dictionary = {2: 30.0, 3: 120.0, 4: 400.0, 5: 870.0}
+const EXPECTED_SIZES: Dictionary = {2: 20.0, 3: 80.0, 4: 270.0, 5: 580.0}
 
 
 ## Simulation with the Landmark's other gates satisfiable; size/content set per quarter by the test.

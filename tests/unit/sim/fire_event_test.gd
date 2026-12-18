@@ -77,7 +77,7 @@ func test_late_brigade_loses_the_origin_without_refund() -> void:
 	var w: Dictionary = FireTestKit.world()
 	var sim: Simulation = w["sim"]
 	var rec: FireEvent = _fire(w)
-	_run(w, 160)
+	_run(w, 430)
 	sim.events.order(sim, rec.uid, "call_brigade", sim.clock.minute)
 	var refunded_before: int = sim.model.construction_refunded
 	_run(w, 40)
@@ -114,7 +114,7 @@ func test_firebreak_bulldoze_stops_the_spread_and_the_origin_burns_down() -> voi
 	sim.model.bulldoze(Vector2i(20, 4))
 	_run(w, 100)
 	assert_array(rec.burning).is_equal([w["o1"]])
-	_run(w, 80)
+	_run(w, 360)
 	assert_bool(rec.is_active()).is_false()
 	assert_int(rec.destroyed).is_equal(1)
 	assert_str(rec.outcome).is_equal(EventRecord.LOST)
@@ -182,7 +182,7 @@ func test_evacuation_stress_is_added_once_per_person() -> void:
 
 func test_evac_walk_is_analytic_walk_plus_stairs() -> void:
 	var cfg: EventConfig = EventConfig.load_default()
-	assert_float(FireEvent.evac_minutes(cfg, SimFixtures.make_config(), 10.0, 4)).is_equal_approx(19.6, 0.001)  # 10 / walk 1.0 + 2.4 x 4 (evac_floor_min x k)
+	assert_float(FireEvent.evac_minutes(cfg, SimFixtures.make_config(), 10.0, 4)).is_equal_approx(24.4, 0.001)  # 10 / walk 1.0 + 3.6 x 4 (evac_floor_min x f 1.5 x 19.2... see two-clock-pace.md decision f=1.5)
 
 
 func test_fire_state_round_trips_mid_fire() -> void:

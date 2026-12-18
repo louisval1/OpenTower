@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 ## fields via G. Story type: Logic (BLOCKING). Fixtures only; no production data except the legacy check.
 
 const G: float = 288.0
-const K: float = 19.2
+const K: float = 28.8
 
 
 func _paced_dict(active: bool = true) -> Dictionary:
@@ -11,10 +11,10 @@ func _paced_dict(active: bool = true) -> Dictionary:
 	var t: Dictionary = d["time"]
 	t["real_seconds_per_day"] = 1200
 	t["default_speed"] = 4
-	d["pace"] = {"active": active, "walk_cells_per_s": 18.75, "climb_s": 1.0,
-			"escalator_climb_s": 1.0 / 3.0, "lift_floor_s": 1.0 / 6.0, "lift_express_floor_s": 0.053333333333,
-			"door_s": 0.26666666667, "board_s": 1.0 / 15.0, "depart_wait_s": 2.0 / 3.0,
-			"depart_wait_peak_s": 4.0 / 3.0}
+	d["pace"] = {"active": active, "walk_cells_per_s": 12.5, "climb_s": 1.5,
+			"escalator_climb_s": 0.5, "lift_floor_s": 0.25, "lift_express_floor_s": 0.08,
+			"door_s": 0.4, "board_s": 0.1, "depart_wait_s": 1.0,
+			"depart_wait_peak_s": 2.0}
 	return d
 
 
@@ -28,20 +28,20 @@ func test_sim_config_derives_walk_and_climb() -> void:
 	var cfg: SimConfig = SimConfig.from_dict(_paced_dict())
 	assert_bool(cfg.pace_active).is_true()
 	assert_float(cfg.pace_g).is_equal_approx(G, 0.000001)
-	assert_float(cfg.walk_speed).is_equal_approx(3.90625, 0.0001)
-	assert_float(cfg.climb_minutes_per_floor).is_equal_approx(4.8, 0.0001)
-	assert_float(cfg.escalator_climb_min_floor).is_equal_approx(1.6, 0.0001)
+	assert_float(cfg.walk_speed).is_equal_approx(2.604167, 0.0001)
+	assert_float(cfg.climb_minutes_per_floor).is_equal_approx(7.2, 0.0001)
+	assert_float(cfg.escalator_climb_min_floor).is_equal_approx(2.4, 0.0001)
 	assert_float(cfg.climb_minutes_per_floor / 0.25).is_equal_approx(K, 0.0001)
 
 
 func test_lift_config_derives_seconds() -> void:
 	var lc: LiftConfig = SimConfig.from_dict(_paced_dict()).lifts
-	assert_float(lc.floor_seconds).is_equal_approx(48.0, 0.0001)
-	assert_float(lc.express_floor_seconds).is_equal_approx(15.36, 0.001)
-	assert_float(lc.door_seconds).is_equal_approx(76.8, 0.001)
-	assert_float(lc.board_seconds).is_equal_approx(19.2, 0.001)
-	assert_int(lc.default_depart_wait_s).is_equal(192)
-	assert_int(lc.peak_depart_wait_s).is_equal(384)
+	assert_float(lc.floor_seconds).is_equal_approx(72.0, 0.0001)
+	assert_float(lc.express_floor_seconds).is_equal_approx(23.04, 0.001)
+	assert_float(lc.door_seconds).is_equal_approx(115.2, 0.001)
+	assert_float(lc.board_seconds).is_equal_approx(28.8, 0.001)
+	assert_int(lc.default_depart_wait_s).is_equal(288)
+	assert_int(lc.peak_depart_wait_s).is_equal(576)
 	assert_float(lc.floor_seconds / 2.5).is_equal_approx(K, 0.0001)
 
 
@@ -66,10 +66,10 @@ func test_file_without_pace_yields_todays_values() -> void:
 func test_shipping_data_pace_block_active_and_derives_spec_numbers() -> void:
 	var cfg: SimConfig = SimConfig.load_from_file("res://assets/data/simulation.json")
 	assert_bool(cfg.pace_active).is_true()
-	assert_float(cfg.walk_speed).is_equal_approx(3.90625, 0.0001)
-	assert_float(cfg.climb_minutes_per_floor).is_equal_approx(4.8, 0.0001)
-	assert_float(cfg.lifts.floor_seconds).is_equal_approx(48.0, 0.001)
-	assert_float(cfg.lifts.door_seconds).is_equal_approx(76.8, 0.001)
+	assert_float(cfg.walk_speed).is_equal_approx(2.604167, 0.0001)
+	assert_float(cfg.climb_minutes_per_floor).is_equal_approx(7.2, 0.0001)
+	assert_float(cfg.lifts.floor_seconds).is_equal_approx(72.0, 0.001)
+	assert_float(cfg.lifts.door_seconds).is_equal_approx(115.2, 0.001)
 	assert_int(cfg.lifts.step_seconds).is_equal(5)
 	assert_int(cfg.default_speed).is_equal(4)
 
@@ -81,7 +81,7 @@ func test_shipping_pace_block_targets_derive_spec_numbers_when_activated() -> vo
 	(d["time"] as Dictionary)["default_speed"] = 4
 	(d["pace"] as Dictionary)["active"] = true
 	var cfg: SimConfig = SimConfig.from_dict(d)
-	assert_float(cfg.walk_speed).is_equal_approx(3.90625, 0.0001)
-	assert_float(cfg.climb_minutes_per_floor).is_equal_approx(4.8, 0.0001)
-	assert_float(cfg.lifts.floor_seconds).is_equal_approx(48.0, 0.001)
-	assert_float(cfg.lifts.door_seconds).is_equal_approx(76.8, 0.001)
+	assert_float(cfg.walk_speed).is_equal_approx(2.604167, 0.0001)
+	assert_float(cfg.climb_minutes_per_floor).is_equal_approx(7.2, 0.0001)
+	assert_float(cfg.lifts.floor_seconds).is_equal_approx(72.0, 0.001)
+	assert_float(cfg.lifts.door_seconds).is_equal_approx(115.2, 0.001)

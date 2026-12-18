@@ -282,3 +282,34 @@ cost stress (pushes players to place food on every ~15 floors, a design lever).
 
 **D3. Ladder top.** Ship 0 / x0.25 / x1 / x2 / x4 (Recommended), or add x10 (30 s day) behind the perf
 bench.
+
+## Decision: f = 1.5 (director)
+
+Movement runs a third slower (every motion duration x1.5, walk speed /1.5); the day stays 5 real
+minutes. Applied constants (all data-driven, `assets/data/`):
+
+| Constant | Old | New |
+|---|---|---|
+| walk_cells_per_s | 18.75 | 12.5 |
+| climb_s / escalator_climb_s | 1.0 / 0.3333 | 1.5 / 0.5 |
+| lift_floor_s / lift_express_floor_s | 0.1667 / 0.0533 | 0.25 / 0.08 |
+| door_s / board_s | 0.2667 / 0.0667 | 0.4 / 0.1 |
+| depart_wait_s / depart_wait_peak_s | 0.6667 / 1.3333 | 1.0 / 2.0 |
+| queue_giveup_minutes, lift_giveup_minutes | 576 | 864 |
+| transfer_bias_min | 9.6 | 14.4 |
+| overlay wait_s | 576/1152/2304 | 864/1728/3456 |
+| stress wait_rate / long_rate / crowd_rate | 0.078 / 0.021 / 0.042 | 0.052 / 0.014 / 0.028 |
+| stress trip_comfort | 480 | 720 |
+| lift stress lift_wait_rate / ride_rate | 0.104 / 0.0156 | 0.0693 / 0.0104 |
+| events size_free / size_slope | 123 / 2.6 | 82 / 3.9 |
+| visits pop_ref, upkeep growth_free_pop | 123 | 82 |
+| upkeep growth_rate / plant_pop | 0.14 / 400 | 0.21 / 270 |
+| fire burn_destroy_min / evac_floor_min | 180 / 2.4 | 450 / 3.6 |
+| critic trip_free_min | 77 | 116 |
+| tier gate sizes (T2..T5) | 30/120/400/870 | 20/80/270/580 |
+| tier gate waits (T3..T5) | 1150/1920/1730 | 1725/2880/2595 |
+| landmark size / landmark_population | 930 | 620 |
+| express_lift sim constants | scaled with lift_express_floor_s | (see facilities.json diff) |
+
+Golden hashes in `sim_equivalence_test.gd` re-recorded (sim 2135469010, lift 3680812008).
+`arrive_by_test` passes: a floor-60 worker still arrives by 09:00 with the existing commute departure keys.
