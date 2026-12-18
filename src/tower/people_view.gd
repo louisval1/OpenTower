@@ -213,6 +213,8 @@ var _home2_sheets: Dictionary = {}  ## sheet index -> home2 Texture2D (or null w
 var _bath_sheets: Dictionary = {}  ## sheet index -> bath Texture2D (or null when absent)
 var _rhythm := PackedFloat32Array()  ## scratch [minutes per day, bed, wake, offset, midday] for the zone rhythm
 var _home_out := PackedFloat64Array()  ## scratch for home_life
+var _home_arrive: Dictionary = {}  ## uid -> game minute (absolute) the resident was last seen arriving home (late-evening shrink)
+var _was_away: Dictionary = {}  ## uid -> true when last drawn outside the home room; the next home draw is an arrival
 var _sleep_lift: Dictionary = {}  ## uid -> mattress lift px of the bed the resident sleeps in (room_variants.json "bed_lift")
 var _sleep_out := PackedFloat64Array()  ## scratch for sleep_life
 var _sleep_sheets: Dictionary = {}  ## sheet index -> sleep Texture2D (or null when absent)
@@ -606,6 +608,16 @@ static func home_segment_act(uid: int, k: int) -> int:
 ## A wave-2 activity without a home2 sheet, or in a room it does not suit, becomes a wave-1 activity (TEA..STRETCH).
 static func home_effective_act(uid: int, k: int, anchors: PackedFloat32Array, household: bool = true,
 		has_home2: bool = false) -> int:
+	var res := _home_effective_act_raw(uid, k, anchors, household, has_home2)
+	if not household and (res == HomeAct.STRETCH or res == HomeAct.YOGA or res == HomeAct.TOWEL \
+			or res == HomeAct.FACE or res == HomeAct.TEETH):
+		# Hotel rule: no towel/face/teeth away from the shower zone (those come only from the chain) and no stretch/yoga.
+		return HomeAct.REST_SIT if not anchors.is_empty() else HomeAct.IDLE
+	return res
+
+
+static func _home_effective_act_raw(uid: int, k: int, anchors: PackedFloat32Array, household: bool,
+		has_home2: bool) -> int:
 	var act := home_segment_act(uid, k)
 	if act == HomeAct.REST_SIT and anchors.is_empty():
 		return HomeAct.IDLE
@@ -1278,6 +1290,14 @@ func _sleep_sheet(index: int) -> Texture2D:
 		var path := sleep_path_for(sheet_path_for_index(index))
 		_sleep_sheets[index] = load(path) as Texture2D if ResourceLoader.exists(path) else null
 	return _sleep_sheets[index] as Texture2D
+
+
+## Game minute the resident `uid` arrived home (seen away, then at home), -1 when never seen arriving. View-side, O(1).
+func _note_home_arrival(uid: int, clock_min: float) -> float:
+	if _was_away.has(uid):
+		_home_arrive[uid] = clock_min
+		_was_away.erase(uid)
+	return float(_home_arrive.get(uid, -1.0))
 
 
 func _home_sheet(index: int) -> Texture2D:
