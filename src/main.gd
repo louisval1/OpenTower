@@ -355,6 +355,84 @@ func _ready() -> void:
 		_camera.set_zoom_index(0)
 		_camera.center_on(Vector2(hx, -2.2 * TowerGrid.FLOOR_H))
 		print("[evidence] hotel, %s, population %d, dirty %d, cleaners %d" % [sim.clock.time_text(), sim.population(), sim.dirty_count(), sim.cleaner_ids().size()])
+	elif args.has("--evidence-visit-shops"):
+		# Visit shops (boutique, bistro) with visitors drawn inside during their dwell. Sim is paused at a busy moment.
+		_camera.edge_scroll_enabled = false
+		sim.tier_state.current = 3
+		model.tier = 3
+		model.funds = model.funds * 10
+		var vx_lo := catalog.start_lobby_x
+		var vx_hi := vx_lo + catalog.start_lobby_width - 1
+		for vf in range(1, 3):
+			var vcells: Array[Vector2i] = []
+			for vx in range(vx_lo, vx_hi + 1):
+				vcells.append(Vector2i(vx, vf))
+			model.place_many("floor", vcells)
+		model.place("stairs", Vector2i(56, 0))
+		model.place("stairs", Vector2i(62, 1))
+		model.place("bistro", Vector2i(vx_lo, 1))
+		model.place("boutique", Vector2i(vx_lo + 22, 1))
+		model.place("boutique", Vector2i(vx_lo + 10, 2))
+		for vf in range(1, 3):  # offices fill the free floor cells so the census (visit demand) is not zero
+			var ox := vx_lo
+			while ox <= vx_hi - 8:
+				if model.placement_at(Vector2i(ox, vf)) != null:
+					var ex := model.placement_at(Vector2i(ox, vf))
+					ox = ex.cell.x + ex.width
+				elif model.place("office", Vector2i(ox, vf)) == TowerModel.Result.OK:
+					ox += catalog.get_def("office").width
+				else:
+					ox += 1
+		sim.sync_with_model()
+		var vguard := sim.config.minutes_per_day * 6
+		while vguard > 0:
+			sim.step_minute()
+			vguard -= 1
+			var inside := 0
+			for pv in sim.people_views():
+				if pv.role == "visitor" and pv.state == Person.State.USING:
+					inside += 1
+			if inside >= 2:
+				break
+		sim.set_speed(0)
+		var vcx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(vcx - 6.0 * TowerGrid.CELL_W, -1.8 * TowerGrid.FLOOR_H))
+		print("[evidence] visit shops, %s, population %d, drawn %d" % [sim.clock.time_text(), sim.population(), sim.people_views().size()])
+	elif args.has("--evidence-shop-staff"):
+		# Shop clerks: snack bar, bistro and boutique on floor 1, staffed at about 12:00. Sim is paused.
+		_camera.edge_scroll_enabled = false
+		sim.tier_state.current = 3
+		model.tier = 3
+		model.funds = model.funds * 10
+		var sx_lo := catalog.start_lobby_x
+		var sx_hi := sx_lo + catalog.start_lobby_width - 1
+		var scells: Array[Vector2i] = []
+		for sx in range(sx_lo, sx_hi + 1):
+			scells.append(Vector2i(sx, 1))
+		model.place_many("floor", scells)
+		model.place("stairs", Vector2i(sx_lo + 46, 0))
+		var shop_x := sx_lo
+		for shop_id: String in ["snack_bar", "bistro", "boutique"]:
+			model.place(shop_id, Vector2i(shop_x, 1))
+			shop_x += catalog.get_def(shop_id).width
+		sim.sync_with_model()
+		var sguard := sim.config.minutes_per_day * 3
+		while sguard > 0 and not (sim.clock.minute_of_day() >= 12 * 60 and sim.clock.minute_of_day() < 13 * 60):
+			sim.step_minute()
+			sguard -= 1
+		for _i in range(10):  # let the clerks finish their walk-in
+			sim.step_minute()
+		sim.set_speed(0)
+		var scx := float((sx_lo + 22) * TowerGrid.CELL_W)  # centre of the three shops (x 30..74)
+		_camera.set_zoom_index(0)  # 0.25x: all three shops (44 cells) fit the 1280 px frame
+		_camera.center_on(Vector2(scx, -1.0 * TowerGrid.FLOOR_H))
+		var clerks := 0
+		for cuid in sim.person_ids():
+			if sim.person(cuid).role == "clerk":
+				clerks += 1
+				print("[evidence] clerk x=%.1f loc=%d" % [sim.person(cuid).home_x, sim.person(cuid).loc])
+		print("[evidence] shop staff, %s, clerks %d (shops at x %d..%d)" % [sim.clock.time_text(), clerks, sx_lo, shop_x])
 	elif args.has("--evidence-m4-rooms") or args.has("--evidence-m4-rooms-wide"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_m4_rooms_tower()

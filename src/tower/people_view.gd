@@ -120,6 +120,8 @@ const DOT_MAX_PX := 32.0  ## below this on-screen height a person is drawn as a 
 const QUEUE_SPACING_PX := 14.0
 const QUEUE_START_PX := 40.0
 const QUEUE_ROWS := 2
+const CLERK_OFFSET_CELLS := 1.5  ## a shop clerk stands this far (cells) in from the room's left edge
+const CLERK_SPACING_CELLS := 1.5  ## ...and each further clerk of the same room one step to the right
 const QUEUE_MAX_PER_ROW := 12
 const QUEUE_EDGE_MARGIN_PX := 16.0
 const QUEUE_JUMP_MIN := 5.0  ## a clock jump larger than this (game minutes) or backwards snaps people to their slots
@@ -157,6 +159,7 @@ var _seat_x := PackedFloat32Array()  ## scratch: drawn x per row (seat anchor fo
 var _seat_keys := PackedInt64Array()  ## scratch: (placement uid << 32 | person uid) of seated rows, sorted per draw
 var _seat_left := PackedInt32Array()  ## scratch: per row 1 = seat faces left, 0 = seat faces right, -1 = no seat facing (use movement)
 var _stand := PackedByteArray()  ## scratch: per row 1 = overflow person standing in an anchored room (no chair left)
+var _clerk_rank: Dictionary = {}  ## scratch: room uid -> clerks placed so far this draw
 var _seat_rank: Dictionary = {}  ## scratch: person uid -> rank among seated people of its room (cleared per draw)
 var _sheet_of := PackedInt32Array()  ## scratch: sheet index per row (reused)
 var _q_off: Dictionary = {}  ## uid -> drawn queue offset from the door (px, signed toward the queue side); only LIFT_WAIT people
@@ -249,6 +252,8 @@ static func sheet_index(uid: int) -> int:
 static func sheet_index_for(role: String, uid: int) -> int:
 	if role == "visitor":
 		return VISITOR_SHEET_FIRST + absi(uid) % VISITOR_SHEET_COUNT
+	if role == "clerk":
+		role = "staff"  # art gap: shop clerks reuse the cleaner sheets until a clerk sheet exists
 	if not ROLE_SHEETS.has(role):
 		return sheet_index(uid)
 	return ROLE_SHEET_FIRST + (ROLE_SHEETS.keys().find(role) * 2) + absi(uid) % 2
@@ -790,11 +795,11 @@ func _assign_seats(n: int) -> void:
 		_seat_left[i] = -1
 		_stand[i] = 0
 		_seat_x[i] = _rows[i * stride]
+		if _clerk_placement(i * stride) != null:
+			continue  # clerks stand at the counter end, never take a customer chair
 		var pl := _seat_placement(i * stride)
 		if pl != null:
 			_seat_keys.append((pl.uid << 32) | int(_rows[i * stride + 5]))
-	if _seat_keys.is_empty():
-		return
 	_seat_keys.sort()
 	var prev := -1
 	var rank := 0
@@ -804,8 +809,17 @@ func _assign_seats(n: int) -> void:
 		prev = pu
 		_seat_rank[key & 0xFFFFFFFF] = rank
 	var lc := sim.config.lane_count
+	_clerk_rank.clear()
 	for i in n:
 		var ro := i * stride
+		var cpl := _clerk_placement(ro)
+		if cpl != null:  # shop clerk: stands near the room's left edge, one slot per clerk, facing into the room
+			var cr := int(_clerk_rank.get(cpl.uid, 0))
+			_clerk_rank[cpl.uid] = cr + 1
+			_seat_x[i] = float(cpl.cell.x) + CLERK_OFFSET_CELLS + float(cr) * CLERK_SPACING_CELLS
+			_stand[i] = 1
+			_seat_left[i] = 0
+			continue  # _lane_of stays -1: resolved to the row lane, so the clerk is drawn standing (not seated)
 		var pl := _seat_placement(ro)
 		if pl == null:
 			continue
@@ -912,6 +926,16 @@ static func queue_lane(slot: int, slots: int, lane_count: int) -> int:
 ## Moves `cur` toward `target` by at most `max_step` px (smooth, never overshoots).
 static func queue_step(cur: float, target: float, max_step: float) -> float:
 	return move_toward(cur, target, maxf(max_step, 0.0))
+
+
+## The room a USING row's person works in as a shop clerk, or null (not a clerk, not USING, no room). Presentation only.
+func _clerk_placement(ro: int) -> TowerModel.Placement:
+	if int(_rows[ro + 4]) != Person.State.USING or sim.model == null:
+		return null
+	var pr := sim.person(int(_rows[ro + 5]))
+	if pr == null or pr.role != "clerk":
+		return null
+	return sim.model.placement_at(Vector2i(floori(_rows[ro]), roundi(_rows[ro + 1])))
 
 
 ## The anchored placement a row is seated in, or null (not USING, no room, or room without chair anchors).
