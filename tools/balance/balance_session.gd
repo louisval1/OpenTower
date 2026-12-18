@@ -59,6 +59,7 @@ static func create(p_seed: int, p_cfg: Dictionary) -> BalanceSession:
 	s.sim = Simulation.new(s.model, scfg, PrestigeConfig.load_from_file(str(d["prestige"])))
 	s.sim.events.event_started.connect(s._on_event_started)
 	s.sim.events.event_ended.connect(s._on_event_ended)
+	StarterCore.apply(s.model, s.sim.utilities.cfg)  # new game: free plants and the 8-floor utility shaft
 	return s
 
 
@@ -163,6 +164,7 @@ func _afford(cost: int) -> bool:
 
 ## Called at the start of every daily decision.
 func begin_day() -> void:
+	BalanceUtilities.sweep(self)
 	_day_n += 1
 	actions_today = 0
 	_last_peak = _day_peak
@@ -205,8 +207,11 @@ func place(def_id: String, cell: Vector2i) -> bool:
 		return false
 	if lift_hold and def_id != "security_post":
 		return false
+	if model.lines.config.loads.has(def_id):
+		BalanceUtilities.extend_riser(self, cell.y + def.floors_tall - 1)  # the riser must reach the room first
 	if model.place(def_id, cell) != TowerModel.Result.OK:
 		return false
+	BalanceUtilities.connect_room(self, cell)  # tier I auto-branch already drew what is in reach; this adds the rest
 	actions_today += 1
 	actions_total += 1
 	actions_q += 1
@@ -909,6 +914,7 @@ func sample_quarter(quarter: int, ledger: Ledger) -> Dictionary:
 	r["landmark_achieved"] = lm["landmark_achieved"]
 	r["sky_lobby_count"] = lm["sky_lobby_count"]
 	r["garden_ok"] = lm["garden_ok"]
+	r["util_unserved"] = BalanceUtilities.unserved(self)
 	r.merge(event_counts)
 	rebuilds_q = 0
 	idle_rich_q = 0

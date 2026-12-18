@@ -8,6 +8,7 @@ const EN := {
 	"feed.shortage.meals": "Workers cannot get lunch",
 	"feed.shortage.lift": "Lift trips are failing",
 	"feed.shortage.clean": "Rooms are not being cleaned",
+	"feed.auto_connected": "Auto-connected power and water",
 }
 
 static var _installed: Translation

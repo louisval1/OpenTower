@@ -9,6 +9,9 @@ signal undone  ## A successful undo() finished (after changed and funds_changed)
 ## A basement floor (`floor_index` < 0) received its first structure or facility; the Simulation forwards it to
 ## the M6 time capsule hook. Emitted after the operation's state is complete, before `changed`.
 signal basement_floor_built(floor_index: int)
+## Tier I auto-branch drew lines for `rooms` rooms in one place/place_many (`cells` line cells in all). Emitted after
+## the operation's state is complete; the Simulation posts the `feed.auto_connected` line.
+signal auto_connected(rooms: int, cells: int)
 signal rent_level_changed(uid: int, level: String)  ## A placement's rent level was set (no re-plan, `version` is untouched).
 
 enum Result {
@@ -82,6 +85,8 @@ var _next_uid: int = 1
 var _pending_basements: Array[int] = []  ## floors first built in the current operation
 var _population: int = 0
 var _undo_stack: Array[Dictionary] = []  ## {structs: Array[Vector2i], uids: Array[int], spent: int}
+## Utility line geometry (ADR-0001). Edits bump `lines.lines_version`, never `version` (no route re-plan).
+var lines: LineNetwork = LineNetwork.new()
 
 
 func _init(p_catalog: FacilityCatalog) -> void:
@@ -130,13 +135,13 @@ func check_place(def_id: String, cell: Vector2i, ignore_uid: int = 0) -> Result:
 	var h: int = 1 if def.is_structure() else def.floors_tall
 	var cost: int = cost_at(def, cell.y)
 	var nb: Dictionary = {}
-	if def.is_shaft():
+	if def.is_vertical_run():  # lifts and the Utility Shaft share placement, pricing and merging
 		nb = _shaft_neighbors(def_id, cell)
 		var total: int = 1 + _shaft_floors(nb["below"]) + _shaft_floors(nb["above"])
 		if total > def.floors_max:
 			return Result.TOO_TALL
-		if nb["below"] == null and nb["above"] == null:
-			cost += FacilitySim.from_def(def).car_cost
+		if def.is_shaft() and nb["below"] == null and nb["above"] == null:
+			cost += FacilitySim.from_def(def).car_cost  # a lift's first segment buys its car
 	var bottom: int = footprint_bottom(def, cell)
 	if cell.x < 0 or cell.x + w > TowerGrid.LOT_CELLS or bottom < lowest_build_floor() \
 			or bottom + h - 1 > TowerGrid.MAX_FLOOR:
@@ -461,11 +466,14 @@ func place(def_id: String, cell: Vector2i) -> Result:
 		return r
 	var entry: Dictionary = _new_entry()
 	_apply_place(def_id, cell, entry)
+	var drawn: int = auto_branch_cells(def_id, cell, entry)
 	_undo_stack.append(entry)
 	version += 1
 	_flush_basements()
 	changed.emit()
 	funds_changed.emit(funds)
+	if drawn > 0:
+		auto_connected.emit(1, drawn)
 	return Result.OK
 
 
@@ -476,16 +484,24 @@ func place_many(def_id: String, cells: Array[Vector2i]) -> int:
 		return cells.size() if place_sky_run(def_id, cells) == Result.OK else 0
 	var entry: Dictionary = _new_entry()
 	var count: int = 0
+	var rooms: int = 0
+	var drawn: int = 0
 	for cell: Vector2i in cells:
 		if check_place(def_id, cell) == Result.OK:
 			_apply_place(def_id, cell, entry)
 			count += 1
+			var n: int = auto_branch_cells(def_id, cell, entry)
+			if n > 0:
+				rooms += 1
+				drawn += n
 	if count > 0:
 		_undo_stack.append(entry)
 		version += 1
 		_flush_basements()
 		changed.emit()
 		funds_changed.emit(funds)
+		if drawn > 0:
+			auto_connected.emit(rooms, drawn)
 	return count
 
 
@@ -584,8 +600,10 @@ func place_sky_run(def_id: String, cells: Array[Vector2i]) -> Result:
 func undo() -> bool:
 	if _undo_stack.is_empty():
 		return false
-	_revert_entry(_undo_stack.pop_back() as Dictionary)
-	version += 1
+	var entry: Dictionary = _undo_stack.pop_back() as Dictionary
+	_revert_entry(entry)
+	if not bool(entry.get("lines_only", false)):
+		version += 1
 	changed.emit()
 	funds_changed.emit(funds)
 	undone.emit()
@@ -598,11 +616,19 @@ func destroy_placement(uid: int) -> bool:
 	var p: Placement = _placements.get(uid, null) as Placement
 	if p == null or not p.config.is_empty():
 		return false
+	var dp: FacilityDef = catalog.get_def(p.def_id)
+	if dp != null and dp.is_utility_shaft():
+		return false  # like lifts, a fire does not take the shaft
 	_remove_placement(p)
 	_undo_stack.clear()
 	version += 1
 	changed.emit()
 	return true
+
+
+## Forgets the undo history (the starter core is not undoable).
+func clear_undo_history() -> void:
+	_undo_stack.clear()
 
 
 func can_undo() -> bool:
@@ -747,7 +773,7 @@ func to_dict() -> Dictionary:
 			row["floors"] = p.floors_tall  # merged stairs stack; absent = default height (old saves)
 		placed.append(row)
 	return {"funds": funds, "tier": tier, "min_build_floor": min_build_floor,
-			"next_uid": _next_uid, "structures": structs, "placements": placed}
+			"next_uid": _next_uid, "structures": structs, "placements": placed, "lines": lines.to_dict()}
 
 
 ## Replaces this model's state from `to_dict()` data (instance stays, so views keep their wiring).
@@ -785,9 +811,13 @@ func load_dict(d: Dictionary) -> bool:
 				if new_owner.has(Vector2i(x, f)):
 					return false
 				new_owner[Vector2i(x, f)] = p.uid
+	var line_data: Variant = d.get("lines", {})
+	if not (line_data is Dictionary) or not LineNetwork.new(lines.config).from_dict(line_data as Dictionary):
+		return false
 	_structures = new_structs
 	_placements = new_placements
 	_owner = new_owner
+	lines.from_dict(line_data as Dictionary)
 	funds = int(d.get("funds", funds))
 	tier = int(d.get("tier", tier))
 	min_build_floor = int(d.get("min_build_floor", min_build_floor))
@@ -796,6 +826,137 @@ func load_dict(d: Dictionary) -> bool:
 	changed.emit()
 	funds_changed.emit(funds)
 	return true
+
+
+## Why `utility`/`layer` cannot take a line cell at `cell` (add) or has none to remove: OK, UNKNOWN_ITEM (bad
+## utility or layer), NO_FLOOR (branch needs a slab or room cell), WRONG_FLOOR (riser only in a Utility Shaft's
+## channel column, its left column), ALREADY_BUILT, NOTHING_THERE (remove), NO_FUNDS. Changes nothing.
+func check_line(utility: String, layer: String, cell: Vector2i, adding: bool = true) -> Result:
+	if not lines.is_utility(utility) or not LineNetwork.is_layer(layer):
+		return Result.UNKNOWN_ITEM
+	var present: bool = lines.has_cell(utility, layer, cell)
+	if not adding:
+		return Result.OK if present else Result.NOTHING_THERE
+	if present:
+		return Result.ALREADY_BUILT
+	if layer == LineNetwork.RISER:
+		if not is_riser_column(cell):
+			return Result.WRONG_FLOOR
+	elif not _structures.has(cell) and not _owner.has(cell):
+		return Result.NO_FLOOR
+	if funds < lines.cost_of(utility, layer):
+		return Result.NO_FUNDS
+	return Result.OK
+
+
+## True when `cell` is the channel (left) column of a Utility Shaft on that floor.
+func is_riser_column(cell: Vector2i) -> bool:
+	var p: Placement = placement_at(cell)
+	if p == null or p.cell.x != cell.x:
+		return false
+	var def: FacilityDef = catalog.get_def(p.def_id)
+	return def != null and def.is_utility_shaft()
+
+
+## Draws line cells of one layer. Invalid or unaffordable cells are skipped; the rest are ONE undo entry that
+## refunds 100 %. Bumps `lines.lines_version`, not `version`. Returns how many were added.
+func add_line_cells(utility: String, layer: String, cells: Array[Vector2i]) -> int:
+	var entry: Dictionary = _new_entry()
+	entry["lines_only"] = true
+	var added: Array = []
+	for c: Vector2i in cells:
+		if check_line(utility, layer, c) != Result.OK:
+			continue
+		lines.add_cell(utility, layer, c)
+		var price: int = lines.cost_of(utility, layer)
+		_spend(price)
+		entry["spent"] = int(entry["spent"]) + price
+		added.append({"u": utility, "layer": layer, "cell": c})
+	if added.is_empty():
+		return 0
+	entry["lines"] = added
+	_undo_stack.append(entry)
+	funds_changed.emit(funds)
+	changed.emit()
+	return added.size()
+
+
+## Removes line cells of one layer, refunding `bulldoze_refund` (50 %, floored) of each price. Like bulldoze it
+## clears undo history. Bumps `lines_version`, not `version`. Returns how many were removed.
+func remove_line_cells(utility: String, layer: String, cells: Array[Vector2i]) -> int:
+	var removed: int = 0
+	for c: Vector2i in cells:
+		if check_line(utility, layer, c, false) != Result.OK:
+			continue
+		lines.remove_cell(utility, layer, c)
+		_refund(floori(lines.cost_of(utility, layer) * lines.config.bulldoze_refund))
+		removed += 1
+	if removed > 0:
+		_undo_stack.clear()
+		funds_changed.emit(funds)
+		changed.emit()
+	return removed
+
+
+## Tier I auto-branch (01-systems s12, ADR-0001 s5), called by place/place_many right after a room is placed at
+## `cell`. While `tier` is 1 and utilities.enforce and utilities.auto_branch are on, a room with loads draws, per
+## utility it loads, branch cells from its footprint edge to the nearest riser cell on one of its floors within
+## `auto_branch_reach` cells. Existing cells are reused (free). Paid at the normal cell price, recorded in the
+## placement's undo `entry` (so undo removes room and branches, full refund). All-or-nothing on funds: when the
+## total is not affordable nothing is drawn. Rooms with no tap in reach, or a gap without floor, get nothing.
+## Returns the number of cells drawn (deterministic: ties go to the lowest floor, then the lowest x).
+func auto_branch_cells(def_id: String, cell: Vector2i, entry: Dictionary) -> int:
+	var cfg: UtilityConfig = lines.config
+	if tier > 1 or not cfg.enforce or not cfg.auto_branch or not cfg.loads.has(def_id):
+		return 0
+	var p: Placement = placement_at(cell)
+	if p == null or p.def_id != def_id:
+		return 0
+	var x1: int = p.cell.x + p.width - 1
+	var plan: Array = []  # {u, cell}
+	var total: int = 0
+	for u: String in cfg.utilities:
+		if cfg.load_of(def_id, u) <= 0:
+			continue
+		var best: Vector2i = Vector2i.ZERO
+		var best_d: int = cfg.auto_branch_reach + 1
+		for r: Vector2i in lines.cells(u, LineNetwork.RISER):  # sorted by floor then x
+			if r.y < p.cell.y or r.y >= p.cell.y + p.floors_tall:
+				continue
+			var d: int = p.cell.x - r.x if r.x < p.cell.x else (r.x - x1 if r.x > x1 else 0)
+			if d < best_d:
+				best_d = d
+				best = r
+		if best_d > cfg.auto_branch_reach:
+			continue
+		var run: Array[Vector2i] = []
+		var from_x: int = best.x if best.x < p.cell.x else mini(x1, best.x)
+		var to_x: int = p.cell.x if best.x < p.cell.x else best.x
+		if best.x >= p.cell.x and best.x <= x1:
+			continue  # a riser inside the footprint cannot happen (the shaft owns its cell)
+		for x: int in range(from_x, to_x + 1):
+			run.append(Vector2i(x, best.y))
+		var ok: bool = true
+		for c: Vector2i in run:
+			if not lines.has_cell(u, LineNetwork.BRANCH, c) and not _structures.has(c) and not _owner.has(c):
+				ok = false
+				break
+		if not ok:
+			continue
+		for c: Vector2i in run:
+			if not lines.has_cell(u, LineNetwork.BRANCH, c):
+				plan.append({"u": u, "cell": c})
+				total += lines.cost_of(u, LineNetwork.BRANCH)
+	if plan.is_empty() or total > funds:
+		return 0
+	var added: Array = entry.get("lines", []) as Array
+	for item: Dictionary in plan:
+		lines.add_cell(String(item["u"]), LineNetwork.BRANCH, item["cell"] as Vector2i)
+		added.append({"u": item["u"], "layer": LineNetwork.BRANCH, "cell": item["cell"]})
+	_spend(total)
+	entry["spent"] = int(entry["spent"]) + total
+	entry["lines"] = added
+	return plan.size()
 
 
 ## Queues a basement floor for `basement_floor_built` when it has no structure yet.
@@ -825,6 +986,9 @@ func _new_entry() -> Dictionary:
 
 func _apply_place(def_id: String, cell: Vector2i, entry: Dictionary) -> void:
 	var def: FacilityDef = catalog.get_def(def_id)
+	if def.is_utility_shaft():
+		_apply_utility_segment(def, cell, entry)
+		return
 	if def.is_shaft():
 		_apply_shaft_segment(def, cell, entry)
 		return
@@ -926,6 +1090,41 @@ func _snapshot(entry: Dictionary, p: Placement) -> void:
 			"floors_tall": p.floors_tall, "variant": p.variant, "config": p.config.duplicate(true)})
 
 
+## One Utility Shaft segment (ADR-0001): priced per floor, merged with same-column neighbours into one
+## placement. No cars, stops or config: `config` stays empty so `shaft()` / `shaft_at()` and every lift
+## consumer ignore it.
+func _apply_utility_segment(def: FacilityDef, cell: Vector2i, entry: Dictionary) -> void:
+	var nb: Dictionary = _shaft_neighbors(def.id, cell)
+	var below: Placement = nb["below"] as Placement
+	var above: Placement = nb["above"] as Placement
+	var spent: int = cost_at(def, cell.y)
+	_spend(spent)
+	_note_basement(cell.y)
+	entry["spent"] = int(entry["spent"]) + spent
+	if below == null and above == null:
+		var p := Placement.new()
+		p.uid = _next_uid
+		_next_uid += 1
+		p.def_id = def.id
+		p.cell = cell
+		p.width = def.width
+		p.floors_tall = 1
+		_insert_placement(p)
+		(entry["uids"] as Array[int]).append(p.uid)
+		return
+	var target: Placement = below if below != null else above
+	_snapshot(entry, target)
+	var floors: int = target.floors_tall + 1
+	if above != null and below != null:
+		_snapshot(entry, above)
+		floors += above.floors_tall
+		_remove_placement(above)
+	if below == null:
+		target.cell = cell
+	target.floors_tall = floors
+	_insert_placement(target)
+
+
 func _apply_shaft_segment(def: FacilityDef, cell: Vector2i, entry: Dictionary) -> void:
 	var fs: FacilitySim = FacilitySim.from_def(def)
 	var below: Placement = _shaft_neighbors(def.id, cell)["below"] as Placement
@@ -981,6 +1180,8 @@ func _apply_shaft_segment(def: FacilityDef, cell: Vector2i, entry: Dictionary) -
 
 ## Undoes one entry: drops what it created, restores what it changed, refunds what it spent.
 func _revert_entry(entry: Dictionary) -> void:
+	for ln: Dictionary in entry.get("lines", []) as Array:
+		lines.remove_cell(String(ln["u"]), String(ln["layer"]), ln["cell"] as Vector2i)
 	for mv: Dictionary in entry.get("moved", []) as Array:
 		var moved_pl: Placement = _placements.get(int(mv["uid"]), null) as Placement
 		if moved_pl != null:
@@ -1023,8 +1224,10 @@ func _remove_placement(p: Placement) -> void:
 func _bulldoze_raw(cell: Vector2i) -> Result:
 	var p: Placement = placement_at(cell)
 	if p != null:
-		var pdef: FacilityDef = catalog.get_def(p.def_id)
-		if p.config.is_empty() and pdef != null and pdef.stackable:
+		var bd: FacilityDef = catalog.get_def(p.def_id)
+		if bd != null and bd.is_utility_shaft():
+			_bulldoze_utility_segment(p, cell.y)
+		elif p.config.is_empty() and bd != null and bd.stackable:
 			_bulldoze_stack_floor(p, cell.y)
 		elif p.config.is_empty():
 			_refund(refund_for_placement(p))
@@ -1204,6 +1407,8 @@ func shaft_cost(def: FacilityDef, floors: int, cars: int) -> int:
 ## Money returned when a placement is bulldozed (shafts include their cars).
 func refund_for_placement(p: Placement) -> int:
 	var def: FacilityDef = catalog.get_def(p.def_id)
+	if def != null and def.is_utility_shaft():
+		return floori(shaft_cost(def, p.floors_tall, 0) * catalog.refund_ratio)
 	if def != null and def.is_shaft():
 		return floori(shaft_cost(def, p.floors_tall, int(p.config.get("cars", 1))) * catalog.refund_ratio)
 	return catalog.refund_for(def)
@@ -1406,6 +1611,33 @@ func _bulldoze_segment(p: Placement, f: int) -> void:
 		stops.sort()
 		cfg["stops"] = stops
 		q.config = cfg
+		_insert_placement(q)
+
+
+## Removes the Utility Shaft segment on floor `f`; a middle segment splits the run in two. Refunds one floor.
+func _bulldoze_utility_segment(p: Placement, f: int) -> void:
+	var def: FacilityDef = catalog.get_def(p.def_id)
+	var lo: int = p.cell.y
+	var hi: int = lo + p.floors_tall - 1
+	_refund(floori(def.cost * catalog.refund_ratio))
+	_remove_placement(p)
+	if lo == hi:
+		return
+	var ranges: Array[Vector2i] = []
+	if f > lo:
+		ranges.append(Vector2i(lo, f - 1))
+	if f < hi:
+		ranges.append(Vector2i(f + 1, hi))
+	for i: int in range(ranges.size()):
+		var q: Placement = p
+		if i == 1:
+			q = Placement.new()
+			q.uid = _next_uid
+			_next_uid += 1
+			q.def_id = p.def_id
+			q.width = p.width
+		q.cell = Vector2i(p.cell.x, ranges[i].x)
+		q.floors_tall = ranges[i].y - ranges[i].x + 1
 		_insert_placement(q)
 
 

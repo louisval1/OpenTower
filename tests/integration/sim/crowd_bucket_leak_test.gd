@@ -28,7 +28,7 @@ func _build() -> Simulation:
 				model.place("snack_bar", Vector2i(14, f))
 			for ox: int in [28, 38, 48]:
 				model.place("office", Vector2i(ox, f))
-	return Simulation.new(model, SimConfig.load_from_file(SIM_PATH), PrestigeConfig.load_from_file(PRESTIGE_PATH))
+	return UtilityOff.apply(Simulation.new(model, SimConfig.load_from_file(SIM_PATH), PrestigeConfig.load_from_file(PRESTIGE_PATH)))
 
 
 func _counted(sim: Simulation) -> int:

@@ -184,7 +184,7 @@ func _build_pass() -> void:
 func _setup() -> void:
 	_model = TowerModel.new(FacilityCatalog.load_from_file(CATALOG_PATH))
 	var scfg: SimConfig = SimConfig.load_from_file(SIM_PATH)
-	_sim = Simulation.new(_model, scfg, PrestigeConfig.load_from_file(PRESTIGE_PATH))
+	_sim = UtilityOff.apply(Simulation.new(_model, scfg, PrestigeConfig.load_from_file(PRESTIGE_PATH)))
 	_queue = _ops()
 	_trace = []
 	_sim.quarter_settled.connect(_on_quarter)

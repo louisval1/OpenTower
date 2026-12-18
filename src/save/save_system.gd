@@ -44,10 +44,10 @@ const MAX_NAME_LEN := 40
 const THUMB_MAX_WIDTH := 160
 
 ## Newest save_version this build writes and understands.
-var current_version: int = 3
+var current_version: int = 4
 ## Oldest save_version this build can load. Versions 1 and 2 predate the day-length update (one clock, motion derived
-## from the pace block: speed ladder, clock acc, car board_progress, lift timing), so they are refused, not migrated.
-var min_version: int = 3
+## from the pace block: speed ladder, clock acc, car board_progress, lift timing), so they are refused, not migrated. Version 3 (before utility lines, ADR-0001) is refused too.
+var min_version: int = 4
 ## Shown in saves and list rows; defaults to the project's application/config/version.
 var game_version: String = str(ProjectSettings.get_setting("application/config/version", "0.0.0"))
 ## Folder holding the slot files. Tests override this.

@@ -16,7 +16,7 @@ const CARD_W: float = 320.0
 const MIN_W: float = 260.0
 const GAP: float = 8.0
 const MIN_TARGET: float = 48.0
-const FACT_IDS: Array[String] = ["occupancy", "stress", "upkeep", "income", "problem"]
+const FACT_IDS: Array[String] = ["occupancy", "stress", "upkeep", "income", "power", "water", "plant_load", "problem"]
 
 var _title: Label
 var _where: Label

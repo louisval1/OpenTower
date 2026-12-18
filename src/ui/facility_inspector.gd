@@ -21,8 +21,8 @@ const GAP: float = 8.0
 const MIN_TARGET: float = 48.0
 
 ## Info keys (all optional): name, location, grade (green|amber|red|grey), detail, occupancy_now,
-## occupancy_max, visits_served, visits_total, stress (0..100), service (0..1), upkeep, income, problem, people.
-const ROW_ORDER: Array[String] = ["occupancy", "visits", "stress", "service", "upkeep", "income", "problem", "people"]
+## occupancy_max, visits_served, visits_total, stress (0..100), service (0..1), upkeep, income, util_power, util_water, plant_load (utility rows, text), problem, people.
+const ROW_ORDER: Array[String] = ["occupancy", "visits", "stress", "service", "upkeep", "income", "power", "water", "plant_load", "problem", "people"]
 const GRADE_WORDS := {"green": "Healthy", "amber": "Warning", "red": "Failing", "grey": "Not evaluated yet"}
 
 var _icon: TextureRect
@@ -38,6 +38,7 @@ var _money_box: VBoxContainer
 var _problem_box: PanelContainer
 var _people_box: PanelContainer
 var _rent_slot: VBoxContainer
+var _util_box: VBoxContainer  ## Power/Water/plant-load rows (utilities)
 var _scroll: ScrollContainer
 var _body: VBoxContainer
 var _target_px: float = MIN_TARGET
@@ -76,6 +77,11 @@ static func rows_for(info: Dictionary) -> Array[Dictionary]:
 	if int(info.get("income", 0)) > 0:
 		out.append({"id": "income", "label": "Rent income", "value": "+%s / q" % HudFormat.money(int(info["income"])),
 				"fraction": -1.0})
+	for u: String in ["power", "water"]:
+		if str(info.get("util_" + u, "")) != "":
+			out.append({"id": u, "label": "util.row." + u, "value": str(info["util_" + u]), "fraction": -1.0})
+	if str(info.get("plant_load", "")) != "":
+		out.append({"id": "plant_load", "label": "util.row.load", "value": str(info["plant_load"]), "fraction": -1.0})
 	if str(info.get("problem", "")) != "":
 		out.append({"id": "problem", "label": "Problems and advice", "value": str(info["problem"]), "fraction": -1.0})
 	if int(info.get("people", 0)) > 0:
@@ -139,6 +145,9 @@ func _init() -> void:
 	_money_box = _paper_section(null)
 	for id: String in ["upkeep", "income"]:
 		_add_stat_row(id, _money_box)
+	_util_box = _paper_section(null)
+	for id: String in ["power", "water", "plant_load"]:
+		_add_stat_row(id, _util_box)
 	_problem_box = PanelContainer.new()
 	_problem_box.theme_type_variation = ThemeBuilder.HUD_PAPER
 	_body.add_child(_problem_box)
@@ -205,6 +214,7 @@ func show_info(info: Dictionary, icon: Texture2D = null) -> void:
 			(w["bar"] as ProgressBar).value = float(r["fraction"]) * 100.0
 	_stats_box.get_parent().visible = _any_visible(["occupancy", "visits", "stress", "service"])
 	_money_box.get_parent().visible = _any_visible(["upkeep", "income"])
+	_util_box.get_parent().visible = _any_visible(["power", "water", "plant_load"])
 	visible = true
 
 
@@ -349,7 +359,8 @@ func _add_stat_row(id: String, parent: VBoxContainer = null) -> void:
 
 static func _label_of(id: String) -> String:
 	return {"occupancy": "Occupancy", "visits": "Visits served", "stress": "Avg. stress", "service": "Service",
-			"upkeep": "Upkeep", "income": "Rent income"}.get(id, id) as String
+			"upkeep": "Upkeep", "income": "Rent income", "power": "util.row.power", "water": "util.row.water",
+			"plant_load": "util.row.load"}.get(id, id) as String
 
 
 static func _bar_box(c: Color) -> StyleBoxFlat:

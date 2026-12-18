@@ -25,7 +25,7 @@ func _row(x0: int, x1: int, f: int) -> Array[Vector2i]:
 
 func _setup() -> int:
 	_model = TowerModel.new(FacilityCatalog.load_from_file(CATALOG_PATH))
-	_sim = Simulation.new(_model, SimConfig.load_from_file(SIM_PATH), PrestigeConfig.load_from_file(PRESTIGE_PATH))
+	_sim = UtilityOff.apply(Simulation.new(_model, SimConfig.load_from_file(SIM_PATH), PrestigeConfig.load_from_file(PRESTIGE_PATH)))
 	_sim.event_config.event_rate_scale = 0.000001
 	_model.funds = 5000000
 	_sim.tier_state.current = 3

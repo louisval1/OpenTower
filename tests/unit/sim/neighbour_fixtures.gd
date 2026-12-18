@@ -21,7 +21,7 @@ static func tower(tier: int = 3) -> TowerModel:
 
 
 static func sim(m: TowerModel) -> Simulation:
-	return Simulation.new(m, SimFixtures.make_config(), PrestigeConfig.load_from_file())
+	return UtilityOff.apply(Simulation.new(m, SimFixtures.make_config(), PrestigeConfig.load_from_file()))
 
 
 ## Places a facility at (x, floor) and returns its uid (ASSERTS on failure).

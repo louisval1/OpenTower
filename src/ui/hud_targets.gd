@@ -18,7 +18,7 @@ const STATIC_IDS: Array[StringName] = [
 	&"hud.top.population", &"hud.top.prestige", &"hud.top.report", &"hud.top.finance",
 	&"hud.dock.left", &"hud.dock.left.handle", &"hud.dock.right", &"hud.dock.right.handle",
 	&"hud.minimap", &"hud.floor_nav",
-	&"hud.tools.inspect", &"hud.tools.bulldoze", &"hud.tools.pan", &"hud.tools.move", &"hud.tools.overlays",
+	&"hud.tools.inspect", &"hud.tools.bulldoze", &"hud.tools.pan", &"hud.tools.move", &"hud.tools.lines", &"hud.tools.overlays",
 	&"hud.tools.undo", &"hud.tools.redo",
 	&"hud.lift.button",
 	&"hud.window.tower_report", &"hud.window.finance", &"hud.window.lift_editor",

@@ -19,6 +19,7 @@ const ALL_CAPS: Array[String] = ["problem_feed", "stress_overlay", "tenant_wishe
 const X0: int = 30  ## lobby x
 const LOBBY_W: int = 60
 const SHAFT_X: int = 80
+const CORE_CLEAR_X: int = 22  ## offset past the starter core's Utility Shaft (x 50-51, floors -1..8)
 const TOP: int = 6  ## t06_target_floor
 ## Order in tutorial.json (t16 sits between t09 and t11, t10 is gated).
 const LIVE_ORDER: Array[String] = ["t01", "t02", "t03", "t04", "t05", "t06", "t07", "t08", "t09", "t16",
@@ -113,8 +114,19 @@ func _row(def_id: String, y: int, x: int, count: int) -> int:
 	return _model.place_many(def_id, cells)
 
 
+## Cells of a run not already built (the starter core pre-lays its shaft slab on floors 1..N).
+func _unbuilt(def_id: String, y: int, x: int, count: int) -> int:
+	var structs: Dictionary = _model.structure_cells()
+	var n: int = 0
+	for i: int in range(count):
+		if str(structs.get(Vector2i(x + i, y), "")) != def_id:
+			n += 1
+	return n
+
+
 func _floor_row(y: int) -> void:
-	assert_int(_row("floor", y, X0, LOBBY_W)).is_equal(LOBBY_W)
+	var expected: int = _unbuilt("floor", y, X0, LOBBY_W)
+	assert_int(_row("floor", y, X0, LOBBY_W)).is_equal(expected)
 
 
 func _place(def_id: String, cell: Vector2i) -> void:
@@ -196,9 +208,12 @@ func _do_t01() -> void:
 
 func _do_t02() -> void:
 	# 29 cells is below t02_min_cells (30): the step must not accept it.
-	assert_int(_row("floor", 1, X0, 29)).is_equal(29)
+	# (the starter core's pre-built slab inside the run is bridged by the probe, so it still counts as 29.)
+	var first: int = _unbuilt("floor", 1, X0, 29)
+	assert_int(_row("floor", 1, X0, 29)).is_equal(first)
 	_expect_step("t02")
-	assert_int(_row("floor", 1, X0 + 29, LOBBY_W - 29)).is_equal(LOBBY_W - 29)  # one drag of 31 more cells
+	var rest: int = _unbuilt("floor", 1, X0 + 29, LOBBY_W - 29)
+	assert_int(_row("floor", 1, X0 + 29, LOBBY_W - 29)).is_equal(rest)  # one drag of 31 more cells
 	_expect_step("t03")
 
 
@@ -248,11 +263,11 @@ func _do_t07() -> void:
 		_model.credit(600000)
 		for f: int in [TOP, TOP - 1, TOP - 2]:
 			for i: int in range(5):
-				_model.place("office", Vector2i(X0 + 9 * i, f))
+				_model.place("office", Vector2i(X0 + 9 * i + (4 if i >= 2 else 0), f))
 	else:
 		# tutorial_extra_floor_offices (2) are not scripted by any code, so the player adds them.
 		_place("office", Vector2i(X0 + 9, TOP))
-		_place("office", Vector2i(X0 + 18, TOP))
+		_place("office", Vector2i(X0 + CORE_CLEAR_X, TOP))
 	_hud.lift_overlay_toggled.emit(true)
 	_expect_step("t07")  # overlay on, no queue yet
 	var stop: int = MPD + int(_host.config.param("t07", "stop_minute"))
@@ -314,7 +329,7 @@ func _do_t09() -> void:
 
 
 func _do_t16() -> void:
-	_place("snack_bar", Vector2i(X0 + 12, 0))
+	_place("snack_bar", Vector2i(X0 + 8, 0))
 	_synth("t16")  # no lunch_served signal in the sim
 	_emit("lunch_served", {"uid": 1})
 	_expect_step("t10" if _host.capabilities.has("problem_feed") else "t11")
@@ -499,7 +514,7 @@ func test_skipping_the_lift_step_with_consent_stages_a_lift_for_t07() -> void:
 	_expect_step("t07")  # needs lift_shaft: staged because the player agreed
 	assert_bool(_host.stager.is_met("lift_shaft")).is_true()
 	assert_int(_model.funds).is_less(funds_before)
-	assert_array(_host.stager.scripted_log.filter(func(e: Dictionary) -> bool: return e["kind"] == "stage")) \
+	assert_array(_host.stager.scripted_log.filter(func(e: Dictionary) -> bool: return e["kind"] == "stage" and e.get("need") != "starter_core"))  \
 			.has_size(1)
 
 
@@ -656,7 +671,7 @@ func test_bug_t07_completes_at_its_stop_minute_when_no_queue_formed() -> void:
 	_help()
 	_play_until("t07")
 	_place("office", Vector2i(X0 + 9, TOP))
-	_place("office", Vector2i(X0 + 18, TOP))
+	_place("office", Vector2i(X0 + CORE_CLEAR_X, TOP))
 	_hud.lift_overlay_toggled.emit(true)
 	_run_at(_top_speed(), 2000)
 	assert_int(_sim.speed()).is_equal(0)
@@ -706,7 +721,7 @@ func test_bug_reports_opened_before_t11_count_when_it_starts() -> void:
 	_hud.tower_report_toggled.emit(true)
 	_do("t09")
 	# t16 by hand (not _do_t16): its trailing expectation is t11, which here completes on the spot.
-	_place("snack_bar", Vector2i(X0 + 12, 0))
+	_place("snack_bar", Vector2i(X0 + 8, 0))
 	_synth("t16")
 	_emit("lunch_served", {"uid": 1})
 	# Real-time pace (quarter = 2 days): quarter 0 has already settled during the earlier steps, and the probe
@@ -747,8 +762,8 @@ func test_real_builder_selection_signal_feeds_facility_panel_opened_without_read
 	_make_host()
 	_help()
 	_play_until("t09")
-	_place("office", Vector2i(X0 + 27, TOP))
-	var p: TowerModel.Placement = _model.placement_at(Vector2i(X0 + 27, TOP))
+	_place("office", Vector2i(X0 + 31, TOP))
+	var p: TowerModel.Placement = _model.placement_at(Vector2i(X0 + 31, TOP))
 	var payloads: Array[Dictionary] = []
 	_host.probe.event_emitted.connect(func(e: String, pl: Dictionary) -> void:
 		if e == "facility_panel_opened":

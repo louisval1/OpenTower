@@ -47,7 +47,7 @@ func _tower() -> TowerModel:
 
 
 func _sim(m: TowerModel) -> Simulation:
-	var sim := Simulation.new(m, SimConfig.load_from_file(SIM_PATH))
+	var sim := UtilityOff.apply(Simulation.new(m, SimConfig.load_from_file(SIM_PATH)))
 	sim.sync_with_model()
 	while sim.clock.minute < START_MINUTE:
 		sim.step_minute()
