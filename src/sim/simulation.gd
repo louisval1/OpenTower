@@ -100,6 +100,7 @@ var model: TowerModel
 var config: SimConfig
 var clock: SimClock
 var planner: RoutePlanner
+var utilities: UtilityService  ## Per-room power/water state, solved at minute starts when dirty (ADR-0001 P3a; not saved).
 var lifts: LiftSystem  ## Lift shafts and cars; sub-stepped inside step_minute (see LiftSystem).
 var stress: StressModel
 var crowd: CrowdMap
@@ -209,6 +210,7 @@ func _init(p_model: TowerModel, p_config: SimConfig, p_prestige: PrestigeConfig 
 	problem_feed.changed.connect(func() -> void: problem_feed_changed.emit())
 	model.basement_floor_built.connect(_on_basement_floor_built)
 	lifts = LiftSystem.new(model, config)
+	utilities = UtilityService.new(model)
 	clock.ticks_per_minute = lifts.cfg.steps_per_minute() if lifts.cfg.loaded else 1
 	lifts.peak_windows = prestige.peak_windows
 	planner = RoutePlanner.new(model, config, lifts)
@@ -351,6 +353,7 @@ func _run_minute_work() -> void:
 	var boundary: bool = clock.step()
 	_now = clock.minute
 	sync_with_model()
+	utilities.update(tier())
 	lifts.begin_minute(_now)
 	if _reach_version != model.version or _now % REACH_TICK_MINUTES == 0:
 		refresh_reachability()

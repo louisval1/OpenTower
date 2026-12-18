@@ -1,5 +1,7 @@
 {
 	"utilities": ["power", "water"],
+	"enforce": false,
+	"compute": true,
 	"branch_cost_per_cell": 30,
 	"riser_cost_per_floor": {"power": 200, "water": 160},
 	"undo_refund": 1.0,

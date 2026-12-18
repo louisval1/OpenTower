@@ -8,6 +8,10 @@ const DEFAULT_PATH: String = "res://assets/data/utilities.json"
 static var _cached: UtilityConfig = null
 
 var utilities: Array[String] = ["power", "water"]
+## utilities.enforce: consumers (vacancy, income, stress) act on the solved states. Off until ADR-0001 P3b/P4.
+var enforce: bool = false
+## utilities.compute: UtilityService solves at minute boundaries (skipped entirely with no plants while enforce is off).
+var compute: bool = true
 ## UC1: price of one branch cell.
 var branch_cost_per_cell: int = 30
 ## UC1: price of one riser cell (one floor of one channel), per utility.
@@ -47,6 +51,8 @@ static func from_dict(d: Dictionary) -> UtilityConfig:
 		c.utilities.clear()
 		for u: Variant in d["utilities"]:
 			c.utilities.append(String(u))
+	c.enforce = bool(d.get("enforce", c.enforce))
+	c.compute = bool(d.get("compute", c.compute))
 	c.branch_cost_per_cell = int(d.get("branch_cost_per_cell", c.branch_cost_per_cell))
 	c.riser_cost_per_floor = d.get("riser_cost_per_floor", c.riser_cost_per_floor)
 	c.undo_refund = float(d.get("undo_refund", c.undo_refund))
