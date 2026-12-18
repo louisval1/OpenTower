@@ -35,7 +35,18 @@ const ROLE_SHEET_STAFF_END := 30  ## one past the last staff/guard/guest role sh
 const VISITOR_PATH := "res://assets/sprites/glossy/people/char_visitor%02d_sheet_96x128.png"
 const VISITOR_SHEET_COUNT := 10
 const VISITOR_SHEET_FIRST := ROLE_SHEET_STAFF_END
-const ROLE_SHEET_TOTAL := ROLE_SHEET_STAFF_END + VISITOR_SHEET_COUNT  ## all sheet indices are below this
+## Clerk sheets (indices 40..42): anim-sheet only (`char_staff_clerkN_anim_sheet_96x128.png`, 20 cells: walk 0-7, idle 8-9,
+## serve 16-19), picked by the shop type the clerk works in (CLERK_SHEET_BY_DEF).
+const CLERK_SHEET_FIRST := VISITOR_SHEET_FIRST + VISITOR_SHEET_COUNT
+const CLERK_SHEET_COUNT := 3
+const CLERK_SHEET_PATH := "res://assets/sprites/glossy/people/char_staff_clerk%d_sheet_96x128.png"
+const CLERK_SHEET_BY_DEF := {"bistro": 1, "clinic": 1, "event_hall": 1, "snack_bar": 2, "boutique": 3, "cinema": 3}
+const CLERK_SHEET_DEFAULT := 1  ## shop types not in the table
+const C_SERVE_FIRST := 16  ## clerk serve cells 16-19 (lift, offer, hand over, withdraw), played once
+const C_SERVE_FRAMES := 4
+const CLERK_SERVE_FRAME_S := 0.3  ## real seconds per serve frame
+const CLERK_IDLE_FRAME_S := 0.6  ## real seconds per idle frame (cells 8-9)
+const ROLE_SHEET_TOTAL := ROLE_SHEET_STAFF_END + VISITOR_SHEET_COUNT + CLERK_SHEET_COUNT  ## all sheet indices are below this
 const CELL_SIZE := Vector2(96.0, 128.0)
 const FEET_Y := 124.0  ## baseline inside a cell; the sheet's 112 px figure equals TowerGrid.PERSON_H at scale 1
 const OVERLAY_SIZE := Vector2(64.0, 48.0)
@@ -171,6 +182,7 @@ const OUTLINE := Color(0.08, 0.1, 0.14, 0.9)
 var sim: Simulation
 ## Evidence-only override: every person uses this pool sheet index (-1 = off).
 var debug_force_sheet: int = -1
+var debug_clerk_cell: int = -1  ## evidence only: when >= 0 a standing clerk is drawn with this cell (e.g. a serve frame)
 var _anim_sheets: Dictionary = {}  ## sheet index -> anim Texture2D (or null when absent)
 var _deskback_sheets: Dictionary = {}  ## sheet index -> desk-back Texture2D (or null when absent)
 var _home_sheets: Dictionary = {}  ## sheet index -> home Texture2D (or null when absent)
@@ -201,6 +213,9 @@ var _seat_keys := PackedInt64Array()  ## scratch: (placement uid << 32 | person 
 var _seat_lift := PackedFloat32Array()  ## scratch: per row px the seated figure is drawn above floor depth (stool/bench seat height)
 var _seat_left := PackedInt32Array()  ## scratch: per row 1 = seat faces left, 0 = seat faces right, -1 = no seat facing (use movement)
 var _stand := PackedByteArray()  ## scratch: per row 1 = overflow person standing in an anchored room (no chair left)
+var _serve_start: Dictionary = {}  ## room uid -> real seconds when a visitor last arrived (clerk serve trigger)
+var _room_visitors: Dictionary = {}  ## room uid -> {visitor uid: true} seen last frame
+var _serve_primed := false
 var _clerk_rank: Dictionary = {}  ## scratch: room uid -> clerks placed so far this draw
 var _seat_rank: Dictionary = {}  ## scratch: person uid -> rank among seated people of its room (cleared per draw)
 var _sheet_of := PackedInt32Array()  ## scratch: sheet index per row (reused)
@@ -300,14 +315,36 @@ static func sheet_index_for(role: String, uid: int) -> int:
 	if role == "visitor":
 		return VISITOR_SHEET_FIRST + absi(uid) % VISITOR_SHEET_COUNT
 	if role == "clerk":
-		role = "staff"  # art gap: shop clerks reuse the cleaner sheets until a clerk sheet exists
+		return clerk_sheet_index(CLERK_SHEET_DEFAULT)
 	if not ROLE_SHEETS.has(role):
 		return sheet_index(uid)
 	return ROLE_SHEET_FIRST + (ROLE_SHEETS.keys().find(role) * 2) + absi(uid) % 2
 
 
-## Resource path of the sheet with the given index (0..39; 0..23 pool, 24..29 role sheets, 30..39 visitors).
+## Clerk sheet number (1..3) for the shop type a clerk works in.
+static func clerk_sheet_for(def_id: String) -> int:
+	return int(CLERK_SHEET_BY_DEF.get(def_id, CLERK_SHEET_DEFAULT))
+
+
+## Sheet index (40..42) of clerk sheet `n` (1..3).
+static func clerk_sheet_index(n: int) -> int:
+	return CLERK_SHEET_FIRST + clampi(n, 1, CLERK_SHEET_COUNT) - 1
+
+
+## Cell of a clerk anim sheet. Walking uses cells 0-7 (`walk_cell`); standing is idle 8-9 at CLERK_IDLE_FRAME_S per frame
+## (`t_s` real seconds); `serve_age_s` >= 0 plays serve cells 16-19 once (CLERK_SERVE_FRAME_S each), then back to idle.
+static func clerk_cell(walking: bool, walk_cell: int, t_s: float, serve_age_s: float, uid: int = 0) -> int:
+	if walking:
+		return walk_cell
+	if serve_age_s >= 0.0 and serve_age_s < CLERK_SERVE_FRAME_S * float(C_SERVE_FRAMES):
+		return C_SERVE_FIRST + int(serve_age_s / CLERK_SERVE_FRAME_S)
+	return A_IDLE_FIRST + ((int(floorf(t_s / CLERK_IDLE_FRAME_S)) + absi(uid)) & 1)
+
+
+## Resource path of the sheet with the given index (0..42; 0..23 pool, 24..29 role sheets, 30..39 visitors).
 static func sheet_path_for_index(index: int) -> String:
+	if index >= CLERK_SHEET_FIRST:
+		return CLERK_SHEET_PATH % (index - CLERK_SHEET_FIRST + 1)
 	if index >= VISITOR_SHEET_FIRST:
 		return VISITOR_PATH % (index - VISITOR_SHEET_FIRST + 1)
 	if index >= ROLE_SHEET_FIRST:
@@ -900,6 +937,14 @@ func _index_for_uid(uid: int) -> int:
 		var pr: Person = sim.person(uid)
 		_role_of[uid] = pr.role if pr != null else ""
 	var idx := sheet_index_for(_role_of[uid], uid)
+	if _role_of[uid] == "clerk":
+		var cp: Person = sim.person(uid)
+		var cpl: TowerModel.Placement = sim.model.placement(cp.home_uid) if cp != null and sim.model != null else null
+		if cpl != null:
+			idx = clerk_sheet_index(clerk_sheet_for(cpl.def_id))
+		if _anim_sheet(idx) != null:
+			return idx
+		return ROLE_SHEET_FIRST + absi(uid) % 2  # no clerk art: cleaner sheet
 	if idx >= ROLE_SHEET_FIRST and _sheet(idx) == null:
 		return sheet_index(uid)
 	return idx
@@ -1007,6 +1052,7 @@ func _draw() -> void:
 	_assign_seats(n)
 	_assign_queue(n)
 	var clock_min := sim.clock.time_minutes()
+	_update_serves(n)
 	var has_activity := Simulation.VIEW_ROW_STRIDE > 6
 	for i in n:
 		var ro := i * Simulation.VIEW_ROW_STRIDE
@@ -1056,6 +1102,8 @@ func _draw() -> void:
 			cell = anim_cell(int(_rows[ro + 4]) as Person.State, act, trv, clock_min, int(_rows[ro + 5]), _lane_of[i] >= lc)
 		if _stand[i] == 2 and cell >= 0:  # strolling between stand spots: walk cycle
 			cell = A_WALK_FIRST + anim_walk_frame(_seat_x[i] * float(TowerGrid.CELL_W), int(_rows[ro + 5]))
+		if cell >= 0 and sidx >= CLERK_SHEET_FIRST:
+			cell = _clerk_cell_for(ro, cell)
 		_cell_of[i] = cell
 		_sheet_of[i] = sidx + (ANIM_KEY_OFFSET if cell >= 0 else 0)
 	_ease_rows(n)
@@ -1429,6 +1477,45 @@ static func queue_lane(slot: int, slots: int, lane_count: int) -> int:
 ## Moves `cur` toward `target` by at most `max_step` px (smooth, never overshoots).
 static func queue_step(cur: float, target: float, max_step: float) -> float:
 	return move_toward(cur, target, maxf(max_step, 0.0))
+
+
+## Clerk cell for row `ro` (view only): idle at a spot, serve once when a new visitor row appeared in the room.
+func _clerk_cell_for(ro: int, base_cell: int) -> int:
+	var now := float(Time.get_ticks_msec()) / 1000.0
+	var cpl := _clerk_placement(ro)
+	if debug_clerk_cell >= 0 and cpl != null:
+		return debug_clerk_cell
+	var age := -1.0
+	if cpl != null and _serve_start.has(cpl.uid):
+		age = now - float(_serve_start[cpl.uid])
+	return clerk_cell(base_cell < A_IDLE_FIRST or cpl == null, base_cell, now, age, int(_rows[ro + 5]))
+
+
+## Records, per room, when a visitor row newly appeared (USING in a room that has a clerk sheet shop type): the serve trigger.
+func _update_serves(n: int) -> void:
+	if sim.model == null:
+		return
+	var stride := Simulation.VIEW_ROW_STRIDE
+	var now := float(Time.get_ticks_msec()) / 1000.0
+	var cur: Dictionary = {}
+	for i in n:
+		var ro := i * stride
+		if int(_rows[ro + 4]) != Person.State.USING or _role_for(int(_rows[ro + 5])) != "visitor":
+			continue
+		var pl := sim.model.placement_at(Vector2i(floori(_rows[ro]), roundi(_rows[ro + 1])))
+		if pl == null or not CLERK_SHEET_BY_DEF.has(pl.def_id):
+			continue
+		if not cur.has(pl.uid):
+			cur[pl.uid] = {}
+		cur[pl.uid][int(_rows[ro + 5])] = true
+	for room in cur:
+		var prev: Dictionary = _room_visitors.get(room, {})
+		if _room_visitors.has(room) or not _serve_primed:
+			for vuid in cur[room]:
+				if not prev.has(vuid) and _serve_primed:
+					_serve_start[room] = now
+	_room_visitors = cur
+	_serve_primed = true
 
 
 ## The room a USING row's person works in as a shop clerk, or null (not a clerk, not USING, no room). Presentation only.
