@@ -9,7 +9,8 @@ func test_columns_start_with_spec_fields_and_end_with_bot_counters_then_critic_c
 	assert_str(cols[0]).is_equal("q")
 	assert_bool(cols.has("size_gate")).is_true()
 	assert_bool(cols.has("lift_wait_max_s")).is_true()
-	assert_str(cols[cols.size() - 1]).is_equal("garden_ok")
+	assert_str(cols[cols.size() - 1]).is_equal("ev_destroyed")
+	assert_int(cols.find("ev_started")).is_equal(cols.find("garden_ok") + 1)
 	assert_int(cols.find("gate_wait_s")).is_equal(cols.find("dirty_count") + 1)
 	assert_int(cols.find("landmark_count")).is_equal(cols.find("gate_wait_s") + 1)
 	assert_int(cols.find("sky_lobby_count")).is_equal(cols.find("landmark_achieved") + 1)
@@ -49,3 +50,18 @@ func test_first_settled_quarter_reports_as_zero() -> void:
 	for i: int in range(qlen * 2):
 		s.sim.step_minute()
 	assert_array(seen).is_equal([0, 1] as Array[int])
+
+
+func test_event_counters_follow_started_and_ended_signals() -> void:
+	var s: BalanceSession = BalanceSession.create(1, BalanceRunner.load_config())
+	var rec := EventRecord.new()
+	rec.type = "fire"
+	s.sim.events.event_started.emit(rec)
+	rec.outcome = EventRecord.LOST
+	rec.destroyed = 2
+	s.sim.events.event_ended.emit(rec)
+	assert_int(int(s.event_counts["ev_started"])).is_equal(1)
+	assert_int(int(s.event_counts["ev_fire"])).is_equal(1)
+	assert_int(int(s.event_counts["ev_ended"])).is_equal(1)
+	assert_int(int(s.event_counts["ev_lost"])).is_equal(1)
+	assert_int(int(s.event_counts["ev_destroyed"])).is_equal(2)
