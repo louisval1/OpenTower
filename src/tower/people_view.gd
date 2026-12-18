@@ -239,6 +239,7 @@ var _stand := PackedByteArray()  ## scratch: per row 1 = overflow person standin
 var _serve_start: Dictionary = {}  ## room uid -> real seconds when a visitor last arrived (clerk serve trigger)
 var _room_visitors: Dictionary = {}  ## room uid -> {visitor uid: true} seen last frame
 var _serve_primed := false
+var debug_log_serves := false  ## evidence only: print when a serve is triggered
 var _clerk_rank: Dictionary = {}  ## scratch: room uid -> clerks placed so far this draw
 var _seat_rank: Dictionary = {}  ## scratch: person uid -> rank among seated people of its room (cleared per draw)
 var _sheet_of := PackedInt32Array()  ## scratch: sheet index per row (reused)
@@ -1779,6 +1780,18 @@ func _clerk_cell_for(ro: int, base_cell: int) -> int:
 	return clerk_cell(base_cell < A_IDLE_FIRST or cpl == null, base_cell, now, age, int(_rows[ro + 5]))
 
 
+## Visitor uids in `cur` that are not in `prev` (view only). Nothing counts as new before `primed` (first frame).
+## A room absent last frame has an empty `prev`, so the first visitor into an empty shop is new.
+static func new_arrivals(prev: Dictionary, cur: Dictionary, primed: bool) -> Array:
+	var out: Array = []
+	if not primed:
+		return out
+	for vuid in cur:
+		if not prev.has(vuid):
+			out.append(vuid)
+	return out
+
+
 ## Records, per room, when a visitor row newly appeared (USING in a room that has a clerk sheet shop type): the serve trigger.
 func _update_serves(n: int) -> void:
 	if sim.model == null:
@@ -1797,11 +1810,10 @@ func _update_serves(n: int) -> void:
 			cur[pl.uid] = {}
 		cur[pl.uid][int(_rows[ro + 5])] = true
 	for room in cur:
-		var prev: Dictionary = _room_visitors.get(room, {})
-		if _room_visitors.has(room) or not _serve_primed:
-			for vuid in cur[room]:
-				if not prev.has(vuid) and _serve_primed:
-					_serve_start[room] = now
+		if not new_arrivals(_room_visitors.get(room, {}), cur[room], _serve_primed).is_empty():
+			_serve_start[room] = now
+			if debug_log_serves:
+				print("[serve] room %d serve start at %.2f" % [room, now])
 	_room_visitors = cur
 	_serve_primed = true
 
