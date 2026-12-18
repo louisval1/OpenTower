@@ -182,7 +182,7 @@ func _build_style() -> void:
 
 
 func _details_sleep(key: String, fallback: float) -> float:
-	return _model.variants.sleep_value(key, fallback) if _model.variants != null else fallback
+	return PeopleView.sleep_setting(_model.variants, key, fallback) if _model.variants != null else fallback
 
 
 func _draw() -> void:

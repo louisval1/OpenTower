@@ -72,6 +72,19 @@ static var anim_walk_cycle_px: float = ANIM_WALK_CYCLE_PX_DEFAULT
 static var anim_flip_minutes: float = 0.4
 static var home_segment_mean_min: float = 3.5
 static var home_segment_jitter_min: float = 1.5
+## simulation.json "home_day" (game minutes). `home_day_active` false: the sleep window comes from room_variants.json "sleep".
+static var home_day_active: bool = false
+static var home_wake_min: float = SLEEP_WAKE_MIN
+static var home_bed_min: float = SLEEP_BED_MIN
+static var home_offset_min: float = SLEEP_OFFSET_MIN
+static var home_midday_at: float = 720.0
+static var _chain_acts: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
+static var _chain_mins: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
+static var _win := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])  ## scratch: 5 chain windows (start, end) of home_life
+static var _fp_act: int = 0  ## scratch: act and segment key of the last _free_pose
+static var _fp_k: int = 0
+static var _chains_ready: bool = false
+static var last_act: int = 0  ## HomeAct of the last home_life call (read-out for tests and probes)
 ## Standing/seated two-frame loops flip once per this many game minutes.
 ## View-row activity codes (optional field index 6 when Simulation.VIEW_ROW_STRIDE > 6).
 const ACT_UNKNOWN := 0
@@ -106,17 +119,27 @@ enum HomeAct { REST_SIT, IDLE, TEA, READ, SWEEP, WATER_PLANTS, STRETCH, WANDER,
 		COOK, DISHES, PHONE, TV, YOGA, LAUNDRY, DUSTING, WINDOW_GAZE, GUITAR, LAPTOP,
 		SHOWER, TOWEL, TEETH, FACE }  ## SHOWER..FACE (AR-025 bath sheet) are only ever chosen by the zone rhythm, never by the random routine
 ## AR-024 home zones: `zones` = RoomVariants.zone_pack [kitchen, shower, sink] px (-1 absent); `rhythm` = [minutes per day,
-## bed minute, wake minute, offset] (the sleep window). Morning chain after waking, evening chain before bed (absent zones skipped).
-const MORNING_CHAIN: Array[int] = [HomeAct.SHOWER, HomeAct.TOWEL, HomeAct.TEETH, HomeAct.FACE, HomeAct.COOK]
-const EVENING_CHAIN: Array[int] = [HomeAct.COOK, HomeAct.TV, HomeAct.READ, HomeAct.DISHES, HomeAct.TEETH]
+## bed minute, wake minute, offset, midday start (optional)]. The day is three chains (morning after waking, midday,
+## evening ending at bed time) with random free blocks between them; see design/quick-specs/home-day-schedule.md.
+enum Chain { MORNING, MIDDAY, EVENING }
+const CHAIN_ACT_NAMES: Dictionary = {"shower": HomeAct.SHOWER, "towel": HomeAct.TOWEL, "teeth": HomeAct.TEETH,
+		"face": HomeAct.FACE, "cook": HomeAct.COOK, "tv": HomeAct.TV, "dishes": HomeAct.DISHES}
+const EVENING_DISHES_MIN_REMAIN := 85.0  ## a late arrival with less than this before bed skips the dishes
+const EVENING_TV_FLOOR_MIN := 30.0  ## a late arrival's TV shrinks to the time left, never below this
+const HOME_NO_BOUND := 1.0e30
+const HOME_CHAIN_KEY_BASE := 1000000  ## hash keys of chain steps, kept clear of the random segment indices
+## Defaults (game minutes) used when simulation.json has no "home_day" block: identical to the shipped data.
+const HOME_DAY_DEFAULT_MORNING: Array = [["shower", 15], ["towel", 10], ["teeth", 10], ["face", 10], ["cook", 25]]
+const HOME_DAY_DEFAULT_MIDDAY: Array = [["cook", 30], ["tv", 45]]
+const HOME_DAY_DEFAULT_EVENING: Array = [["cook", 30], ["tv", 75], ["dishes", 15], ["teeth", 10]]
 ## Night sleep (AR-023): inside a per-resident window (room_variants.json "sleep") residents of a variant with a floor bed lie
 ## on it (optional 2-cell sheet, head left), others stand idle; both are pure functions of (uid, game minutes).
 const SLEEP_SUFFIX := "_sleep_sheet_160x64.png"
 const SLEEP_CELL := Vector2(160.0, 64.0)
 const SLEEP_KEY_OFFSET := ROLE_SHEET_TOTAL * 5  ## draw-group key offset of sleepers (not a texture key)
-const SLEEP_BED_MIN := 1380.0  ## defaults, overridden by room_variants.json "sleep": 23:00
-const SLEEP_WAKE_MIN := 390.0  ## 06:30
-const SLEEP_OFFSET_MIN := 45.0  ## per-resident +-offset of bed and wake time
+const SLEEP_BED_MIN := 1365.0  ## defaults (simulation.json "home_day"): bed 22:45
+const SLEEP_WAKE_MIN := 345.0  ## wake 05:45
+const SLEEP_OFFSET_MIN := 20.0  ## per-resident +-offset of bed, wake and midday start
 const SLEEP_LIFT_PX := 58.0  ## mattress top above the floor
 const SLEEP_SIDE_PX := 70.0  ## no sleep sheet: the standing figure waits this far beside the bed
 const SLEEP_BREATH_MSEC := 1500  ## cell 0/1 alternate this often (real time)
@@ -176,7 +199,7 @@ var _deskback_sheets: Dictionary = {}  ## sheet index -> desk-back Texture2D (or
 var _home_sheets: Dictionary = {}  ## sheet index -> home Texture2D (or null when absent)
 var _home2_sheets: Dictionary = {}  ## sheet index -> home2 Texture2D (or null when absent)
 var _bath_sheets: Dictionary = {}  ## sheet index -> bath Texture2D (or null when absent)
-var _rhythm := PackedFloat32Array()  ## scratch [minutes per day, bed, wake, offset] for the zone rhythm
+var _rhythm := PackedFloat32Array()  ## scratch [minutes per day, bed, wake, offset, midday] for the zone rhythm
 var _home_out := PackedFloat64Array()  ## scratch for home_life
 var _sleep_lift: Dictionary = {}  ## uid -> mattress lift px of the bed the resident sleeps in (room_variants.json "bed_lift")
 var _sleep_out := PackedFloat64Array()  ## scratch for sleep_life
@@ -363,6 +386,7 @@ static func apply_cadence(cfg: SimConfig) -> void:
 	anim_flip_minutes = 0.4
 	home_segment_mean_min = HOME_SEGMENT_MEAN_MIN_DEFAULT
 	home_segment_jitter_min = HOME_SEGMENT_JITTER_MIN_DEFAULT
+	_apply_home_day(cfg.home_day if cfg != null else {})
 	if cfg == null or cfg.cadence.is_empty() or not cfg.pace_active or cfg.pace_g <= 0.0:
 		return
 	var c: Dictionary = cfg.cadence
@@ -376,6 +400,49 @@ static func apply_cadence(cfg: SimConfig) -> void:
 	if float(c.get("home_segment_s", 0.0)) > 0.0:
 		home_segment_mean_min = float(c["home_segment_s"]) * game_min_per_s
 		home_segment_jitter_min = minf(float(c.get("home_jitter_s", 0.0)) * game_min_per_s, home_segment_mean_min * 0.8)
+	var free_s := float(cfg.home_day.get("free_segment_s", 0.0))
+	if free_s > 0.0:  # home_day replaces home_segment_s for the random free blocks
+		home_segment_mean_min = free_s * game_min_per_s
+		home_segment_jitter_min = minf(float(c.get("home_jitter_s", 0.0)) * game_min_per_s, home_segment_mean_min * 0.8)
+
+
+## Loads (or resets to the defaults when `hd` is empty) the home_day sleep window, midday start and the three chains.
+static func _apply_home_day(hd: Dictionary) -> void:
+	_chains_ready = true
+	home_day_active = not hd.is_empty()
+	home_wake_min = float(hd.get("wake_minute", SLEEP_WAKE_MIN))
+	home_bed_min = float(hd.get("bed_minute", SLEEP_BED_MIN))
+	home_offset_min = float(hd.get("offset_minutes", SLEEP_OFFSET_MIN))
+	home_midday_at = float(hd.get("midday_at", 720.0))
+	_set_chain(Chain.MORNING, hd.get("morning", HOME_DAY_DEFAULT_MORNING) as Array)
+	_set_chain(Chain.MIDDAY, hd.get("midday", HOME_DAY_DEFAULT_MIDDAY) as Array)
+	_set_chain(Chain.EVENING, hd.get("evening", HOME_DAY_DEFAULT_EVENING) as Array)
+
+
+static func _set_chain(kind: int, steps: Array) -> void:
+	var acts := PackedInt32Array()
+	var mins := PackedFloat32Array()
+	for st: Variant in steps:
+		var pair := st as Array
+		if pair.size() >= 2 and CHAIN_ACT_NAMES.has(str(pair[0])) and float(pair[1]) > 0.0:
+			acts.append(int(CHAIN_ACT_NAMES[str(pair[0])]))
+			mins.append(float(pair[1]))
+	_chain_acts[kind] = acts
+	_chain_mins[kind] = mins
+
+
+## Sleep-window setting (`bed_minute`, `wake_minute`, `offset_minutes`): simulation.json "home_day" when present, else the
+## room_variants.json "sleep" block, else `fallback`. Every consumer of the window (people, glow, details) reads it here.
+static func sleep_setting(rv: RoomVariants, key: String, fallback: float) -> float:
+	if home_day_active:
+		match key:
+			"bed_minute":
+				return home_bed_min
+			"wake_minute":
+				return home_wake_min
+			"offset_minutes":
+				return home_offset_min
+	return rv.sleep_value(key, fallback)
 
 
 ## Walk frame (0..7) of the AR-018 sheet from travelled distance in world px.
@@ -531,56 +598,197 @@ static func zone_has(act: int, zones: PackedFloat32Array, has_couch: bool) -> bo
 	return true
 
 
-## Index of the first schedule segment of a uid that starts at or after game minute `t`. O(1): the estimate is off by <= 2.
-static func _home_first_segment_at(uid: int, t: float) -> int:
-	var k := floori((t - _home_hf(uid, -1, 0) * home_segment_mean_min) / home_segment_mean_min) + 1
-	while home_segment_start(uid, k - 1) >= t:
-		k -= 1
-	while home_segment_start(uid, k) < t:
-		k += 1
-	return k
+## True when chain step `act` can happen in this room: its zone exists (and cook/dishes need a household). TV is always
+## valid: with no couch it is a standing TV, in a hotel room it becomes the chair (see chain_step_act).
+static func chain_step_ok(act: int, zones: PackedFloat32Array, has_couch: bool, household: bool) -> bool:
+	if act == HomeAct.TV:
+		return true
+	if not household and home_act_needs_household(act):
+		return false
+	return zone_has(act, zones, has_couch)
 
 
-## Rhythm act (morning chain after waking, evening chain before bed) of segment k, or -1 when k is in neither chain.
-## Chain steps whose zone is absent are skipped, so the chain stays gap-free. Pure; no allocation.
-static func home_rhythm_act(uid: int, k: int, zones: PackedFloat32Array, rhythm: PackedFloat32Array, has_couch: bool) -> int:
-	if zones.is_empty() or rhythm.size() < 4:
-		return -1
-	var s := home_segment_start(uid, k)
-	var day := floorf(s / rhythm[0]) * rhythm[0]
-	var w := day + sleep_wake_minute(uid, rhythm[2], rhythm[3])
-	if s >= w:
-		var slot := k - _home_first_segment_at(uid, w)
-		if slot < MORNING_CHAIN.size():
-			for act in MORNING_CHAIN:
-				if zone_has(act, zones, has_couch):
-					if slot == 0:
-						return act
-					slot -= 1
-	var b := day + sleep_bed_minute(uid, rhythm[1], rhythm[3])
-	if s < b:
-		var back := _home_first_segment_at(uid, b) - k - 1  # 0 = the segment right before bed
-		if back >= 0 and back < EVENING_CHAIN.size():
-			for i in range(EVENING_CHAIN.size() - 1, -1, -1):
-				var act: int = EVENING_CHAIN[i]
-				if zone_has(act, zones, has_couch):
-					if back == 0:
-						return act
-					back -= 1
+## HomeAct actually drawn for chain step `act`: a hotel guest's TV is the chair (REST_SIT, or a read with no seat).
+static func chain_step_act(act: int, household: bool, has_couch: bool) -> int:
+	if act == HomeAct.TV and not household:
+		return HomeAct.REST_SIT if has_couch else HomeAct.READ
+	return act
+
+
+## Length (game minutes) of step `i` of chain `kind`, 0 when the step is absent or dropped. `remain` is the minutes between
+## a late arrival and bed (HOME_NO_BOUND: nominal chain): dishes drop below EVENING_DISHES_MIN_REMAIN, TV shrinks to the
+## time left (floor EVENING_TV_FLOOR_MIN, cap its nominal length); teeth and every other step stay.
+static func _chain_step_len(kind: int, i: int, zones: PackedFloat32Array, has_couch: bool, household: bool, remain: float) -> float:
+	var acts := _chain_acts[kind]
+	var mins := _chain_mins[kind]
+	var act := acts[i]
+	if not chain_step_ok(act, zones, has_couch, household):
+		return 0.0
+	if kind != Chain.EVENING or remain >= HOME_NO_BOUND:
+		return mins[i]
+	if act == HomeAct.DISHES:
+		return mins[i] if remain >= EVENING_DISHES_MIN_REMAIN else 0.0
+	if act == HomeAct.TV:
+		var others := 0.0
+		for j in acts.size():
+			if j != i and acts[j] != HomeAct.TV and chain_step_ok(acts[j], zones, has_couch, household) \
+					and not (acts[j] == HomeAct.DISHES and remain < EVENING_DISHES_MIN_REMAIN):
+				others += mins[j]
+		return clampf(remain - others, EVENING_TV_FLOOR_MIN, mins[i])
+	return mins[i]
+
+
+static func _chain_total(kind: int, zones: PackedFloat32Array, has_couch: bool, household: bool, remain: float) -> float:
+	var total := 0.0
+	for i in _chain_acts[kind].size():
+		total += _chain_step_len(kind, i, zones, has_couch, household, remain)
+	return total
+
+
+## Minutes between a late arrival (`arrive_m`, minute of day, < 0 unknown) and bed when the evening chain would already
+## have started, else HOME_NO_BOUND.
+static func _evening_remain(bed: float, zones: PackedFloat32Array, has_couch: bool, household: bool, arrive_m: float) -> float:
+	if arrive_m < 0.0:
+		return HOME_NO_BOUND
+	var full := _chain_total(Chain.EVENING, zones, has_couch, household, HOME_NO_BOUND)
+	if arrive_m > bed - full and arrive_m < bed:
+		return bed - arrive_m
+	return HOME_NO_BOUND
+
+
+## Day-relative window [start, end) of chain `kind` of a uid: morning from the wake time, midday from midday_at, evening
+## ENDING at the bed time. Start == end when no step applies. `arrive_m` (minute of day, < 0 unknown) shrinks the evening.
+static func home_chain_window(uid: int, kind: int, zones: PackedFloat32Array, rhythm: PackedFloat32Array, has_couch: bool,
+		household: bool = true, arrive_m: float = -1.0) -> Vector2:
+	if not _chains_ready:
+		_apply_home_day({})
+	var offset := rhythm[3]
+	match kind:
+		Chain.MORNING:
+			var w := sleep_wake_minute(uid, rhythm[2], offset)
+			return Vector2(w, w + _chain_total(kind, zones, has_couch, household, HOME_NO_BOUND))
+		Chain.MIDDAY:
+			var at := rhythm[4] if rhythm.size() > 4 else home_midday_at
+			var m := at + (_home_hf(uid, -2, 23) * 2.0 - 1.0) * offset
+			return Vector2(m, m + _chain_total(kind, zones, has_couch, household, HOME_NO_BOUND))
+	var bed := sleep_bed_minute(uid, rhythm[1], offset)
+	var remain := _evening_remain(bed, zones, has_couch, household, arrive_m)
+	return Vector2(bed - _chain_total(kind, zones, has_couch, household, remain), bed)
+
+
+## Vector3(step index, start offset, length) of the chain step running `local` minutes after the chain start; index -1 past the end.
+static func _chain_step_at(kind: int, local: float, zones: PackedFloat32Array, has_couch: bool, household: bool, remain: float) -> Vector3:
+	var at := 0.0
+	for i in _chain_acts[kind].size():
+		var len := _chain_step_len(kind, i, zones, has_couch, household, remain)
+		if len > 0.0 and local < at + len:
+			return Vector3(float(i), at, len)
+		at += len
+	return Vector3(-1.0, at, 0.0)
+
+
+## Index of the last present step of chain `kind` before step `i` (pass the step count for the last one), -1 for none.
+static func _chain_prev_step(kind: int, i: int, zones: PackedFloat32Array, has_couch: bool, household: bool, remain: float) -> int:
+	for j in range(i - 1, -1, -1):
+		if _chain_step_len(kind, j, zones, has_couch, household, remain) > 0.0:
+			return j
 	return -1
 
 
-## Zone-aware activity of segment k: the rhythm act, else the random routine with absent-zone activities swapped for a
-## wave-1 one (TEA..STRETCH). A rhythm act may need a sheet the caller lacks; home_life then draws an idle at its spot.
-static func home_zone_act(uid: int, k: int, anchors: PackedFloat32Array, household: bool, has_home2: bool,
-		zones: PackedFloat32Array, rhythm: PackedFloat32Array) -> int:
-	var ra := home_rhythm_act(uid, k, zones, rhythm, not anchors.is_empty())
-	if ra >= 0:
-		return ra
+static func _chain_key(day: int, kind: int, i: int) -> int:
+	return HOME_CHAIN_KEY_BASE + day * 32 + kind * 8 + i
+
+
+## Spot (px) of step `i` of chain `kind` on day `day`.
+static func _chain_spot(uid: int, day: int, kind: int, i: int, lo: float, span: float, origin: float,
+		anchors: PackedFloat32Array, zones: PackedFloat32Array, household: bool) -> float:
+	var act := chain_step_act(_chain_acts[kind][i], household, not anchors.is_empty())
+	return _home_zone_spot(uid, _chain_key(day, kind, i), act, lo, span, origin, anchors, zones)
+
+
+## Act of the random free routine for segment k: zone-less rooms use the plain routine, otherwise an activity whose zone is
+## absent is swapped for a wave-1 one (TEA..STRETCH).
+static func _free_act(uid: int, k: int, anchors: PackedFloat32Array, household: bool, has_home2: bool, zones: PackedFloat32Array) -> int:
 	var act := home_effective_act(uid, k, anchors, household, has_home2)
-	if act >= HomeAct.COOK and act <= HomeAct.LAPTOP and not zone_has(act, zones, not anchors.is_empty()):
+	if not zones.is_empty() and act >= HomeAct.COOK and act <= HomeAct.LAPTOP and not zone_has(act, zones, not anchors.is_empty()):
 		return HomeAct.TEA + mini(int(_home_hf(uid, k, 7) * 5.0), 4)
 	return act
+
+
+## Act of random free segment k (kept for the QA probes): the free routine; the chains are no longer segment based.
+static func home_zone_act(uid: int, k: int, anchors: PackedFloat32Array, household: bool, has_home2: bool,
+		zones: PackedFloat32Array, _unused_rhythm: PackedFloat32Array = PackedFloat32Array()) -> int:
+	return _free_act(uid, k, anchors, household, has_home2, zones)
+
+
+static func _free_spot(uid: int, k: int, act: int, lo: float, span: float, origin: float, anchors: PackedFloat32Array,
+		zones: PackedFloat32Array) -> float:
+	if zones.is_empty():
+		return _home_spot(uid, k, lo, span, origin, anchors)
+	return _home_zone_spot(uid, k, act, lo, span, origin, anchors, zones)
+
+
+static func _free_end_spot(uid: int, k: int, act: int, lo: float, span: float, origin: float, anchors: PackedFloat32Array,
+		zones: PackedFloat32Array) -> float:
+	if zones.is_empty():
+		return _home_end_spot(uid, k, lo, span, origin, anchors)
+	return _home_zone_end_spot(uid, k, act, lo, span, origin, anchors, zones)
+
+
+## Position along one segment: Vector3(x, 1 when facing left, 1 when walking). `a` the spot it starts from, `b` its activity
+## spot, `c` where a WANDER ends; `u` minutes since the segment start, `seg_len` its length. Pure.
+static func _seg_pos(uid: int, k: int, act: int, a: float, b: float, c: float, u: float, seg_len: float, walk: float) -> Vector3:
+	var x := b
+	var left := b < a
+	var walking := false
+	var tw1 := absf(b - a) / walk
+	if u < tw1:
+		x = a + signf(b - a) * walk * u
+		walking = true
+	elif act == HomeAct.WANDER:
+		var ts := maxf(tw1 + 0.2, seg_len * 0.4)
+		var tw2 := absf(c - b) / walk
+		if u >= ts + tw2:
+			x = c
+			left = c < b
+		elif u >= ts:
+			x = b + signf(c - b) * walk * (u - ts)
+			left = c < b
+			walking = true
+	elif a == b:
+		left = _home_hf(uid, k, 5) < 0.5
+	return Vector3(x, 1.0 if left else 0.0, 1.0 if walking else 0.0)
+
+
+## Pose of the random free routine at game minute `t`, with every segment clamped to the free interval [lo_t, hi_t) between
+## two chains (HOME_NO_BOUND: unbounded). `px` is where the preceding chain ended: the first segment walks from there, and a
+## segment cut at lo_t is walked only as far as its shortened length allows. Sets _fp_act / _fp_k (the segment's act and index).
+static func _free_pose(uid: int, t: float, lo_t: float, hi_t: float, px: float, lo: float, span: float, origin: float,
+		anchors: PackedFloat32Array, household: bool, has_home2: bool, zones: PackedFloat32Array, walk: float) -> Vector3:
+	var phase := _home_hf(uid, -1, 0) * home_segment_mean_min
+	var k := floori((t - phase) / home_segment_mean_min) + 1
+	while k > -0x7FFFFFFF and home_segment_start(uid, k) > t:
+		k -= 1
+	var t0 := home_segment_start(uid, k)
+	var t1 := home_segment_start(uid, k + 1)
+	var act := _free_act(uid, k, anchors, household, has_home2, zones)
+	var a := px
+	if t0 > lo_t:
+		var pk := k - 1
+		var pact := _free_act(uid, pk, anchors, household, has_home2, zones)
+		var pc := _free_end_spot(uid, pk, pact, lo, span, origin, anchors, zones)
+		a = pc
+		var pt0 := home_segment_start(uid, pk)
+		if pt0 <= lo_t:  # the previous segment was cut at lo_t: where it got to by t0
+			var pb := _free_spot(uid, pk, pact, lo, span, origin, anchors, zones)
+			a = _seg_pos(uid, pk, pact, px, pb, pc, t0 - lo_t, t0 - lo_t, walk).x
+	var b := _free_spot(uid, k, act, lo, span, origin, anchors, zones)
+	var c := _free_end_spot(uid, k, act, lo, span, origin, anchors, zones)
+	var s0 := maxf(t0, lo_t)
+	var s1 := minf(t1, hi_t)
+	_fp_act = act
+	_fp_k = k
+	return _seg_pos(uid, k, act, a, b, c, t - s0, s1 - s0, walk)
 
 
 ## Spot of a zone-aware segment: the zone x for zone activities, a couch seat for couch ones, else free space.
@@ -647,6 +855,108 @@ static func _home_end_spot(uid: int, k: int, lo: float, span: float, origin: flo
 	return e
 
 
+## Pose (as _seg_pos) of a resident of a zoned room: the chain step running at `game_minutes`, else the random free routine
+## clamped between the neighbouring chains. Sets _fp_act / _fp_k. O(1): five windows, a few segments, no allocation.
+static func _chain_or_free_pose(uid: int, t: float, lo: float, span: float, origin: float, anchors: PackedFloat32Array,
+		household: bool, has_home2: bool, zones: PackedFloat32Array, rhythm: PackedFloat32Array, walk: float, arrive_min: float) -> Vector3:
+	var mpd := rhythm[0]
+	var d_idx := floori(t / mpd)
+	var d0 := float(d_idx) * mpd
+	var m := t - d0
+	var has_couch := not anchors.is_empty()
+	var arrive_m := arrive_min - d0 if arrive_min >= 0.0 else -1.0
+	# windows in time order: yesterday's evening, today's morning, midday, evening, tomorrow's morning
+	var w := home_chain_window(uid, Chain.EVENING, zones, rhythm, has_couch, household)
+	_win[0] = w.x - mpd
+	_win[1] = w.y - mpd
+	w = home_chain_window(uid, Chain.MORNING, zones, rhythm, has_couch, household)
+	_win[2] = w.x
+	_win[3] = w.y
+	_win[8] = w.x + mpd
+	_win[9] = w.y + mpd
+	w = home_chain_window(uid, Chain.MIDDAY, zones, rhythm, has_couch, household)
+	_win[4] = w.x
+	_win[5] = w.y
+	w = home_chain_window(uid, Chain.EVENING, zones, rhythm, has_couch, household, arrive_m)
+	_win[6] = w.x
+	_win[7] = w.y
+	var cur := -1
+	var prev := -1
+	var next := -1
+	for j in 5:
+		if _win[2 * j + 1] <= _win[2 * j]:
+			continue
+		if m >= _win[2 * j] and m < _win[2 * j + 1]:
+			cur = j
+			break
+		if _win[2 * j + 1] <= m:
+			prev = j
+		elif next < 0:
+			next = j
+	if cur < 0:
+		var lo_t := -HOME_NO_BOUND
+		var px := 0.0
+		if prev >= 0:
+			lo_t = d0 + _win[2 * prev + 1]
+			px = _window_last_spot(uid, d_idx, prev, lo, span, origin, anchors, zones, household)
+		var hi_t := d0 + _win[2 * next] if next >= 0 else HOME_NO_BOUND
+		return _free_pose(uid, t, lo_t, hi_t, px, lo, span, origin, anchors, household, has_home2, zones, walk)
+	var kind := _win_kind(cur)
+	var day := d_idx + _win_day(cur)
+	var remain := HOME_NO_BOUND
+	if cur == 3:
+		remain = _evening_remain(sleep_bed_minute(uid, rhythm[1], rhythm[3]), zones, has_couch, household, arrive_m)
+	var local := m - _win[2 * cur]
+	var step := _chain_step_at(kind, local, zones, has_couch, household, remain)
+	var i := int(step.x)
+	if i < 0:  # float rounding at the very end of the window: the last step
+		i = _chain_prev_step(kind, _chain_acts[kind].size(), zones, has_couch, household, remain)
+		step = Vector3(float(i), step.y - _chain_step_len(kind, i, zones, has_couch, household, remain),
+				_chain_step_len(kind, i, zones, has_couch, household, remain))
+	var act := chain_step_act(_chain_acts[kind][i], household, has_couch)
+	var b := _chain_spot(uid, day, kind, i, lo, span, origin, anchors, zones, household)
+	var pi := _chain_prev_step(kind, i, zones, has_couch, household, remain)
+	var a := 0.0
+	if pi >= 0:
+		a = _chain_spot(uid, day, kind, pi, lo, span, origin, anchors, zones, household)
+	else:
+		var before := -1
+		for j in range(cur - 1, -1, -1):
+			if _win[2 * j + 1] > _win[2 * j]:
+				before = j
+				break
+		var lo_t := -HOME_NO_BOUND
+		var px := 0.0
+		if before >= 0:
+			lo_t = d0 + _win[2 * before + 1]
+			px = _window_last_spot(uid, d_idx, before, lo, span, origin, anchors, zones, household)
+		var hi_t := d0 + _win[2 * cur]
+		if hi_t - 0.001 <= lo_t:
+			a = px
+		else:
+			a = _free_pose(uid, hi_t - 0.001, lo_t, hi_t, px, lo, span, origin, anchors, household, has_home2, zones, walk).x
+	var kk := _chain_key(day, kind, i)
+	_fp_act = act
+	_fp_k = kk
+	return _seg_pos(uid, kk, act, a, b, b, local - step.y, step.z, walk)
+
+
+static func _win_kind(j: int) -> int:
+	return Chain.EVENING if j == 0 or j == 3 else (Chain.MIDDAY if j == 2 else Chain.MORNING)
+
+
+static func _win_day(j: int) -> int:
+	return -1 if j == 0 else (1 if j == 4 else 0)
+
+
+## Spot where window `j` (index in _win, relative to day `d_idx`) ends: the last present step of its chain.
+static func _window_last_spot(uid: int, d_idx: int, j: int, lo: float, span: float, origin: float,
+		anchors: PackedFloat32Array, zones: PackedFloat32Array, household: bool) -> float:
+	var kind := _win_kind(j)
+	var last := _chain_prev_step(kind, _chain_acts[kind].size(), zones, not anchors.is_empty(), household, HOME_NO_BOUND)
+	return _chain_spot(uid, d_idx + _win_day(j), kind, last, lo, span, origin, anchors, zones, household)
+
+
 ## Writes the home-life pose of a resident into `out` (PackedFloat64Array, resized to 5):
 ## [x px, HomeKind, frame in that kind's sheet, flip (1 = faces left), seat anchor index or -1]. Pure and allocation-free; `has_home_sheet` false
 ## replaces the five home activities with anim idle cells 8-9. Not residential: centred standing idle.
@@ -656,7 +966,7 @@ static func home_life(uid: int, game_minutes: float, origin_px: float, width_px:
 		has_home_sheet: bool, out: PackedFloat64Array, walk_px_per_min: float = HOME_WALK_PX_PER_MIN,
 		anchors: PackedFloat32Array = PackedFloat32Array(), facings: PackedInt32Array = PackedInt32Array(),
 		household: bool = true, has_home2: bool = false, zones: PackedFloat32Array = PackedFloat32Array(),
-		rhythm: PackedFloat32Array = PackedFloat32Array(), has_bath: bool = false) -> void:
+		rhythm: PackedFloat32Array = PackedFloat32Array(), has_bath: bool = false, arrive_min: float = -1.0) -> void:
 	out.resize(5)
 	out[4] = -1.0
 	if not residential:
@@ -665,49 +975,26 @@ static func home_life(uid: int, game_minutes: float, origin_px: float, width_px:
 		out[2] = A_IDLE_FIRST + anim_flip(game_minutes, uid)
 		out[3] = 0.0
 		return
+	if not _chains_ready:
+		_apply_home_day({})
 	var margin := minf(HOME_MARGIN_PX, width_px * 0.3)
 	var lo := origin_px + margin
 	var span := width_px - 2.0 * margin
-	var phase := _home_hf(uid, -1, 0) * home_segment_mean_min
-	var k := floori((game_minutes - phase) / home_segment_mean_min) + 1
-	while k > -0x7FFFFFFF and home_segment_start(uid, k) > game_minutes:
-		k -= 1
-	var t0 := home_segment_start(uid, k)
-	var u := game_minutes - t0
-	var seg_len := home_segment_start(uid, k + 1) - t0
+	var k := 0
 	var act := 0
-	var a := 0.0
-	var b := 0.0
-	var c := 0.0
-	if zones.is_empty():
-		act = home_effective_act(uid, k, anchors, household, has_home2)
-		a = _home_end_spot(uid, k - 1, lo, span, origin_px, anchors)
-		b = _home_spot(uid, k, lo, span, origin_px, anchors)
-		c = _home_end_spot(uid, k, lo, span, origin_px, anchors)
+	var pos := Vector3.ZERO
+	if zones.is_empty() or rhythm.size() < 4:
+		pos = _free_pose(uid, game_minutes, -HOME_NO_BOUND, HOME_NO_BOUND, 0.0, lo, span, origin_px, anchors, household, has_home2, zones, walk_px_per_min)
+		act = _fp_act
+		k = _fp_k
 	else:
-		act = home_zone_act(uid, k, anchors, household, has_home2, zones, rhythm)
-		a = _home_zone_end_spot(uid, k - 1, home_zone_act(uid, k - 1, anchors, household, has_home2, zones, rhythm), lo, span, origin_px, anchors, zones)
-		b = _home_zone_spot(uid, k, act, lo, span, origin_px, anchors, zones)
-		c = _home_zone_end_spot(uid, k, act, lo, span, origin_px, anchors, zones)
-	var x := b
-	var left := b < a
-	var walking := false
-	var tw1 := absf(b - a) / walk_px_per_min
-	if u < tw1:
-		x = a + signf(b - a) * walk_px_per_min * u
-		walking = true
-	elif act == HomeAct.WANDER:
-		var ts := maxf(tw1 + 0.2, seg_len * 0.4)
-		var tw2 := absf(c - b) / walk_px_per_min
-		if u >= ts + tw2:
-			x = c
-			left = c < b
-		elif u >= ts:
-			x = b + signf(c - b) * walk_px_per_min * (u - ts)
-			left = c < b
-			walking = true
-	elif a == b:
-		left = _home_hf(uid, k, 5) < 0.5
+		pos = _chain_or_free_pose(uid, game_minutes, lo, span, origin_px, anchors, household, has_home2, zones, rhythm, walk_px_per_min, arrive_min)
+		act = _fp_act
+		k = _fp_k
+	last_act = act
+	var x := pos.x
+	var left := pos.y > 0.5
+	var walking := pos.z > 0.5
 	out[0] = x
 	out[3] = 1.0 if left else 0.0
 	var flip := anim_flip(game_minutes, uid)
@@ -1124,11 +1411,12 @@ func _draw() -> void:
 
 ## Zone rhythm scratch [minutes per day, bed minute, wake minute, offset] from the sleep settings (no allocation after the first call).
 func _rhythm_for(rv: RoomVariants) -> PackedFloat32Array:
-	_rhythm.resize(4)
+	_rhythm.resize(5)
 	_rhythm[0] = float(sim.config.minutes_per_day)
-	_rhythm[1] = rv.sleep_value("bed_minute", SLEEP_BED_MIN)
-	_rhythm[2] = rv.sleep_value("wake_minute", SLEEP_WAKE_MIN)
-	_rhythm[3] = rv.sleep_value("offset_minutes", SLEEP_OFFSET_MIN)
+	_rhythm[1] = sleep_setting(rv, "bed_minute", SLEEP_BED_MIN)
+	_rhythm[2] = sleep_setting(rv, "wake_minute", SLEEP_WAKE_MIN)
+	_rhythm[3] = sleep_setting(rv, "offset_minutes", SLEEP_OFFSET_MIN)
+	_rhythm[4] = home_midday_at
 	return _rhythm
 
 
@@ -1141,8 +1429,8 @@ func _night_pose(hp: TowerModel.Placement, uid: int, clock_min: float, sidx: int
 	var origin := float(hp.cell.x * TowerGrid.CELL_W)
 	var width := float(hp.width * TowerGrid.CELL_W)
 	var mode := sleep_life(uid, clock_min, float(sim.config.minutes_per_day), origin, width, bed_x, head, _sleep_out,
-			rv.sleep_value("bed_minute", SLEEP_BED_MIN), rv.sleep_value("wake_minute", SLEEP_WAKE_MIN),
-			rv.sleep_value("offset_minutes", SLEEP_OFFSET_MIN))
+			sleep_setting(rv, "bed_minute", SLEEP_BED_MIN), sleep_setting(rv, "wake_minute", SLEEP_WAKE_MIN),
+			sleep_setting(rv, "offset_minutes", SLEEP_OFFSET_MIN))
 	_sleep_lift[uid] = rv.bed_lift(hp.def_id, hp.variant, SLEEP_LIFT_PX)
 	if mode == SleepMode.IN_BED and _sleep_sheet(sidx) == null:
 		_sleep_out[0] = clampf(_sleep_out[0] - float(head) * rv.sleep_value("bed_side_px", SLEEP_SIDE_PX), origin + 24.0, origin + width - 24.0)

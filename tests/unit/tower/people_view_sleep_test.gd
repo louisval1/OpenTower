@@ -10,10 +10,10 @@ func _variants() -> RoomVariants:
 	return RoomVariants.load_from_file("res://assets/data/room_variants.json")
 
 
-func test_offsets_stay_within_45_minutes() -> void:
+func test_offsets_stay_within_20_minutes() -> void:
 	for uid in UIDS:
-		assert_float(absf(PeopleView.sleep_bed_minute(uid) - 1380.0)).is_less_equal(45.0)
-		assert_float(absf(PeopleView.sleep_wake_minute(uid) - 390.0)).is_less_equal(45.0)
+		assert_float(absf(PeopleView.sleep_bed_minute(uid) - PeopleView.SLEEP_BED_MIN)).is_less_equal(PeopleView.SLEEP_OFFSET_MIN)
+		assert_float(absf(PeopleView.sleep_wake_minute(uid) - PeopleView.SLEEP_WAKE_MIN)).is_less_equal(PeopleView.SLEEP_OFFSET_MIN)
 
 
 func test_window_boundaries_per_resident() -> void:
@@ -34,7 +34,7 @@ func test_not_everyone_flips_at_once() -> void:
 	assert_int(beds.size()).is_greater(5)
 
 
-func test_awake_by_half_past_seven_and_by_day() -> void:
+func test_awake_by_half_past_six_and_by_day() -> void:
 	for uid in range(1, 300):
 		assert_bool(PeopleView.is_asleep_time(uid, 450.0, MPD)).is_false()
 		assert_bool(PeopleView.is_asleep_time(uid, 720.0, MPD)).is_false()
