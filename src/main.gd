@@ -137,7 +137,10 @@ func _ready() -> void:
 	_hud.undo_pressed.connect(_controller.undo)
 	_controller.handle_limit_provider = _hud.right_dock_left_edge
 	_hud.pointer_over_ui_changed.connect(_controller.set_pointer_over_ui)
-	_controller.status_changed.connect(_hud.set_status)
+	_controller.status_changed.connect(_on_controller_status)
+	_hud.inspect_card_closed.connect(func() -> void:
+		if _controller.tool == BuildController.Tool.INSPECT:
+			_controller.handle_escape())  # X on the pop-up clears the selection like Esc
 	_wire_touch_ui()
 	_controller.tool_changed.connect(_hud.set_active)
 	_controller.selection_changed.connect(_on_selection_changed)
@@ -1327,14 +1330,17 @@ func _worst_facility() -> TowerModel.Placement:
 	return worst
 
 
-## Shows the facility inspector line after the controller's own status text (which it emits
-## right after selection_changed and would otherwise overwrite it). Deselect keeps the status.
+## Inspect tool: a selected facility opens the top-right pop-up card (Hud.show_inspect_card); deselecting
+## (empty cell, Esc, another tool) closes it.
 func _on_selection_changed(p: TowerModel.Placement) -> void:
-	if p == null:
+	_hud.show_inspect_card(p)
+
+
+## Controller status text goes to the footer, except the per-facility line the pop-up card replaces.
+func _on_controller_status(text: String) -> void:
+	if _controller.tool == BuildController.Tool.INSPECT and _hud.is_inspect_card_open():
 		return
-	var text := _hud.facility_text(p)
-	if text != "":
-		_hud.set_status.call_deferred(text)
+	_hud.set_status(text)
 
 
 func _frame_start() -> void:

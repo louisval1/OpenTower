@@ -1,0 +1,274 @@
+{
+ "slot_base": 9100,
+ "count_nouns": {
+  "office_worker": "employees",
+  "resident": "residents",
+  "guest": "guests",
+  "staff": "staff",
+  "guard": "guards",
+  "visitors": "customers inside"
+ },
+ "grade_words": {
+  "green": "Happy",
+  "amber": "Unsettled",
+  "red": "Unhappy",
+  "grey": "Not rated yet"
+ },
+ "text": {
+  "day_one": "{n} day",
+  "day_many": "{n} days",
+  "quarter_one": "{n} quarter",
+  "quarter_many": "{n} quarters",
+  "tenancy": "{days} ({quarters})",
+  "tenancy_new": "Just moved in"
+ },
+ "def_styles": {
+  "apartment": "household",
+  "condo": "household",
+  "office": "business",
+  "snack_bar": "cafe",
+  "bistro": "cafe",
+  "boutique": "retail",
+  "clinic": "medical",
+  "cinema": "venue",
+  "event_hall": "venue",
+  "hotel_single": "guest",
+  "hotel_double": "guest",
+  "hotel_penthouse": "guest",
+  "penthouse_critic": "guest",
+  "cleaning_crew": "crew",
+  "security_post": "crew",
+  "car_park": "operator",
+  "transit_hub": "operator",
+  "recycling_plant": "operator",
+  "plant_room": "operator",
+  "sky_garden": "operator",
+  "stairs": "",
+  "escalator": ""
+ },
+ "styles": {
+  "household": {
+   "occupant_label": "Tenant",
+   "format": "The {first} household",
+   "firsts": [
+    "Okafor",
+    "Lindqvist",
+    "Moreau",
+    "Tanaka",
+    "Brennan",
+    "Castillo",
+    "Novak",
+    "Haddad",
+    "Whitfield",
+    "Petrov",
+    "Alvarez",
+    "Sorensen",
+    "Nakamura",
+    "Doyle",
+    "Fontaine",
+    "Bianchi"
+   ],
+   "seconds": []
+  },
+  "business": {
+   "occupant_label": "Business",
+   "format": "{first} {second}",
+   "firsts": [
+    "Northgate",
+    "Brightwell",
+    "Harbor",
+    "Summit",
+    "Larkspur",
+    "Meridian",
+    "Ironwood",
+    "Clearwater",
+    "Bluepeak",
+    "Evergreen",
+    "Redfern",
+    "Quillon",
+    "Atlas",
+    "Copperline",
+    "Fairmont",
+    "Juniper"
+   ],
+   "seconds": [
+    "Consulting",
+    "Partners",
+    "Analytics",
+    "Logistics",
+    "Legal",
+    "Design",
+    "Insurance",
+    "Holdings",
+    "Media",
+    "Accounting",
+    "Software",
+    "Associates"
+   ]
+  },
+  "cafe": {
+   "occupant_label": "Owner",
+   "format": "{first} {second}",
+   "firsts": [
+    "Maple",
+    "Copper",
+    "Daily",
+    "Corner",
+    "Golden",
+    "Little",
+    "Sunrise",
+    "Blue Door",
+    "Rosemary",
+    "Saffron",
+    "Hearth",
+    "Juniper"
+   ],
+   "seconds": [
+    "Kitchen",
+    "Table",
+    "Counter",
+    "Bites",
+    "Cafe",
+    "Grill",
+    "Pantry",
+    "Eats"
+   ]
+  },
+  "retail": {
+   "occupant_label": "Owner",
+   "format": "{first} {second}",
+   "firsts": [
+    "Velvet",
+    "Thread",
+    "Atelier",
+    "Mirabelle",
+    "Paperweight",
+    "Linen",
+    "Ostrich",
+    "Noir",
+    "Pearl",
+    "Wren"
+   ],
+   "seconds": [
+    "& Co",
+    "Boutique",
+    "Studio",
+    "House",
+    "Goods",
+    "Collective"
+   ]
+  },
+  "medical": {
+   "occupant_label": "Practice",
+   "format": "{first} {second}",
+   "firsts": [
+    "Riverside",
+    "Oakmont",
+    "Clearview",
+    "Parkside",
+    "Willow",
+    "Greenway",
+    "Highcourt",
+    "Lakeshore"
+   ],
+   "seconds": [
+    "Health",
+    "Medical Group",
+    "Family Clinic",
+    "Care"
+   ]
+  },
+  "venue": {
+   "occupant_label": "Operator",
+   "format": "{first} {second}",
+   "firsts": [
+    "Grand",
+    "Starlight",
+    "Regal",
+    "Crown",
+    "Silver Screen",
+    "Aurora",
+    "Heritage",
+    "Ballroom"
+   ],
+   "seconds": [
+    "Events",
+    "Entertainment",
+    "Productions",
+    "Hospitality"
+   ]
+  },
+  "guest": {
+   "occupant_label": "Guests",
+   "format": "{first} {second}",
+   "firsts": [
+    "Ada",
+    "Marcus",
+    "Priya",
+    "Tomas",
+    "Ingrid",
+    "Yusuf",
+    "Camille",
+    "Daniel",
+    "Mei",
+    "Oscar",
+    "Leila",
+    "Hugo",
+    "Nadia",
+    "Felix",
+    "Sofia",
+    "Ravi"
+   ],
+   "seconds": [
+    "Reyes",
+    "Cho",
+    "Walsh",
+    "Brandt",
+    "Ito",
+    "Mensah",
+    "Laurent",
+    "Kowalski",
+    "Singh",
+    "Abbott",
+    "Rossi",
+    "Haas"
+   ],
+   "per_member": true
+  },
+  "crew": {
+   "occupant_label": "Team",
+   "format": "{first} {second}",
+   "firsts": [
+    "Building",
+    "Tower",
+    "Skyline",
+    "Central",
+    "Prime",
+    "Vertex"
+   ],
+   "seconds": [
+    "Services",
+    "Operations",
+    "Facilities"
+   ]
+  },
+  "operator": {
+   "occupant_label": "Operator",
+   "format": "{first} {second}",
+   "firsts": [
+    "Metro",
+    "Civic",
+    "Greenfield",
+    "Union",
+    "Landmark",
+    "Transit"
+   ],
+   "seconds": [
+    "Authority",
+    "Works",
+    "Management",
+    "Trust"
+   ]
+  }
+ }
+}
