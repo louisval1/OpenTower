@@ -60,8 +60,11 @@ const A_IDLE_FIRST := 8
 const A_WAIT_FIRST := 10
 const A_WORK_FIRST := 12
 const A_EAT_FIRST := 14
-## One walk cycle of the 8-frame animation spans this many world px of travel (retune with the walk speed).
-const ANIM_WALK_CYCLE_PX := 96.0
+## One walk cycle of the 8-frame animation spans this many world px of travel. Measured from the AR-018 sheets:
+## outer-foot spread at the contact poses is 44-60 px with ~14 px feet, so one step is about 38-40 px and a full
+## two-step cycle about 80 px; at the real-time pace (about 80 px per real second at 1x) that is about one cycle
+## per second, so the planted foot does not slide.
+const ANIM_WALK_CYCLE_PX := 80.0
 ## Standing/seated two-frame loops flip once per this many game minutes.
 const ANIM_FLIP_MINUTES := 0.4
 ## View-row activity codes (optional field index 6 when Simulation.VIEW_ROW_STRIDE > 6).
