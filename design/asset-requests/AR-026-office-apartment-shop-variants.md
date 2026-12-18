@@ -1,4 +1,4 @@
-# AR-024: More office, apartment/condo and shop variants
+# AR-026: More office, apartment/condo and shop variants
 
 - **Status:** requested (nothing delivered)
 - **Priority:** takes priority over the batches of AR-023.
