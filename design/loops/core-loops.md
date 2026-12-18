@@ -504,12 +504,14 @@ Session shape: natural stopping point at each tier-up or quarter report; reason 
 | Tier | Size (population) | Standing | Build | Grant [NEW] | Unlocks (GDD 4) |
 |---|---|---|---|---|---|
 | I | start | none | none | none | Lobby, stairs, lifts, Office Suite, Apartment, Snack Bar |
-| II | 250 | Content >= 50 % | none | $150,000 | Hotel rooms, Cleaning Crew, Service Lift, Security Post |
-| III | 1,200 | Content >= 60 %, Wait <= 60 s | Security Post | $400,000 | Bistro, Boutique, Event Hall, Cinema, Sky Lobby, Express Lift, Clinic, Recycling Plant, Car Park (and Plant Room per C-7) |
-| IV | 4,000 | Content >= 70 %, Wait <= 50 s, Mix: no role above 60 % | Penthouse with a good Critic visit, Clinic, Recycling Plant | $1,200,000 | Transit Hub (underground) |
-| V | 8,500 | Content >= 75 %, Wait <= 45 s, Mix: no role above 50 % | Transit Hub, at least 1 Sky Lobby | $2,500,000 | Sky Garden |
+| II | 60 | Content >= 50 % | none | $150,000 | Hotel rooms, Cleaning Crew, Service Lift, Security Post |
+| III | 250 | Content >= 60 %, Wait <= 60 s | Security Post | $400,000 | Bistro, Boutique, Event Hall, Cinema, Sky Lobby, Express Lift, Clinic, Recycling Plant, Car Park (and Plant Room per C-7) |
+| IV | 800 | Content >= 70 %, Wait <= 100 s, Mix: no role above 60 % | Penthouse with a good Critic visit, Clinic, Recycling Plant | $1,200,000 | Transit Hub (underground) |
+| V | 1,700 | Content >= 75 %, Wait <= 90 s, Mix: no role above 50 % | Transit Hub, at least 1 Sky Lobby | $2,500,000 | Sky Garden |
 
-**Landmark** [GDD 5] (no grant): tier V held, **and** population >= 9,500 **and** Content >= 80 % for 4 consecutive quarters, **and** at least 3 Sky Lobbies (a 9,500-person tower needs about 12 standard shafts and more Sky Lobbies than that minimum for Wait <= 45 s), **and** a Sky Garden (4 floors tall, 28 m) on **floor 50 or higher** with an Express Lift stop on its floor. It need not be the top floor and the tower need not be 100 floors.
+*Gate update, DECIDED 2026-12-18 (Tsuda; p-003, real-time pace): Wait IV 50 s to 100 s, V 45 s to 90 s (the gate measures whole-trip time on a tall tower, not queueing); Landmark 1,900 to 1,800. Size gates are the real-time density set (60 / 250 / 800 / 1,700 / 1,800) already in `prestige_tiers.json`; the earlier 250 / 1,200 / 4,000 / 8,500 / 9,500 set belonged to the pre-realism density (see C-8, OQ-14).*
+
+**Landmark** [GDD 5] (no grant): tier V held, **and** population >= 1,800 **and** Content >= 80 % for 4 consecutive quarters, **and** at least 3 Sky Lobbies (more than that minimum may be needed for Wait <= 90 s on a tall tower), **and** a Sky Garden (4 floors tall, 28 m) on **floor 50 or higher** with an Express Lift stop on its floor. It need not be the top floor and the tower need not be 100 floors.
 
 Terms [GDD 5]: **Content** = share of facilities with a green evaluation (3.3). **Wait** = average lift wait in seconds over the peak hours. **Mix** = no single role (worker, resident, guest, visitor) above the stated share of population. Measurement details are in "Quarterly tier check" below.
 
@@ -528,7 +530,7 @@ The visitor part uses a 4-day mean so that a single festive weekend cannot buy a
 
 A quarter **qualifies** for the next tier if its Size value and all its Standing numbers meet that tier's row. `hold_count` goes up by 1 for a qualifying quarter and resets to 0 for any other (`tier_hold_quarters` = 2 [GDD]). The tier is awarded at the settlement where `hold_count` >= 2 **and** the Build list is met; the ceremony plays at the next 06:00 tick. Build is checked only at that settlement (the GDD holds Size and Standing, not Build). `hold_count` clears on award and the next tier starts counting from the next quarter. One tier per check, in order. Whether a tier can ever be lost is not in the GDD: working assumption is no (OQ-3). A fluke population spike or one lucky quarter cannot promote the tower.
 
-**Landmark check** (same step; the counter runs every quarter from tier IV on, the Landmark itself needs tier V held). `landmark_count` goes up by 1 for a quarter with Size value >= 9,500 and Content >= 80 %, else resets to 0. When `landmark_count` >= 4, tier V is held **and** the build conditions hold (3 Sky Lobbies; Sky Garden on floor 50+ with an Express Lift stop on its floor), the Landmark ceremony triggers at the next 06:00. The 4-quarter hold covering Size as well as Content is an interpretation (OQ-14).
+**Landmark check** (same step; the counter runs every quarter from tier IV on, the Landmark itself needs tier V held). `landmark_count` goes up by 1 for a quarter with Size value >= 1,800 and Content >= 80 %, else resets to 0. When `landmark_count` >= 4, tier V is held **and** the build conditions hold (3 Sky Lobbies; Sky Garden on floor 50+ with an Express Lift stop on its floor), the Landmark ceremony triggers at the next 06:00. The 4-quarter hold covering Size as well as Content is an interpretation (OQ-14).
 
 **Critic visit (part of the Tier IV Build list).** Once the Clinic, the Recycling Plant and a clean, vacant Penthouse exist and the latest quarter's Size value met the Tier IV gate [NEW trigger; Standing need not hold yet], a critic is scheduled 1-3 days later with a one-day feed notice ("A critic arrives tomorrow morning. Clean the Penthouse and keep the lift trip short.").
 Outcome score `R` from 0 to 100: start 100; minus 6 per min of total travel time over 4 min (lobby to Penthouse); minus the critic's arrival stress (0-100, same stress model, event-flagged to count fully); minus 25 if the Penthouse was not cleaned that day; minus 15 if a disliked neighbour is within 2 floors. Good review if `R >= 60`; a good review stays on record for the Build list [NEW]. Retry every 2 quarters if poor (`critic_retry_quarters` = 2). The result is shown as a review card (companion file: tone).
@@ -537,21 +539,23 @@ Outcome score `R` from 0 to 100: start 100; minus 6 per min of total travel time
 
 ### 4.4 Pacing targets (per tier; quarters counted from game start; $1M start per C-1)
 
-"Target quarter" is the quarter whose settlement **awards** the tier (unchanged from v0.1). Because Size and Standing must hold for 2 consecutive quarters, the Size gate must first be met about 2 quarters earlier (4 for the Landmark, per OQ-14).
+**DECIDED 2026-12-18 (Tsuda; p-003, run-011):** the pace is real time. A quarter is **2 sim days** (48 min at 60x, 12 min at 240x), and the arc is played at 60x to 240x. **The old quarter bands (Q3-Q5, Q9-Q13, Q20-Q28, Q34-Q46, Q48-Q64) were written for a 4-day quarter at 3x and are replaced by the bands below.** The old table's 3x times and Size gates (250 / 1,200 / 4,000 / 8,500 / 9,500) are history, kept only in this note.
 
-| Tier | Size | Target quarter (award) | Size first met (about) | Real time at 3x (cumulative) | New problem the tier introduces |
+"Target quarter" is the quarter whose settlement **awards** the tier (0-indexed, as the bots count; elapsed quarters at an award in quarter q = q+1). Because Size and Standing must hold for 2 consecutive quarters, the Size gate must first be met about 2 quarters earlier (4 for the Landmark, per OQ-14). Times assume 240x; the first number is the earliest award in the bot run, the second is the end of the band (a player is assumed about 1.4x slower than a bot). At 60x multiply by 4.
+
+| Tier | Size | Target quarter (award) | Size first met (about) | Real time at 240x (cumulative) | New problem the tier introduces |
 |---|---|---|---|---|---|
-| II | 250 | Q3-Q5 | Q1-Q3 | about 8-13 min | First lifts; office rush; lunch; Content 50 % |
-| III | 1,200 | Q9-Q13 | Q7-Q11 | about 24-35 min | Hotel logistics, cleaning, service lift, security; Content 60 %, Wait 60 s |
-| IV | 4,000 | Q20-Q28 | Q18-Q26 | about 53-75 min | Sky lobbies and express lifts to reach Wait 50 s, Penthouse and Critic, Clinic and recycling, role Mix 60 % |
-| V | 8,500 | Q34-Q46 | Q32-Q44 | about 90-123 min | Underground Transit Hub, Sky Lobby, Wait 45 s, Mix 50 % |
-| Landmark | 9,500 | Q48-Q64 | Q44-Q60 | about 128-171 min | Finale; mass visitors; 9,500-person tower (about 12 lift shafts), Content 80 % for 4 quarters, 3 Sky Lobbies, Sky Garden on floor 50+ |
+| II | 60 | Q2-Q4 | Q0-Q2 | about 36 min to 1 h | First lifts; office rush; lunch; Content 50 % |
+| III | 250 | Q6-Q10 | Q4-Q8 | about 1.6 to 2.2 h | Hotel logistics, cleaning, service lift, security; Content 60 %, Wait 60 s |
+| IV | 800 | Q13-Q20 | Q11-Q18 | about 3.0 to 4.2 h | Sky lobbies and express lifts to reach Wait 100 s (whole-trip time on a tall tower), Penthouse and Critic, Clinic and recycling, role Mix 60 % |
+| V | 1,700 | Q18-Q28 | Q16-Q26 | about 4.0 to 5.8 h | Underground Transit Hub, Sky Lobby, Wait 90 s, Mix 50 % |
+| Landmark | 1,800 | Q23-Q34 | Q19-Q30 | about 4.8 to 7 h | Finale; Content 80 % for 4 quarters, 3 Sky Lobbies, Sky Garden on floor 50+; near the population cap of a 99-floor tower (about 2,080-2,200, so 1,800 is 82-86 % of it) |
 
-Approximate required quarterly growth, from the gap in Size between the midpoints of the "Size first met" windows (II Q2, III Q9, IV Q22, V Q38, Landmark Q52): start to II about +125 per quarter over the first 2, II to III +135 per quarter (950 over 7 quarters), III to IV +215 (2,800 over 13), IV to V +280 (4,500 over 16), V to Landmark +70 (1,000 over 14; was +180 for 2,500 at the old 11,000 gate).
+Approximate required quarterly growth, from the gap in Size between the midpoints of the "Size first met" windows (II Q1, III Q6, IV Q15, V Q21, Landmark Q25): start to II about +60 per quarter over the first quarter, II to III +38 per quarter (190 over 5 quarters), III to IV +61 (550 over 9), IV to V +150 (900 over 6), V to Landmark +25 (100 over 4).
 
-Reading the curve: the Size climb now peaks at IV to V (the widest gap, 4,500) and eases for the last stretch, so the end game is gated by Standing (Content 80 % for 4 quarters, Wait, 3 Sky Lobbies) more than by raw growth. Tier II at Q3 is the tight edge: lease-up (about 3 days) plus a 2-day ramp make a Q2 census of 250 hard, so Q4-Q5 is the realistic award for a first run.
+Reading the curve: the Size climb peaks at IV to V (the widest gap per quarter) and nearly flattens for the last stretch, so the end game is gated by Standing (Content 80 % for 4 quarters, Wait, 3 Sky Lobbies) and by the height cap more than by raw growth. Tier II at Q2 is the tight edge: lease-up (about 3 days, 1.5 quarters) plus a 2-day ramp leave little room for a census of 60, so Q3-Q4 is the realistic award for a first run.
 
-Stability anchor: at normal, well-connected conditions income per person is about $400-560 per quarter; build cost per person (facility plus lifts and floors) about $3,000-4,500, so payback inclusive of infrastructure is 6-8 quarters. Doubling time at the start is about 4-5 quarters and slows as height cost, lift cost and saturation bite. The Standing gates tighten as the tower grows (Content 50 % to 75 % and 80 % at the Landmark, Wait 60 s to 45 s, which is below the 1-minute free-wait grace in the stress model), so growth in Size alone does not buy a tier: lift capacity and tenant mix have to keep up. With the Condo (about 80 people per residential floor) the Landmark tower needs about 12 standard shafts (up from 8) and more Sky Lobbies than the minimum of 3.
+Stability anchor: at normal, well-connected conditions income per person is about $400-560 per quarter; build cost per person (facility plus lifts and floors) about $3,000-4,500, so payback inclusive of infrastructure is 6-8 quarters. Doubling time at the start is about 4-5 quarters and slows as height cost, lift cost and saturation bite. The Standing gates tighten as the tower grows (Content 50 % to 75 % and 80 % at the Landmark, Wait 60 s to 100 s and 90 s; the Wait gate measures whole-trip time on a tall tower and was loosened from 50 s and 45 s on 2026-12-18, so it no longer tightens with tier), so growth in Size alone does not buy a tier: lift capacity and tenant mix have to keep up. [History, pre-real-time density: with the Condo at about 80 people per residential floor a 9,500-person Landmark tower needed about 12 standard shafts. The 1,800-person Landmark needs far fewer; re-derive the shaft count in the next lift review.]
 
 ### 4.5 Feedback: what signals, in what order, where
 
@@ -565,13 +569,13 @@ Stability anchor: at normal, well-connected conditions income per person is abou
 
 | Knob | Default | Range | Category | File |
 |---|---|---|---|---|
-| `tier_population` (II to V) | 250 / 1200 / 4000 / 8500 [GDD] | | gate | `prestige_tiers.json` |
+| `tier_population` (II to V) | 60 / 250 / 800 / 1700 [GDD; was 250 / 1200 / 4000 / 8500 before the real-time density set] | | gate | `prestige_tiers.json` |
 | `tier_content_min` (II to V) | 0.50 / 0.60 / 0.70 / 0.75 [GDD] | 0.3-0.9 | gate | `prestige_tiers.json` |
-| `tier_wait_max_seconds` (III to V) | 60 / 50 / 45 [GDD] | 30-120 | gate | `prestige_tiers.json` |
+| `tier_wait_max_seconds` (III to V) | 60 / 100 / 90 [GDD; IV and V were 50 / 45 until 2026-12-18, Tsuda, p-003] | 30-120 | gate | `prestige_tiers.json` |
 | `tier_mix_max_share` (IV, V) | 0.60 / 0.50 [GDD] | 0.4-0.8 | gate | `prestige_tiers.json` |
 | `tier_hold_quarters` | 2 [GDD] | 1-4 | gate | `prestige_tiers.json` |
 | `peak_wait_windows` | 07:00-09:30, 16:30-18:30 weekdays [NEW] | hours | gate | `prestige_tiers.json` |
-| `landmark_population` | 9500 [GDD; was 11000 until 2026-12-17] | 8500-15000 | gate | `prestige_tiers.json` |
+| `landmark_population` | 1800 [GDD; was 1900, and 9500 before the real-time density set; DECIDED 2026-12-18 Tsuda] | 8500-15000 | gate | `prestige_tiers.json` |
 | `landmark_content_min` | 0.80 [GDD] | 0.6-0.95 | gate | `prestige_tiers.json` |
 | `landmark_hold_quarters` | 4 [GDD] | 1-8 | gate | `prestige_tiers.json` |
 | `landmark_sky_lobbies` | 3 [GDD] | 1-5 | gate | `prestige_tiers.json` |

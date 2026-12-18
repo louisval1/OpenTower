@@ -48,7 +48,7 @@ Scale each visiting room's `v_day` by the same ratio as its seats; keep `dwell_m
 - Lift: g = 2.5 s per floor = 0.4 floors/s (30 floors in 75 s); express g = 0.8 (1.25 floors/s). Doors 4 s, boarding 1 s each. Waits of 45 s are real 45 s.
 - Density: office 3, condo 3, bistro 18 (table above). Floor holds ~24 (office) to ~30 (condo) people.
 - Lift S = 135 * 1.3 * (450/285) = ~277 per shaft, a ceiling of ~5,000. Rooms limit it (geometric ~2,100), so lifts are not the constraint.
-- Gates (II / III / IV / V / Landmark): **60 / 250 / 800 / 1,700 / 1,900** (0.24 / 0.21 / 0.20 / 0.20 / 0.20 of today).
+- Gates (II / III / IV / V / Landmark): **60 / 250 / 800 / 1,700 / 1,900** (0.24 / 0.21 / 0.20 / 0.20 / 0.20 of today). *Update 2026-12-18 (Tsuda, p-003): Landmark is now 1,800; Wait gates IV / V are 100 s / 90 s (were 50 s / 45 s). The 1,900 above is the option as written.*
 - Tower built (floors, rooms): II 3 fl, ~20 rooms; III 11 fl, ~85; IV 34 fl, ~270; V 70 fl, ~570; Landmark 80 fl, ~630.
 - Supports at 1x pace: ~280 people per 8-car 30-floor shaft; tower ~1,900 comfortably.
 - Time at top rung (240x) to tier IV (~quarter 20 = 80 days): ~8 h, to Landmark far longer.

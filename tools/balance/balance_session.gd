@@ -317,6 +317,7 @@ func advance_floor() -> bool:
 func place_service_lift(from_floor: int, top: int) -> bool:
 	var x: int = int(cfg["service_lift_x"])
 	var def: FacilityDef = model.catalog.get_def("service_lift")
+	top = service_cap(from_floor, top)
 	if def == null or top <= from_floor:
 		return false
 	var cost: int = model.shaft_cost(def, top - from_floor + 1, 1)
@@ -338,6 +339,27 @@ func place_service_lift(from_floor: int, top: int) -> bool:
 	return true
 
 
+## Highest floor a service lift may reach: it stops below the first sky-lobby (concourse) floor above `from_floor`,
+## because the sky run owns every cell of that floor (check_place_sky_run refuses an occupied run, result OCCUPIED).
+func service_cap(from_floor: int, top: int) -> int:
+	if int(cfg.get("h_max_sky", 0)) <= 0:
+		return top
+	for c: int in range(sky_first(), top + 1, sky_every()):
+		if c > from_floor and is_concourse(c):
+			return c - 1
+	return top
+
+
+## Result text plus the first blocking placement (def_id, cell) among `cells`, for sky_note diagnostics.
+func _refusal_detail(r: TowerModel.Result, cells: Array[Vector2i]) -> String:
+	var txt: String = "%s (%d)" % [TowerModel.result_text(r), r]
+	for c: Vector2i in cells:
+		var p: TowerModel.Placement = model.placement_at(c)
+		if p != null:
+			return "%s, blocked by %s at %s" % [txt, p.def_id, str(c)]
+	return txt
+
+
 func _is_lift_cell(x: int, f: int) -> bool:
 	var p: TowerModel.Placement = model.placement_at(Vector2i(x, f))
 	return p != null and p.def_id == "service_lift"
@@ -345,8 +367,11 @@ func _is_lift_cell(x: int, f: int) -> bool:
 
 ## Extends the service lift to `top` (chunked by the caller). False when unaffordable.
 func extend_service_lift(top: int) -> bool:
-	if service_top < 0 or top <= service_top:
+	if service_top < 0:
 		return false
+	top = service_cap(service_from, top)
+	if top <= service_top:
+		return true  # capped below a sky lobby: nothing to extend
 	var def: FacilityDef = model.catalog.get_def("service_lift")
 	var add: int = top - service_top
 	if not _afford(model.shaft_cost(def, add, 1)):
@@ -583,12 +608,12 @@ func ensure_concourse(f: int) -> bool:
 		cells.append(Vector2i(x, f))
 	var r: TowerModel.Result = model.place_sky_run("sky_lobby", cells)
 	if r != TowerModel.Result.OK:
-		sky_note = sky_note if sky_note != "" else "sky_lobby run floor %d refused (%d)" % [f, r]
+		sky_note = sky_note if sky_note != "" else "sky_lobby run floor %d refused: %s" % [f, _refusal_detail(r, cells)]
 		return false
 	for ex: int in exs:
 		r = model.place_shaft("express_lift", Vector2i(ex, from_f), n)
 		if r != TowerModel.Result.OK:
-			sky_note = sky_note if sky_note != "" else "express_lift %d..%d refused (%d)" % [from_f, f, r]
+			sky_note = sky_note if sky_note != "" else "express_lift %d..%d refused: %s" % [from_f, f, TowerModel.result_text(r)]
 			return false
 	express_top = f
 	var stops: Array[int] = [0]
