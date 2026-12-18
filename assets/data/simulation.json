@@ -66,7 +66,7 @@
 	"staff": {"stairs_only_plus_staff_shafts": true, "clerk_lead_min": 120, "clerk_tail_min": 15, "clerk_leave_gap_min": 60},
 	"lifts": {
 		"step_seconds": 5, "floor_s": 2.5, "express_floor_s": 0.8, "door_s": 4, "board_s": 1,
-		"car_capacity": 13, "default_depart_wait_s": 10, "peak_depart_wait_s": 20, "stop_prob": 0.5,
+		"car_capacity": 13, "default_depart_wait_s": 10, "peak_depart_wait_s": 20, "stop_prob": 0.5, "wait_stop_frac": 0.22,
 		"max_lift_legs": 3, "transfer_bias_min": 14.4, "route_alternatives": 2, "lift_giveup_minutes": 864,
 		"stress": {"lift_wait_rate": 0.0693, "ride_rate": 0.0104, "car_comfort": 0.75, "ride_crowd_mult": 1.0},
 		"overlay": {"bin_minutes": 15, "bins": 12, "wait_s": [864, 1728, 3456], "queue_draw_max": 12},

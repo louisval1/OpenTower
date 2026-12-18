@@ -43,6 +43,10 @@ var car_capacity: int = 0
 var default_depart_wait_s: int = 0
 var peak_depart_wait_s: int = 0
 var stop_prob: float = 0.0
+## Planning only (wait estimate): fraction of the intermediate stops a car really makes per one-way trip. 1.0 = every
+## served floor (legacy RT formula); shipping data uses a measured fraction (see design/quick-specs/m3-lifts.md FL1).
+## Optional key `wait_stop_frac`, default 1.0.
+var wait_stop_frac: float = 1.0
 var max_lift_legs: int = 0
 var transfer_bias_min: float = 0.0  ## Planner tie-break minutes per lift leg beyond the first (FP1).
 var route_alternatives: int = 0
@@ -128,6 +132,7 @@ static func from_dict(d: Dictionary) -> LiftConfig:
 	c.default_depart_wait_s = int(d.get("default_depart_wait_s", 0))
 	c.peak_depart_wait_s = int(d.get("peak_depart_wait_s", 0))
 	c.stop_prob = float(d.get("stop_prob", 0.0))
+	c.wait_stop_frac = clampf(float(d.get("wait_stop_frac", 1.0)), 0.0, 1.0)
 	c.max_lift_legs = int(d.get("max_lift_legs", 0))
 	c.transfer_bias_min = float(d.get("transfer_bias_min", 0.0))
 	c.route_alternatives = int(d.get("route_alternatives", 0))
@@ -226,7 +231,7 @@ func door_s() -> float:
 
 const _COPY_KEYS: Array[String] = ["loaded", "step_seconds", "floor_seconds", "express_floor_seconds",
 		"door_seconds", "board_seconds", "floor_steps", "door_steps", "board_per_step",
-		"alight_per_step", "board_milli", "alight_milli", "car_capacity", "default_depart_wait_s", "peak_depart_wait_s", "stop_prob",
+		"alight_per_step", "board_milli", "alight_milli", "car_capacity", "default_depart_wait_s", "peak_depart_wait_s", "stop_prob", "wait_stop_frac",
 		"max_lift_legs", "route_alternatives", "lift_giveup_minutes", "lift_wait_rate", "ride_rate",
 		"car_comfort", "ride_crowd_mult", "bin_minutes", "bins", "queue_draw_max"]
 
@@ -243,7 +248,7 @@ func to_dict() -> Dictionary:
 	return {"step_seconds": step_seconds, "floor_s": floor_seconds, "express_floor_s": express_floor_seconds,
 			"door_s": door_seconds, "board_s": board_seconds, "car_capacity": car_capacity,
 			"default_depart_wait_s": default_depart_wait_s, "peak_depart_wait_s": peak_depart_wait_s,
-			"stop_prob": stop_prob, "max_lift_legs": max_lift_legs, "route_alternatives": route_alternatives,
+			"stop_prob": stop_prob, "wait_stop_frac": wait_stop_frac, "max_lift_legs": max_lift_legs, "route_alternatives": route_alternatives,
 			"lift_giveup_minutes": lift_giveup_minutes,
 			"stress": {"lift_wait_rate": lift_wait_rate, "ride_rate": ride_rate, "car_comfort": car_comfort,
 					"ride_crowd_mult": ride_crowd_mult},

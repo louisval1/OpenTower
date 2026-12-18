@@ -119,7 +119,9 @@ func time_text() -> String:
 func to_dict() -> Dictionary:
 	# The deferred-step backlog (acc >= 1) is pacing only and is not saved; load_dict requires acc in [0, 1).
 	var d: Dictionary = {"minute": minute, "speed": speed, "acc": fposmod(_acc, 1.0) / float(ticks_per_minute)}
-	if ticks_done != 0 and ticks_done < ticks_per_minute:  # a finished minute is the same state as old
+	# A finished minute (ticks_done == ticks_per_minute) is saved too: time_minutes() reads it as minute + 1,
+	# so dropping it would move the smooth clock back a minute on load and revert people mid-trip.
+	if ticks_done != 0:
 		d["ticks_done"] = ticks_done
 	return d
 
@@ -134,6 +136,8 @@ func load_dict(d: Dictionary) -> bool:
 	var s: int = int(d["speed"])
 	var a: float = float(d["acc"])
 	if m < 0 or not config.speeds.has(s) or a < 0.0 or a >= 1.0:
+		return false
+	if d.has("ticks_done") and not _is_num(d["ticks_done"]):
 		return false
 	var td: int = int(d.get("ticks_done", 0))
 	if td < 0 or td > ticks_per_minute:

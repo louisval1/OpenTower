@@ -126,7 +126,10 @@ func test_frame_budget_does_not_change_results() -> void:
 	assert_int(b.clock.minute).is_equal(a.clock.minute)
 	var da: Dictionary = a.to_dict()
 	var db: Dictionary = b.to_dict()
-	assert_bool(SimClock.new(b.config).load_dict(db["clock"])).is_true()  # backlog must stay loadable
+	var fresh := SimClock.new(b.config)
+	fresh.ticks_per_minute = b.clock.ticks_per_minute  # Simulation sets this before a load; ticks_done is range-checked against it
+	assert_bool(fresh.load_dict(db["clock"])).is_true()  # backlog must stay loadable
+	assert_int(fresh.ticks_done).is_equal(b.clock.ticks_done)
 	da.erase("clock")
 	db.erase("clock")
 	assert_str(JSON.stringify(da, "", true)).is_equal(JSON.stringify(db, "", true))
