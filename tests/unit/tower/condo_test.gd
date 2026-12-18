@@ -63,9 +63,9 @@ func test_condo_locked_until_tier_three() -> void:
 	assert_int(m.check_place("condo", Vector2i(CONDO_X, 1))).is_equal(TowerModel.Result.OK)
 
 
-func test_landmark_population_gate_is_1900() -> void:
+func test_landmark_population_gate_is_1800() -> void:
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/data/prestige_tiers.json")) as Dictionary
-	assert_int(int(d.get("landmark_population", 0))).is_equal(1900)
+	assert_int(int(d.get("landmark_population", 0))).is_equal(1800)
 	assert_array(PrestigeConfig.load_from_file().validate()).is_empty()
 
 

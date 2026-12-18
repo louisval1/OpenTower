@@ -140,12 +140,12 @@ func test_tier_progress_rows() -> void:
 func test_requirement_row_band_edges() -> void:
 	var p: PrestigeConfig = PrestigeConfig.load_from_file()
 	var r: PrestigeConfig.Row = p.row_for(4)
-	var rows: Array[Dictionary] = p.requirement_rows(r, 4000.0, 0.61, 62.5, 0.66, {})
+	var rows: Array[Dictionary] = p.requirement_rows(r, 4000.0, 0.61, 125.0, 0.66, {})
 	var by: Dictionary = {}
 	for x: Dictionary in rows:
 		by[x["id"]] = x
 	assert_str(by["size"]["status"]).is_equal("green")
 	assert_str(by["content"]["status"]).is_equal("amber")
-	assert_str(by["wait"]["status"]).is_equal("amber")  # 62.5 = 50 * 1.25, edge inclusive
+	assert_str(by["wait"]["status"]).is_equal("amber")  # 125 = 100 * 1.25, edge inclusive
 	assert_str(by["mix"]["status"]).is_equal("red")
-	assert_str(p.requirement_rows(r, 4000.0, 0.7, 62.6, 0.6, {})[2]["status"]).is_equal("red")
+	assert_str(p.requirement_rows(r, 4000.0, 0.7, 125.1, 0.6, {})[2]["status"]).is_equal("red")

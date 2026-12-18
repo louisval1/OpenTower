@@ -83,20 +83,19 @@ resident, guest, visitor) exceeds the stated share of population.
 
 | Tier | Size (population) | Standing | Build |
 |---|---|---|---|
-| II | 250 | Content >= 50 % | — |
-| III | 1,200 | Content >= 60 %, Wait <= 60 s | Security Post |
-| IV | 4,000 | Content >= 70 %, Wait <= 50 s, Mix: no role above 60 % | Penthouse with a good Critic visit, Clinic, Recycling Plant |
-| V | 8,500 | Content >= 75 %, Wait <= 45 s, Mix: no role above 50 % | Transit Hub, at least 1 Sky Lobby |
+| II | 60 | Content >= 50 % | — |
+| III | 250 | Content >= 60 %, Wait <= 60 s | Security Post |
+| IV | 800 | Content >= 70 %, Wait <= 100 s, Mix: no role above 60 % | Penthouse with a good Critic visit, Clinic, Recycling Plant |
+| V | 1,700 | Content >= 75 %, Wait <= 90 s, Mix: no role above 50 % | Transit Hub, at least 1 Sky Lobby |
 
-**Landmark (Sky Garden).** Requires tier V held, plus: population >= 9,500 (lowered from 11,000 on 2026-12-17 when the Condo was added; tier V stays 8,500) and Content >= 80 %
+*Decided 2026-12-18 (Tsuda, real-time pace; p-003): Wait gates IV 50 s to 100 s and V 45 s to 90 s (the gate measures whole-trip time on a tall tower); Landmark 1,900 to 1,800. Sizes are the real-time density set (earlier 250 / 1,200 / 4,000 / 8,500 / 9,500, which had been lowered from 11,000 on 2026-12-17 with the Condo). Pacing bands in quarters (a quarter is 2 sim days): II Q2-4, III Q6-10, IV Q13-20, V Q18-28, Landmark Q23-34; see core-loops 4.4.*
+
+**Landmark (Sky Garden).** Requires tier V held, plus: population >= 1,800 and Content >= 80 %
 for 4 consecutive quarters; at least 3 Sky Lobbies; and a Sky Garden built on **floor 50 or
 higher** with an Express Lift stop on its floor. It need not be the top floor and the tower
 need not be 100 floors tall (the lot still allows 100). All numbers are tunable in data, not code.
 
-**Lifts at Landmark size.** With Condos a residential floor holds about 80 people, 3.4x today's mixed
-floor, so a 9,500-person tower needs about 12 standard shafts (up from 8; the 30-floor shaft limit is
-kept) and more Sky Lobbies than the minimum of 3 to hold Wait <= 45 s. Lift capacity has to keep up
-with density (core-loops 4.4).
+**Lifts at Landmark size.** *History (pre-real-time density):* with Condos a residential floor held about 80 people, so a 9,500-person tower needed about 12 standard shafts and more Sky Lobbies than the minimum of 3 to hold Wait <= 45 s. At the real-time density (Landmark 1,800, Wait <= 90 s) the shaft count is to be re-derived; lift capacity still has to keep up with density (core-loops 4.4).
 
 ## 6. People, schedules and stress — draft
 
