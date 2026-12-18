@@ -106,6 +106,9 @@ func test_continuous_and_deterministic() -> void:
 func test_zones_loaded_from_json() -> void:
 	var rv := RoomVariants.load_from_file("res://assets/data/room_variants.json")
 	assert_int(rv.zone_pack("apartment", 0).size()).is_equal(3)
-	assert_float(rv.bed_anchor("apartment", 0)).is_equal(100.0)
-	assert_int(rv.zone_couch("apartment", 2).size()).is_equal(3)
+	assert_float(rv.bed_anchor("apartment", 2)).is_equal(307.0)
+	assert_int(rv.zone_couch("apartment", 2).size()).is_equal(1)
+	for id: String in ["apartment", "condo"]:
+		for v in rv.count(id):
+			assert_int(rv.zone_pack(id, v).size()).is_equal(3)  # bed, kitchen and shower all present
 	assert_int(rv.zone_pack("office", 0).size()).is_equal(0)
