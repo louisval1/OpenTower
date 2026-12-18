@@ -20,6 +20,9 @@ var _seat_dirs: Dictionary = {}  ## def id -> Array (per variant) of PackedInt32
 var _seat_kinds: Dictionary = {}  ## def id -> Array (per variant) of PackedStringArray furniture kind per chair, parallel to _seats
 var _staff: Dictionary = {}  ## def id -> Array (per variant) of PackedFloat32Array clerk spot x in px from the room left
 var _staff_dirs: Dictionary = {}  ## def id -> Array (per variant) of PackedInt32Array, 1 = clerk faces right, -1 = left
+var _stand: Dictionary = {}  ## def id -> Array (per variant) of PackedFloat32Array standing-work spot x in px (rooms without chairs)
+var stand_segment_min := 40.0  ## game minutes an occupant stays on one stand spot
+var stand_travel_frac := 0.2  ## fraction of a segment spent walking to the next spot
 var _browse: Dictionary = {}  ## def id -> Array (per variant) of PackedFloat32Array customer browse spot x in px from the room left
 var _seat_lift: Dictionary = {}  ## furniture kind -> px a seated figure is drawn above floor depth
 var _beds: Dictionary = {}  ## def id -> PackedFloat32Array (per variant) bed centre x in px from the room left; < 0 = no floor bed
@@ -103,6 +106,10 @@ static func from_dict(d: Dictionary) -> RoomVariants:
 		rv._seat_kinds[str(id)] = kinds_per_variant
 	rv._staff = _float_lists(d.get("staff_anchors", {}) as Dictionary)
 	rv._browse = _float_lists(d.get("browse_spots", {}) as Dictionary)
+	rv._stand = _float_lists(d.get("stand_spots", {}) as Dictionary)
+	var sl: Dictionary = d.get("stand_life", {}) as Dictionary
+	rv.stand_segment_min = maxf(float(sl.get("segment_min", rv.stand_segment_min)), 1.0)
+	rv.stand_travel_frac = clampf(float(sl.get("travel_frac", rv.stand_travel_frac)), 0.01, 0.9)
 	var stf: Dictionary = d.get("staff_facing", {}) as Dictionary
 	for id: Variant in stf:
 		var sd_per_variant: Array = []
@@ -263,6 +270,39 @@ func staff_facings(def_id: String, variant: int) -> PackedInt32Array:
 ## Customer browse spots (px from the room left) of a variant; empty when none are listed.
 func browse_spots(def_id: String, variant: int) -> PackedFloat32Array:
 	return _variant_floats(_browse, def_id, variant)
+
+
+## Standing-work spots (px from the room left) of a chairless room variant (clinic, security, plant, recycling,
+## cinema lobby); occupants stand at one and stroll to another. Empty when none are listed.
+func stand_spots(def_id: String, variant: int) -> PackedFloat32Array:
+	return _variant_floats(_stand, def_id, variant)
+
+
+## Pure stand-and-stroll plan of occupant `uid` at game minute `minutes` over `spots` (px from the room left).
+## Each segment (segment_min) the occupant is at one spot chosen by hash; the first travel_frac of the segment is a walk
+## from the previous spot. Returns {x: px from room left, moving: bool, faces_left: bool}.
+static func stand_plan(uid: int, minutes: float, spots: PackedFloat32Array, segment_min: float, travel_frac: float) -> Dictionary:
+	var n := spots.size()
+	if n == 0:
+		return {"x": 0.0, "moving": false, "faces_left": false}
+	var t := minutes / segment_min + _stand_hash(uid, 0, 7) * 8.0
+	var k := floori(t)
+	var f := t - float(k)
+	var cur := floori(_stand_hash(uid, k, 1) * float(n)) % n
+	var prev := floori(_stand_hash(uid, k - 1, 1) * float(n)) % n
+	if n > 1 and prev != cur and f < travel_frac:
+		var a := spots[prev]
+		var b := spots[cur]
+		return {"x": lerpf(a, b, f / travel_frac), "moving": true, "faces_left": b < a}
+	return {"x": spots[cur], "moving": false, "faces_left": _stand_hash(uid, k, 2) < 0.5}
+
+
+static func _stand_hash(uid: int, k: int, salt: int) -> float:
+	var h := (absi(uid) * 2654435761 + (k & 0xFFFFFFFF) * 2246822519 + salt * 3266489917) & 0xFFFFFFFF
+	h = ((h ^ (h >> 15)) * 2246822519) & 0xFFFFFFFF
+	h = ((h ^ (h >> 13)) * 3266489917) & 0xFFFFFFFF
+	h = h ^ (h >> 16)
+	return float(h & 0xFFFFFF) / 16777216.0
 
 
 static func _variant_floats(table: Dictionary, def_id: String, variant: int) -> PackedFloat32Array:
