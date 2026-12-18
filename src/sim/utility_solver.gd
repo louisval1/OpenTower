@@ -110,11 +110,14 @@ static func solve_utility(utility: String, block: Dictionary, cfg: UtilityConfig
 	# is that plant's own feed, so each of its edges is capped at that plant's capacity instead of cap_branch. Runs of
 	# several plants may overlap; an edge keeps the largest capacity.
 	var trunk: Dictionary = {}
+	var trunk_by: Dictionary = {}  ## plant uid -> its own trunk edges (key -> that plant's capacity)
 	for p: Dictionary in plant_rows:
 		var tpid: int = LineNetwork.cell_id(p["cell"] as Vector2i)
 		if not bool(p.get("live", true)) or not nodes.has(tpid):
 			continue
 		var tcap: int = int(plant_cap[int(p["uid"])])
+		var own: Dictionary = {}
+		trunk_by[int(p["uid"])] = own
 		for step: int in [-1, 1]:
 			var walk: Array[int] = []
 			var cur: int = tpid
@@ -126,6 +129,7 @@ static func solve_utility(utility: String, block: Dictionary, cfg: UtilityConfig
 					last_riser = walk.size()
 			for i: int in last_riser:
 				trunk[walk[i]] = maxi(int(trunk.get(walk[i], 0)), tcap)
+				own[walk[i]] = tcap
 
 	# Rooms: entry cell, admission order.
 	var rooms: Array = []
@@ -138,8 +142,10 @@ static func solve_utility(utility: String, block: Dictionary, cfg: UtilityConfig
 		var conduit: bool = false
 		var entry: int = -1
 		var best: int = 1 << 40
+		var ids: Array[int] = []
 		for c: Vector2i in (r["cells"] as Array):
 			var id: int = LineNetwork.cell_id(c)
+			ids.append(id)
 			if nodes.has(id):
 				conduit = true
 			if dist.has(id):
@@ -147,7 +153,7 @@ static func solve_utility(utility: String, block: Dictionary, cfg: UtilityConfig
 				if dd < best or (dd == best and id < entry):
 					best = dd
 					entry = id
-		rooms.append({"uid": uid, "load": maxi(0, int(r.get("load", 0))), "entry": entry, "conduit": conduit,
+		rooms.append({"uid": uid, "load": maxi(0, int(r.get("load", 0))), "entry": entry, "ids": ids, "conduit": conduit,
 				"len": best if entry >= 0 else -1})
 	rooms.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["uid"]) < int(b["uid"]))
 	var order: Array = []
@@ -159,30 +165,68 @@ static func solve_utility(utility: String, block: Dictionary, cfg: UtilityConfig
 			return int(a["len"]) < int(b["len"])
 		return int(a["uid"]) < int(b["uid"]))
 
-	# Admission, shortest path first: every edge on the path and the plant need spare capacity.
+	# Admission, shortest path first. A room tries its nearest plant first (the multi-source tree above), then, only if that
+	# fails, every other live plant in ascending path length then plant uid (ADR-0001 overflow rule). Each other plant gets
+	# its own single-source BFS, built lazily and cached, so a world that never sheds pays nothing extra. A plant admits
+	# a room when it has spare capacity and every edge on its own path does (that plant's trunk caps, else branch/riser).
 	var flow: Dictionary = {}
 	var plant_flow: Dictionary = {}
 	var shed: Dictionary = {}
-	var path: Array[int] = []
+	var served: Dictionary = {}  ## uid -> {plant, entry, len, parent}
+	var live_uids: Array[int] = []
+	for p: Dictionary in plant_rows:
+		var lpid: int = LineNetwork.cell_id(p["cell"] as Vector2i)
+		if bool(p.get("live", true)) and nodes.has(lpid):
+			live_uids.append(int(p["uid"]))
+	var plant_cell: Dictionary = {}
+	for p: Dictionary in plant_rows:
+		plant_cell[int(p["uid"])] = LineNetwork.cell_id(p["cell"] as Vector2i)
+	var tree_cache: Dictionary = {}  ## plant uid -> {dist, parent}
 	for r: Dictionary in order:
 		var load: int = r["load"]
-		var plant: int = root[int(r["entry"])]
-		var ok: bool = int(plant_flow.get(plant, 0)) + load <= int(plant_cap[plant])
-		path.clear()
-		var id: int = int(r["entry"])
-		while ok and parent.has(id):
-			var pid: int = parent[id]
-			var key: int = _edge_key(id, pid)
-			if int(flow.get(key, 0)) + load > _edge_cap(key, cap_branch, cap_riser, trunk):
-				ok = false
-			path.append(key)
-			id = pid
-		if not ok:
-			shed[int(r["uid"])] = true
+		var near: int = root[int(r["entry"])]
+		var path: Variant = _try_path(int(r["entry"]), parent, near, load, flow, plant_flow, plant_cap,
+				trunk_by.get(near, {}), cap_branch, cap_riser)
+		if path != null:
+			_commit(path as Array, near, load, flow, plant_flow)
+			served[int(r["uid"])] = {"plant": near, "entry": int(r["entry"]), "len": int(r["len"]), "parent": parent}
 			continue
-		plant_flow[plant] = int(plant_flow.get(plant, 0)) + load
-		for key: int in path:
-			flow[key] = int(flow.get(key, 0)) + load
+		# Overflow: other plants that reach the room, nearest first.
+		var cands: Array = []
+		for puid: int in live_uids:
+			if puid == near:
+				continue
+			if not tree_cache.has(puid):
+				tree_cache[puid] = _bfs_from(int(plant_cell[puid]), nodes, branch, riser)
+			var tree: Dictionary = tree_cache[puid]
+			var td: Dictionary = tree["dist"]
+			var e: int = -1
+			var best_len: int = 1 << 40
+			for id: int in (r["ids"] as Array):
+				if td.has(id):
+					var dd: int = int(td[id])
+					if dd < best_len or (dd == best_len and id < e):
+						best_len = dd
+						e = id
+			if e >= 0:
+				cands.append({"plant": puid, "entry": e, "len": best_len})
+		cands.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			if int(a["len"]) != int(b["len"]):
+				return int(a["len"]) < int(b["len"])
+			return int(a["plant"]) < int(b["plant"]))
+		var placed: bool = false
+		for c: Dictionary in cands:
+			var cp_uid: int = c["plant"]
+			var cparent: Dictionary = (tree_cache[cp_uid] as Dictionary)["parent"]
+			var cpath: Variant = _try_path(int(c["entry"]), cparent, cp_uid, load, flow, plant_flow, plant_cap,
+					trunk_by.get(cp_uid, {}), cap_branch, cap_riser)
+			if cpath != null:
+				_commit(cpath as Array, cp_uid, load, flow, plant_flow)
+				served[int(r["uid"])] = {"plant": cp_uid, "entry": int(c["entry"]), "len": int(c["len"]), "parent": cparent}
+				placed = true
+				break
+		if not placed:
+			shed[int(r["uid"])] = true
 
 	# Strain (util >= strain_pct) per edge and plant, then per served room.
 	var strain_edge: Dictionary = {}
@@ -199,24 +243,29 @@ static func solve_utility(utility: String, block: Dictionary, cfg: UtilityConfig
 		var state: int = UNCONNECTED
 		var strained: bool = false
 		var plant: int = -1
+		var plen: int = int(r["len"])
 		if entry >= 0:
 			plant = root[entry]
 			if shed.has(uid):
 				state = SHED
 			else:
 				state = SERVED
+				var sv: Dictionary = served[uid]
+				plant = sv["plant"]
+				plen = sv["len"]
+				var sparent: Dictionary = sv["parent"]
 				var cp: int = int(plant_cap[plant])
 				strained = cp > 0 and float(plant_flow.get(plant, 0)) >= cfg.strain_pct * float(cp)
-				var id: int = entry
-				while not strained and parent.has(id):
-					var pid: int = parent[id]
+				var id: int = int(sv["entry"])
+				while not strained and sparent.has(id):
+					var pid: int = sparent[id]
 					strained = strain_edge.has(_edge_key(id, pid))
 					id = pid
 		if state == SHED:
 			shed_ids.append(uid)
 		elif state == UNCONNECTED:
 			unconnected_ids.append(uid)
-		rooms_out[uid] = {"state": state, "conduit": r["conduit"], "plant": plant, "path_len": r["len"],
+		rooms_out[uid] = {"state": state, "conduit": r["conduit"], "plant": plant, "path_len": plen,
 				"strained": strained}
 	for puid: Variant in plants_out:
 		(plants_out[puid] as Dictionary)["load"] = int(plant_flow.get(puid, 0))
@@ -233,6 +282,54 @@ static func solve_utility(utility: String, block: Dictionary, cfg: UtilityConfig
 				"cap": _edge_cap(int(key), cap_branch, cap_riser, trunk)}
 	var digest: String = "%s|shed:%s|none:%s;" % [utility, ",".join(_strs(shed_ids)), ",".join(_strs(unconnected_ids))]
 	return {"rooms": rooms_out, "plants": plants_out, "edges": edges_out, "digest": digest}
+
+
+## Single-source BFS from one plant cell: {dist, parent}. Equal-length parents keep the lowest cell id.
+static func _bfs_from(start: int, nodes: Dictionary, branch: Dictionary, riser: Dictionary) -> Dictionary:
+	var dist: Dictionary = {start: 0}
+	var parent: Dictionary = {}
+	var frontier: Array[int] = [start]
+	var depth: int = 0
+	while not frontier.is_empty():
+		var next: Array[int] = []
+		for id: int in frontier:
+			for d: int in _DIRS:
+				var nb: int = id + d
+				if not nodes.has(nb) or not _linked(id, nb, branch, riser):
+					continue
+				if not dist.has(nb):
+					dist[nb] = depth + 1
+					parent[nb] = id
+					next.append(nb)
+				elif int(dist[nb]) == depth + 1 and id < int(parent[nb]):
+					parent[nb] = id
+		frontier = next
+		depth += 1
+	return {"dist": dist, "parent": parent}
+
+
+## Edge keys from `entry` to the plant along `parent` when the plant and every edge have spare capacity for `load`;
+## null otherwise. `own_trunk` holds this plant's trunk edges (cap = its capacity).
+static func _try_path(entry: int, parent: Dictionary, plant: int, load: int, flow: Dictionary, plant_flow: Dictionary,
+		plant_cap: Dictionary, own_trunk: Dictionary, cap_branch: int, cap_riser: int) -> Variant:
+	if int(plant_flow.get(plant, 0)) + load > int(plant_cap[plant]):
+		return null
+	var path: Array[int] = []
+	var id: int = entry
+	while parent.has(id):
+		var pid: int = parent[id]
+		var key: int = _edge_key(id, pid)
+		if int(flow.get(key, 0)) + load > _edge_cap(key, cap_branch, cap_riser, own_trunk):
+			return null
+		path.append(key)
+		id = pid
+	return path
+
+
+static func _commit(path: Array, plant: int, load: int, flow: Dictionary, plant_flow: Dictionary) -> void:
+	plant_flow[plant] = int(plant_flow.get(plant, 0)) + load
+	for key: int in path:
+		flow[key] = int(flow.get(key, 0)) + load
 
 
 ## True when a branch edge (x neighbours, both branch) or riser edge (floor neighbours, both riser) joins a and b.
