@@ -247,7 +247,7 @@ func test_loader_staff_and_browse_accessors() -> void:
 	assert_array(rv.staff_anchors("boutique", 3)).is_equal(PackedFloat32Array([140.0]))
 	assert_array(rv.staff_facings("bistro", 4)).is_equal(PackedInt32Array([-1, 1]))
 	assert_array(rv.browse_spots("snack_bar", 5)).is_equal(PackedFloat32Array([55.0, 151.0, 252.0, 374.0, 565.0, 646.0, 727.0]))
-	assert_int(rv.staff_anchors("snack_bar", 0).size()).is_equal(0)
+	assert_array(rv.staff_anchors("snack_bar", 0)).is_equal(PackedFloat32Array([620.0]))  # old variants now have a clerk spot
 	assert_int(rv.staff_anchors("office", 0).size()).is_equal(0)
 	assert_int(rv.staff_facings("boutique", 99).size()).is_equal(0)
 	assert_int(rv.browse_spots("nope", 0).size()).is_equal(0)
