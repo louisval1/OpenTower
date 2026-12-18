@@ -1,6 +1,7 @@
 # AR-023: Glossy room variants wave 2 (stairs/escalator, third layouts, vacant twins, glow masks)
 
 - **Status:** requested (nothing delivered)
+- **Priority note:** AR-024 (office, apartment/condo and shop variants) takes priority over the batches of this request.
 - **Why:** `production/polish/audit-rooms.md` items 1, 2, 6 and 7. Stairs and escalators repeat on many floors with 1 variant; wide rooms have only 2 layouts, so the "never the same variant on adjacent floors" rule has no slack; apartment and condo have no vacant twin; empty floors and escalator treads have no night glow. Art bible section 7 targets 3 layouts per type. Same style rules as AR-005 and AR-013: glossy 3D, straight-on orthographic cutaway, black cut walls and slabs, palette family of the existing room, 6 px cut-wall edges. New layouts must differ in silhouette and furniture placement, not only tint.
 - **Wiring is not part of this request.** Data (`assets/data/room_variants.json`: variants, `seat_anchors`, `seat_facing`, `dirty_infix`) and code come after delivery. Every new sprite needs its glow mask or the schema test `tests/unit/tower/room_variants_schema_test.gd` fails. Deliver to `assets/sprites/glossy/rooms/` on branch `codex/glossy-rooms-wave2`.
 - **Batches (report after each, wait for go-ahead):** A (stairs and escalator), B (wide-room third layouts, pilot cinema first), C (vacant twins), D (glow masks).
