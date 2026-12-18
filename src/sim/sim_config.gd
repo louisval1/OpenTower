@@ -112,6 +112,8 @@ var plant_pop: float = 4000.0
 var recycling_cut_max: float = 0.5
 var shift_from: int = 480
 var shift_to: int = 1020
+var guard_day_from: int = 360  ## Security guards: day guard on from here (06:00), night guard on from guard_day_to (utilities 07 s6)
+var guard_day_to: int = 1080
 ## Activity code per facility def id for the people view rows (0 none, 1 work, 2 eat, 3 rest); optional "activity" section.
 var activity_codes: Dictionary = {}
 ## Default speed multiplier (optional "time.default_speed", 1 when absent).
@@ -304,6 +306,9 @@ static func from_dict(d: Dictionary) -> SimConfig:
 	var cl: Dictionary = _sec(d, "cleaning")
 	c.shift_from = int(cl.get("shift_from", c.shift_from))
 	c.shift_to = int(cl.get("shift_to", c.shift_to))
+	var gd: Dictionary = _sec(d, "guards")
+	c.guard_day_from = int(gd.get("day_from", c.guard_day_from))
+	c.guard_day_to = int(gd.get("day_to", c.guard_day_to))
 	var sch: Dictionary = _sec(d, "schedules")
 	c.rng_seed = int(sch.get("rng_seed", 0))
 	c.tenant_check_minute = int(sch.get("tenant_check_minute", 0))

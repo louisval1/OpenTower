@@ -193,6 +193,7 @@ var _fin_heading: Label
 var _fin_table: RichTextLabel
 var _fin_todate: Label
 var _fin_graph: FinanceGraph
+var _fin_staff: RichTextLabel  ## Staff ledger view under the table (view only, from Settlement.staff_split).
 var _fin_prev: Button
 var _fin_next: Button
 var _fin_index: int = -1  ## Selected closed-quarter index; -1 follows the latest.
@@ -2235,6 +2236,12 @@ func _build_finance_ui() -> void:
 	_fin_table.fit_content = true
 	_fin_table.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fcol.add_child(_fin_table)
+	_fin_staff = RichTextLabel.new()
+	_fin_staff.theme_type_variation = ThemeBuilder.HUD_PAPER_TEXT
+	_fin_staff.bbcode_enabled = true
+	_fin_staff.fit_content = true
+	_fin_staff.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fcol.add_child(_fin_staff)
 	_fin_graph = FinanceGraph.new()
 	fcol.add_child(_fin_graph)
 	_fin_todate = Label.new()
@@ -2279,6 +2286,15 @@ func _refresh_finance() -> void:
 					t += "[cell]  %s[/cell][cell]%s[/cell]" % [label, r["text"]]
 		t += "[/table]"
 	_fin_table.text = t
+	var st := "[table=2]"
+	for r: Dictionary in HudFormat.staff_rows(Settlement.staff_split(Settlement.staff_rows(_sim.model))):
+		var sl := tr(String(r["label"]))
+		match String(r["kind"]):
+			"total":
+				st += "[cell][b]%s[/b][/cell][cell][b]%s[/b][/cell]" % [sl, r["text"]]
+			_:
+				st += "[cell]    %s[/cell][cell]%s[/cell]" % [sl, r["text"]]
+	_fin_staff.text = st + "[/table]"
 	var nets: Array[int] = []
 	var labels := PackedStringArray()
 	for l: Ledger in all:

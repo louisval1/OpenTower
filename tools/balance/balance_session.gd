@@ -856,6 +856,11 @@ func sample_quarter(quarter: int, ledger: Ledger) -> Dictionary:
 	r["green_count"] = grades[FacilityState.Grade.GREEN]
 	r["grey_count"] = grades[FacilityState.Grade.GREY]
 	r["negative_funds"] = model.funds < 0
+	# 03-economy s8: recurring income = rent + sales + hotel + visitor + parking (no grants, no capsule cash).
+	r["recurring_income"] = ledger.income_total()
+	# Staff rooms' flat room upkeep (wages plus premises, not split by wage_share) by trade.
+	r["staff_clean"] = int(counts.get("cleaning_crew", 0)) * _room_upkeep("cleaning_crew")
+	r["staff_security"] = int(counts.get("security_post", 0)) * _room_upkeep("security_post")
 	_add_diagnosis(r)
 	r["floors"] = working_floor
 	r["shafts"] = shafts
@@ -888,6 +893,12 @@ func sample_quarter(quarter: int, ledger: Ledger) -> Dictionary:
 	_q_wait = {}
 	scan_red(_rebuildable)
 	return r
+
+## Flat per-quarter upkeep of one placed room of this def id (0 when the def has no sim block).
+func _room_upkeep(def_id: String) -> int:
+	var d: FacilityDef = model.catalog.get_def(def_id)
+	return FacilitySim.from_def(d).upkeep_per_quarter if d != null else 0
+
 
 var _rebuildable: Array[String] = []
 var _garden_retry_day: int = -1  ## Day counter value before which the garden site scan is not repeated.

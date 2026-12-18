@@ -11,6 +11,8 @@ const FIXED_COLUMNS: Array[String] = [
 	"build_met", "lift_wait_max_s", "lift_wait_mean_s", "red_count", "amber_count", "green_count",
 	"grey_count", "negative_funds", "floors", "shafts", "cars",
 	"unmet", "fac_stress", "fac_service", "fac_score",
+	# 03-economy s8 ledger columns that are measurable today (the rest wait for later stages, see tools/balance docs).
+	"recurring_income", "staff_clean", "staff_security",
 ]
 const TAIL_COLUMNS: Array[String] = ["rebuilds", "idle_rich", "actions", "critic_floor", "critic_room_state", "critic_good", "dirty_count", "gate_wait_s",
 		"landmark_count", "landmark_achieved", "sky_lobby_count", "garden_ok"]

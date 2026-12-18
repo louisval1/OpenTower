@@ -446,6 +446,18 @@ static func finance_rows(ledger: Ledger) -> Array[Dictionary]:
 	return out
 
 
+## Staff ledger view rows from `Settlement.staff_split()`: the total, then one line per trade.
+## Trades with no facility yet (technical, service) are labelled, not hidden. Display only.
+static func staff_rows(split: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	out.append({"label": "Staff cost now, per quarter", "text": signed_money(-int(split.get("total", 0))), "kind": "total"})
+	var names: Dictionary = {"technical": "Technical (no office yet)", "cleaning": "Cleaning",
+			"security": "Security", "service": "Service (no desks yet)"}
+	for t: String in Settlement.STAFF_TRADES:
+		out.append({"label": names[t], "text": signed_money(-int(split.get(t, 0))), "kind": "row"})
+	return out
+
+
 ## Same rows as plain lines: "Rent  +$1,200"; headings alone.
 static func finance_lines(ledger: Ledger) -> PackedStringArray:
 	var out := PackedStringArray()
