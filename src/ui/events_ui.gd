@@ -24,6 +24,8 @@ var _user_collapsed: bool = true  ## Folded by default on every platform; OR-ed 
 var _layout_collapsed: bool = false
 var _last_rect: Rect2 = Rect2(8.0, 68.0, DOCK_W, 190.0)
 var _icon_side: float = MIN_TOUCH
+var _open_rect: Rect2 = Rect2()  ## Overlay rect for a blocker-forced icon (empty: none).
+var _overlay_open: bool = false  ## Dock shown at _open_rect over the blockers after an icon tap.
 var _last_total: int = 0
 var _unseen: bool = false  ## A problem arrived while folded: badge shows "!N" until the dock is opened
 var _pulse: Tween
@@ -119,11 +121,14 @@ func _build_dock() -> void:
 
 ## Places the dock at `rect` (from LayoutMetrics.attention_rect) or, when `collapsed` (layout too tight) or the
 ## player has folded it, shows the icon at the rect's corner.
-func set_dock_rect(rect: Rect2, collapsed: bool) -> void:
+func set_dock_rect(rect: Rect2, collapsed: bool, open_rect: Rect2 = Rect2()) -> void:
 	if _dock == null:
 		return
 	_last_rect = rect
 	_layout_collapsed = collapsed
+	_open_rect = open_rect
+	if not collapsed:
+		_overlay_open = false
 	_apply_state()
 
 
@@ -138,7 +143,9 @@ func set_user_collapsed(on: bool) -> void:
 	if on == _user_collapsed:
 		return
 	_user_collapsed = on
-	if not on:
+	if on:
+		_overlay_open = false
+	else:
 		_unseen = false
 	_apply_state()
 	dock_collapsed_changed.emit(on)
@@ -151,7 +158,7 @@ func is_user_collapsed() -> bool:
 
 ## True when only the icon shows (player fold or layout-forced).
 func is_dock_folded() -> bool:
-	return _user_collapsed or _layout_collapsed
+	return (_user_collapsed or _layout_collapsed) and not _overlay_open
 
 
 ## Fold-only hook for build mode: folds if open and never re-expands.
@@ -173,7 +180,7 @@ func _apply_state() -> void:
 	var folded: bool = is_dock_folded()
 	_dock.visible = not folded
 	_icon.visible = folded
-	var rect: Rect2 = _last_rect
+	var rect: Rect2 = _open_rect if _overlay_open else _last_rect
 	var target: Control = _dock
 	if folded:
 		target = _icon
@@ -189,7 +196,13 @@ func _apply_state() -> void:
 
 
 func _on_icon_pressed() -> void:
-	if _layout_collapsed:  # no room to unfold: the icon keeps its old job of opening the log
+	if _layout_collapsed and _open_rect.size.x >= LayoutMetrics.ATTENTION_MIN_W and _open_rect.size.y > 0.0:
+		_overlay_open = true  # a blocker (not the screen) forced the fold: open over it, folding returns the icon
+		_user_collapsed = false
+		_unseen = false
+		_apply_state()
+		dock_collapsed_changed.emit(false)
+	elif _layout_collapsed:  # no room even as an overlay: the icon keeps its old job of opening the log
 		toggle_log()
 	else:
 		set_user_collapsed(false)

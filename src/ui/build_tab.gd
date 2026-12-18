@@ -12,6 +12,7 @@ var label: String = ""
 var digit: int = 0
 var lock_reason: String = ""  ## "" when unlocked, else "Tier II".
 var tab_icon: Texture2D
+var min_height: float = 0.0  ## Touch minimum (virtual px) from LayoutMetrics.min_touch_size; 0 on desktop.
 var compact: bool = false  ## Label shown only on the selected tab.
 ## Reduce motion: no scale dip, no glow fade, no underline slide (state colours only).
 var reduce_motion: bool = false
@@ -127,7 +128,7 @@ func _refit() -> void:
 		w += 14.0 + f.get_string_size(lock_reason, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 	elif digit > 0:
 		w += 18.0
-	custom_minimum_size = Vector2(maxf(w + 8.0, MIN_TAB_W), TAB_H)
+	custom_minimum_size = Vector2(maxf(w + 8.0, MIN_TAB_W), maxf(TAB_H, min_height))
 
 
 func _draw() -> void:
