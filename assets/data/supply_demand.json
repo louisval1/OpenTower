@@ -1,0 +1,40 @@
+{
+	"_doc": "Utilities Stage B tunables. Schema and meaning: design/quick-specs/utilities-b-supply-demand.md. Keys starting with _ are comments. Defaults are unbalanced (no bot data) except where the spec notes a worked example.",
+	"enabled": true,
+	"productivity_enabled": true,
+	"_enabled_doc": "enabled=false: no counters, no effects, no report (sim identical to pre-B). productivity_enabled=false: stress and evaluation effects still run, office rent_mult stays 1.0 (flip for key decision 4).",
+	"fill_alpha": 0.5,
+	"need_grace_days": 3,
+	"ramp_days": 4,
+	"watch_fill": 0.9,
+	"stress_per_U": 30.0,
+	"svc_pen_per_U": 40.0,
+	"prod_loss_max": 0.15,
+	"rent_mult_floor": 0.85,
+	"shortage_stress_cap": 25.0,
+	"report_rows_max": 8,
+	"severity": {
+		"ok_min": 0.9,
+		"short_below": 0.6,
+		"critical_below": 0.3,
+		"_doc": "fill_s >= ok_min: 0 OK. Below ok_min and >= short_below: 1 Watch, 2 Short after need_grace_days. < short_below: 2. < critical_below: 3."
+	},
+	"weights": {
+		"office": {"meals": 0.6, "lift": 0.2},
+		"apartment": {"lift": 0.2},
+		"condo": {"lift": 0.2},
+		"hotel": {"clean": 0.25, "lift": 0.15},
+		"_doc": "Per consumer kind (hotel = hotel_single, hotel_double, hotel_penthouse, penthouse_critic). Sum of present weights must be <= 1. Largest single weight must stay <= 0.6 (spec acceptance 7). Needs not listed contribute 0. Meals for hotel and apartment are absent: the sim has no hotel or resident lunch."
+	},
+	"lift_wait_ok_minutes": 3.0,
+	"_lift_doc": "A lift-using phase counts as served when it did not fail and ev.lift_wait <= this. UNVERIFIED against lift_giveup_minutes in lift_config.gd; gameplay-programmer to confirm.",
+	"clean_ok_minutes": 480,
+	"_clean_doc": "A checked-out hotel room counts as served when it is CLEAN again within this many minutes of turning DIRTY (Simulation.dirty_age). 480 = one shift; tune after sim.",
+	"lift_in_effects": false,
+	"_lift_effects_doc": "false (assumed by the stage B builder, avoids double counting lift_wait_rate): lift fill shows in the Shortage Report and sorts by its weight, but is excluded from U and so from stress, evaluation and rent effects. Flip to true after the balance comparison.",
+	"min_demand_per_day": 1,
+	"exclude_event_blocked": true,
+	"_exclude_doc": "Demand that an active events.json event blocks (lift outage, infested room being exterminated, rush order) is not counted, so events do not feed U.",
+	"count_out_of_reach_in_effects": false,
+	"_reach_doc": "Lunches skipped because no snack bar is within lunch_trip_max_minutes show in the report but stay out of U (keeps D2a: height is not a fault)."
+}
