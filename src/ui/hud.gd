@@ -1038,6 +1038,7 @@ func _refresh_numbers() -> void:
 		return
 	_funds_label.text = HudFormat.money(_model.funds)
 	_pop_label.text = "%d" % _model.population()
+	_refit_if_stats_changed()
 	if _sim == null:
 		_tier_label.text = _tier_text(_model.tier)
 	_undo_button.disabled = not _model.can_undo()
@@ -1310,6 +1311,7 @@ func _refresh_sim() -> void:
 	_pop_label.text = "%d" % _sim.population()
 	var prog: Dictionary = _sim.tier_progress()
 	_tier_label.text = _tier_text(_sim.tier())
+	_refit_if_stats_changed()
 	_tier_label.tooltip_text = tr(HudFormat.tier_tooltip(prog))
 	_tier_label.mouse_filter = Control.MOUSE_FILTER_STOP
 	_tier_bar.value = HudFormat.tier_meter_fraction(prog)
@@ -1867,6 +1869,33 @@ func set_finance_report(on: bool) -> void:
 func _fit_top_bar() -> void:
 	_fit_top_bar_zones()
 	_center_speed_cluster()
+	# Midline padding is a nicety: never let it push the row past the viewport.
+	if _pad_l != null and _top_row != null and is_inside_tree() and _top_row.get_combined_minimum_size().x > get_viewport().get_visible_rect().size.x - TOP_BAR_PAD:
+		_pad_l.visible = false
+		_pad_r.visible = false
+
+
+## Funds, population or tier text widened or narrowed the stat plates: re-run the top bar fit (deferred, once per
+## frame) so a growing late-game funds value collapses low-priority items instead of pushing the plates off screen.
+func _refit_if_stats_changed() -> void:
+	if _funds_label == null or _pop_label == null or _tier_label == null:
+		return
+	var sig := "%s|%s|%s" % [_funds_label.text, _pop_label.text, _tier_label.text]
+	if sig == _stats_sig:
+		return
+	_stats_sig = sig
+	if is_inside_tree() and not _refit_queued:
+		_refit_queued = true
+		_refit_top_bar_now.call_deferred()
+
+
+func _refit_top_bar_now() -> void:
+	_refit_queued = false
+	_fit_top_bar()
+
+
+var _stats_sig: String = ""
+var _refit_queued: bool = false
 
 
 func _fit_top_bar_zones() -> void:
