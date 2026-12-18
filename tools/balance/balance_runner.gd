@@ -165,7 +165,9 @@ func _on_quarter(quarter: int, ledger: Ledger, s: BalanceSession) -> void:
 	if _neg_streak >= int(cfg["bankrupt_negative_quarters"]):
 		_stop = "bankrupt"
 	elif tier >= int(cfg["tier_cap"]):
-		_stop = "tier_cap"
+		# Past the cap the run goes on until the Landmark stands (or --quarters / --wall / bankruptcy ends it).
+		if s.sim.tier_state.landmark_achieved:
+			_stop = "landmark"
 	else:
 		var b: Dictionary = bands.band(tier + 1)
 		if not b.is_empty() and BalanceMetrics.report_quarter(quarter) >= int(b["stuck_q"]):
@@ -275,6 +277,7 @@ func _finish_summary(summary: Dictionary, s: BalanceSession, strategy: BalanceSt
 	summary["final_tier"] = s.sim.tier()
 	summary["express_top"] = s.express_top
 	summary["sky_note"] = s.sky_note
+	summary["landmark"] = s.landmark_state()
 	summary["missing_build_ids"] = s.missing_ids
 	var unmet: Array[String] = []
 	for r: Dictionary in (s.sim.tier_progress()["rows"] as Array):

@@ -12,7 +12,8 @@ const FIXED_COLUMNS: Array[String] = [
 	"grey_count", "negative_funds", "floors", "shafts", "cars",
 	"unmet", "fac_stress", "fac_service", "fac_score",
 ]
-const TAIL_COLUMNS: Array[String] = ["rebuilds", "idle_rich", "actions", "critic_floor", "critic_room_state", "critic_good", "dirty_count", "gate_wait_s"]
+const TAIL_COLUMNS: Array[String] = ["rebuilds", "idle_rich", "actions", "critic_floor", "critic_room_state", "critic_good", "dirty_count", "gate_wait_s",
+		"landmark_count", "landmark_achieved", "sky_lobby_count", "garden_ok"]
 
 
 ## Report quarter for a `quarter_settled` argument: the value itself (0-indexed, tier-3 test convention).

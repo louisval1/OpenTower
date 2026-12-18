@@ -26,6 +26,8 @@ var lift_hold: bool = false  ## Lift growth is wanted but unaffordable: room pur
 var lift_pressure: bool = false  ## A red facility sits on a floor with a long wait: force lift growth.
 
 var stacks: Dictionary = {}  ## stack index k >= 1 -> {base, top, xs: Array[int]}: local lifts above a sky lobby (floor 30 k).
+const GARDEN_RETRY_DAYS: int = 10
+const GARDEN_REPLACEABLE: Array[String] = ["office", "condo", "hotel_double", "hotel_single", "snack_bar", "apartment"]
 var express_top: int = -1  ## Top floor of the express lift column, -1 = none.
 var sky_note: String = ""  ## Why a sky/express step the sim refused (first occurrence), "" when none.
 var missing_ids: Dictionary = {}  ## build ids named by a tier row but absent from the catalog.
@@ -149,6 +151,7 @@ func _afford(cost: int) -> bool:
 
 ## Called at the start of every daily decision.
 func begin_day() -> void:
+	_day_n += 1
 	actions_today = 0
 	_last_peak = _day_peak
 	_day_peak = {}
@@ -874,6 +877,11 @@ func sample_quarter(quarter: int, ledger: Ledger) -> Dictionary:
 	r["critic_good"] = sim.events.critic_good
 	r["dirty_count"] = sim.dirty_count()
 	r["gate_wait_s"] = _gate_wait_s(h)
+	var lm: Dictionary = landmark_state()
+	r["landmark_count"] = lm["landmark_count"]
+	r["landmark_achieved"] = lm["landmark_achieved"]
+	r["sky_lobby_count"] = lm["sky_lobby_count"]
+	r["garden_ok"] = lm["garden_ok"]
 	rebuilds_q = 0
 	idle_rich_q = 0
 	actions_q = 0
@@ -882,6 +890,84 @@ func sample_quarter(quarter: int, ledger: Ledger) -> Dictionary:
 	return r
 
 var _rebuildable: Array[String] = []
+var _garden_retry_day: int = -1  ## Day counter value before which the garden site scan is not repeated.
+var _day_n: int = 0
+
+
+## Landmark progress read from the sim (observation only, never written): hold count, achieved flag,
+## sky lobby runs and whether a reached Sky Garden stands at or above the garden floor minimum.
+func landmark_state() -> Dictionary:
+	return {
+		"landmark_count": sim.tier_state.landmark_count,
+		"landmark_achieved": sim.tier_state.landmark_achieved,
+		"sky_lobby_count": sim.sky_lobby_count(),
+		"garden_ok": sim.garden_ok(),
+	}
+
+
+## Builds the Sky Garden once: on a base floor >= the Landmark minimum, below the express top (so the express shaft
+## passes its base floor and the stop is switched on by the model), clear of lifts, stairs and sky lobby floors.
+## Rooms in the footprint (offices, condos, hotels, bars) are bulldozed. False when no site, unaffordable or refused;
+## the site scan then waits `GARDEN_RETRY_DAYS` days. Needs the express lift column (`express_top`).
+func place_garden() -> bool:
+	var def: FacilityDef = model.catalog.get_def("sky_garden")
+	if def == null or count("sky_garden") > 0 or express_top < 0:
+		return false
+	if model.check_place("sky_garden", Vector2i(0, 1)) == TowerModel.Result.LOCKED:
+		return false
+	if _day_n < _garden_retry_day or not _afford(def.cost + 2 * model.catalog.get_def("floor").cost):
+		return false
+	var min_f: int = int(sim.prestige.landmark_garden_min_floor)
+	var best: Vector2i = Vector2i(-1, -1)
+	var best_n: int = 1 << 30
+	var hi: int = mini(express_top - 1, working_floor - def.floors_tall + 1)
+	for f: int in range(min_f, hi + 1):
+		var blocked: bool = false
+		for ff: int in range(f, f + def.floors_tall):
+			if is_concourse(ff):
+				blocked = true
+		if blocked:
+			continue
+		for x: int in range(LOT - def.width, -1, -1):
+			var n: int = _garden_site_rooms(x, f, def)
+			if n >= 0 and n < best_n:
+				best_n = n
+				best = Vector2i(x, f)
+	if best.x < 0:
+		_garden_retry_day = _day_n + GARDEN_RETRY_DAYS
+		sky_note = sky_note if sky_note != "" else "sky_garden: no lift-free %d-wide site on floors %d..%d" % [def.width, min_f, hi + def.floors_tall - 1]
+		return false
+	var seen: Dictionary = {}
+	for ff2: int in range(best.y, best.y + def.floors_tall):
+		for x2: int in range(best.x, best.x + def.width):
+			var pl: TowerModel.Placement = model.placement_at(Vector2i(x2, ff2))
+			if pl != null and not seen.has(pl.uid):
+				seen[pl.uid] = true
+				model.bulldoze(pl.cell)
+	if not place("sky_garden", best):
+		_garden_retry_day = _day_n + GARDEN_RETRY_DAYS
+		sky_note = sky_note if sky_note != "" else "sky_garden at %d,%d refused: %s" % [best.x, best.y, TowerModel.result_text(model.check_place("sky_garden", best))]
+		return false
+	return true
+
+
+## Rooms a garden footprint at (x, f) would replace, -1 when it holds anything not replaceable (lifts, stairs,
+## service lift, security, crews, the critic suite, sky lobby cells) or lacks a floor slab.
+func _garden_site_rooms(x: int, f: int, def: FacilityDef) -> int:
+	var n: int = 0
+	var seen: Dictionary = {}
+	for ff: int in range(f, f + def.floors_tall):
+		for x2: int in range(x, x + def.width):
+			if model.structure_at(Vector2i(x2, ff)) != "floor":
+				return -1
+			var pl: TowerModel.Placement = model.placement_at(Vector2i(x2, ff))
+			if pl == null or seen.has(pl.uid):
+				continue
+			seen[pl.uid] = true
+			if not GARDEN_REPLACEABLE.has(pl.def_id) or pl.floors_tall != 1:
+				return -1
+			n += 1
+	return n
 
 
 ## Wait threshold (game s) the last tier check compared the measured peak wait against: the wait gate of the row
