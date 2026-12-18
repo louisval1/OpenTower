@@ -1141,7 +1141,7 @@ func _night_pose(hp: TowerModel.Placement, uid: int, clock_min: float, sidx: int
 		_sleep_out[0] = clampf(_sleep_out[0] - float(head) * rv.sleep_value("bed_side_px", SLEEP_SIDE_PX), origin + 24.0, origin + width - 24.0)
 		_sleep_out[1] = 0.0
 	elif mode == SleepMode.IN_BED:
-		_sleep_out[0] = clampf(_sleep_out[0], origin + SLEEP_CELL.x * 0.5, origin + width - SLEEP_CELL.x * 0.5)  ## the lying sprite stays inside its room
+		_sleep_out[0] = clampf(_sleep_out[0], origin + SLEEP_CELL.x * 0.3, origin + width - SLEEP_CELL.x * 0.3)  ## the lying sprite stays inside its room
 	return mode
 
 

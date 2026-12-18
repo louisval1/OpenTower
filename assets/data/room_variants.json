@@ -318,16 +318,16 @@
 	},
 	"sleep": {"bed_minute": 1380, "wake_minute": 390, "offset_minutes": 45, "bed_lift_px": 58, "bed_side_px": 70},
 	"bed_anchors": {
-		"apartment": [92, 773, 307, 349, 83, 677],
-		"condo": [391, 79, 266, 363],
+		"apartment": [92, 773, 307, 349, 93, 816],
+		"condo": [391, 79, 266, 477],
 		"hotel_single": [70, 138, 184],
 		"hotel_double": [297, 90, 165],
 		"hotel_penthouse": [90, 550],
 		"penthouse_critic": [55, 690, 310]
 	},
 	"bed_lift": {
-		"apartment": [58, 58, 58, 58, 58, 58],
-		"condo": [58, 58, 58, 126],
+		"apartment": [58, 58, 58, 58, 120, 131],
+		"condo": [58, 58, 58, 131],
 		"hotel_single": [58, 58, 58],
 		"hotel_double": [58, 58, 58],
 		"hotel_penthouse": [58, 58],
@@ -347,14 +347,14 @@
 			{"bed": 773, "bed_facing": 1, "couch": [440], "couch_facing": [1], "kitchen": 220, "shower": 46, "sink": 220},
 			{"bed": 307, "bed_facing": -1, "couch": [87], "couch_facing": [1], "kitchen": 595, "shower": 861, "sink": 595},
 			{"bed": 349, "bed_facing": -1, "couch": [819], "couch_facing": [1], "kitchen": 614, "shower": 50, "sink": 614},
-			{"bed": 83, "bed_facing": -1, "couch": [499], "couch_facing": [1], "kitchen": 334, "shower": 850, "sink": 334},
-			{"bed": 677, "bed_facing": 1, "couch": [225], "couch_facing": [1], "kitchen": 491, "shower": 858, "sink": 491}
+			{"bed": 93, "bed_facing": -1, "couch": [499], "couch_facing": [1], "kitchen": 334, "shower": 850, "sink": 334},
+			{"bed": 816, "bed_facing": 1, "couch": [225], "couch_facing": [1], "kitchen": 491, "shower": 858, "sink": 491}
 		],
 		"condo": [
 			{"bed": 391, "bed_facing": 1, "couch": [134], "couch_facing": [1], "kitchen": 239, "shower": 42, "sink": 239},
 			{"bed": 79, "bed_facing": -1, "couch": [203], "couch_facing": [1], "kitchen": 324, "shower": 463, "sink": 324},
 			{"bed": 266, "bed_facing": -1, "couch": [390], "couch_facing": [1], "kitchen": 119, "shower": 41, "sink": 119},
-			{"bed": 363, "bed_facing": 1, "couch": [108], "couch_facing": [1], "kitchen": 214, "shower": 467, "sink": 214}
+			{"bed": 477, "bed_facing": 1, "couch": [108], "couch_facing": [1], "kitchen": 214, "shower": 467, "sink": 214}
 		],
 		"hotel_single": [
 			{"bed": 70, "bed_facing": -1, "couch": [168], "couch_facing": [1], "kitchen": -1, "shower": 218, "sink": -1},

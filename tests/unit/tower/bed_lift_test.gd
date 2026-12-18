@@ -3,7 +3,8 @@ extends GdUnitTestSuite
 ## Story type: Logic (BLOCKING). Story: QA-PLAYTEST4 B1.
 
 const VARIANTS_PATH := "res://assets/data/room_variants.json"
-const LOFT_DECK_PX := 126.0  ## condo variant 3 art: mattress top above the floor line
+const LOFT_CONDO_PX := 131.0  ## condo variant 3 art: mattress top above the floor line
+const LOFT_APT_PX := {4: 120.0, 5: 131.0}  ## apartment loft variants (easel loft, track-light loft)
 const FLOOR_BED_PX := 58.0
 
 
@@ -20,8 +21,10 @@ func test_every_bed_anchor_has_a_lift() -> void:
 
 func test_loft_condo_lifts_to_deck_floor_beds_unchanged() -> void:
 	var rv := RoomVariants.load_from_file(VARIANTS_PATH)
-	assert_float(rv.bed_lift("condo", 3)).is_equal(LOFT_DECK_PX)
+	assert_float(rv.bed_lift("condo", 3)).is_equal(LOFT_CONDO_PX)
 	for v in 3:
 		assert_float(rv.bed_lift("condo", v)).is_equal(FLOOR_BED_PX)
+	for v: int in LOFT_APT_PX:
+		assert_float(rv.bed_lift("apartment", v)).is_equal(float(LOFT_APT_PX[v]))
 	assert_float(rv.bed_lift("apartment", 0)).is_equal(FLOOR_BED_PX)
 	assert_float(rv.bed_lift("nonexistent", 0)).is_equal(FLOOR_BED_PX)
