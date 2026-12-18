@@ -86,9 +86,15 @@ const DESKBACK_INTERVAL_FLIPS := 6
 ## static sit frame. Everything below is a pure function of (uid, game minutes, room px), so nothing is stored per person.
 const HOME_SUFFIX := "_home_sheet_96x128.png"  ## optional 12-cell sheet: 0-1 tea, 2-3 read, 4-7 sweep, 8-9 water plants, 10-11 stretch
 const HOME_KEY_OFFSET := ROLE_SHEET_TOTAL * 3  ## draw-group key offset of home sheets
+## AR-022 wave 2: optional 20-cell sheet, 2 cells per activity in HomeAct order COOK..LAPTOP (cell = HOME2_CELL_STEP * (act - COOK)).
+const HOME2_SUFFIX := "_home2_sheet_96x128.png"
+const HOME2_KEY_OFFSET := ROLE_SHEET_TOTAL * 4  ## draw-group key offset of home2 sheets
+const HOME2_CELL_STEP := 2
+const HOME_SEAT_CLEAR_PX := 48.0  ## self-seated activities (TV, laptop) keep this far from every seat anchor
 const HOME_RESIDENTIAL: PackedStringArray = ["apartment", "condo", "hotel_single", "hotel_double", "hotel_penthouse", "penthouse_critic"]
-enum HomeAct { REST_SIT, IDLE, TEA, READ, SWEEP, WATER_PLANTS, STRETCH, WANDER }
-enum HomeKind { OLD_SHEET, ANIM_SHEET, HOME_SHEET }  ## which sheet `frame` indexes
+enum HomeAct { REST_SIT, IDLE, TEA, READ, SWEEP, WATER_PLANTS, STRETCH, WANDER,
+		COOK, DISHES, PHONE, TV, YOGA, LAUNDRY, DUSTING, WINDOW_GAZE, GUITAR, LAPTOP }
+enum HomeKind { OLD_SHEET, ANIM_SHEET, HOME_SHEET, HOME2_SHEET }  ## which sheet `frame` indexes
 const HOME_CELL_TEA := 0
 const HOME_CELL_READ := 2
 const HOME_CELL_SWEEP := 4
@@ -134,6 +140,7 @@ var debug_force_sheet: int = -1
 var _anim_sheets: Dictionary = {}  ## sheet index -> anim Texture2D (or null when absent)
 var _deskback_sheets: Dictionary = {}  ## sheet index -> desk-back Texture2D (or null when absent)
 var _home_sheets: Dictionary = {}  ## sheet index -> home Texture2D (or null when absent)
+var _home2_sheets: Dictionary = {}  ## sheet index -> home2 Texture2D (or null when absent)
 var _home_out := PackedFloat64Array()  ## scratch for home_life
 var _cell_of := PackedInt32Array()  ## scratch: anim cell per row, -1 = old sheet
 var _rows := PackedFloat32Array()  ## reused row buffer for Simulation.people_view_rows
@@ -347,6 +354,21 @@ static func home_path_for(path: String) -> String:
 	return path.replace("_sheet_96x128.png", HOME_SUFFIX)
 
 
+## Home2 sheet path for an old sheet path (`..._sheet_96x128.png` -> `..._home2_sheet_96x128.png`).
+static func home2_path_for(path: String) -> String:
+	return path.replace("_sheet_96x128.png", HOME2_SUFFIX)
+
+
+## True for the facility ids whose household chores and hobbies (cook, dishes, laundry, dusting, guitar) are allowed.
+static func is_household_room(def_id: String) -> bool:
+	return def_id == "apartment" or def_id == "condo"
+
+
+## True for the wave-2 activities that need a kitchen or living space (apartment/condo only).
+static func home_act_needs_household(act: int) -> bool:
+	return act == HomeAct.COOK or act == HomeAct.DISHES or act == HomeAct.LAUNDRY or act == HomeAct.DUSTING or act == HomeAct.GUITAR
+
+
 ## True for the facility ids whose residents get the home-life schedule.
 static func is_home_room(def_id: String) -> bool:
 	return HOME_RESIDENTIAL.has(def_id)
@@ -377,9 +399,15 @@ static func home_segment_act(uid: int, k: int) -> int:
 
 
 ## Activity of segment k once seats are known: a REST_SIT in a room with no seat anchor is a standing IDLE instead.
-static func home_effective_act(uid: int, k: int, anchors: PackedFloat32Array) -> int:
+## A wave-2 activity without a home2 sheet, or in a room it does not suit, becomes a wave-1 activity (TEA..STRETCH).
+static func home_effective_act(uid: int, k: int, anchors: PackedFloat32Array, household: bool = true,
+		has_home2: bool = false) -> int:
 	var act := home_segment_act(uid, k)
-	return HomeAct.IDLE if act == HomeAct.REST_SIT and anchors.is_empty() else act
+	if act == HomeAct.REST_SIT and anchors.is_empty():
+		return HomeAct.IDLE
+	if act >= HomeAct.COOK and (not has_home2 or (home_act_needs_household(act) and not household)):
+		return HomeAct.TEA + mini(int(_home_hf(uid, k, 7) * 5.0), 4)
+	return act
 
 
 ## Index into `anchors` of the seat used by the REST_SIT segment k of a uid.
@@ -393,7 +421,17 @@ static func _home_spot(uid: int, k: int, lo: float, span: float, origin: float =
 		anchors: PackedFloat32Array = PackedFloat32Array()) -> float:
 	if not anchors.is_empty() and home_segment_act(uid, k) == HomeAct.REST_SIT:
 		return origin + anchors[home_seat_index(uid, k, anchors.size())]
-	return lo + _home_hf(uid, k, 3) * span
+	var x := lo + _home_hf(uid, k, 3) * span
+	var act := home_segment_act(uid, k)
+	if (act == HomeAct.TV or act == HomeAct.LAPTOP) and not anchors.is_empty():
+		# own cushion: never over a seat anchor. Push out of each anchor's clear zone, then re-clamp; two passes.
+		for _pass in 2:
+			for a in anchors:
+				var ax := origin + a
+				if absf(x - ax) < HOME_SEAT_CLEAR_PX:
+					x = ax - HOME_SEAT_CLEAR_PX if (ax - HOME_SEAT_CLEAR_PX >= lo and (x < ax or ax + HOME_SEAT_CLEAR_PX > lo + span)) else ax + HOME_SEAT_CLEAR_PX
+					x = clampf(x, lo, lo + span)
+	return x
 
 
 ## Spot where segment k ends: its activity spot, or for WANDER a second spot at least a quarter of the span away.
@@ -415,7 +453,8 @@ static func _home_end_spot(uid: int, k: int, lo: float, span: float, origin: flo
 ## the seated pose is drawn only at an anchor; with no anchors a REST_SIT segment is a standing idle instead.
 static func home_life(uid: int, game_minutes: float, origin_px: float, width_px: float, residential: bool,
 		has_home_sheet: bool, out: PackedFloat64Array, walk_px_per_min: float = HOME_WALK_PX_PER_MIN,
-		anchors: PackedFloat32Array = PackedFloat32Array(), facings: PackedInt32Array = PackedInt32Array()) -> void:
+		anchors: PackedFloat32Array = PackedFloat32Array(), facings: PackedInt32Array = PackedInt32Array(),
+		household: bool = true, has_home2: bool = false) -> void:
 	out.resize(4)
 	if not residential:
 		out[0] = origin_px + width_px * 0.5
@@ -433,7 +472,7 @@ static func home_life(uid: int, game_minutes: float, origin_px: float, width_px:
 	var t0 := home_segment_start(uid, k)
 	var u := game_minutes - t0
 	var seg_len := home_segment_start(uid, k + 1) - t0
-	var act := home_effective_act(uid, k, anchors)
+	var act := home_effective_act(uid, k, anchors, household, has_home2)
 	var a := _home_end_spot(uid, k - 1, lo, span, origin_px, anchors)
 	var b := _home_spot(uid, k, lo, span, origin_px, anchors)
 	var c := _home_end_spot(uid, k, lo, span, origin_px, anchors)
@@ -487,6 +526,10 @@ static func home_life(uid: int, game_minutes: float, origin_px: float, width_px:
 			else:
 				out[1] = HomeKind.ANIM_SHEET
 				out[2] = A_IDLE_FIRST + flip
+		HomeAct.COOK, HomeAct.DISHES, HomeAct.PHONE, HomeAct.TV, HomeAct.YOGA, HomeAct.LAUNDRY, HomeAct.DUSTING,\
+		HomeAct.WINDOW_GAZE, HomeAct.GUITAR, HomeAct.LAPTOP:
+			out[1] = HomeKind.HOME2_SHEET  # effective act is only ever here when has_home2
+			out[2] = (act - HomeAct.COOK) * HOME2_CELL_STEP + flip
 		_:
 			out[1] = HomeKind.ANIM_SHEET
 			out[2] = A_IDLE_FIRST + flip
@@ -495,9 +538,11 @@ static func home_life(uid: int, game_minutes: float, origin_px: float, width_px:
 ## Dictionary form of home_life: {x, cell_kind (HomeKind), frame, flip (bool)}. Convenient for tests; _draw uses home_life.
 static func home_pose(uid: int, game_minutes: float, origin_px: float, width_px: float, residential: bool,
 		has_home_sheet: bool = true, walk_px_per_min: float = HOME_WALK_PX_PER_MIN,
-		anchors: PackedFloat32Array = PackedFloat32Array(), facings: PackedInt32Array = PackedInt32Array()) -> Dictionary:
+		anchors: PackedFloat32Array = PackedFloat32Array(), facings: PackedInt32Array = PackedInt32Array(),
+		household: bool = true, has_home2: bool = false) -> Dictionary:
 	var out := PackedFloat64Array()
-	home_life(uid, game_minutes, origin_px, width_px, residential, has_home_sheet, out, walk_px_per_min, anchors, facings)
+	home_life(uid, game_minutes, origin_px, width_px, residential, has_home_sheet, out, walk_px_per_min, anchors, facings,
+			household, has_home2)
 	return {"x": out[0], "cell_kind": int(out[1]), "frame": int(out[2]), "flip": out[3] > 0.5}
 
 
@@ -581,6 +626,13 @@ func _deskback_sheet(index: int) -> Texture2D:
 	return _deskback_sheets[index] as Texture2D
 
 
+func _home2_sheet(index: int) -> Texture2D:
+	if not _home2_sheets.has(index):
+		var path := home2_path_for(sheet_path_for_index(index))
+		_home2_sheets[index] = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	return _home2_sheets[index] as Texture2D
+
+
 func _home_sheet(index: int) -> Texture2D:
 	if not _home_sheets.has(index):
 		var path := home_path_for(sheet_path_for_index(index))
@@ -657,21 +709,23 @@ func _draw() -> void:
 				# At home: a pure schedule pose. Same lane as seated people (drawn first, behind walkers).
 				var huid := int(_rows[ro + 5])
 				var hsheet := _home_sheet(sidx)
+				var h2sheet := _home2_sheet(sidx)
 				home_life(huid, clock_min, float(hp.cell.x * TowerGrid.CELL_W), float(hp.width * TowerGrid.CELL_W), true,
 						hsheet != null, _home_out, sim.config.walk_speed * float(TowerGrid.CELL_W),
-						sim.model.variants.seat_anchors(hp.def_id, hp.variant), sim.model.variants.seat_facings(hp.def_id, hp.variant))
+						sim.model.variants.seat_anchors(hp.def_id, hp.variant), sim.model.variants.seat_facings(hp.def_id, hp.variant),
+						is_household_room(hp.def_id), h2sheet != null)
 				_seat_x[i] = float(_home_out[0]) / float(TowerGrid.CELL_W)
 				_seat_left[i] = int(_home_out[3])
 				_lane_of[i] = lc
 				var hkind := int(_home_out[1])
 				_cell_of[i] = int(_home_out[2]) if hkind != HomeKind.OLD_SHEET else -1
-				_sheet_of[i] = sidx + (0 if hkind == HomeKind.OLD_SHEET else (ANIM_KEY_OFFSET if hkind == HomeKind.ANIM_SHEET else HOME_KEY_OFFSET))
+				_sheet_of[i] = sidx + (0 if hkind == HomeKind.OLD_SHEET else (ANIM_KEY_OFFSET if hkind == HomeKind.ANIM_SHEET else (HOME2_KEY_OFFSET if hkind == HomeKind.HOME2_SHEET else HOME_KEY_OFFSET)))
 				continue
 			var trv := _rows[ro] * float(TowerGrid.CELL_W) + _rows[ro + 1] * float(TowerGrid.FLOOR_H)
 			cell = anim_cell(int(_rows[ro + 4]) as Person.State, act, trv, clock_min, int(_rows[ro + 5]), _lane_of[i] >= lc)
 		_cell_of[i] = cell
 		_sheet_of[i] = sidx + (ANIM_KEY_OFFSET if cell >= 0 else 0)
-	group_order(_lane_of, _sheet_of, n, lc + 1, ROLE_SHEET_TOTAL * 4, _order, _lane_start)
+	group_order(_lane_of, _sheet_of, n, lc + 1, ROLE_SHEET_TOTAL * 5, _order, _lane_start)
 	var dots := use_dots(_screen_scale(), n)
 	_draw_calls = 0
 	for k in n:
@@ -697,10 +751,11 @@ func _draw() -> void:
 			continue
 		var cell := _cell_of[_order[k]]
 		var key := _sheet_of[_order[k]]
-		var home := key >= HOME_KEY_OFFSET
-		var deskback := not home and key >= DESKBACK_KEY_OFFSET
-		var sidx := key - (HOME_KEY_OFFSET if home else (DESKBACK_KEY_OFFSET if deskback else (ANIM_KEY_OFFSET if cell >= 0 else 0)))
-		var tex := _home_sheet(sidx) if home else (_deskback_sheet(sidx) if deskback else (_anim_sheet(sidx) if cell >= 0 else _sheet(sidx)))
+		var home2 := key >= HOME2_KEY_OFFSET
+		var home := not home2 and key >= HOME_KEY_OFFSET
+		var deskback := not home and not home2 and key >= DESKBACK_KEY_OFFSET
+		var sidx := key - (HOME2_KEY_OFFSET if home2 else (HOME_KEY_OFFSET if home else (DESKBACK_KEY_OFFSET if deskback else (ANIM_KEY_OFFSET if cell >= 0 else 0))))
+		var tex := _home2_sheet(sidx) if home2 else _home_sheet(sidx) if home else (_deskback_sheet(sidx) if deskback else (_anim_sheet(sidx) if cell >= 0 else _sheet(sidx)))
 		if tex == null:
 			_draw_figure(foot, tint_color(tint), li)
 			continue
