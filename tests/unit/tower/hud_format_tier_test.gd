@@ -24,17 +24,17 @@ func test_tooltip_and_meter() -> void:
 
 
 func test_status_marks_are_text() -> void:
-	assert_str(HudFormat.status_mark("green")).is_equal("OK")
-	assert_str(HudFormat.status_mark("amber")).is_equal("NEAR")
-	assert_str(HudFormat.status_mark("red")).is_equal("NO")
+	assert_str(HudFormat.status_mark("green")).is_equal("\u25CF")
+	assert_str(HudFormat.status_mark("amber")).is_equal("\u25C6")
+	assert_str(HudFormat.status_mark("red")).is_equal("\u25B2")
 
 
 func test_requirement_lines() -> void:
 	var rows: Array = _progress()["rows"]
-	assert_str(HudFormat.requirement_line(rows[0])).is_equal("[OK] Population 120 / 100")
-	assert_str(HudFormat.requirement_line(rows[1])).is_equal("[NEAR] Peak wait (s) 70 s max 60 s")
-	assert_str(HudFormat.requirement_line(rows[2])).is_equal("[NO] Build: hotel - missing")
-	assert_str(HudFormat.requirement_line(rows[3])).is_equal("[NO] Content n/a / 60%")
+	assert_str(HudFormat.requirement_line(rows[0])).is_equal("\u25CF Population 120 / 100")
+	assert_str(HudFormat.requirement_line(rows[1])).is_equal("\u25C6 Peak wait (s) 70 s max 60 s")
+	assert_str(HudFormat.requirement_line(rows[2])).is_equal("\u25B2 Build: hotel - missing")
+	assert_str(HudFormat.requirement_line(rows[3])).is_equal("\u25B2 Content n/a / 60%")
 
 
 func test_wait_gate_shown_in_screen_seconds_under_pace() -> void:
@@ -42,7 +42,7 @@ func test_wait_gate_shown_in_screen_seconds_under_pace() -> void:
 	assert_float(g).is_equal(1.0)
 	var row: Dictionary = {"id": "wait", "label": "Peak wait (s)", "current": 1344.0, "target": 1152.0,
 			"status": "amber", "met": false, "na": false, "higher_is_better": false}
-	assert_str(HudFormat.requirement_line(row, 19.2)).is_equal("[NEAR] Peak wait (s) 70.0 s max 60.0 s")
+	assert_str(HudFormat.requirement_line(row, 19.2)).is_equal("\u25C6 Peak wait (s) 70.0 s max 60.0 s")
 	assert_str(HudFormat.requirement_value("wait", 1150.0, false, 19.2)).is_equal("59.9 s")
 	assert_str(HudFormat.requirement_value("wait", 60.0)).is_equal("60 s")  # pace off: unchanged
 

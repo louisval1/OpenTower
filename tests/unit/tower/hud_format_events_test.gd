@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 
 
 func test_severity_tag_has_text_and_icon() -> void:
-	assert_str(HudFormat.severity_tag(3)).contains("URGENT").contains("[!]")
+	assert_str(HudFormat.severity_tag(3)).contains("URGENT").contains("\u25B2")
 	assert_str(HudFormat.severity_tag(2)).contains("WARNING")
 	assert_str(HudFormat.severity_tag(1)).contains("INFO")
 
@@ -43,7 +43,7 @@ func test_order_table_matches_sim_ids() -> void:
 
 func test_log_row_text_and_quarter() -> void:
 	var row: Dictionary = {"type": "fire", "floor": 3, "outcome": "lost", "cost_charged": 20000}
-	assert_str(HudFormat.log_row_text(row, 2)).contains("Q2").contains("Fire").contains("[X] Lost").contains("$20,000")
+	assert_str(HudFormat.log_row_text(row, 2)).contains("Q2").contains("Fire").contains("\u25A0 Lost").contains("$20,000")
 	assert_int(HudFormat.quarter_of_minute(1440 * 10, 5)).is_equal(2)
 
 

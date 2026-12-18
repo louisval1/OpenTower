@@ -59,9 +59,9 @@ const STRIP_POS := Vector2(104.0, 66.0)
 ## Closed door drawn over a cab that is passing the floor: translucent so the car reads as moving behind glass.
 const PASSING_DOOR_ALPHA := 0.4
 ## Queue count label: small text on a dark plate, readable on the light steel shaft tile.
-const QUEUE_FONT_BASE := 10.0
-const QUEUE_FONT_MIN := 9
-const QUEUE_FONT_MAX := 26
+const QUEUE_FONT_BASE := 13.0
+const QUEUE_FONT_MIN := 12
+const QUEUE_FONT_MAX := 32
 const QUEUE_PLATE_BG := Color(0.07, 0.09, 0.13, 0.85)
 const QUEUE_PLATE_PAD := Vector2(4.0, 2.0)
 const QUEUE_TEXT := Color("#FFE9A8")

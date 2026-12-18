@@ -95,7 +95,7 @@ const CARD_SIZE := Vector2(BuildCard.CARD_W, BuildCard.CARD_H)
 const HINT_TEXT := "Click place   Right-click cancel   Shift+1-9 tabs   Alt+1-9 cards"
 const HINT_TEXT_TOUCH := "Tap place | Drag paint | Two fingers pan and zoom | Hold inspect"
 ## Status colours readable on the cream report paper (the bright set above is for dark plates).
-const PAPER_STATUS_COLORS := {"green": "#2E7D4F", "amber": "#8A6100", "red": "#B03A36"}
+const PAPER_STATUS_COLORS := {"green": "#2A7448", "amber": "#8A6100", "red": "#B03A36"}
 const TOOL_ICON_PX := 24
 const CARD_WIDTH := 320.0
 const TOOL_RAIL_W := 60.0
@@ -1492,7 +1492,7 @@ func _build_toast() -> void:
 	var col := VBoxContainer.new()
 	_toast.add_child(col)
 	_toast_label = Label.new()
-	_toast_label.theme_type_variation = ThemeBuilder.VARIATION_INK
+	_toast_label.theme_type_variation = ThemeBuilder.HUD_PAPER_LABEL
 	col.add_child(_toast_label)
 	var dismiss := Button.new()
 	dismiss.theme_type_variation = ThemeBuilder.HUD_GOLD_BUTTON
@@ -1506,7 +1506,7 @@ func _on_quarter_settled(quarter: int, ledger: Ledger) -> void:
 	var lines := PackedStringArray([tr("Quarter %d settled") % (quarter + 1)])
 	for l: String in HudFormat.ledger_lines(ledger):
 		lines.append(l)
-	_toast_label.text = "\n".join(lines)
+	_toast_label.text = HudFormat.JEWEL_OK + " " + "\n".join(lines)
 	_toast.visible = true
 	_sim_dirty = true
 	if _fin != null and _fin.visible:
@@ -1640,7 +1640,7 @@ func _build_tier_ui() -> void:
 	_tier_bar = ProgressBar.new()
 	_tier_bar.max_value = 1.0
 	_tier_bar.show_percentage = false
-	_tier_bar.custom_minimum_size = Vector2(36, 3)  # meter folded into the tier plate's bottom edge
+	_tier_bar.custom_minimum_size = Vector2(36, 5)  # meter folded into the tier plate's bottom edge
 	_tier_bar.size_flags_vertical = Control.SIZE_SHRINK_END
 	_tier_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tier_plate.get_child(0).add_child(_tier_bar)
@@ -1817,7 +1817,7 @@ func _fit_top_bar_zones() -> void:
 	if _compact:
 		_fit_compact_top_bar(avail)
 		return
-	for step in range(1, TOP_SQUEEZE_STEPS + 1):
+	for step in range(1, TOP_SQUEEZE_STEPS + 2):  # the extra step is the letters-only report buttons
 		if _top_row_min_width() <= avail:
 			break
 		_set_top_squeeze(step)
@@ -1831,7 +1831,7 @@ func _fit_top_bar_zones() -> void:
 		if _top_row_min_width() > avail and _funds_plate != null:
 			_funds_plate.custom_minimum_size.x = LayoutMetrics.funds_plate_w(true)
 			(_funds_plate.get_meta("caption") as Control).visible = false
-		for extra: Control in [_tier_bar, _tier_plate, _pop_plate]:
+		for extra: Control in [_pop_plate, _tier_plate]:  # the tier meter lives inside the plate and stays visible
 			if _top_row_min_width() <= avail:
 				break
 			if extra != null:
@@ -1920,7 +1920,7 @@ func _set_top_squeeze(level: int) -> void:
 		for d: Control in [_quarter_label]:
 			if d != null:
 				d.visible = not _date_short
-		_set_report_buttons_compact(level >= 3)
+		_set_report_buttons_compact(level >= 3, level > TOP_SQUEEZE_STEPS)
 	else:
 		# Phone bar: menu, clock (short form), speeds and funds always stay; drop tier bar, tier plate, population.
 		_tier_bar.visible = level < 1
@@ -2064,14 +2064,16 @@ func _layout_rail() -> void:
 	_rail.position.y = LayoutMetrics.rail_top(bar_bottom)
 
 
-func _set_report_buttons_compact(compact: bool) -> void:
-	var pairs: Array = [[_report_button, "Tower report", "T"], [_fin_button, "Finance report", "F"]]
+func _set_report_buttons_compact(compact: bool, letters: bool = false) -> void:
+	# Compact keeps a readable one-word label ("Tower", "Finance"); the old "T"/"F" letters were cryptic.
+	# `letters` is the last-resort squeeze step, used only when the row cannot fit with the words.
+	var pairs: Array = [[_report_button, "Tower report", "T" if letters else "Tower"], [_fin_button, "Finance report", "F" if letters else "Finance"]]
 	for p: Array in pairs:
 		var b := p[0] as Button
 		b.text = tr(p[2]) if compact else tr(p[1])
-		b.theme_type_variation = ThemeBuilder.HUD_ICON_BUTTON if compact else ThemeBuilder.HUD_BUTTON
+		b.theme_type_variation = ThemeBuilder.HUD_BUTTON
 		var floor_px := maxf(_touch_px if _touch else 0.0, LayoutMetrics.TOP_CONTROL_H)
-		b.custom_minimum_size = Vector2(floor_px, floor_px) if compact else Vector2(0.0, floor_px)
+		b.custom_minimum_size = Vector2(0.0, floor_px)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 
