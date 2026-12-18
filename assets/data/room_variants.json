@@ -9,7 +9,13 @@
 			[487],
 			[118],
 			[62, 133, 245, 374, 504],
-			[64, 152, 245, 334, 430, 515]
+			[64, 152, 245, 334, 430, 515],
+			[89, 215, 354, 489],
+			[100, 176, 434],
+			[90, 234, 388, 497],
+			[157, 314, 501, 535],
+			[98, 218, 337, 456],
+			[134, 350]
 		],
 		"snack_bar": [
 			[61, 191, 278, 410, 524],
@@ -114,6 +120,10 @@
 	},
 	"seat_lift_px": {"chair": 0, "stool": 40, "bench": 25},
 	"seat_facing": {
+		"office": [
+			[], [], [], [], [], [], [], [],
+			[], [], [], [], [], []
+		],
 		"snack_bar": [
 			[1, -1, 1, -1, 1],
 			[1, -1, 1, -1],
@@ -220,7 +230,13 @@
 			"env_office_l3p1",
 			"env_office_l3p2",
 			"env_office_l1p3",
-			"env_office_l2p3"
+			"env_office_l2p3",
+			"env_office_l4p1",
+			"env_office_l4p2",
+			"env_office_l5p1",
+			"env_office_l5p2",
+			"env_office_l6p1",
+			"env_office_l6p2"
 		],
 		"apartment": [
 			"env_apartment_l1p1",
@@ -237,7 +253,9 @@
 			"env_snackbar_l2p2"
 		],
 		"stairs": [
-			"env_stairs_main"
+			"env_stairs_main",
+			"env_stairs_alt1",
+			"env_stairs_alt2"
 		],
 		"hotel_single": [
 			"env_hotel_single_l1p1",
@@ -292,7 +310,9 @@
 			"env_recycling_l3p2"
 		],
 		"escalator": [
-			"env_escalator_main"
+			"env_escalator_main",
+			"env_escalator_alt1",
+			"env_escalator_alt2"
 		],
 		"condo": [
 			"env_condo_l3p1",
@@ -337,7 +357,11 @@
 				"env_escalator_step_02",
 				"env_escalator_step_03",
 				"env_escalator_step_04"
-			]
+			],
+			"variant_frames": {
+				"1": ["env_escalator_alt1_step_01", "env_escalator_alt1_step_02", "env_escalator_alt1_step_03", "env_escalator_alt1_step_04"],
+				"2": ["env_escalator_alt2_step_01", "env_escalator_alt2_step_02", "env_escalator_alt2_step_03", "env_escalator_alt2_step_04"]
+			}
 		}
 	},
 	"sky_lobby": {

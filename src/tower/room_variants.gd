@@ -13,7 +13,7 @@ var _names: Dictionary = {}  ## def id -> Array[String] sprite basenames (varian
 var _dirty: Dictionary = {}  ## def id -> String infix of the dirty twin ("dirty"); absent = no dirty art
 var _tiles: Dictionary = {}  ## structure id -> {"sprite": String, "width_px": int}
 var _size_suffix: Dictionary = {}  ## def id -> "WxH": one image over the whole footprint (cinema, escalator)
-var _anim: Dictionary = {}  ## def id -> {"fps": float, "frames": Array[String]}
+var _anim: Dictionary = {}  ## def id -> {"fps": float, "frames": Array[String], "variant_frames": {variant int: Array[String]}}
 var _sky: Dictionary = {}  ## sky lobby art: tiles, tile_px, endcaps, endcap_px
 var _seats: Dictionary = {}  ## def id -> Array (per variant) of PackedFloat32Array chair centre x in px from the room left
 var _seat_dirs: Dictionary = {}  ## def id -> Array (per variant) of PackedInt32Array, 1 = seat faces right, -1 = left
@@ -61,7 +61,14 @@ static func from_dict(d: Dictionary) -> RoomVariants:
 		var frames: Array[String] = []
 		for n: Variant in a.get("frames", []) as Array:
 			frames.append(str(n))
-		rv._anim[str(id)] = {"fps": float(a.get("fps", 6.0)), "frames": frames}
+		var vframes: Dictionary = {}
+		var vf: Dictionary = a.get("variant_frames", {}) as Dictionary
+		for vk: Variant in vf:
+			var vl: Array[String] = []
+			for n: Variant in vf[vk] as Array:
+				vl.append(str(n))
+			vframes[int(str(vk))] = vl
+		rv._anim[str(id)] = {"fps": float(a.get("fps", 6.0)), "frames": frames, "variant_frames": vframes}
 	var st: Dictionary = d.get("seat_anchors", {}) as Dictionary
 	for id: Variant in st:
 		var per_variant: Array = []
@@ -327,9 +334,14 @@ func anim_fps(def_id: String) -> float:
 	return float((_anim.get(def_id, {}) as Dictionary).get("fps", 0.0))
 
 
-## res:// path of animation frame `frame` ("" when out of range or not animated).
-func anim_frame_path(def_id: String, frame: int) -> String:
-	var frames: Array = (_anim.get(def_id, {}) as Dictionary).get("frames", []) as Array
+## res:// path of animation frame `frame` ("" when out of range or not animated). `variant` picks that
+## variant's own frame set when the data lists one (animation.<id>.variant_frames), else the default set.
+func anim_frame_path(def_id: String, frame: int, variant: int = 0) -> String:
+	var a: Dictionary = _anim.get(def_id, {}) as Dictionary
+	var frames: Array = a.get("frames", []) as Array
+	var vf: Dictionary = a.get("variant_frames", {}) as Dictionary
+	if vf.has(variant):
+		frames = vf[variant] as Array
 	if frame < 0 or frame >= frames.size():
 		return ""
 	return "%s%s_%s.png" % [SPRITE_DIR, frames[frame], _size_suffix.get(def_id, "")]
