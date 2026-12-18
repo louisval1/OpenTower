@@ -325,6 +325,14 @@
 		"hotel_penthouse": [90, 550],
 		"penthouse_critic": [55, 690, 310]
 	},
+	"bed_lift": {
+		"apartment": [58, 58, 58, 58, 58, 58],
+		"condo": [58, 58, 58, 126],
+		"hotel_single": [58, 58, 58],
+		"hotel_double": [58, 58, 58],
+		"hotel_penthouse": [58, 58],
+		"penthouse_critic": [58, 58, 58]
+	},
 	"bed_facing": {
 		"apartment": [-1, 1, -1, -1, -1, 1],
 		"condo": [1, -1, -1, 1],

@@ -23,6 +23,7 @@ var _staff_dirs: Dictionary = {}  ## def id -> Array (per variant) of PackedInt3
 var _browse: Dictionary = {}  ## def id -> Array (per variant) of PackedFloat32Array customer browse spot x in px from the room left
 var _seat_lift: Dictionary = {}  ## furniture kind -> px a seated figure is drawn above floor depth
 var _beds: Dictionary = {}  ## def id -> PackedFloat32Array (per variant) bed centre x in px from the room left; < 0 = no floor bed
+var _bed_lifts: Dictionary = {}  ## def id -> PackedFloat32Array (per variant) mattress top above the floor in px (loft beds are higher)
 var _bed_dirs: Dictionary = {}  ## def id -> PackedInt32Array (per variant), head side: -1 left, 1 right
 var _zones: Dictionary = {}  ## def id -> Array (per variant) of {bed, bed_facing, couch, couch_facing, kitchen, shower, sink} (home_zones)
 var _zone_packs: Dictionary = {}  ## def id -> Array (per variant) of PackedFloat32Array [kitchen, shower, sink] (px, -1 absent)
@@ -120,6 +121,12 @@ static func from_dict(d: Dictionary) -> RoomVariants:
 		for v: Variant in ba[id] as Array:
 			xs.append(float(v))
 		rv._beds[str(id)] = xs
+	var bl: Dictionary = d.get("bed_lift", {}) as Dictionary
+	for id: Variant in bl:
+		var ls := PackedFloat32Array()
+		for v: Variant in bl[id] as Array:
+			ls.append(float(v))
+		rv._bed_lifts[str(id)] = ls
 	var bf: Dictionary = d.get("bed_facing", {}) as Dictionary
 	for id: Variant in bf:
 		var dirs := PackedInt32Array()
@@ -188,6 +195,14 @@ func bed_anchor(def_id: String, variant: int) -> float:
 
 
 ## Head side of a variant's bed: -1 head on the left, 1 on the right (default -1).
+## Mattress top above the floor (px) for a variant's bed; falls back to the global sleep `bed_lift_px`.
+func bed_lift(def_id: String, variant: int, fallback: float = 58.0) -> float:
+	var ls: PackedFloat32Array = _bed_lifts.get(def_id, PackedFloat32Array()) as PackedFloat32Array
+	if variant >= 0 and variant < ls.size():
+		return ls[variant]
+	return sleep_value("bed_lift_px", fallback)
+
+
 func bed_head_dir(def_id: String, variant: int) -> int:
 	var zl: Array = _zones.get(def_id, []) as Array
 	if variant >= 0 and variant < zl.size():
