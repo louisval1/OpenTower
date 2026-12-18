@@ -2,7 +2,7 @@
 title: Clocks that tell the time, screens that do things
 date: 2026-12-18 16:00
 tags: art, offices, polish
-summary: Office wall clocks now show the in-game time, computer screens switch between a spreadsheet, a browser, a chat and a screensaver, a second round adds coffee steam, blinking lights and cafe clocks, a third adds restaurant candles, hotel and shop clocks, and a switch to turn it all off, and a fourth turns on the TVs in apartment living rooms.
+summary: Office wall clocks now show the in-game time, computer screens switch between a spreadsheet, a browser, a chat and a screensaver, a second round adds coffee steam, blinking lights and cafe clocks, a third adds restaurant candles, hotel and shop clocks, and a switch to turn it all off, a fourth turns on the TVs in apartment living rooms, and a fifth adds fish tanks and flickering neon signs.
 cover: room-details-A.jpg
 ---
 Tsuda loved seeing the office workers type at their desks, so we kept going in that direction: small
@@ -93,3 +93,20 @@ screen goes dark with a small red standby light in the corner, like a real TV.
 **Still waiting for artwork.** The fish tank and the neon "OPEN" sign are built but still need a tank and a sign
 drawn into the room artwork before they can appear. The *Room details* switch in Options turns the TVs off along
 with everything else.
+
+## Update: fish tanks and neon signs
+
+A fifth round finally gives the fish tank and the neon sign something to sit on. Our art team painted new room
+versions with a tank and a sign drawn in, and the animations that were waiting now play on them.
+
+**Fish tanks come alive.** The office with a big aquarium wall, and the apartment with a fish tank, now have small
+fish swimming back and forth in the water and bubbles drifting up to the surface. Each fish keeps its own pace.
+
+![An office with an aquarium wall at 22:00](room-details-tank-office-night.jpg "Real build screenshot: the aquarium-wall office at 22:00, fish swimming and bubbles rising in the tank, the wall clock showing ten o'clock")
+
+**Neon signs flicker at night.** One bistro and one snack bar design now have a neon sign in their artwork. After dusk the
+sign lights up and flickers now and then, the way an old neon tube does. In the daytime it stays off.
+
+**Still only some rooms.** These details only appear in the room versions that have a tank or a sign painted in:
+one office design, one apartment design, one bistro design and one snack bar design. Every other version of
+those rooms looks the same as before. As always, the *Room details* switch in Options turns the fish, bubbles and neon off along with everything else.
