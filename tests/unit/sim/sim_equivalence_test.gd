@@ -9,8 +9,10 @@ const POPULATION: int = 1500
 const DAYS: int = 3
 ## Hashes of the saved sim state and the lift state at the end of DAYS days, recorded on the
 ## pre-optimisation code. Update only for an intended, reviewed change of sim behaviour.
-const GOLDEN_SIM_HASH: int = 2229272598
-const GOLDEN_LIFT_HASH: int = 3610061834
+## Re-recorded for R4 (walk 75 cells/min, climb 0.25 min/floor, street leg, departure offset): intended behaviour change.
+## Re-recorded for R5+R6 (occupancy table, scaled gates and grant timing): intended behaviour change.
+const GOLDEN_SIM_HASH: int = 1176828445
+const GOLDEN_LIFT_HASH: int = 1413995375
 
 
 func _run() -> Array[int]:

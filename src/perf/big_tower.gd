@@ -14,7 +14,7 @@ const DEFAULT_FLOORS := 100
 const DEFAULT_POPULATION := 11000
 const BASE_OFFICE_OCC := 6
 const BASE_APT_OCC := 2
-const DEFAULT_SPEED := 1
+const DEFAULT_SPEED := 240  ## heaviest ladder step: 4 game minutes per real second
 
 
 ## Parses launch options. `args` are user args (`--evidence-bigtower`, `--evidence-speed=N`); `query` is a

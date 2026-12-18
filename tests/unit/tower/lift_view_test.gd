@@ -26,3 +26,19 @@ func test_door_open_fraction_by_state() -> void:
 	assert_float(LiftView.door_open_frac(LiftCar.State.LOADING, 5, 2)).is_equal(1.0)
 	assert_float(LiftView.door_open_frac(LiftCar.State.DOORS_OPENING, 1, 2)).is_equal(0.5)
 	assert_float(LiftView.door_open_frac(LiftCar.State.DOORS_CLOSING, 1, 2)).is_equal(0.5)
+
+
+func test_view_redraws_every_frame_while_sim_runs() -> void:
+	# Regression (R10): redrawing only on minute_ticked froze cars for a whole game minute at 1x.
+	assert_bool(LiftView.wants_frame_redraw(1)).is_true()
+	assert_bool(LiftView.wants_frame_redraw(240)).is_true()
+	assert_bool(LiftView.wants_frame_redraw(0)).is_false()
+
+
+func test_setup_enables_frame_processing() -> void:
+	var model := TowerModel.new(FacilityCatalog.load_from_file("res://assets/data/facilities.json"))
+	var sim := Simulation.new(model, SimConfig.load_from_file("res://assets/data/simulation.json"))
+	var view: LiftView = auto_free(LiftView.new())
+	view.set_process(false)
+	view.setup(model, sim, null)
+	assert_bool(view.is_processing()).is_true()

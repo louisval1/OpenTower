@@ -132,7 +132,7 @@ func test_metadata_has_header_and_summary() -> void:
 	assert_str(r["name"]).is_equal("My save")
 	assert_str(r["tower_name"]).is_equal("Sunrise")
 	assert_str(r["game_version"]).is_equal("9.9.9")
-	assert_int(r["save_version"]).is_equal(1)
+	assert_int(r["save_version"]).is_equal(2)
 	assert_int(r["saved_at"]).is_equal(1010)
 	assert_int(int(r["summary"]["funds"])).is_equal(TowerFixtures.START_FUNDS)
 	assert_int(int(r["summary"]["tier"])).is_equal(1)
@@ -172,30 +172,30 @@ func test_newer_version_is_refused_and_listed_as_too_new() -> void:
 func test_migration_chain_runs_steps_in_order() -> void:
 	var s: SaveSystem = _make()
 	s.save_to_slot("slot_1")
-	# Pretend the file is v1 while the build is v3 with two upgrade steps.
-	s.current_version = 3
+	# Pretend the file is v2 while the build is v4 with two upgrade steps.
+	s.current_version = 4
 	var order: Array[int] = []
 	s.migration_steps = {
-		1: func(d: Dictionary) -> Dictionary:
-			order.append(1)
-			d["state"]["people"] = {"value": 7}
-			return d,
 		2: func(d: Dictionary) -> Dictionary:
 			order.append(2)
+			d["state"]["people"] = {"value": 7}
+			return d,
+		3: func(d: Dictionary) -> Dictionary:
+			order.append(3)
 			d["state"]["people"]["value"] = int(d["state"]["people"]["value"]) * 2
 			return d,
 	}
 	var p := FakeSection.new()
 	s.register_section("people", p)
 	assert_int(s.load_slot("slot_1")).is_equal(E.OK)
-	assert_array(order).contains_exactly([1, 2])
+	assert_array(order).contains_exactly([2, 3])
 	assert_int(p.value).is_equal(14)
 
 
 func test_migrate_with_empty_table_only_bumps_version() -> void:
 	var s: SaveSystem = _make()
 	var out: Dictionary = s._migrate({"save_version": 1, "state": {}}, 1)
-	assert_int(out["save_version"]).is_equal(1)
+	assert_int(out["save_version"]).is_equal(2)
 	assert_dict(s.migration_steps).is_empty()
 
 
@@ -207,7 +207,7 @@ func test_corrupt_files_report_unreadable_without_crashing() -> void:
 	_write_raw("slot_2", "")
 	_write_raw("slot_3", "[1, 2, 3]")
 	_write_raw("slot_4", JSON.stringify({"save_version": "x"}))
-	_write_raw("slot_5", JSON.stringify({"save_version": 1, "state": 5}))
+	_write_raw("slot_5", JSON.stringify({"save_version": 2, "state": 5}))
 	for id: String in ["slot_1", "slot_2", "slot_3", "slot_4", "slot_5"]:
 		assert_int(s.load_slot(id)).is_equal(E.UNREADABLE)
 	var rows: Array[Dictionary] = s.list_saves()
@@ -335,6 +335,6 @@ func test_autosave_pick_falls_back_to_full_parse_when_header_lacks_saved_at() ->
 	DirAccess.make_dir_recursive_absolute(_dir)
 	var pad: String = "x".repeat(SaveSystem.HEADER_BYTES + 10)
 	var f := FileAccess.open(_dir.path_join("auto_1.json"), FileAccess.WRITE)
-	f.store_string(JSON.stringify({"a_pad": pad, "save_version": 1, "saved_at": 77, "state": {}, "summary": {}}, "", true))
+	f.store_string(JSON.stringify({"a_pad": pad, "save_version": 2, "saved_at": 77, "state": {}, "summary": {}}, "", true))
 	f.close()
 	assert_int(s._saved_at_of("auto_1")).is_equal(77)

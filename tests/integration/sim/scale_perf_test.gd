@@ -1,14 +1,20 @@
 extends GdUnitTestSuite
 ## M7 A5 (design/quick-specs/m7-endgame.md section 3.6): headless scale bench on the prebuilt 100-floor,
-## 10k+ person fixture (tests/unit/sim/scale_fixture.gd). Times one minute step and the culled people query.
+## ~4k-person fixture (the density-limited maximum of a 100-floor tower since the real-time-pace density change; was 10k) (tests/unit/sim/scale_fixture.gd). Times one minute step and the culled people query.
 ## Budgets come from assets/data/endgame.json "perf"; the asserted bounds are multiples of them so shared CI
 ## machines do not flake (the printed figures are the real record). No GPU: draw cost is not measured.
 ## Story type: Integration (BLOCKING).
 
 const ENDGAME_PATH: String = "res://assets/data/endgame.json"
-const WARM_DAYS: int = 3
+## Population the fixture must hold: 13 condos x 100 floors x 3 occupants less the sky-lobby gaps = 3,891 at the
+## shipping density. endgame.json "people_target" (10,000) predates the density change and is not used here; the
+## perf budgets (step_ms_mean, step_ms_p99, rows_ms) are unchanged and still read from endgame.json.
+const PEOPLE_TARGET: int = 3800
 const MEASURE_MINUTES: int = 1440
 const CI_SLACK: float = 3.0
+## Upper bound on warm-up days spent waiting for the route cache to fill (the loop stops earlier once a whole
+## day runs no cold plan). Day 0 has no trips, so the cache fills over the following days.
+const MAX_WARM_DAYS: int = 8
 const CAMERA := Rect2(30.0, 40.0, 60.0, 10.0)
 const WHOLE_TOWER := Rect2(0.0, 0.0, 120.0, 101.0)
 
@@ -16,6 +22,8 @@ static var _sim: Simulation
 static var _perf: Dictionary = {}
 static var _steps: Array[float] = []
 static var _bad: int = 0
+static var _max_cold_per_minute: int = 0
+static var _warm_days: int = 0
 
 
 func before() -> void:
@@ -24,15 +32,35 @@ func before() -> void:
 	var f: FileAccess = FileAccess.open(ENDGAME_PATH, FileAccess.READ)
 	_perf = (JSON.parse_string(f.get_as_text()) as Dictionary).get("perf", {}) as Dictionary
 	var model := TowerModel.new(FacilityCatalog.load_from_file(ScaleFixture.CATALOG_PATH))
-	_sim = Simulation.new(model, SimConfig.load_from_file(ScaleFixture.SIM_PATH),
-			PrestigeConfig.load_from_file(ScaleFixture.PRESTIGE_PATH))
+	var cfg: SimConfig = SimConfig.load_from_file(ScaleFixture.SIM_PATH)
+	# Stay inside quarter 0 for the whole warm-up and measured day: the first settlement evicts the fixture.
+	# Quarter length is a bench knob here (the shipping 2-day quarter leaves no room to warm the cache).
+	cfg.days_per_quarter = MAX_WARM_DAYS + 3
+	_sim = Simulation.new(model, cfg, PrestigeConfig.load_from_file(ScaleFixture.PRESTIGE_PATH))
 	_bad = ScaleFixture.build(model, _sim)
-	for i: int in range(WARM_DAYS * _sim.config.minutes_per_day):
-		_sim.step_minute()  # residents move in at the first tenant check; routes are cached by then
+	# Warm-up, deliberately excluded from the measurement: the first day with trips pays a cold-route burst
+	# (every person plans once, 3,891 plans at ~0.9 ms), spread over the morning rush by
+	# max_cold_plans_per_minute (simulation.json). That bounded one-off cost (asserted below) is not the
+	# steady state the budgets describe, so run day 0 (move-in, no trips), then whole days until one runs no
+	# cold plan (cache warm), capped at MAX_WARM_DAYS.
+	var per_day: int = _sim.config.minutes_per_day
+	for i: int in range(per_day):
+		_sim.step_minute()
+	for d: int in range(MAX_WARM_DAYS):
+		var plans_before: int = _sim.planner.cold_plan_count
+		for i: int in range(per_day):
+			var before_min: int = _sim.planner.cold_plan_count
+			_sim.step_minute()
+			_max_cold_per_minute = maxi(_max_cold_per_minute, _sim.planner.cold_plan_count - before_min)
+		_warm_days = d + 1
+		if _sim.planner.cold_plan_count == plans_before:
+			break
 	for j: int in range(MEASURE_MINUTES):
+		var c0: int = _sim.planner.cold_plan_count
 		var t0: int = Time.get_ticks_usec()
 		_sim.step_minute()
 		_steps.append(float(Time.get_ticks_usec() - t0) / 1000.0)
+		_max_cold_per_minute = maxi(_max_cold_per_minute, _sim.planner.cold_plan_count - c0)
 
 
 func _rows_ms(rect: Rect2) -> float:
@@ -43,9 +71,9 @@ func _rows_ms(rect: Rect2) -> float:
 	return float(Time.get_ticks_usec() - t0) / 1000.0 / 5.0
 
 
-func test_fixture_is_100_floors_and_10k_people() -> void:
+func test_fixture_is_100_floors_and_about_4k_people() -> void:
 	assert_int(_bad).is_greater_equal(0)
-	assert_int(_sim.population()).is_greater_equal(int(_perf.get("people_target", 10000)))
+	assert_int(_sim.population()).is_greater_equal(PEOPLE_TARGET)
 	var top: int = 0
 	for pl: TowerModel.Placement in _sim.model.placements():
 		top = maxi(top, pl.cell.y)
@@ -67,6 +95,16 @@ func test_minute_step_mean_and_p99_within_budget() -> void:
 	assert_float(mean).is_less(float(_perf.get("step_ms_mean", 7.0)) * CI_SLACK)
 	assert_float(p99).is_less(float(_perf.get("step_ms_p99", 12.0)) * CI_SLACK)
 	assert_float(culled).is_less(float(_perf.get("rows_ms", 8.0)) * CI_SLACK)
+
+
+func test_cold_route_plans_per_minute_stay_within_cap() -> void:
+	## The cold-day burst excluded from the timing above is bounded: no step (warm-up or measured) runs more
+	## cold RoutePlanner.plan calls than max_cold_plans_per_minute.
+	var cap: int = _sim.config.max_cold_plans_per_minute
+	print("SCALE_BENCH warm_days=%d max_cold_plans_in_a_minute=%d cap=%d" % [_warm_days, _max_cold_per_minute, cap])
+	assert_int(cap).is_greater(0)
+	assert_int(_max_cold_per_minute).is_less_equal(cap)
+	assert_int(_warm_days).is_less(MAX_WARM_DAYS)  # cache actually warmed before measuring
 
 
 func test_culled_rows_are_a_subset_of_the_whole_tower() -> void:

@@ -93,6 +93,10 @@ static func row_model(row: Dictionary) -> Dictionary:
 		m["state"] = RowState.TOO_NEW
 		m["note"] = "Saved by a newer version of the game"
 		return m
+	if status == SaveSystem.Result.TOO_OLD:
+		m["state"] = RowState.TOO_NEW
+		m["note"] = "Saved before the real-time update; cannot be loaded"
+		return m
 	if status != SaveSystem.Result.OK:
 		m["state"] = RowState.UNREADABLE
 		m["note"] = "Cannot be read"

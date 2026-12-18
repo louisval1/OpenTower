@@ -13,7 +13,8 @@ const SPEED_PREFIX := "hud.top.speed."
 ## Every fixed id of the spec table. Ids whose node does not exist yet resolve to null in Hud.
 const STATIC_IDS: Array[StringName] = [
 	&"hud.top.menu", &"hud.top.help", &"hud.top.date", &"hud.top.speed", &"hud.top.speed.pause",
-	&"hud.top.speed.x1", &"hud.top.speed.x3", &"hud.top.speed.x10", &"hud.top.funds",
+	&"hud.top.speed.x1", &"hud.top.speed.x5", &"hud.top.speed.x20", &"hud.top.speed.x60",
+	&"hud.top.speed.x240", &"hud.top.funds",
 	&"hud.top.population", &"hud.top.prestige", &"hud.top.report", &"hud.top.finance",
 	&"hud.dock.left", &"hud.dock.left.handle", &"hud.dock.right", &"hud.dock.right.handle",
 	&"hud.minimap", &"hud.floor_nav",

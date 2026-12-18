@@ -18,7 +18,7 @@ func test_data_file_is_valid() -> void:
 
 func test_ev1_worked_example_threshold_243() -> void:
 	var d: EventDirector = _dir()
-	var p: float = d.daily_chance("fire", 2400.0, 3)
+	var p: float = d.daily_chance("fire", 480.0, 3)
 	assert_float(p).is_equal_approx(0.02432, 0.00001)
 	assert_int(d.threshold(p)).is_equal(243)
 

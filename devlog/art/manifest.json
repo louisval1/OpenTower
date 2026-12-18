@@ -564,6 +564,18 @@
   "h": 12
  },
  {
+  "id": "assets-sprites-glossy-people-char-body1-cw1-anim-sheet-96x128",
+  "title": "Char body1 cw1 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body1_cw1_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:28:05-05:00",
+  "w": 1536,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-body1-cw1-sheet-96x128",
   "title": "Char body1 cw1 96x128",
   "category": "Sprites",
@@ -573,6 +585,18 @@
   "small": false,
   "added": "2026-12-17T04:14:54-05:00",
   "w": 768,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body1-cw2-anim-sheet-96x128",
+  "title": "Char body1 cw2 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body1_cw2_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
   "h": 128
  },
  {
@@ -588,6 +612,18 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-body1-cw3-anim-sheet-96x128",
+  "title": "Char body1 cw3 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body1_cw3_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-body1-cw3-sheet-96x128",
   "title": "Char body1 cw3 96x128",
   "category": "Sprites",
@@ -597,6 +633,18 @@
   "small": false,
   "added": "2026-12-17T04:14:54-05:00",
   "w": 768,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body2-cw1-anim-sheet-96x128",
+  "title": "Char body2 cw1 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body2_cw1_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
   "h": 128
  },
  {
@@ -612,6 +660,18 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-body2-cw2-anim-sheet-96x128",
+  "title": "Char body2 cw2 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body2_cw2_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-body2-cw2-sheet-96x128",
   "title": "Char body2 cw2 96x128",
   "category": "Sprites",
@@ -621,6 +681,18 @@
   "small": false,
   "added": "2026-12-17T04:14:54-05:00",
   "w": 768,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body2-cw3-anim-sheet-96x128",
+  "title": "Char body2 cw3 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body2_cw3_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
   "h": 128
  },
  {
@@ -636,6 +708,18 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-body3-cw1-anim-sheet-96x128",
+  "title": "Char body3 cw1 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body3_cw1_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-body3-cw1-sheet-96x128",
   "title": "Char body3 cw1 96x128",
   "category": "Sprites",
@@ -645,6 +729,18 @@
   "small": false,
   "added": "2026-12-17T04:14:54-05:00",
   "w": 768,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body3-cw2-anim-sheet-96x128",
+  "title": "Char body3 cw2 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body3_cw2_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
   "h": 128
  },
  {
@@ -660,6 +756,18 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-body3-cw3-anim-sheet-96x128",
+  "title": "Char body3 cw3 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body3_cw3_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-body3-cw3-sheet-96x128",
   "title": "Char body3 cw3 96x128",
   "category": "Sprites",
@@ -669,6 +777,18 @@
   "small": false,
   "added": "2026-12-17T04:14:54-05:00",
   "w": 768,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body4-cw1-anim-sheet-96x128",
+  "title": "Char body4 cw1 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body4_cw1_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
   "h": 128
  },
  {
@@ -684,6 +804,18 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-body4-cw2-anim-sheet-96x128",
+  "title": "Char body4 cw2 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body4_cw2_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-body4-cw2-sheet-96x128",
   "title": "Char body4 cw2 96x128",
   "category": "Sprites",
@@ -693,6 +825,18 @@
   "small": false,
   "added": "2026-12-17T04:14:54-05:00",
   "w": 768,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body4-cw3-anim-sheet-96x128",
+  "title": "Char body4 cw3 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body4_cw3_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
   "h": 128
  },
  {
@@ -780,6 +924,18 @@
   "h": 96
  },
  {
+  "id": "assets-sprites-glossy-people-char-guest-luggage1-anim-sheet-96x128",
+  "title": "Char guest luggage1 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_guest_luggage1_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-guest-luggage1-sheet-96x128",
   "title": "Char guest luggage1 96x128",
   "category": "Sprites",
@@ -789,6 +945,18 @@
   "small": false,
   "added": "2026-12-17T05:03:53-05:00",
   "w": 768,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-guest-luggage2-anim-sheet-96x128",
+  "title": "Char guest luggage2 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_guest_luggage2_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
   "h": 128
  },
  {
@@ -828,6 +996,18 @@
   "h": 48
  },
  {
+  "id": "assets-sprites-glossy-people-char-staff-cleaner1-anim-sheet-96x128",
+  "title": "Char staff cleaner1 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_staff_cleaner1_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-staff-cleaner1-sheet-96x128",
   "title": "Char staff cleaner1 96x128",
   "category": "Sprites",
@@ -837,6 +1017,18 @@
   "small": false,
   "added": "2026-12-17T05:03:53-05:00",
   "w": 768,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-staff-cleaner2-anim-sheet-96x128",
+  "title": "Char staff cleaner2 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_staff_cleaner2_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
   "h": 128
  },
  {
@@ -876,6 +1068,18 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-var01-anim-sheet-96x128",
+  "title": "Char var01 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var01_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-var01-sheet-96x128",
   "title": "Char var01 96x128",
   "category": "Sprites",
@@ -885,6 +1089,18 @@
   "small": false,
   "added": "2026-12-17T04:22:46-05:00",
   "w": 768,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var02-anim-sheet-96x128",
+  "title": "Char var02 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var02_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
   "h": 128
  },
  {
@@ -900,6 +1116,18 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-var03-anim-sheet-96x128",
+  "title": "Char var03 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var03_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-var03-sheet-96x128",
   "title": "Char var03 96x128",
   "category": "Sprites",
@@ -909,6 +1137,18 @@
   "small": false,
   "added": "2026-12-17T04:22:46-05:00",
   "w": 768,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var04-anim-sheet-96x128",
+  "title": "Char var04 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var04_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
   "h": 128
  },
  {
@@ -924,6 +1164,18 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-var05-anim-sheet-96x128",
+  "title": "Char var05 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var05_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-var05-sheet-96x128",
   "title": "Char var05 96x128",
   "category": "Sprites",
@@ -933,6 +1185,18 @@
   "small": false,
   "added": "2026-12-17T04:22:46-05:00",
   "w": 768,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var06-anim-sheet-96x128",
+  "title": "Char var06 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var06_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
   "h": 128
  },
  {
@@ -948,6 +1212,18 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-var07-anim-sheet-96x128",
+  "title": "Char var07 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var07_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-var07-sheet-96x128",
   "title": "Char var07 96x128",
   "category": "Sprites",
@@ -957,6 +1233,18 @@
   "small": false,
   "added": "2026-12-17T04:22:46-05:00",
   "w": 768,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var08-anim-sheet-96x128",
+  "title": "Char var08 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var08_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
   "h": 128
  },
  {
@@ -972,6 +1260,18 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-var09-anim-sheet-96x128",
+  "title": "Char var09 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var09_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-var09-sheet-96x128",
   "title": "Char var09 96x128",
   "category": "Sprites",
@@ -981,6 +1281,18 @@
   "small": false,
   "added": "2026-12-17T04:22:46-05:00",
   "w": 768,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var10-anim-sheet-96x128",
+  "title": "Char var10 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var10_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
   "h": 128
  },
  {
@@ -996,6 +1308,18 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-var11-anim-sheet-96x128",
+  "title": "Char var11 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var11_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-var11-sheet-96x128",
   "title": "Char var11 96x128",
   "category": "Sprites",
@@ -1005,6 +1329,18 @@
   "small": false,
   "added": "2026-12-17T04:22:46-05:00",
   "w": 768,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var12-anim-sheet-96x128",
+  "title": "Char var12 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var12_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
   "h": 128
  },
  {
@@ -1020,6 +1356,18 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-visitor01-anim-sheet-96x128",
+  "title": "Char visitor01 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_visitor01_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-visitor01-sheet-96x128",
   "title": "Char visitor01 96x128",
   "category": "Sprites",
@@ -1029,6 +1377,18 @@
   "small": false,
   "added": "2026-12-17T06:44:08-05:00",
   "w": 768,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-visitor02-anim-sheet-96x128",
+  "title": "Char visitor02 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_visitor02_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
   "h": 128
  },
  {
@@ -1044,6 +1404,18 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-visitor03-anim-sheet-96x128",
+  "title": "Char visitor03 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_visitor03_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-visitor03-sheet-96x128",
   "title": "Char visitor03 96x128",
   "category": "Sprites",
@@ -1053,6 +1425,18 @@
   "small": false,
   "added": "2026-12-17T06:44:08-05:00",
   "w": 768,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-visitor04-anim-sheet-96x128",
+  "title": "Char visitor04 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_visitor04_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
   "h": 128
  },
  {
@@ -1068,6 +1452,18 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-visitor05-anim-sheet-96x128",
+  "title": "Char visitor05 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_visitor05_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-visitor05-sheet-96x128",
   "title": "Char visitor05 96x128",
   "category": "Sprites",
@@ -1077,6 +1473,18 @@
   "small": false,
   "added": "2026-12-17T06:44:08-05:00",
   "w": 768,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-visitor06-anim-sheet-96x128",
+  "title": "Char visitor06 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_visitor06_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
   "h": 128
  },
  {
@@ -1092,6 +1500,18 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-visitor07-anim-sheet-96x128",
+  "title": "Char visitor07 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_visitor07_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-visitor07-sheet-96x128",
   "title": "Char visitor07 96x128",
   "category": "Sprites",
@@ -1101,6 +1521,18 @@
   "small": false,
   "added": "2026-12-17T06:44:08-05:00",
   "w": 768,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-visitor08-anim-sheet-96x128",
+  "title": "Char visitor08 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_visitor08_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
   "h": 128
  },
  {
@@ -1116,6 +1548,18 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-visitor09-anim-sheet-96x128",
+  "title": "Char visitor09 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_visitor09_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-visitor09-sheet-96x128",
   "title": "Char visitor09 96x128",
   "category": "Sprites",
@@ -1125,6 +1569,18 @@
   "small": false,
   "added": "2026-12-17T06:44:08-05:00",
   "w": 768,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-visitor10-anim-sheet-96x128",
+  "title": "Char visitor10 anim 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_visitor10_anim_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:53:50-05:00",
+  "w": 1536,
   "h": 128
  },
  {
@@ -2352,6 +2808,246 @@
   "h": 256
  },
  {
+  "id": "assets-sprites-glossy-rooms-env-lobby-run-cap-l-128",
+  "title": "Env lobby run cap l 128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_lobby_run_cap_l_128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T15:48:08-05:00",
+  "w": 128,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-lobby-run-cap-l-128-glow",
+  "title": "Env lobby run cap l 128 glow",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_lobby_run_cap_l_128_glow.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T15:48:08-05:00",
+  "w": 128,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-lobby-run-cap-r-128",
+  "title": "Env lobby run cap r 128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_lobby_run_cap_r_128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T15:48:08-05:00",
+  "w": 128,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-lobby-run-cap-r-128-glow",
+  "title": "Env lobby run cap r 128 glow",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_lobby_run_cap_r_128_glow.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T15:48:08-05:00",
+  "w": 128,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-lobby-run-t1-512",
+  "title": "Env lobby run t1 512",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_lobby_run_t1_512.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T15:48:08-05:00",
+  "w": 512,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-lobby-run-t1-512-glow",
+  "title": "Env lobby run t1 512 glow",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_lobby_run_t1_512_glow.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T15:48:08-05:00",
+  "w": 512,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-lobby-run-t2-512",
+  "title": "Env lobby run t2 512",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_lobby_run_t2_512.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T15:48:08-05:00",
+  "w": 512,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-lobby-run-t2-512-glow",
+  "title": "Env lobby run t2 512 glow",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_lobby_run_t2_512_glow.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T15:48:08-05:00",
+  "w": 512,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-lobby-run-t3-512",
+  "title": "Env lobby run t3 512",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_lobby_run_t3_512.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T15:48:08-05:00",
+  "w": 512,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-lobby-run-t3-512-glow",
+  "title": "Env lobby run t3 512 glow",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_lobby_run_t3_512_glow.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T15:48:08-05:00",
+  "w": 512,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-lobby-run-t4-512",
+  "title": "Env lobby run t4 512",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_lobby_run_t4_512.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T15:48:08-05:00",
+  "w": 512,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-lobby-run-t4-512-glow",
+  "title": "Env lobby run t4 512 glow",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_lobby_run_t4_512_glow.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T15:48:08-05:00",
+  "w": 512,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-lobby-run-t5-512",
+  "title": "Env lobby run t5 512",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_lobby_run_t5_512.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T15:48:08-05:00",
+  "w": 512,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-lobby-run-t5-512-glow",
+  "title": "Env lobby run t5 512 glow",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_lobby_run_t5_512_glow.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T15:48:08-05:00",
+  "w": 512,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-lobby-run-t6-512",
+  "title": "Env lobby run t6 512",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_lobby_run_t6_512.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T15:48:08-05:00",
+  "w": 512,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-lobby-run-t6-512-glow",
+  "title": "Env lobby run t6 512 glow",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_lobby_run_t6_512_glow.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T15:48:08-05:00",
+  "w": 512,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-lobby-run-t7-512",
+  "title": "Env lobby run t7 512",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_lobby_run_t7_512.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T15:48:08-05:00",
+  "w": 512,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-lobby-run-t7-512-glow",
+  "title": "Env lobby run t7 512 glow",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_lobby_run_t7_512_glow.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T15:48:08-05:00",
+  "w": 512,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-lobby-run-t8-512",
+  "title": "Env lobby run t8 512",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_lobby_run_t8_512.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T15:48:08-05:00",
+  "w": 512,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-lobby-run-t8-512-glow",
+  "title": "Env lobby run t8 512 glow",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_lobby_run_t8_512_glow.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T15:48:08-05:00",
+  "w": 512,
+  "h": 256
+ },
+ {
   "id": "assets-sprites-glossy-rooms-env-office-l1p1-576",
   "title": "Env office l1p1 576",
   "category": "Sprites",
@@ -2400,6 +3096,30 @@
   "h": 256
  },
  {
+  "id": "assets-sprites-glossy-rooms-env-office-l1p3-576",
+  "title": "Env office l1p3 576",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_office_l1p3_576.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:07:13-05:00",
+  "w": 576,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-office-l1p3-576-glow",
+  "title": "Env office l1p3 576 glow",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_office_l1p3_576_glow.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:07:13-05:00",
+  "w": 576,
+  "h": 256
+ },
+ {
   "id": "assets-sprites-glossy-rooms-env-office-l2p1-576",
   "title": "Env office l2p1 576",
   "category": "Sprites",
@@ -2444,6 +3164,30 @@
   "ext": "webp",
   "small": false,
   "added": "2026-12-17T07:18:02-05:00",
+  "w": 576,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-office-l2p3-576",
+  "title": "Env office l2p3 576",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_office_l2p3_576.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:07:13-05:00",
+  "w": 576,
+  "h": 256
+ },
+ {
+  "id": "assets-sprites-glossy-rooms-env-office-l2p3-576-glow",
+  "title": "Env office l2p3 576 glow",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/rooms/env_office_l2p3_576_glow.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T16:07:13-05:00",
   "w": 576,
   "h": 256
  },

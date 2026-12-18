@@ -1076,7 +1076,7 @@ func _dispatch(ev: Ev) -> void:
 func _on_schedule(p: Person, label: String) -> void:
 	if p.trip != null:
 		return  # still travelling or in a facility: event skipped, not counted
-	var t: float = float(_now)
+	var t: float = float(_now) + config.departure_offset(p.uid, _now)
 	match label:
 		"arrive", "come_home":
 			if p.loc == Person.Loc.OFFSITE:
@@ -1110,6 +1110,47 @@ func _begin_event(p: Person, t: float) -> FacilityState:
 	return fs
 
 
+## Copy of a street route with a WALK leg on floor 0 between the street (off the lot edge, `street_approach_cells`
+## out) and the lobby entry: prepended when `arriving`, appended when leaving. Added at trip building, not in the
+## planner, so route choice and cost stay equivalent. The cached route is not touched.
+func with_street_leg(route: RoutePlanner.Route, arriving: bool) -> RoutePlanner.Route:
+	var n: float = config.street_approach_cells
+	if n <= 0.0:
+		return route
+	var r := RoutePlanner.Route.new()
+	r.ok = route.ok
+	r.legs = route.legs.duplicate()
+	r.distance_cells = route.distance_cells
+	r.stair_floors = route.stair_floors
+	r.escalator_floors = route.escalator_floors
+	r.lift_legs = route.lift_legs
+	r.plan_cost = route.plan_cost
+	r.minutes = route.minutes
+	r.start_floor = route.start_floor
+	r.start_x = route.start_x
+	r.end_floor = route.end_floor
+	r.end_x = route.end_x
+	var entry: float = route.start_x if arriving else route.end_x
+	var w: float = float(TowerGrid.LOT_CELLS)
+	var outside: float = -n if entry < w * 0.5 else w + n
+	var leg := RoutePlanner.Leg.new()
+	leg.kind = RoutePlanner.Leg.Kind.WALK
+	leg.floor_index = 0
+	leg.floor_to = 0
+	if arriving:
+		leg.x0 = outside
+		leg.x1 = entry
+		r.legs.push_front(leg)
+	else:
+		leg.x0 = entry
+		leg.x1 = outside
+		r.legs.append(leg)
+	leg.minutes = absf(leg.x1 - leg.x0) / config.walk_speed
+	r.minutes += leg.minutes
+	r.distance_cells += absf(leg.x1 - leg.x0)
+	return r
+
+
 func _street_trip(p: Person, t: float, to_home: bool) -> void:
 	var fs: FacilityState = _begin_event(p, t)
 	var route: RoutePlanner.Route
@@ -1127,6 +1168,7 @@ func _street_trip(p: Person, t: float, to_home: bool) -> void:
 	if not route.ok:
 		_fail_now(p, fs, t)
 		return
+	route = with_street_leg(route, to_home)
 	var trip := Person.Trip.new()
 	p.trip = trip
 	_moving[p.uid] = VIEW_SPAN_UNKNOWN
@@ -1450,7 +1492,8 @@ func _trip_valid(trip: Person.Trip, t: float) -> bool:
 			continue
 		if s.fac_uid != 0 and not _live.has(s.fac_uid):
 			return false
-		if s.kind == Person.State.WALKING and not planner.walk_ok(s.floor_index, s.x0, s.x1):
+		var hi: float = float(TowerGrid.LOT_CELLS) - 0.01  # street segments start off the lot
+		if s.kind == Person.State.WALKING and not planner.walk_ok(s.floor_index, clampf(s.x0, 0.0, hi), clampf(s.x1, 0.0, hi)):
 			return false
 	return true
 

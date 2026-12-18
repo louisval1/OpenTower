@@ -60,7 +60,7 @@ func test_real_data_has_the_six_visit_facilities_and_services() -> void:
 	assert_int(cat.get_def("cinema").floors_tall).is_equal(2)
 	assert_int(cat.get_def("bistro").width).is_equal(20)
 	assert_bool(FacilitySim.from_def(cat.get_def("car_park")).is_visit_facility()).is_false()
-	assert_int(FacilitySim.from_def(cat.get_def("car_park")).spaces).is_equal(60)
+	assert_int(FacilitySim.from_def(cat.get_def("car_park")).spaces).is_equal(24)
 	var ev: FacilitySim = FacilitySim.from_def(cat.get_def("event_hall"))
 	assert_int(ev.windows_for(true).size()).is_equal(2)
 	assert_int(ev.windows_for(false).size()).is_equal(1)
