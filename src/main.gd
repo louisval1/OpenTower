@@ -191,7 +191,7 @@ func _ready() -> void:
 			_camera.set_zoom_index(1)
 			_camera.center_on(Vector2(lcx, 0.16 * TowerGrid.FLOOR_H))
 		print("[evidence] lobby run, %d lobby cells" % _count_structure("lobby"))
-	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-anim") and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices") and not args.has("--evidence-wave3") and not args.has("--evidence-shops") and not args.has("--evidence-details") and not args.has("--evidence-details-food") and not args.has("--evidence-tv") and not args.has("--evidence-food") and not args.has("--evidence-home") and not args.has("--evidence-sleep") and not args.has("--evidence-zones") and not args.has("--evidence-homes") and not args.has("--evidence-tanks") and not args.has("--evidence-tank") and not args.has("--evidence-guests"):
+	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-anim") and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices") and not args.has("--evidence-wave3") and not args.has("--evidence-shops") and not args.has("--evidence-details") and not args.has("--evidence-details-food") and not args.has("--evidence-tv") and not args.has("--evidence-food") and not args.has("--evidence-home") and not args.has("--evidence-sleep") and not args.has("--evidence-zones") and not args.has("--evidence-homes") and not args.has("--evidence-tanks") and not args.has("--evidence-tank") and not args.has("--evidence-guests") and not args.has("--evidence-standrooms"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_fast_forward_to_rush(_evidence_daynight_minute(args))
@@ -744,6 +744,14 @@ func _ready() -> void:
 		_camera.set_zoom_index(0)
 		_camera.center_on(Vector2(float((catalog.start_lobby_x + 24) * TowerGrid.CELL_W), -3.5 * TowerGrid.FLOOR_H))
 		print("[evidence] homes, %s, population %d" % [sim.clock.time_text(), sim.population()])
+	elif args.has("--evidence-standrooms"):
+		# People audit fix 4: chairless rooms (clinic, security post, plant room, recycling plant, cinema) at midday.
+		_camera.edge_scroll_enabled = false
+		_build_evidence_standrooms_tower()
+		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 780)
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + 20) * TowerGrid.CELL_W), -3.5 * TowerGrid.FLOOR_H))
+		print("[evidence] standrooms, %s, population %d" % [sim.clock.time_text(), sim.population()])
 	elif args.has("--evidence-tanks") or args.has("--evidence-tank"):
 		# AR-027 tank and neon rooms: floor 1 aquarium office, 2 neon bistro, 3 neon snack bar, 4 tank apartment; `--evidence-daynight=HH:MM` sets the time (default 20:00).
 		# `--evidence-tank` (wave 5 detail check) also takes --evidence-zoom=N, --evidence-cx=N (cells from lobby start), --evidence-fl=N and --evidence-details-debug (anchor boxes).
@@ -1056,6 +1064,7 @@ static func evidence_args(args: PackedStringArray) -> PackedStringArray:
 func _process(delta: float) -> void:
 	if sim == null:
 		return
+	_camera.set_view_insets(_hud.camera_insets())
 	sim.sync_with_model()
 	save_session.pump()
 	sim.advance(delta)
@@ -1551,6 +1560,26 @@ func _build_evidence_tanks_tower() -> void:
 		var cell := Vector2i(x_lo + 12, f)
 		if model.place(str(plans[f - 1][0]), cell) == TowerModel.Result.OK:
 			model.placement_at(cell).variant = int(plans[f - 1][1])
+	model.funds = saved_funds
+	model.funds_changed.emit(model.funds)
+
+
+func _build_evidence_standrooms_tower() -> void:
+	sim.tier_state.current = 3
+	model.tier = 3
+	var saved_funds := model.funds
+	model.funds = saved_funds * 1000
+	var x_lo := catalog.start_lobby_x
+	for f in range(1, 8):
+		var cells: Array[Vector2i] = []
+		for x in range(x_lo, x_lo + 48):
+			cells.append(Vector2i(x, f))
+		model.place_many("floor", cells)
+	for f in range(0, 7):
+		model.place("stairs", Vector2i(x_lo + (0 if f % 2 == 0 else 6), f))
+	var plans: Array = ["clinic", "security_post", "plant_room", "recycling_plant", "cinema"]
+	for f in range(1, 6):
+		model.place(str(plans[f - 1]), Vector2i(x_lo + 12, f if f < 5 else 5))
 	model.funds = saved_funds
 	model.funds_changed.emit(model.funds)
 

@@ -620,6 +620,19 @@ func _tray_top_y() -> float:
 	return _bottom_bar.global_position.y if _bottom_bar != null else INF
 
 
+## Screen px the HUD covers at the edges (left, top, right, bottom) while touch mode is on: the tray or strip at the
+## bottom, the floor ruler at the right. Zero otherwise. Feeds CameraRig.set_view_insets (People audit fix 7).
+func camera_insets() -> Vector4:
+	if not _touch or _ruler == null or _bottom_bar == null:
+		return Vector4.ZERO
+	var vp := get_viewport().get_visible_rect().size
+	var bottom := clampf(vp.y - _tray_top_y(), 0.0, vp.y * 0.6)
+	var right := clampf(vp.x - _ruler.global_position.x, 0.0, vp.x * 0.2)
+	if _minimap != null and _minimap.visible:
+		bottom = maxf(bottom, clampf(vp.y - _minimap.global_position.y, 0.0, vp.y * 0.4))
+	return Vector4(0.0, 0.0, right, bottom)
+
+
 func _on_tray_open_changed(_open: bool) -> void:
 	if _popup != null:
 		_popup.close()

@@ -29,6 +29,10 @@ const DEFAULT_ZOOM_INDEX: int = 1
 @export var clamp_margin: float = 640.0 * TowerGrid.LEGACY_SCALE
 @export var edge_scroll_enabled: bool = true
 
+## Screen px covered by HUD (left, top, right, bottom): tray, floor ruler, minimap. Centring commands put their target in
+## the middle of the uncovered area (People audit fix 7), so lobby arrivals are not under the tray.
+var view_insets := Vector4.ZERO
+
 var _zoom_index: int = DEFAULT_ZOOM_INDEX
 var _mid_dragging: bool = false
 var _pan_target: Vector2 = Vector2.ZERO
@@ -60,15 +64,29 @@ func pan_by_screen(delta: Vector2) -> void:
 	_set_center(position + delta / zoom.x)
 
 
-## Centres the camera on a world point.
+## World-space offset between the screen centre and the centre of the area `insets` leave free.
+static func inset_shift(insets: Vector4, zoom_factor: float) -> Vector2:
+	return Vector2(insets.x - insets.z, insets.y - insets.w) * 0.5 / maxf(zoom_factor, 0.0001)
+
+
+## Sets the HUD insets; keeps the world point at the centre of the free area where it was.
+func set_view_insets(v: Vector4) -> void:
+	if v.is_equal_approx(view_insets):
+		return
+	var old := inset_shift(view_insets, zoom.x)
+	view_insets = v
+	_set_center(position + old - inset_shift(v, zoom.x))
+
+
+## Centres the camera on a world point (centre of the area the HUD insets leave free).
 func center_on(p: Vector2) -> void:
 	_panning = false
-	_set_center(p)
+	_set_center(p - inset_shift(view_insets, zoom.x))
 
 
 ## Centres on the middle of a grid cell (problem feed Jump, Events log Jump).
 func focus_cell(cell: Vector2i) -> void:
-	_set_center(TowerGrid.cell_to_world(cell) + Vector2(TowerGrid.CELL_W, TowerGrid.FLOOR_H) * 0.5)
+	center_on(TowerGrid.cell_to_world(cell) + Vector2(TowerGrid.CELL_W, TowerGrid.FLOOR_H) * 0.5)
 
 ## Centres the camera on a world point; eased unless `smooth` is false (reduced motion, tests).
 ## Any manual pan or center_on cancels a running ease.
@@ -76,13 +94,13 @@ func pan_to_world(p: Vector2, smooth: bool = true) -> void:
 	if not smooth:
 		center_on(p)
 		return
-	_pan_target = p
+	_pan_target = p - inset_shift(view_insets, zoom.x)
 	_panning = true
 
 
 ## Centres the camera vertically on floor `f`, keeping the current x (FloorRuler's jump).
 func jump_to_floor(f: int, smooth: bool = true) -> void:
-	pan_to_world(jump_target(f, _pan_target.x if _panning else position.x), smooth)
+	pan_to_world(jump_target(f, (_pan_target.x if _panning else position.x) + inset_shift(view_insets, zoom.x).x), smooth)
 
 
 ## Camera centre for a jump to floor `f`, keeping x.
@@ -106,13 +124,13 @@ func set_zoom_index(i: int) -> void:
 
 ## Picks the largest zoom step that fits `rect` in the viewport and centres on it.
 func frame_rect(rect: Rect2) -> void:
-	var vp := get_viewport_rect().size
+	var vp := get_viewport_rect().size - Vector2(view_insets.x + view_insets.z, view_insets.y + view_insets.w)
 	_zoom_index = 0
 	for i in ZOOM_STEPS.size():
 		if rect.size.x * ZOOM_STEPS[i] <= vp.x and rect.size.y * ZOOM_STEPS[i] <= vp.y:
 			_zoom_index = i
 	_apply_zoom()
-	_set_center(rect.get_center())
+	_set_center(rect.get_center() - inset_shift(view_insets, zoom.x))
 
 
 ## Zooms one ZOOM_STEPS step in (+1) or out (-1) keeping the world point under `screen_pos` fixed.
