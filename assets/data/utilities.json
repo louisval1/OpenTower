@@ -13,6 +13,7 @@
 	"grandfather_days": 6,
 	"starter_riser_floors": 8,
 	"auto_branch_reach": 12,
+	"auto_branch": true,
 	"starter_core": false,
 	"stress_per_hour": {"power": 3, "water": 2},
 	"stress_cap": {"power": 40, "water": 40},

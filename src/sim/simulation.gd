@@ -210,6 +210,7 @@ func _init(p_model: TowerModel, p_config: SimConfig, p_prestige: PrestigeConfig 
 	events.event_ended.connect(func(r: EventRecord) -> void: event_ended.emit(r))
 	problem_feed.changed.connect(func() -> void: problem_feed_changed.emit())
 	model.basement_floor_built.connect(_on_basement_floor_built)
+	model.auto_connected.connect(_on_auto_connected)
 	lifts = LiftSystem.new(model, config)
 	utilities = UtilityService.new(model)
 	clock.ticks_per_minute = lifts.cfg.steps_per_minute() if lifts.cfg.loaded else 1
@@ -302,6 +303,11 @@ func _update_hub_feed() -> void:
 		var uid: int = int(k.get_slice(":", 1))
 		if model.placement(uid) == null:
 			problem_feed.resolve(k)
+
+
+## Tier I auto-branch drew lines (01 s12): one info feed line per placement action.
+func _on_auto_connected(_rooms: int, _cells: int) -> void:
+	problem_feed.push("auto_connected", "auto_connected", ProblemFeed.INFO, "feed.auto_connected", _now)
 
 
 func _on_basement_floor_built(floor_index: int) -> void:

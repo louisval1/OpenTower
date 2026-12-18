@@ -9,6 +9,9 @@ signal undone  ## A successful undo() finished (after changed and funds_changed)
 ## A basement floor (`floor_index` < 0) received its first structure or facility; the Simulation forwards it to
 ## the M6 time capsule hook. Emitted after the operation's state is complete, before `changed`.
 signal basement_floor_built(floor_index: int)
+## Tier I auto-branch drew lines for `rooms` rooms in one place/place_many (`cells` line cells in all). Emitted after
+## the operation's state is complete; the Simulation posts the `feed.auto_connected` line.
+signal auto_connected(rooms: int, cells: int)
 signal rent_level_changed(uid: int, level: String)  ## A placement's rent level was set (no re-plan, `version` is untouched).
 
 enum Result {
@@ -337,11 +340,14 @@ func place(def_id: String, cell: Vector2i) -> Result:
 		return r
 	var entry: Dictionary = _new_entry()
 	_apply_place(def_id, cell, entry)
+	var drawn: int = auto_branch_cells(def_id, cell, entry)
 	_undo_stack.append(entry)
 	version += 1
 	_flush_basements()
 	changed.emit()
 	funds_changed.emit(funds)
+	if drawn > 0:
+		auto_connected.emit(1, drawn)
 	return Result.OK
 
 
@@ -352,16 +358,24 @@ func place_many(def_id: String, cells: Array[Vector2i]) -> int:
 		return cells.size() if place_sky_run(def_id, cells) == Result.OK else 0
 	var entry: Dictionary = _new_entry()
 	var count: int = 0
+	var rooms: int = 0
+	var drawn: int = 0
 	for cell: Vector2i in cells:
 		if check_place(def_id, cell) == Result.OK:
 			_apply_place(def_id, cell, entry)
 			count += 1
+			var n: int = auto_branch_cells(def_id, cell, entry)
+			if n > 0:
+				rooms += 1
+				drawn += n
 	if count > 0:
 		_undo_stack.append(entry)
 		version += 1
 		_flush_basements()
 		changed.emit()
 		funds_changed.emit(funds)
+		if drawn > 0:
+			auto_connected.emit(rooms, drawn)
 	return count
 
 
@@ -750,6 +764,67 @@ func remove_line_cells(utility: String, layer: String, cells: Array[Vector2i]) -
 		funds_changed.emit(funds)
 		changed.emit()
 	return removed
+
+
+## Tier I auto-branch (01-systems s12, ADR-0001 s5), called by place/place_many right after a room is placed at
+## `cell`. While `tier` is 1 and utilities.enforce and utilities.auto_branch are on, a room with loads draws, per
+## utility it loads, branch cells from its footprint edge to the nearest riser cell on one of its floors within
+## `auto_branch_reach` cells. Existing cells are reused (free). Paid at the normal cell price, recorded in the
+## placement's undo `entry` (so undo removes room and branches, full refund). All-or-nothing on funds: when the
+## total is not affordable nothing is drawn. Rooms with no tap in reach, or a gap without floor, get nothing.
+## Returns the number of cells drawn (deterministic: ties go to the lowest floor, then the lowest x).
+func auto_branch_cells(def_id: String, cell: Vector2i, entry: Dictionary) -> int:
+	var cfg: UtilityConfig = lines.config
+	if tier > 1 or not cfg.enforce or not cfg.auto_branch or not cfg.loads.has(def_id):
+		return 0
+	var p: Placement = placement_at(cell)
+	if p == null or p.def_id != def_id:
+		return 0
+	var x1: int = p.cell.x + p.width - 1
+	var plan: Array = []  # {u, cell}
+	var total: int = 0
+	for u: String in cfg.utilities:
+		if cfg.load_of(def_id, u) <= 0:
+			continue
+		var best: Vector2i = Vector2i.ZERO
+		var best_d: int = cfg.auto_branch_reach + 1
+		for r: Vector2i in lines.cells(u, LineNetwork.RISER):  # sorted by floor then x
+			if r.y < p.cell.y or r.y >= p.cell.y + p.floors_tall:
+				continue
+			var d: int = p.cell.x - r.x if r.x < p.cell.x else (r.x - x1 if r.x > x1 else 0)
+			if d < best_d:
+				best_d = d
+				best = r
+		if best_d > cfg.auto_branch_reach:
+			continue
+		var run: Array[Vector2i] = []
+		var from_x: int = best.x if best.x < p.cell.x else mini(x1, best.x)
+		var to_x: int = p.cell.x if best.x < p.cell.x else best.x
+		if best.x >= p.cell.x and best.x <= x1:
+			continue  # a riser inside the footprint cannot happen (the shaft owns its cell)
+		for x: int in range(from_x, to_x + 1):
+			run.append(Vector2i(x, best.y))
+		var ok: bool = true
+		for c: Vector2i in run:
+			if not lines.has_cell(u, LineNetwork.BRANCH, c) and not _structures.has(c) and not _owner.has(c):
+				ok = false
+				break
+		if not ok:
+			continue
+		for c: Vector2i in run:
+			if not lines.has_cell(u, LineNetwork.BRANCH, c):
+				plan.append({"u": u, "cell": c})
+				total += lines.cost_of(u, LineNetwork.BRANCH)
+	if plan.is_empty() or total > funds:
+		return 0
+	var added: Array = entry.get("lines", []) as Array
+	for item: Dictionary in plan:
+		lines.add_cell(String(item["u"]), LineNetwork.BRANCH, item["cell"] as Vector2i)
+		added.append({"u": item["u"], "layer": LineNetwork.BRANCH, "cell": item["cell"]})
+	_spend(total)
+	entry["spent"] = int(entry["spent"]) + total
+	entry["lines"] = added
+	return plan.size()
 
 
 ## Queues a basement floor for `basement_floor_built` when it has no structure yet.
