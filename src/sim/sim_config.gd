@@ -103,6 +103,13 @@ var shift_from: int = 480
 var shift_to: int = 1020
 ## Activity code per facility def id for the people view rows (0 none, 1 work, 2 eat, 3 rest); optional "activity" section.
 var activity_codes: Dictionary = {}
+## Default speed multiplier (optional "time.default_speed", 1 when absent).
+var default_speed: int = 1
+## True when the "pace" block is present and not switched off ("active": false): motion fields are
+## derived from screen seconds at the default speed instead of read from the legacy keys.
+var pace_active: bool = false
+## G: game seconds per real second at the default speed (1 on today's data, 288 after the R3 flip).
+var pace_g: float = 1.0
 var _schedules: Dictionary = {}  ## role -> {"weekday": Array[ScheduleEntry], "weekend": Array[ScheduleEntry]}
 var _problems: Array[String] = []
 
@@ -118,6 +125,15 @@ const _REQUIRED: Dictionary = {
 			"red_quarters_to_leave", "relet_days"],
 	"schedules": ["rng_seed", "tenant_check_minute", "lunch_minutes", "seat_wait_max"],
 }
+
+
+## G = minutes_per_day * 60 / (real_seconds_per_day / default_speed): game seconds per real second
+## at the default speed. 0 when the inputs are not positive.
+static func game_seconds_per_real_second(real_seconds_per_day: float, minutes_per_day: float,
+		speed: int) -> float:
+	if real_seconds_per_day <= 0.0 or minutes_per_day <= 0.0 or speed <= 0:
+		return 0.0
+	return minutes_per_day * 60.0 / (real_seconds_per_day / float(speed))
 
 
 ## Activity code (0 none, 1 work, 2 eat, 3 rest) for a facility def id; 0 for unknown ids.
@@ -152,9 +168,17 @@ static func from_dict(d: Dictionary) -> SimConfig:
 		for key: String in _REQUIRED[section]:
 			if not (sec_value as Dictionary).has(key):
 				c._problems.append("missing key '%s.%s'" % [section, key])
-	if d.has("lifts"):
-		c.lifts = LiftConfig.from_dict(_sec(d, "lifts"))
 	var t: Dictionary = _sec(d, "time")
+	var pace: Dictionary = _sec(d, "pace")
+	c.default_speed = maxi(1, int(t.get("default_speed", 1)))
+	c.pace_active = not pace.is_empty() and bool(pace.get("active", true))
+	c.pace_g = game_seconds_per_real_second(float(t.get("real_seconds_per_day", 0.0)),
+			float(t.get("minutes_per_day", 0.0)), c.default_speed)
+	if d.has("lifts"):
+		var lift_d: Dictionary = _sec(d, "lifts")
+		if c.pace_active:
+			lift_d = LiftConfig.apply_pace(lift_d, pace, c.pace_g)
+		c.lifts = LiftConfig.from_dict(lift_d)
 	c.real_seconds_per_day = float(t.get("real_seconds_per_day", 0.0))
 	c.minutes_per_day = int(t.get("minutes_per_day", 0))
 	c.days_per_quarter = int(t.get("days_per_quarter", 0))
@@ -175,6 +199,12 @@ static func from_dict(d: Dictionary) -> SimConfig:
 	c.band_height_frac = float(m.get("band_height_frac", 0.0))
 	c.lane_count = int(m.get("lane_count", 0))
 	c.max_cold_plans_per_minute = int(m.get("max_cold_plans_per_minute", 0))
+	if c.pace_active and c.pace_g > 0.0:
+		# Pace block (two-clock-pace R1): screen seconds at the default speed -> game-time fields.
+		if pace.has("walk_cells_per_s"):
+			c.walk_speed = float(pace["walk_cells_per_s"]) * 60.0 / c.pace_g
+		if pace.has("climb_s"):
+			c.climb_minutes_per_floor = float(pace["climb_s"]) * c.pace_g / 60.0
 	var s: Dictionary = _sec(d, "stress")
 	c.wait_rate = float(s.get("wait_rate", 0.0))
 	c.long_rate = float(s.get("long_rate", 0.0))
@@ -203,6 +233,8 @@ static func from_dict(d: Dictionary) -> SimConfig:
 	c.escalator_capacity = int(esc.get("capacity", c.escalator_capacity))
 	c.escalator_climb_min_floor = float(esc.get("climb_min_floor", c.escalator_climb_min_floor))
 	c.escalator_max_floors = int(esc.get("escalator_max_floors", c.escalator_max_floors))
+	if c.pace_active and c.pace_g > 0.0 and pace.has("escalator_climb_s"):
+		c.escalator_climb_min_floor = float(pace["escalator_climb_s"]) * c.pace_g / 60.0
 	var sk: Dictionary = _sec(d, "sky")
 	c.sky_lobby_every = int(sk.get("sky_lobby_every", c.sky_lobby_every))
 	c.sky_lobby_min_width = int(sk.get("sky_lobby_min_width", c.sky_lobby_min_width))

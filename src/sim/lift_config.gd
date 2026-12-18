@@ -85,6 +85,25 @@ func _read_motion(d: Dictionary) -> void:
 		express_floor_seconds = 0.0
 
 
+## Copy of the "lifts" dictionary with the motion keys derived from a "pace" block (screen seconds at the
+## default speed times `g` game seconds per real second). Keys absent from the pace block keep the lifts
+## value. depart waits round to whole seconds.
+static func apply_pace(lifts: Dictionary, pace: Dictionary, g: float) -> Dictionary:
+	var out: Dictionary = lifts.duplicate(true)
+	if g <= 0.0:
+		return out
+	var map: Dictionary = {"lift_floor_s": "floor_s", "lift_express_floor_s": "express_floor_s",
+			"door_s": "door_s", "board_s": "board_s"}
+	for pk: String in map:
+		if pace.has(pk):
+			out[map[pk]] = float(pace[pk]) * g
+	if pace.has("depart_wait_s"):
+		out["default_depart_wait_s"] = roundi(float(pace["depart_wait_s"]) * g)
+	if pace.has("depart_wait_peak_s"):
+		out["peak_depart_wait_s"] = roundi(float(pace["depart_wait_peak_s"]) * g)
+	return out
+
+
 ## Builds from the parsed "lifts" dictionary.
 static func from_dict(d: Dictionary) -> LiftConfig:
 	var c := LiftConfig.new()
