@@ -19,9 +19,9 @@ var riser_cost_per_floor: Dictionary = {"power": 200, "water": 160}
 ## Share of the price refunded by undo (1.0) and by removing a cell (0.5).
 var undo_refund: float = 1.0
 var bulldoze_refund: float = 0.5
-var plant_cap: Dictionary = {"power": 400, "water": 300}
-var cap_riser: Dictionary = {"power": 300, "water": 200}
-var cap_branch: Dictionary = {"power": 60, "water": 40}
+var plant_cap: Dictionary = {"power": 800, "water": 500}
+var cap_riser: Dictionary = {"power": 600, "water": 400}
+var cap_branch: Dictionary = {"power": 400, "water": 300}
 var strain_pct: float = 0.9
 ## Days of grace for rooms present when a save gains `lines`.
 var grandfather_days: int = 6

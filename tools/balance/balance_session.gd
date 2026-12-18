@@ -28,6 +28,9 @@ var lift_pressure: bool = false  ## A red facility sits on a floor with a long w
 var stacks: Dictionary = {}  ## stack index k >= 1 -> {base, top, xs: Array[int]}: local lifts above a sky lobby (floor 30 k).
 const GARDEN_RETRY_DAYS: int = 10
 const GARDEN_REPLACEABLE: Array[String] = ["office", "condo", "hotel_double", "hotel_single", "snack_bar", "apartment"]
+var util_plants: Dictionary = {}  ## shaft x -> {utility: plant uid} (BalanceUtilities registry, filled lazily).
+var util_expansions: int = 0  ## Finished utility expansions (column `util_expansions`).
+var util_pending: Dictionary = {}  ## Expansion in progress: {utility, x}; retried each day until done.
 var express_top: int = -1  ## Top floor of the express lift column, -1 = none.
 var sky_note: String = ""  ## Why a sky/express step the sim refused (first occurrence), "" when none.
 var missing_ids: Dictionary = {}  ## build ids named by a tier row but absent from the catalog.
@@ -255,6 +258,9 @@ func _slot_free(x: int, f: int, w: int, def_id: String = "") -> bool:
 			continue
 		var r: Dictionary = reserved_slot(rid)
 		if not r.is_empty() and int(r["floor"]) == f and x < int(r["x"]) + int(r["w"]) and x + w > int(r["x"]):
+			return false
+	for uc: int in BalanceUtilities.util_cols(self):  # keep the reserved utility shaft columns free of rooms
+		if x < uc + 2 and x + w > uc:
 			return false
 	if int(cfg.get("h_max_sky", 0)) > 0 and f >= 1:
 		for ex: int in express_xs():
@@ -915,6 +921,9 @@ func sample_quarter(quarter: int, ledger: Ledger) -> Dictionary:
 	r["sky_lobby_count"] = lm["sky_lobby_count"]
 	r["garden_ok"] = lm["garden_ok"]
 	r["util_unserved"] = BalanceUtilities.unserved(self)
+	r["util_expansions"] = util_expansions
+	if OS.get_environment("BALANCE_UTIL_DEBUG") != "":
+		BalanceUtilities.debug_dump(self, int(r.get("q", -1)))
 	r.merge(event_counts)
 	rebuilds_q = 0
 	idle_rich_q = 0

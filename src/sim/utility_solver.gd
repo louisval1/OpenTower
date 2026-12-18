@@ -106,6 +106,27 @@ static func solve_utility(utility: String, block: Dictionary, cfg: UtilityConfig
 		frontier = next
 		depth += 1
 
+	# Trunk edges (ADR-0001 addendum): the purely horizontal run from a live plant to the farthest riser cell on each side
+	# is that plant's own feed, so each of its edges is capped at that plant's capacity instead of cap_branch. Runs of
+	# several plants may overlap; an edge keeps the largest capacity.
+	var trunk: Dictionary = {}
+	for p: Dictionary in plant_rows:
+		var tpid: int = LineNetwork.cell_id(p["cell"] as Vector2i)
+		if not bool(p.get("live", true)) or not nodes.has(tpid):
+			continue
+		var tcap: int = int(plant_cap[int(p["uid"])])
+		for step: int in [-1, 1]:
+			var walk: Array[int] = []
+			var cur: int = tpid
+			var last_riser: int = 0  ## edges up to the farthest riser cell reached
+			while branch.has(cur) and branch.has(cur + step):
+				walk.append(_edge_key(cur, cur + step))
+				cur += step
+				if riser.has(cur):
+					last_riser = walk.size()
+			for i: int in last_riser:
+				trunk[walk[i]] = maxi(int(trunk.get(walk[i], 0)), tcap)
+
 	# Rooms: entry cell, admission order.
 	var rooms: Array = []
 	var room_seen: Dictionary = {}
@@ -152,7 +173,7 @@ static func solve_utility(utility: String, block: Dictionary, cfg: UtilityConfig
 		while ok and parent.has(id):
 			var pid: int = parent[id]
 			var key: int = _edge_key(id, pid)
-			if int(flow.get(key, 0)) + load > _edge_cap(key, cap_branch, cap_riser):
+			if int(flow.get(key, 0)) + load > _edge_cap(key, cap_branch, cap_riser, trunk):
 				ok = false
 			path.append(key)
 			id = pid
@@ -166,7 +187,7 @@ static func solve_utility(utility: String, block: Dictionary, cfg: UtilityConfig
 	# Strain (util >= strain_pct) per edge and plant, then per served room.
 	var strain_edge: Dictionary = {}
 	for key: Variant in flow:
-		var cp: int = _edge_cap(int(key), cap_branch, cap_riser)
+		var cp: int = _edge_cap(int(key), cap_branch, cap_riser, trunk)
 		if cp > 0 and float(flow[key]) >= cfg.strain_pct * float(cp):
 			strain_edge[key] = true
 	var rooms_out: Dictionary = {}
@@ -209,7 +230,7 @@ static func solve_utility(utility: String, block: Dictionary, cfg: UtilityConfig
 		var lo: int = int(key) >> 1
 		var hi: int = lo + (1 if (int(key) & 1) == 0 else _ROW)
 		edges_out[int(key)] = {"a": _cell_of(lo), "b": _cell_of(hi), "load": int(flow[key]),
-				"cap": _edge_cap(int(key), cap_branch, cap_riser)}
+				"cap": _edge_cap(int(key), cap_branch, cap_riser, trunk)}
 	var digest: String = "%s|shed:%s|none:%s;" % [utility, ",".join(_strs(shed_ids)), ",".join(_strs(unconnected_ids))]
 	return {"rooms": rooms_out, "plants": plants_out, "edges": edges_out, "digest": digest}
 
@@ -226,7 +247,9 @@ static func _edge_key(a: int, b: int) -> int:
 	return mini(a, b) * 2 +(0 if absi(a - b) == 1 else 1)
 
 
-static func _edge_cap(key: int, cap_branch: int, cap_riser: int) -> int:
+static func _edge_cap(key: int, cap_branch: int, cap_riser: int, trunk: Dictionary = {}) -> int:
+	if trunk.has(key):
+		return int(trunk[key])
 	return cap_branch if (key & 1) == 0 else cap_riser
 
 
