@@ -206,6 +206,20 @@ func _ready() -> void:
 		_controller.select_tool(BuildController.Tool.PLACE, "floor")
 		_controller.set_hover_cell(EVIDENCE_HOVER)
 		print("[evidence] tower")
+	elif args.has("--evidence-move") or args.has("--evidence-move-rail"):
+		# MOVE tool: rail with the Move button active; --evidence-move also carries an office (ghost shown).
+		_camera.edge_scroll_enabled = false
+		_build_evidence_tower()
+		_camera.frame_rect(Rect2(
+			float(catalog.start_lobby_x * TowerGrid.CELL_W) - 96.0 * TowerGrid.LEGACY_SCALE, float(-12 * TowerGrid.FLOOR_H),
+			float(catalog.start_lobby_width * TowerGrid.CELL_W) + 192.0 * TowerGrid.LEGACY_SCALE, float(12 * TowerGrid.FLOOR_H)))
+		_camera.center_on(Vector2(_camera.position.x, -800.0 * TowerGrid.LEGACY_SCALE))
+		_controller.select_tool(BuildController.Tool.MOVE)
+		if args.has("--evidence-move"):
+			var src_cell := Vector2i(catalog.start_lobby_x + 2, 3)
+			_controller.call("_pick_up_at", src_cell)  # pick up the office on floor 3 (_left_pressed would re-read the mouse)
+			_controller.set_hover_cell(Vector2i(EVIDENCE_HOVER.x, 9))  # ghost over a different floor
+		print("[evidence] move, moving uid %d" % _controller.moving_uid())
 	elif args.has("--evidence-anim"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
