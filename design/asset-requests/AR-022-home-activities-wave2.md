@@ -1,6 +1,7 @@
 # AR-022: Glossy 3D people, home activities wave 2 (10 more chores and pastimes)
 
 - **Status:** delivered
+- **Batch 3:** char_guest_luggage1 and char_guest_luggage2 without luggage. See `production/qa/evidence/home2_batch3_check.png`. Verified all 40 cells for margins, height and baseline. TV light is faint and guest 1 has small remote marks in cell 19. AR-021 still absent, earlier order confirmed in people_view.gd.
 - **Batch 2:** char_var01 through char_var12. See `production/qa/evidence/home2_batch2_check.png`. All 240 cells checked for margins, height and baseline. Minor pose and shading differences, especially the separately generated TV pair for char_var01. AR-021 absent, earlier cell order confirmed in people_view.gd.
 - **Batch 1:** Bodies 1-4, cw1-3. Approved pilot unchanged. See `production/qa/evidence/home2_batch1_check.png`. Generated colour variants have minor shading and pose differences. All 240 cells verified for margins, height and baseline.
 - **Why:** AR-021 gave residents five activities (tea, reading, sweeping, watering plants, stretching) plus rest-sit, idle and wander. Tsuda: those were examples, so add more variety, so neighbours at home look busy in different ways. Code hook is `home_life` in `src/tower/people_view.gd` (not touched by this request; wiring comes after the art lands, as AR-021 did).
