@@ -110,8 +110,8 @@ func test_quarter_end_runs_check_after_settlement() -> void:
 	assert_int(seen[0]["q"]).is_equal(0)
 	var days: Array[Dictionary] = sim.census_days()
 	assert_int(days.size()).is_equal(0)  # cleared after the check
-	assert_float(sim.tier_state.history[0]["size"]).is_greater(0.0)  # day 0 has no tenants, later days do
-	assert_bool(seen[0]["ok"]).is_false()
+	assert_float(sim.tier_state.history[0]["size"]).is_greater(0.0)
+	assert_bool(seen[0]["ok"]).is_true()  # tenants arrive on day 0, so the quarter has enough rated samples
 
 
 func test_tier_progress_rows() -> void:
