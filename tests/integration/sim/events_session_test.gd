@@ -109,7 +109,7 @@ func _build(handled: bool) -> void:
 
 func _setup(handled: bool) -> void:
 	_model = TowerModel.new(FacilityCatalog.load_from_file(CATALOG_PATH))
-	_sim = Simulation.new(_model, SimConfig.load_from_file(SIM_PATH), PrestigeConfig.load_from_file(PRESTIGE_PATH))
+	_sim = UtilityOff.apply(Simulation.new(_model, SimConfig.load_from_file(SIM_PATH), PrestigeConfig.load_from_file(PRESTIGE_PATH)))
 	_ledgers = []
 	_violations = []
 	_max_majors = 0

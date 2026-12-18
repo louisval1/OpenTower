@@ -48,7 +48,7 @@ func _run(m: TowerModel, days: int) -> int:
 	_served_in_window = 0
 	_snack_served = 0
 	_snack_in_window = 0
-	_sim = Simulation.new(m, SimConfig.load_from_file(SIM_PATH))
+	_sim = UtilityOff.apply(Simulation.new(m, SimConfig.load_from_file(SIM_PATH)))
 	_sim.lunch_served.connect(_on_served)
 	var best_using_low: int = 0
 	var rows := PackedFloat32Array()

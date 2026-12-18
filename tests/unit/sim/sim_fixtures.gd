@@ -121,7 +121,7 @@ static func make_sim(m: TowerModel, config_override: Dictionary = {}) -> Simulat
 	var d: Dictionary = config_dict()
 	for section: String in config_override:
 		(d[section] as Dictionary).merge(config_override[section] as Dictionary, true)
-	return Simulation.new(m, SimConfig.from_dict(d))
+	return UtilityOff.apply(Simulation.new(m, SimConfig.from_dict(d)))
 
 
 ## Steps `minutes` whole minutes.

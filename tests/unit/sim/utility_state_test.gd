@@ -127,10 +127,11 @@ func test_no_plants_and_enforce_off_skips_solve() -> void:
 	var m := TowerModel.new(FacilityCatalog.load_from_file("res://assets/data/facilities.json"))
 	m.place_many("floor", TowerFixtures.row(30, 1, 20))
 	m.place("office", Vector2i(32, 1))
-	var svc := UtilityService.new(m)
+	var svc := UtilityService.new(m, UtilityConfig.from_dict({"enforce": false}))
 	assert_bool(svc.update(1)).is_false()
 	assert_int(svc.solve_count).is_equal(0)
-	assert_bool(UtilityConfig.load_default().enforce).is_false()
+	# The shipped data turns enforce on (stage D), so the default config no longer takes the skip path.
+	assert_bool(UtilityConfig.load_default().enforce).is_true()
 	var off := UtilityService.new(m, UtilityConfig.from_dict({"compute": false}))
 	off.update(1)
 	assert_int(off.solve_count).is_equal(0)

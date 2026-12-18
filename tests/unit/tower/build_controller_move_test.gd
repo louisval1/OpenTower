@@ -72,7 +72,8 @@ func test_pick_up_lift_is_denied_not_movable() -> void:
 	await await_idle_frame()
 	var out: Array = []
 	var ctl := _setup(m, out)
-	var x: int = m.model.catalog.start_lobby_x + 20
+	# +40 keeps clear of the starter core (plants and Utility Shaft occupy the left of the lobby run on a new game).
+	var x: int = m.model.catalog.start_lobby_x + 40
 	assert_int(m.model.place_shaft("lift", Vector2i(x, 0), 3)).is_equal(R.OK)
 	var denied: Array = []
 	ctl.build_denied.connect(func(r: int) -> void: denied.append(r))

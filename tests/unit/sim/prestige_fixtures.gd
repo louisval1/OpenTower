@@ -19,7 +19,7 @@ static func small_dict() -> Dictionary:
 
 static func make_sim(m: TowerModel, prestige: Dictionary = {}) -> Simulation:
 	var p: PrestigeConfig = PrestigeConfig.from_dict(prestige if not prestige.is_empty() else small_dict())
-	return Simulation.new(m, SimFixtures.make_config(), p)
+	return UtilityOff.apply(Simulation.new(m, SimFixtures.make_config(), p))
 
 
 ## Stores a quarter's figures and runs the tier check as the settlement would.

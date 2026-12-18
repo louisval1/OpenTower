@@ -26,7 +26,7 @@ func _run() -> Array[int]:
 	var occ: Vector2i = BigTower.scaled_occupants(int(probe["offices"]), int(probe["apts"]), POPULATION)
 	var b: Dictionary = BigTower.build(FLOORS, BigTower.catalog_dict(occ.x, occ.y))
 	var cfg: SimConfig = SimConfig.load_from_file("res://assets/data/simulation.json")
-	var sim := Simulation.new(b["model"] as TowerModel, cfg, PrestigeConfig.load_from_file())
+	var sim: Simulation = UtilityOff.apply(Simulation.new(b["model"] as TowerModel, cfg, PrestigeConfig.load_from_file()))  # utilities off: the golden predates them
 	sim.supply = null  # utilities stage B off (enabled=false path): the golden predates it and must stay identical
 	var steps: int = DAYS * cfg.minutes_per_day - cfg.start_minute_of_day
 	for i: int in steps:

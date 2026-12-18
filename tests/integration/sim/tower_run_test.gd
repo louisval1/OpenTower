@@ -31,7 +31,7 @@ func _tower(bars: int = 1, extra_offices: bool = false) -> TowerModel:
 
 
 func _sim(m: TowerModel) -> Simulation:
-	return Simulation.new(m, SimConfig.load_from_file(SIM_PATH))
+	return UtilityOff.apply(Simulation.new(m, SimConfig.load_from_file(SIM_PATH)))
 
 
 func _ledger_text(sim: Simulation) -> String:

@@ -7,6 +7,7 @@ extends GdUnitTestSuite
 var _m: Main
 var _ctl: BuildController
 var _lx: int
+var _base: int = 0  ## power branch cells the starter core already drew on a new game
 
 
 func before_test() -> void:
@@ -21,6 +22,7 @@ func before_test() -> void:
 		row.append(Vector2i(x, 1))
 	_m.model.place_many("floor", row)
 	_m.get_node("%CameraRig").input_mode.set_override(InputModeService.Override.TOUCH)
+	_base = _m.model.lines.cell_count("power", LineNetwork.BRANCH)
 	_ctl.select_tool(BuildController.Tool.LINES)
 
 
@@ -37,7 +39,7 @@ func _paint(from: Vector2i, to: Vector2i) -> void:
 
 
 func _count() -> int:
-	return _m.model.lines.cell_count("power", LineNetwork.BRANCH)
+	return _m.model.lines.cell_count("power", LineNetwork.BRANCH) - _base
 
 
 func test_lines_tool_is_a_paint_tool_for_one_finger() -> void:

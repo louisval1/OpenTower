@@ -31,4 +31,4 @@ static func make_sim(m: TowerModel, config_override: Dictionary = {}) -> Simulat
 	var d: Dictionary = SimFixtures.config_dict()
 	for section: String in config_override:
 		d[section] = config_override[section]
-	return Simulation.new(m, SimConfig.from_dict(d), PrestigeConfig.from_dict(PrestigeFixtures.small_dict()))
+	return UtilityOff.apply(Simulation.new(m, SimConfig.from_dict(d), PrestigeConfig.from_dict(PrestigeFixtures.small_dict())))

@@ -42,7 +42,7 @@ func build() -> void:
 				x += catalog.get_def("office").width
 			else:
 				x += 1
-	sim = Simulation.new(model, SimConfig.load_from_file(SIM_PATH), PrestigeConfig.load_from_file())
+	sim = UtilityOff.apply(Simulation.new(model, SimConfig.load_from_file(SIM_PATH), PrestigeConfig.load_from_file()))
 	sim.sync_with_model()
 	var guard: int = 5000
 	while guard > 0 and not (sim.clock.minute_of_day() == WEEKDAY_MINUTE and not sim.clock.is_weekend() and sim.clock.day() >= 1):

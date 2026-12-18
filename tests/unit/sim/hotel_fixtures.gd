@@ -40,7 +40,7 @@ static func make_model(top: int, chain_top: int) -> TowerModel:
 
 static func make_sim(m: TowerModel, sure: bool = true) -> Simulation:
 	var cfg: SimConfig = sure_booking_config() if sure else SimFixtures.make_config()
-	return Simulation.new(m, cfg, PrestigeConfig.from_dict(PrestigeFixtures.small_dict()))
+	return UtilityOff.apply(Simulation.new(m, cfg, PrestigeConfig.from_dict(PrestigeFixtures.small_dict())))
 
 
 static func uid_at(m: TowerModel, x: int, floor_index: int) -> int:

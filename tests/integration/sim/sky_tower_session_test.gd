@@ -148,7 +148,7 @@ func _fill(f: int) -> void:
 
 func _setup(with_express: bool = true) -> void:
 	_model = TowerModel.new(FacilityCatalog.load_from_file(CATALOG_PATH))
-	_sim = Simulation.new(_model, SimConfig.load_from_file(SIM_PATH), PrestigeConfig.load_from_file(PRESTIGE_PATH))
+	_sim = UtilityOff.apply(Simulation.new(_model, SimConfig.load_from_file(SIM_PATH), PrestigeConfig.load_from_file(PRESTIGE_PATH)))
 	_trace = []
 	_ledgers = []
 	_failed_by_q = []
