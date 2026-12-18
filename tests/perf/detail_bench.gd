@@ -41,6 +41,24 @@ func _init() -> void:
 			if food.place(id, Vector2i(x, f)) == TowerModel.Result.OK:
 				x += cat.get_def(id).width
 	await _run("food + office tower (20 floors)", food)
+	# Wave 5: every room carries a tank or baked-tube neon (office 14, bistro 7, snack bar 8, apartment 12).
+	var tanks := TowerModel.new(cat)
+	tanks.variants = food.variants
+	tanks.tier = 3
+	tanks.funds = 1_000_000_000
+	for f in range(1, 21):
+		var cells: Array[Vector2i] = []
+		for x in range(x_lo, x_lo + 108):
+			cells.append(Vector2i(x, f))
+		tanks.place_many("floor", cells)
+	var tank_plan: Array = [["office", 14], ["bistro", 7], ["snack_bar", 8], ["apartment", 12], ["office", 14], ["office", 14]]
+	for f in range(1, 21):
+		var tx := x_lo + 2
+		for e: Array in tank_plan:
+			if tanks.place(str(e[0]), Vector2i(tx, f)) == TowerModel.Result.OK:
+				tanks.placement_at(Vector2i(tx, f)).variant = int(e[1])
+				tx += cat.get_def(str(e[0])).width
+	await _run("tank + neon tower (20 floors)", tanks)
 	quit(0)
 
 
@@ -70,11 +88,15 @@ func _run(label: String, model: TowerModel) -> void:
 		var s := layer.samples
 		var sum := 0.0
 		var worst := 0.0
-		for v in s:
+		var steady := 0.0  ## worst after the first 2 draws of a zoom step (those rebuild the entry cache)
+		for vi in s.size():
+			var v: float = s[vi]
 			sum += v
 			worst = maxf(worst, v)
+			if vi >= 2:
+				steady = maxf(steady, v)
 		var mean := sum / maxf(1.0, float(s.size()))
-		print("%-34s zoom %.2f  draws %3d  mean %.3f ms  worst %.3f ms  cmds<=%d" % [label, CameraRig.ZOOM_STEPS[zi], s.size(), mean, worst, worst_cmds_zoom])
+		print("%-34s zoom %.2f  draws %3d  mean %.3f ms  worst %.3f ms  steady %.3f ms  cmds<=%d" % [label, CameraRig.ZOOM_STEPS[zi], s.size(), mean, worst, steady, worst_cmds_zoom])
 		all.append_array(s)
 		worst_cmds = maxi(worst_cmds, worst_cmds_zoom)
 	var total := 0.0
