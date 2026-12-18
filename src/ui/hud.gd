@@ -1233,7 +1233,7 @@ func facility_text(p: TowerModel.Placement) -> String:
 	var scores := HudFormat.cause_scores(fs, _sim.config.wait_rate, _sim.config.unreachable_stress)
 	var def := _catalog.get_def(p.def_id)
 	return HudFormat.facility_line(tr(def.name) if def != null else p.def_id, fs, avg, scores,
-			FacilitySim.from_def(def).has_tenants() if def != null else true)
+			FacilitySim.from_def(def).has_tenants() if def != null else true, _sim.clock.minute)
 
 
 func _avg_stress(fs: FacilityState) -> float:
@@ -1282,8 +1282,8 @@ func facility_info(p: TowerModel.Placement) -> Dictionary:
 		var cause := HudFormat.top_cause(HudFormat.cause_scores(fs, _sim.config.wait_rate, _sim.config.unreachable_stress))
 		if cause != "":
 			info["problem"] = "Main cause of stress: %s." % cause
-		elif fs.status_text() != "":
-			info["problem"] = fs.status_text()
+		elif fs.status_text(_sim.clock.minute) != "":
+			info["problem"] = fs.status_text(_sim.clock.minute)
 	return info
 
 

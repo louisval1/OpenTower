@@ -84,9 +84,11 @@ func test_start_stress_by_level_clamped_at_zero() -> void:
 		NeighbourFixtures.put(m, "stairs", 60, 0)
 		m.set_rent_level(office, level)
 		var sim: Simulation = NeighbourFixtures.sim(m)
-		SimFixtures.run_to(sim, 1, sim.config.tenant_check_minute)
 		var fs: FacilityState = sim.facility_state(office)
-		assert_bool(fs.occupied).is_true()
+		while fs == null or not fs.occupied:  # first move-in happens 10-30 min after the build
+			sim.step_minute()
+			fs = sim.facility_state(office)
+			assert_int(sim.clock.minute).is_less(sim.config.minutes_per_day)
 		results[level] = sim.person(fs.tenants[0]).stress
 	assert_float(results["low"] as float).is_equal(0.0)
 	assert_float(results["normal"] as float).is_equal(0.0)

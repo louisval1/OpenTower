@@ -78,7 +78,8 @@ static func config_dict() -> Dictionary:
 			]
 		},
 		"schedules": {
-			"rng_seed": 20261217, "tenant_check_minute": 360, "lunch_minutes": 30, "seat_wait_max": 15,
+			"rng_seed": 20261217, "tenant_check_minute": 360, "move_in_min_minutes": 10, "move_in_max_minutes": 30,
+			"move_in_check_minutes": 5, "lunch_minutes": 30, "seat_wait_max": 15,
 			"office_worker": {
 				"weekday": [{"event": "arrive", "base": 480, "span": 60},
 						{"event": "lunch", "base": 720, "span": 60},

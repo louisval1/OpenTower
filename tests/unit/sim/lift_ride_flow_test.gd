@@ -12,8 +12,11 @@ func _sim(cars: int = 1, overrides: Dictionary = {}) -> Simulation:
 	var uid: int = LiftFixtures.place(m, SHAFT_X, 8)
 	if cars > 1:
 		assert_int(m.set_shaft_cars(uid, cars)).is_equal(R.OK)
+	var sim: Simulation = SimFixtures.make_sim(m, overrides)
+	# Built at day 1 06:00 so the tests observe the first move-in morning (arrivals 08:00-09:00).
+	SimFixtures.run_to(sim, 1, 360)
 	assert_int(m.place("office", Vector2i(30, 6))).is_equal(R.OK)
-	return SimFixtures.make_sim(m, overrides)
+	return sim
 
 
 ## Runs day 1 from 06:00 to 10:00 (workers move in at 06:00 and arrive between 08:00 and 09:00).
