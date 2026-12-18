@@ -1,6 +1,6 @@
 extends GdUnitTestSuite
 ## Shop clerks (owner request: nobody works in the shops). Story type: Logic (BLOCKING).
-## Fixture bistro: windows 690-840 and 1050-1290 (gap 210 > 60), lead/tail 15, so stints 675-855 and 1035-1305.
+## Fixture bistro: windows 690-840 and 1050-1290, dwell 50, gap 210 > 60 (stints depend on shipped lead/tail/dwell).
 
 const BAR_X: int = 20
 
@@ -27,7 +27,7 @@ func _clerks(sim: Simulation) -> Array[Person]:
 
 func test_closed_before_lead_has_no_clerks() -> void:
 	var sim: Simulation = VisitFixtures.make_sim(_model(2))
-	SimFixtures.run_to(sim, 1, 600)
+	SimFixtures.run_to(sim, 1, 500)
 	assert_int(_clerks(sim).size()).is_equal(0)
 
 
@@ -57,21 +57,21 @@ func test_count_comes_from_data() -> void:
 
 func test_clerks_walk_in_from_the_street_and_out_again() -> void:
 	var sim: Simulation = VisitFixtures.make_sim(_model(2))
-	SimFixtures.run_to(sim, 1, 676)
+	SimFixtures.run_to(sim, 1, 571)
 	var cl: Array[Person] = _clerks(sim)
 	assert_int(cl.size()).is_equal(2)
 	var seg: Person.Seg = cl[0].trip.segs[0]
 	assert_bool(absf(seg.x0 - cl[0].home_x) > 3.0).is_true()  # first piece is away from the room: spawned at the street
-	SimFixtures.run_to(sim, 1, 856)
+	SimFixtures.run_to(sim, 1, 906)
 	for p: Person in _clerks(sim):
 		assert_object(p.trip).is_not_null()  # walking out
-	SimFixtures.run_to(sim, 1, 900)
+	SimFixtures.run_to(sim, 1, 929)
 	assert_int(_clerks(sim).size()).is_equal(0)
 
 
 func test_long_gap_sends_clerks_out_and_back() -> void:
 	var sim: Simulation = VisitFixtures.make_sim(_model(2))
-	SimFixtures.run_to(sim, 1, 950)
+	SimFixtures.run_to(sim, 1, 929)
 	assert_int(_clerks(sim).size()).is_equal(0)
 	SimFixtures.run_to(sim, 1, 1100)
 	assert_int(_clerks(sim).size()).is_equal(2)
@@ -125,7 +125,7 @@ func test_clerks_are_not_population_or_census() -> void:
 func test_save_round_trip_keeps_clerks() -> void:
 	var m: TowerModel = _model(2)
 	var sim: Simulation = VisitFixtures.make_sim(m)
-	SimFixtures.run_to(sim, 1, 678)  # mid walk-in
+	SimFixtures.run_to(sim, 1, 573)  # mid walk-in
 	var data: Variant = JSON.parse_string(JSON.stringify(sim.to_dict()))
 	var back: Simulation = VisitFixtures.make_sim(m)
 	assert_bool(back.load_dict(data as Dictionary)).is_true()
@@ -136,6 +136,33 @@ func test_save_round_trip_keeps_clerks() -> void:
 	assert_int(_clerks(back).size()).is_equal(2)
 	for p: Person in _clerks(back):
 		assert_int(p.loc).is_equal(Person.Loc.HOME)
-	SimFixtures.run_to(back, 1, 900)
+	SimFixtures.run_to(back, 1, 929)
 	assert_int(_clerks(back).size()).is_equal(0)
 	assert_int(back.population()).is_equal(HotelFixtures.count_role(back, "visitor"))
+
+
+func test_visit_stint_covers_dwell_after_last_arrival_window() -> void:
+	# Event-hall style: arrival window 1080-1170, dwell 120 -> customers leave by 1290; stint ends 1290 + tail.
+	var fs := FacilitySim.from_dict({"staff": 2, "dwell_min": 120, "windows": [{"from": 1080, "to": 1170, "weight": 1.0}]})
+	var stints: Array[Vector2i] = fs.clerk_stints(false, 120, 15, 60)
+	assert_int(stints.size()).is_equal(1)
+	assert_int(stints[0].x).is_equal(960)
+	assert_int(stints[0].y).is_equal(1305)
+
+
+func test_open_hours_stint_ignores_dwell() -> void:
+	var fs := FacilitySim.from_dict({"staff": 1, "dwell_min": 99, "open_hours": [{"from": 630, "to": 900}]})
+	var stints: Array[Vector2i] = fs.clerk_stints(false, 15, 15, 60)
+	assert_int(stints[0].y).is_equal(915)
+
+
+func test_shipped_lead_covers_a_lift_trip_to_the_shop_before_opening() -> void:
+	# Bistro on floor 1 via the fixture: the clerk must be standing in the room by the first window start.
+	var sim: Simulation = VisitFixtures.make_sim(_model(2))
+	var first: int = (sim._fsim("bistro").windows[0] as Dictionary)["from"]
+	SimFixtures.run_to(sim, 1, first)
+	var cl: Array[Person] = _clerks(sim)
+	assert_int(cl.size()).is_equal(2)
+	for p: Person in cl:
+		assert_int(p.loc).is_equal(Person.Loc.HOME)
+		assert_object(p.trip).is_null()
