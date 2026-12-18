@@ -136,7 +136,7 @@
 			["chair"],
 			["chair"],
 			["chair"],
-			["bench"]
+			["chair"]
 		],
 		"hotel_single": [
 			["chair"],
@@ -144,9 +144,9 @@
 			["chair"]
 		],
 		"hotel_double": [
-			["chair", "chair"],
-			["chair", "chair"],
-			["chair", "chair"]
+			["chair"],
+			["chair"],
+			["chair"]
 		],
 		"hotel_penthouse": [
 			["chair", "chair", "chair"],
