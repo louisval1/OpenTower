@@ -160,3 +160,42 @@ func test_office_built_at_1000_day0_has_visible_people_within_window() -> void:
 	assert_int(sim.present_count(uid)).is_equal(0)
 	SimFixtures.run_to(sim, 0, 600 + cfg.move_in_max_minutes + cfg.move_in_check_minutes)
 	assert_int(sim.present_count(uid)).is_greater(0)
+
+
+## Playtest bug: new tenants must enter from the street, not pop into their room. Story type: Logic.
+func test_new_resident_walks_in_from_street_without_teleport() -> void:
+	var m: TowerModel = _reachable_tower()
+	m.place("apartment", Vector2i(20, 2))
+	var sim: Simulation = SimFixtures.make_sim(m)
+	var guard: int = 0
+	while sim.population() == 0 and guard < 3000:
+		SimFixtures.run(sim, 1)
+		guard += 1
+	var fs: FacilityState = sim.facility_state(m.placement_at(Vector2i(20, 2)).uid)
+	assert_bool(fs.tenants.is_empty()).is_false()
+	var uid: int = fs.tenants[0]
+	var home_floor: int = sim.person_view(uid).floor_index
+	# Right at move-in nobody is inside the room.
+	assert_int(sim.person_view(uid).state).is_not_equal(Person.State.USING)
+	var seen_walking: bool = false
+	var prev_x: float = NAN
+	var prev_fp: float = NAN
+	var reached: bool = false
+	for i: int in range(600):
+		SimFixtures.run(sim, 1)
+		var v: PersonView = sim.person_view(uid)
+		if v.state == Person.State.USING:
+			reached = true
+			break
+		if v.state == Person.State.OFFSITE:
+			continue
+		seen_walking = true
+		if not is_nan(prev_x):
+			assert_float(absf(v.x - prev_x)).is_less(6.0)  # no teleport between minutes
+			assert_float(absf(v.floor_pos - prev_fp)).is_less(3.0)
+		prev_x = v.x
+		prev_fp = v.floor_pos
+	assert_bool(seen_walking).is_true()
+	assert_bool(reached).is_true()
+	assert_int(sim.person_view(uid).floor_index).is_equal(m.placement_at(Vector2i(20, 2)).cell.y)
+	assert_int(home_floor).is_greater_equal(0)

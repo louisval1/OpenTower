@@ -735,7 +735,7 @@ func _move_in(pl: TowerModel.Placement, fs: FacilityState, fsim: FacilitySim) ->
 		p.at_floor = p.home_floor
 		p.at_x = p.home_x
 		p.lane = p.uid % config.lane_count
-		p.loc = Person.Loc.HOME if p.role == "resident" else Person.Loc.OFFSITE
+		p.loc = Person.Loc.OFFSITE  # everyone enters from the street: nobody spawns inside
 		p.rest_since = float(_now)
 		p.rest_rate_per_hour = _rest_rate(p)
 		_persons[p.uid] = p
@@ -750,6 +750,12 @@ func _move_in(pl: TowerModel.Placement, fs: FacilityState, fsim: FacilitySim) ->
 ## rest of the day (arrive next minute) instead of staying invisible until tomorrow.
 func _schedule_late_arrival(p: Person) -> void:
 	if p.role == "resident":
+		# New residents walk in from the street right at move-in (next minute).
+		var rev := Ev.new()
+		rev.kind = EvKind.SCHEDULE
+		rev.person_uid = p.uid
+		rev.label = "arrive"
+		_enqueue(_now + 1, rev)
 		return
 	var day: int = _now / config.minutes_per_day
 	var entries: Array[SimConfig.ScheduleEntry] = config.events_for(p.role, config.is_weekend(day))
