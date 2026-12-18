@@ -29,8 +29,8 @@ func test_missing_entries_mean_no_details() -> void:
 	var rd := RoomDetails.load_file()
 	assert_bool(rd.has_details("office", 8)).is_false()
 	assert_bool(rd.has_details("office", -1)).is_false()
-	assert_bool(rd.has_details("bistro", 0)).is_false()
-	assert_array(rd.clocks("bistro", 0)).is_empty()
+	assert_bool(rd.has_details("cinema", 0)).is_false()
+	assert_array(rd.clocks("cinema", 0)).is_empty()
 	assert_array(RoomDetails.load_file("res://nope.json").facility_ids()).is_empty()
 
 
@@ -133,3 +133,34 @@ func test_wave2_anchors_valid_and_live_flags() -> void:
 	assert_bool(neon.has_live("boutique", 0)).is_true()
 	assert_array(neon.validate("boutique", 0, 400)).is_empty()
 	assert_array(rd.validate("snack_bar", 0, 800)).is_empty()
+
+
+func test_candle_flicker_is_deterministic_and_in_range() -> void:
+	for i in 40:
+		var a: Vector3 = RoomDetails.candle_flicker(float(i) * 0.37, 7, i % 4, 6.0)
+		var b: Vector3 = RoomDetails.candle_flicker(float(i) * 0.37, 7, i % 4, 6.0)
+		assert_that(a).is_equal(b)
+		assert_bool(a.x >= -1.0 and a.x <= 1.0).is_true()
+		assert_bool(a.y >= 0.8 and a.y <= 1.25).is_true()
+		assert_bool(a.z >= 0.55 and a.z <= 1.0).is_true()
+
+
+func test_candle_flicker_varies_over_time_and_between_candles() -> void:
+	var seen: Dictionary = {}
+	for i in 30:
+		seen[RoomDetails.candle_flicker(float(i) / 6.0, 3, 0, 6.0)] = true
+	assert_bool(seen.size() > 5).is_true()
+	assert_bool(RoomDetails.candle_flicker(1.0, 3, 0, 6.0) != RoomDetails.candle_flicker(1.0, 3, 1, 6.0) or RoomDetails.candle_flicker(2.0, 3, 0, 6.0) != RoomDetails.candle_flicker(2.0, 3, 1, 6.0)).is_true()
+
+
+func test_wave3_candles_and_clocks_load_and_validate() -> void:
+	var rd := RoomDetails.load_file()
+	assert_int(rd.candles("bistro", 0).size()).is_equal(4)
+	assert_bool(rd.has_live("bistro", 2)).is_true()
+	assert_bool(rd.has_live("bistro", 1)).is_false()
+	assert_int(rd.clocks("hotel_double", 0).size()).is_equal(1)
+	assert_array(rd.validate("bistro", 0, 1280)).is_empty()
+	assert_array(rd.validate("bistro", 2, 1280)).is_empty()
+	assert_array(rd.validate("boutique", 1, 768)).is_empty()
+	assert_array(rd.validate("hotel_single", 0, 256)).is_empty()
+	assert_array(rd.validate("hotel_double", 2, 384)).is_empty()

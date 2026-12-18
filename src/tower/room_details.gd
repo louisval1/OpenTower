@@ -73,9 +73,15 @@ func neons(def_id: String, variant: int) -> Array:
 	return entry(def_id, variant).get("neon", [])
 
 
-## True when a variant has anything that animates in real time (steam, LED, neon), not just clocks and monitors.
+## Candle anchors: Array of {x, y} (px, centre of the baked flame; the flicker is drawn over it).
+func candles(def_id: String, variant: int) -> Array:
+	return entry(def_id, variant).get("candle", [])
+
+
+## True when a variant has anything that animates in real time (steam, LED, neon, candles), not just clocks and monitors.
 func has_live(def_id: String, variant: int) -> bool:
-	return not (steams(def_id, variant).is_empty() and leds(def_id, variant).is_empty() and neons(def_id, variant).is_empty())
+	return not (steams(def_id, variant).is_empty() and leds(def_id, variant).is_empty() and neons(def_id, variant).is_empty() \
+			and candles(def_id, variant).is_empty())
 
 
 ## Number of seats a variant's monitors refer to (highest seat index + 1).
@@ -125,6 +131,9 @@ func validate(def_id: String, variant: int, width_px: int) -> Array[String]:
 		if float(n["w"]) <= 0 or float(n["h"]) <= 0 or float(n["x"]) < 0 or float(n["y"]) < 0 \
 				or float(n["x"]) + float(n["w"]) > width_px or float(n["y"]) + float(n["h"]) > ROOM_H_PX:
 			errs.append("%s[%d] neon out of range" % [def_id, variant])
+	for cd: Dictionary in candles(def_id, variant):
+		if float(cd["x"]) < 0 or float(cd["x"]) > width_px or float(cd["y"]) < 0 or float(cd["y"]) > ROOM_H_PX:
+			errs.append("%s[%d] candle out of range" % [def_id, variant])
 	return errs
 
 
@@ -203,3 +212,14 @@ static func neon_level(real_s: float, uid: int, index: int, darkness: float, on_
 		return 1.0
 	var step: int = int(floor(into * 4.0))
 	return 0.25 if posmod((h >> 5) + step, 2) == 0 else 1.0
+
+
+## Candle flame state at `real_s` for candle `index` of room `uid`, sampled at `rate` steps per second (4 Hz ticks
+## alias it to a lively flicker): Vector3(x sway px -1..1, height scale 0.8..1.25, glow 0.55..1). Deterministic,
+## desynchronised per candle by a hash of (uid, index).
+static func candle_flicker(real_s: float, uid: int, index: int, rate: float) -> Vector3:
+	var step: int = int(floor(real_s * maxf(0.5, rate)))
+	var h: int = ((step * 73856093) ^ (uid * 19349663) ^ (index * 83492791)) >> 3
+	var a: float = float(posmod(h, 256)) / 255.0
+	var b: float = float(posmod(h >> 8, 256)) / 255.0
+	return Vector3(a * 2.0 - 1.0, 0.8 + 0.45 * b, 0.55 + 0.45 * (1.0 - absf(a - b)))
