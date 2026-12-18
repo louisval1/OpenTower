@@ -2,7 +2,7 @@
 title: Clocks that tell the time, screens that do things
 date: 2026-12-18 16:00
 tags: art, offices, polish
-summary: Office wall clocks now show the in-game time, computer screens switch between a spreadsheet, a browser, a chat and a screensaver, a second round adds coffee steam, blinking lights and cafe clocks, a third adds restaurant candles, hotel and shop clocks, and a switch to turn it all off, a fourth turns on the TVs in apartment living rooms, and a fifth adds fish tanks and flickering neon signs.
+summary: Office wall clocks now show the in-game time, computer screens switch between a spreadsheet, a browser, a chat and a screensaver, a second round adds coffee steam, blinking lights and cafe clocks, a third adds restaurant candles, hotel and shop clocks, and a switch to turn it all off, a fourth turns on the TVs in apartment living rooms, a fifth adds fish tanks and flickering neon signs, and a sixth spreads clocks, TVs and candles to most homes, snack bars, bistros and the penthouse.
 cover: room-details-A.jpg
 ---
 Tsuda loved seeing the office workers type at their desks, so we kept going in that direction: small
@@ -110,3 +110,24 @@ sign lights up and flickers now and then, the way an old neon tube does. In the 
 **Still only some rooms.** These details only appear in the room versions that have a tank or a sign painted in:
 one office design, one apartment design, one bistro design and one snack bar design. Every other version of
 those rooms looks the same as before. As always, the *Room details* switch in Options turns the fish, bubbles and neon off along with everything else.
+
+## Update: most homes join in
+
+A sixth round spreads these details across most of the places people live and eat.
+
+**Apartments and condos.** Most apartment and condo designs now have wall clocks that follow the game clock, TVs
+that come on in the evening, and, where a tank is painted in, the swimming fish. Before, only a handful of designs
+had any of this.
+
+**Snack bars, bistros and the penthouse.** Snack bars and bistros now get the same working clocks, bistro tables
+get flickering candles like the restaurants, and the hotel penthouse has a wall clock that keeps time too.
+
+![Apartments and condos at 21:00](room-details-homes-evening.jpg "Real build screenshot: apartments and condos at 21:00, wall clocks showing nine o'clock and a living-room TV on")
+
+**Some rooms stay still, on purpose.** A detail can only move if there is something in the artwork for it to sit
+on. A few designs simply have no clock, screen or candle drawn in, for example the loft with an easel and the condo
+with bunk beds, so they look exactly as before. We would rather leave them calm than paint a clock onto a wall
+where it does not belong.
+
+**What might come next.** The service rooms: the cinema, the clinic, the security office and the transit rooms.
+As always, nothing here is promised yet, and the *Room details* switch in Options turns all of it off.
