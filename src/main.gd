@@ -191,7 +191,7 @@ func _ready() -> void:
 			_camera.set_zoom_index(1)
 			_camera.center_on(Vector2(lcx, 0.16 * TowerGrid.FLOOR_H))
 		print("[evidence] lobby run, %d lobby cells" % _count_structure("lobby"))
-	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-anim") and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices") and not args.has("--evidence-wave3") and not args.has("--evidence-shops") and not args.has("--evidence-details") and not args.has("--evidence-details-food") and not args.has("--evidence-food") and not args.has("--evidence-home") and not args.has("--evidence-sleep") and not args.has("--evidence-zones"):
+	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-anim") and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices") and not args.has("--evidence-wave3") and not args.has("--evidence-shops") and not args.has("--evidence-details") and not args.has("--evidence-details-food") and not args.has("--evidence-tv") and not args.has("--evidence-food") and not args.has("--evidence-home") and not args.has("--evidence-sleep") and not args.has("--evidence-zones"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_fast_forward_to_rush(_evidence_daynight_minute(args))
@@ -572,6 +572,22 @@ func _ready() -> void:
 		_camera.set_zoom_index(2)
 		_camera.center_on(Vector2(float((catalog.start_lobby_x + _evidence_arg_int(args, "--evidence-cx=", 30)) * TowerGrid.CELL_W), -(float(_evidence_arg_int(args, "--evidence-fl=", 3)) + 0.5) * TowerGrid.FLOOR_H))
 		print("[evidence] details-food, %s" % sim.clock.time_text())
+	elif args.has("--evidence-tv"):
+		# Wave 4 living-room TVs: apartments with TV variants 2 and 3 on floors 1-3 at 1.0x; time from --evidence-daynight=HH:MM
+		# (default 21:00); `--evidence-cx=N` is the camera x in cells from the lobby start (default 33, between the two TV rooms).
+		_camera.edge_scroll_enabled = false
+		_build_evidence_home_tower(["apartment", "apartment"])
+		var tv_variant := 2
+		for pl: TowerModel.Placement in model.placements():
+			if pl.def_id == "apartment":
+				pl.variant = tv_variant
+				tv_variant = 5 - tv_variant
+		model.changed.emit()
+		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 1260)
+		_detail_layer.debug_boxes = args.has("--evidence-details-debug")
+		_camera.set_zoom_index(_evidence_arg_int(args, "--evidence-zoom=", 2))
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + _evidence_arg_int(args, "--evidence-cx=", 33)) * TowerGrid.CELL_W), -(float(_evidence_arg_int(args, "--evidence-fl=", 2)) + 0.5) * TowerGrid.FLOOR_H))
+		print("[evidence] tv, %s" % sim.clock.time_text())
 	elif args.has("--evidence-food"):
 		# Food rooms: 4 floors of 3 snack bars + 2 bistros + offices, stairs at the left end, run at lunch (`--evidence-food-right` frames the bistros).
 		_camera.edge_scroll_enabled = false
@@ -928,7 +944,7 @@ func _setup_details() -> void:
 	_detail_layer.setup(model, RoomDetails.load_file(), _camera, func() -> float: return sim.clock.time_minutes(),
 			func(p: TowerModel.Placement) -> int:
 				# Evidence only: --evidence-details fills every seat (population is 0 in the capture tower).
-				return 99 if OS.get_cmdline_user_args().has("--evidence-details") or OS.get_cmdline_user_args().has("--evidence-details-food") else sim.present_count(p.uid),
+				return 99 if OS.get_cmdline_user_args().has("--evidence-details") or OS.get_cmdline_user_args().has("--evidence-details-food") or OS.get_cmdline_user_args().has("--evidence-tv") else sim.present_count(p.uid),
 			# Evidence only: screen content follows game minutes so a 10:10 and a 14:40 capture differ.
 			(func() -> float: return sim.clock.time_minutes() * 1.7) if OS.get_cmdline_user_args().has("--evidence-details") or OS.get_cmdline_user_args().has("--evidence-details-food") else Callable(),
 			(func() -> float: return _day_night.sample(sim.clock.time_minutes()).darkness) if _day_night != null else Callable())
