@@ -22,11 +22,12 @@ func _morning(sim: Simulation) -> void:
 	SimFixtures.run(sim, 240)
 
 
-## Runs the same morning one minute at a time, calling `on_minute` after each step.
+## Runs the same morning one tick at a time, calling `on_minute` after each tick (the render clock is
+## continuous, so a sub-minute wait is only seen when sampling inside the minute).
 func _watch(sim: Simulation, on_minute: Callable) -> void:
 	SimFixtures.run_to(sim, 1, 360)
-	for i: int in range(240):
-		SimFixtures.run(sim, 1)
+	for i: int in range(240 * sim.clock.ticks_per_minute):
+		sim.step_tick()
 		on_minute.call()
 
 

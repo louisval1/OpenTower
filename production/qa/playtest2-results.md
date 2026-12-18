@@ -72,3 +72,27 @@ Note: in every size, shots taken before the first tap (50, 60, 70) show the desk
 New findings:
 - B-new-1 (proposed S3): touch layout is not applied until the first tap; the first frame at 800x1280/1024x600 shows desktop layout (40 px tabs, "Nothing here."). Suspect touch detection in `src/ui/layout_metrics.gd` / `hud.gd` keyed to the first InputEventScreenTouch rather than the emulated touch capability. May be a driver artifact (Playwright touch emulation). Unconfirmed.
 - Build tree note: `tests/unit/ui/touch_qa_fixes_test.gd.uid` is untracked after the import (not touched by me).
+
+## Pace and lifts (main fd37bb4)
+
+Item 2 (plan section 4). Web export of fd37bb4 on port 8082, `?perf=bigtower&speed=1` (Day 1 08:30 start, 9650 people, SwiftShader about 80 ms/frame; sim is delta-driven so pace is unaffected). Native headless sim probe `tools/qa/pace_probe.gd` (real config, 10-floor office tower, one 11-stop lift, clock stepped with `advance(1/60)` at speed 1; run `godot --headless --path . -s tools/qa/pace_probe.gd`). Trace: `production/qa/evidence/playtest2/pace/pace-probe-sim-trace.txt`. Screenshots: same folder (`pace-lift-shaft-1x-sheet1/2-web.png`, 8 web frames each about 1.45 s apart, shaft crop; `pace-bigtower-1x-offices-web.png`). The rt-lift-travel-1..3 images of the implementer are over 500 KB and were not re-used. Full-size per-person web frames were not taken: the 9650-person crowd cannot be followed by eye, and a small built tower cannot be built from the web driver, so (a) is judged from sim numbers, not frames.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Clock ladder 1x/5x/20x/60x/240x | PASS (config) | probe prints speeds [0, 1, 5, 20, 60, 240]; web top bar shows 1x 5x 20x 60x 240x. Not timed at 5x+ on screen. |
+| Walk pace 75 cells per game minute | PASS | person 23 street leg: x 128.0 -> 115.5 -> 103.0 in 10 s steps = 1.25 cells/s = 75/min. 1 s step 1.25 cells (about one third of a body width). No jump in normal walking. |
+| a) street -> lobby -> lift -> destination | PARTIAL | Followed in sim: appears at x=128 (8 cells off lot, spec), walks in, LIFT_WAIT at lift x=60 for 40 s, boards, car carries them 2 floors in 5 s, alights, walks 58.7 -> 43.5 on floor 2 at 1.25 cells/s, reaches desk (USING) ~t=841. Continuous except bugs B1 and B2. Not verified by consecutive screenshots of one figure. Stairs path not followed. |
+| b) lift travels shaft, no teleport | PASS | Web sheets: cab at a different height every frame, continuous. Sim: floor_pos 0.0, 0.4, 0.8, 1.2, 1.6, 2.0 at 1 s samples; `LiftView` interpolates with `sub_fraction()`. |
+| b) time per floor about 2.5 s | PASS | car log: 0->2 in 5 s (765-770), 2->3 in 3 s (tick-rounded, 2.5), 0->5 in 13 s, 3->10 in 18 s (7 x 2.5 = 17.5). Express 0.8 s/floor not tested. |
+| b) doors about 4 s | PASS | door opening 4 s (689->693, 721->725), closing 4 s (704->708, 761->765); loading between is variable (1-11 s). |
+| c) sit status and desk counts | NOT VERIFIED (observed) | `PersonView` has no seated flag, only state USING. In `pace-bigtower-1x-offices-web.png` office workers read as seated in chairs at desks (the implementer's "workers stand" note not reproduced in that frame); per-room desks are visibly 4-6 against fewer occupants. Counts not measured; known gap stays open. |
+| 5x / 240x same trip, interpolated lifts | NOT VERIFIED | not run. |
+
+### Bugs (proposed, severity for qa-lead to confirm)
+
+- **B1 (proposed S2, all moving figures): once per game minute every figure snaps back one minute for about one tick.** `SimClock.time_minutes()` (`src/sim/sim_clock.gd` line 83-84) treats `ticks_done == ticks_per_minute` as `td = 0` with the same `minute`, so on the last tick of each minute the render time falls a whole minute behind. Probe, person 23, lift wait: frames 719 s LIFT_WAIT x=60, 720.0 s WALKING x=120.5 (street edge, drifting left 1.25 cells/s), 721 s LIFT_WAIT x=60 again; again at 780 s (walker on floor 2 x 53.7 -> LIFT_WAIT x=60 floor 0 -> x 51.2). At 1x it lasts about 1 s (60 frames), once a minute, for everyone in transit; at faster speeds it is shorter but the same size jump. Likely the cause of "jumps" the playtest will notice. Not captured as a screenshot (visible only as a one second blink); trace has per-frame rows (`F` lines when re-run with the probe).
+- **B2 (proposed S3): arrivals stand at the street edge up to a minute before walking.** Same person: visible at x=128 from 601 s to ~654 s (53 s) before moving, then walks. Departure offset (sub-minute jitter) is applied to the walk but the figure is already in `people_views()` from the start of the minute. Should be hidden (or OFFSITE) until its offset elapses.
+- **B3 (observation, S4): the probe's follow of one person took 4+ minutes of game time at the lift** (40 s queue plus 11 s of loading) with only 1 car for 10 floors; expected for the test tower, not a defect.
+- Known gaps unchanged: office art draws 4-6 desks for 3 workers (not measured here); web run shows the `set_input_as_handled` "!is_inside_tree()" error once at start.
+
+Verdict item 2: **PARTIAL.** Lift timing and walking speed PASS in numbers; lift motion PASS visually; per-figure continuity FAIL because of B1; street approach pop-in/standing B2 FAIL; stairs, 5x/240x and express NOT VERIFIED.

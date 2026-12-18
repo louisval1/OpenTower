@@ -78,11 +78,12 @@ func is_quarter_boundary(m: int) -> bool:
 			and (m / config.minutes_per_day) % config.days_per_quarter == 0
 
 
-## Smooth time for rendering: whole minutes plus the unstepped fraction.
+## Smooth time for rendering: the minute start plus the ticks run plus the unrun fraction. Monotonic and
+## continuous across minute rollover: a finished minute (ticks_done == ticks_per_minute) reads as
+## minute + 1 and the next tick's step() lands on that same value, so figures never snap back.
 func time_minutes() -> float:
 	var tpm: float = float(ticks_per_minute)
-	var td: int = ticks_done if ticks_done < ticks_per_minute else 0
-	return float(minute) + (float(td) + minf(_acc, 1.0)) / tpm
+	return float(minute) + (float(ticks_done) + minf(_acc, 1.0)) / tpm
 
 
 func day() -> int:
