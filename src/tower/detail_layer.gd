@@ -10,7 +10,7 @@ extends Node2D
 ## monitors are in view (<= 1/s), on camera move and on model change. Redraws are coalesced to
 ## MIN_REDRAW_MS. At most MAX_COMMANDS draw commands per redraw, nearest to the camera centre first.
 
-const MAX_COMMANDS := 150
+const MAX_COMMANDS := 400
 const MIN_REDRAW_MS := 250
 const CLOCK_COST := 5
 const MONITOR_COST := 8
@@ -106,21 +106,21 @@ func _draw() -> void:
 	var angles: Vector2 = RoomDetails.hand_angles(t)
 	for p: TowerModel.Placement in visible:
 		var origin: Vector2 = _room_rect(p).position
-		for c: Dictionary in _details.clocks(p.def_id, p.variant):
-			if budget < CLOCK_COST:
-				break
-			budget -= CLOCK_COST
-			_draw_clock(origin, c, angles)
+		var clock_list: Array = _details.clocks(p.def_id, p.variant)
 		var ms: Array = _details.monitors(p.def_id, p.variant)
+		# All or nothing per room: a half-patched room mixes baked blue and patched screens.
+		var cost: int = clock_list.size() * CLOCK_COST + ms.size() * MONITOR_COST
+		if cost > budget:
+			continue
+		budget -= cost
+		for c: Dictionary in clock_list:
+			_draw_clock(origin, c, angles)
 		if ms.is_empty():
 			continue
 		var present: int = int(_present.call(p)) if _present.is_valid() else 0
 		var seats: int = _details.seat_count(p.def_id, p.variant)
 		var mod: int = int(floor(t)) % 1440
 		for i in ms.size():
-			if budget < MONITOR_COST:
-				break
-			budget -= MONITOR_COST
 			_visible_monitors = true
 			_draw_monitor(p, origin, ms[i], i, seats, present, real_s, mod)
 	commands_last = MAX_COMMANDS - budget

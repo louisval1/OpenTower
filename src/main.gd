@@ -743,7 +743,11 @@ func _setup_details() -> void:
 	parent.add_child(_detail_layer)
 	parent.move_child(_detail_layer, (_glow.get_index() if _glow != null else _view.get_index() + 1))
 	_detail_layer.setup(model, RoomDetails.load_file(), _camera, func() -> float: return sim.clock.time_minutes(),
-			func(p: TowerModel.Placement) -> int: return sim.present_count(p.uid))
+			func(p: TowerModel.Placement) -> int:
+				# Evidence only: --evidence-details fills every seat (population is 0 in the capture tower).
+				return 99 if OS.get_cmdline_user_args().has("--evidence-details") else sim.present_count(p.uid),
+			# Evidence only: screen content follows game minutes so a 10:10 and a 14:40 capture differ.
+			(func() -> float: return sim.clock.time_minutes() * 1.7) if OS.get_cmdline_user_args().has("--evidence-details") else Callable())
 
 
 ## Live occupancy for the glow gate: Vector2i(people inside now, 1 if leased). People come from the sim's
