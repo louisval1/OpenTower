@@ -347,6 +347,8 @@ func _run_minute_work() -> void:
 		day_changed.emit(day)
 		if boundary:
 			_settle_quarter(day)
+	if _now % config.move_in_check_minutes == 0:
+		_run_first_move_ins()
 	if mod == config.tenant_check_minute:
 		_run_tenancy(day)
 		if _pending_grant > 0:
@@ -646,6 +648,53 @@ func _schedule_day_events(p: Person, day: int, after_minute: int) -> void:
 			_enqueue(t, ev)
 
 
+var _pending_first: Array[TowerModel.Placement] = []  ## Tenant facilities not yet first-occupied (cache keyed on model.version).
+var _pending_version: int = -1
+const SLOT_MOVE_IN: int = 7101  ## SimHash slot of the per-facility first move-in jitter.
+
+
+## Frequent check of never-occupied tenant facilities (NOT_CHECKED / UNREACHABLE): once reachable, a
+## facility is scheduled move_in_min..move_in_max minutes ahead (deterministic jitter per facility) and
+## its first tenants arrive then. Re-lets (RELET_WAIT) stay on the daily tenant_check_minute rule.
+func _run_first_move_ins() -> void:
+	if _pending_version != model.version:
+		_pending_version = model.version
+		_pending_first.clear()
+		for pl: TowerModel.Placement in model.placements():
+			if _fsim(pl.def_id).has_tenants():
+				_pending_first.append(pl)
+	if _pending_first.is_empty():
+		return
+	var moved: bool = false
+	var still: Array[TowerModel.Placement] = []
+	for pl: TowerModel.Placement in _pending_first:
+		var fs: FacilityState = _state_for(pl)
+		if fs.occupied or fs.vacancy == FacilityState.Vacancy.RELET_WAIT:
+			continue  # occupied/re-let facilities leave the pending set until the next model change
+		still.append(pl)
+		if not planner.is_reachable_from_street(pl):
+			fs.vacancy = FacilityState.Vacancy.UNREACHABLE
+			fs.move_in_minute = -1
+			continue
+		if fs.move_in_minute < 0:
+			var span: int = config.move_in_max_minutes - config.move_in_min_minutes + 1
+			fs.move_in_minute = _now + config.move_in_min_minutes \
+					+ SimHash.hash_range(config.rng_seed, pl.uid, _now / config.minutes_per_day, SLOT_MOVE_IN, span)
+			fs.vacancy = FacilityState.Vacancy.NOT_CHECKED
+		if _now >= fs.move_in_minute:
+			var first: int = _next_person_uid
+			_move_in(pl, fs, _fsim(pl.def_id))
+			for uid: int in range(first, _next_person_uid):
+				var p: Person = _persons[uid] as Person
+				if p.role == "office_worker" or p.role == "resident":
+					_apply_rent_start(p)
+			moved = true
+			still.pop_back()
+	_pending_first = still
+	if moved:
+		model.set_population(_persons.size())
+
+
 func _run_tenancy(day: int) -> void:
 	for pl: TowerModel.Placement in model.placements():
 		var fsim: FacilitySim = _fsim(pl.def_id)
@@ -654,8 +703,9 @@ func _run_tenancy(day: int) -> void:
 		var fs: FacilityState = _state_for(pl)
 		if not fsim.has_tenants() or fs.occupied:
 			continue
+		if fs.vacancy != FacilityState.Vacancy.RELET_WAIT:
+			continue  # first move-ins run in _run_first_move_ins
 		if day < fs.relet_day:
-			fs.vacancy = FacilityState.Vacancy.RELET_WAIT
 			continue
 		if not planner.is_reachable_from_street(pl):
 			fs.vacancy = FacilityState.Vacancy.UNREACHABLE
@@ -667,6 +717,7 @@ func _run_tenancy(day: int) -> void:
 
 func _move_in(pl: TowerModel.Placement, fs: FacilityState, fsim: FacilitySim) -> void:
 	fs.occupied = true
+	fs.move_in_minute = -1
 	fs.vacancy = FacilityState.Vacancy.NONE
 	if fsim.sale_price > 0 and not fs.sold:
 		fs.sold = true
@@ -684,14 +735,43 @@ func _move_in(pl: TowerModel.Placement, fs: FacilityState, fsim: FacilitySim) ->
 		p.at_floor = p.home_floor
 		p.at_x = p.home_x
 		p.lane = p.uid % config.lane_count
-		p.loc = Person.Loc.HOME if p.role == "resident" else Person.Loc.OFFSITE
+		p.loc = Person.Loc.OFFSITE  # everyone enters from the street: nobody spawns inside
 		p.rest_since = float(_now)
 		p.rest_rate_per_hour = _rest_rate(p)
 		_persons[p.uid] = p
 		_floor_index_dirty = true
 		fs.tenants.append(p.uid)
 		_schedule_day_events(p, _now / config.minutes_per_day, _now)
+		_schedule_late_arrival(p)
 		person_spawned.emit(p.uid)
+
+
+## Workers who move in after today's "arrive" slot but before their "leave" slot still show up for the
+## rest of the day (arrive next minute) instead of staying invisible until tomorrow.
+func _schedule_late_arrival(p: Person) -> void:
+	if p.role == "resident":
+		# New residents walk in from the street right at move-in (next minute).
+		var rev := Ev.new()
+		rev.kind = EvKind.SCHEDULE
+		rev.person_uid = p.uid
+		rev.label = "arrive"
+		_enqueue(_now + 1, rev)
+		return
+	var day: int = _now / config.minutes_per_day
+	var entries: Array[SimConfig.ScheduleEntry] = config.events_for(p.role, config.is_weekend(day))
+	var arrive_missed: bool = false
+	for i: int in range(entries.size()):
+		var t: int = config.event_minute(p.uid, day, i, entries[i])
+		if entries[i].event == "arrive" and t <= _now:
+			arrive_missed = true
+		elif entries[i].event == "leave" and t <= _now:
+			return  # the working day is over
+	if arrive_missed:
+		var ev := Ev.new()
+		ev.kind = EvKind.SCHEDULE
+		ev.person_uid = p.uid
+		ev.label = "arrive"
+		_enqueue(_now + 1, ev)
 
 
 ## Re-let delay in days after tenants leave: round(relet_days / demand(level)) (spec m5 3.9; low rent re-lets faster).

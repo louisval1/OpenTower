@@ -27,7 +27,7 @@ func test_first_quarter_office_pays_three_days_of_rent() -> void:
 	var sim: Simulation = SimFixtures.make_sim(m)
 	var ledger: Ledger = _run_first_quarter(sim)
 	assert_int(ledger.quarter).is_equal(0)
-	assert_int(ledger.rent).is_equal(3750)  # tenants arrive day 1, rollovers 2, 3, 4
+	assert_int(ledger.rent).is_equal(5000)  # tenants arrive on day 0 (10-30 min after the build): four occupied days
 
 
 func test_upkeep_covers_every_placement() -> void:

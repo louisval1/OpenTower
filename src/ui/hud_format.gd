@@ -121,7 +121,7 @@ static func top_cause(scores: Dictionary) -> String:
 ## `has_tenants` is false for facilities that never house tenants (Snack Bar): they show
 ## "Snack Bar: grey, served 12 of 14 visits this quarter" (or "no evaluation yet" before any).
 static func facility_line(display_name: String, state: FacilityState, avg_stress: float,
-		scores: Dictionary, has_tenants: bool = true) -> String:
+		scores: Dictionary, has_tenants: bool = true, now_minute: int = -1) -> String:
 	if not has_tenants:
 		var visits: int = state.served + state.turned_away
 		if visits > 0:
@@ -130,8 +130,8 @@ static func facility_line(display_name: String, state: FacilityState, avg_stress
 		if state.grade == FacilityState.Grade.GREY:
 			return "%s: grey, no evaluation yet" % display_name
 		return "%s: %s, no visits yet this quarter" % [display_name, grade_name(state.grade)]
-	if not state.occupied and state.tenants.is_empty() and state.status_text() != "":
-		return "%s: %s, %s" % [display_name, grade_name(state.grade), state.status_text()]
+	if not state.occupied and state.tenants.is_empty() and state.status_text(now_minute) != "":
+		return "%s: %s, %s" % [display_name, grade_name(state.grade), state.status_text(now_minute)]
 	var n: int = state.tenants.size()
 	var head := "%s: %s, %d tenant%s" % [display_name, grade_name(state.grade), n,
 			"" if n == 1 else "s"]

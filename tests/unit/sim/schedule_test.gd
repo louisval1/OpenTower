@@ -66,6 +66,6 @@ func test_event_skipped_while_still_travelling() -> void:
 	SimFixtures.add_stairs_chain(m, 1)
 	m.place("office", Vector2i(30, 1))
 	var sim: Simulation = SimFixtures.make_sim(m, {"movement": {"walk_speed": 0.01}})
-	SimFixtures.run_to(sim, 1, 1400)
+	SimFixtures.run_to(sim, 0, 1400)  # day 0: workers move in 10-30 min after the build
 	var fs: FacilityState = sim.facility_state(m.placements()[1].uid)
 	assert_int(fs.scheduled).is_equal(6)  # six workers, one counted event each
