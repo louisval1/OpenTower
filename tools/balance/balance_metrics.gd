@@ -15,7 +15,7 @@ const FIXED_COLUMNS: Array[String] = [
 	"recurring_income", "staff_clean", "staff_security",
 ]
 const TAIL_COLUMNS: Array[String] = ["rebuilds", "idle_rich", "actions", "critic_floor", "critic_room_state", "critic_good", "dirty_count", "gate_wait_s",
-		"landmark_count", "landmark_achieved", "sky_lobby_count", "garden_ok",
+		"landmark_count", "landmark_achieved", "sky_lobby_count", "garden_ok", "util_unserved",
 		# Cumulative event counters (observation only): started total and per type, ended, lost, rooms destroyed.
 		"ev_started", "ev_fire", "ev_scare", "ev_power_cut", "ev_pests", "ev_critic", "ev_ended", "ev_lost", "ev_destroyed"]
 
