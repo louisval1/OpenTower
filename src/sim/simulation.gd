@@ -964,6 +964,8 @@ func _build_met_map(row: PrestigeConfig.Row) -> Dictionary:
 	var present: Dictionary = {}
 	for pl: TowerModel.Placement in model.placements():
 		present[pl.def_id] = true
+	if model.sky_lobby_run_count() > 0:
+		present[TowerModel.SKY_LOBBY_ID] = true  # a structure, not a placement (place_sky_run)
 	if present.has("security_post") and not security_active():
 		present.erase("security_post")
 	for pl3: TowerModel.Placement in model.placements():
@@ -1025,11 +1027,7 @@ func _landmark_check(quarter: int) -> void:
 
 ## Sky Lobbies in the tower: each placed run counts once (spec m7 OQ-6 recommended).
 func sky_lobby_count() -> int:
-	var n: int = 0
-	for pl: TowerModel.Placement in model.placements_cached():
-		if pl.def_id == TowerModel.SKY_LOBBY_ID:
-			n += 1
-	return n
+	return model.sky_lobby_run_count()
 
 
 ## True when a reached Sky Garden with an express stop stands with its base floor at `garden_min_floor` or above.

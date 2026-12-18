@@ -331,6 +331,16 @@ func is_sky_floor(f: int) -> bool:
 	return sky_lobby_every > 0 and f >= sky_lobby_every and f % sky_lobby_every == 0
 
 
+## Contiguous runs of sky lobby structure cells, one per run (a run is one floor, cells side by side).
+## Sky lobbies are structures with no Placement, so this reads the structure map. Cheap: one pass, no state.
+func sky_lobby_run_count() -> int:
+	var n: int = 0
+	for cell: Vector2i in _structures:
+		if _structures[cell] == SKY_LOBBY_ID and _structures.get(Vector2i(cell.x - 1, cell.y), "") != SKY_LOBBY_ID:
+			n += 1
+	return n
+
+
 ## Checks a drag-sized sky lobby run (cells of one floor, already built sky lobby cells count toward the
 ## width). Order of refusals: LOCKED, BAD_FLOOR, TOO_NARROW, first bad cell, NO_FUNDS (net of slab refunds).
 func check_place_sky_run(def_id: String, cells: Array[Vector2i]) -> Result:
