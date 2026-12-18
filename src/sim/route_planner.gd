@@ -343,8 +343,8 @@ func _edge(nf: Array[int], nx: Array[float], ns: Array[int], a: int, b: int) -> 
 func _edge_pt(fa: int, xa: float, sa: int, fb: int, xb: float, sb: int) -> Vector3:
 	var none := Vector3(-1.0, 0.0, 0.0)
 	if sa != 0 and sa == sb:
-		if fa == fb:
-			return none
+		if absi(fa - fb) != 1:
+			return none  # one flight per hop; a taller column is climbed floor by floor through its middle nodes
 		return Vector3(_climb_minutes(sa), 0.0, 1.0)
 	var street_a: bool = fa == STREET
 	var street_b: bool = fb == STREET
@@ -377,7 +377,7 @@ func _build_static() -> void:
 	_sadj.clear()
 	for sp: TowerModel.Placement in _stairs:
 		var ax: float = anchor_x(sp)
-		for f: int in [sp.cell.y, sp.cell.y + 1]:
+		for f: int in range(sp.cell.y, sp.cell.y + sp.floors_tall):  # a stacked stairs column has a node per floor
 			_sf.append(f)
 			_sx.append(ax)
 			_ss.append(sp.uid)

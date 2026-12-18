@@ -54,7 +54,7 @@ func test_express_tower_matches_legacy_planner() -> void:
 
 
 func test_stairs_tower_matches_legacy_planner() -> void:
-	var m: TowerModel = SimFixtures.make_tower(8)
+	var m: TowerModel = SimFixtures.make_tower(8, SimFixtures.START_FUNDS, false)  # legacy planner knows only 2-floor stairs
 	SimFixtures.add_stairs_chain(m, 5)
 	var floors: Array[int] = [0, 1, 2, 3, 4, 5, 6, 8]
 	var xs: Array[float] = [1.5, 10.0, 13.5, 30.5, 32.0, 50.5]
