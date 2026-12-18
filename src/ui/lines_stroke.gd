@@ -172,3 +172,27 @@ static func pending_info_of(ev: Dictionary) -> Dictionary:
 	var ok: Array = ev.get("ok", [])
 	return {"valid": valid, "reason": "" if valid else String(ev.get("reason", "")),
 		"cost": int(ev.get("cost", 0)), "count": ok.size()}
+
+
+## Touch hit radius (screen px) for a port socket or open line end (design/utilities/12 s1, touch).
+const SNAP_RADIUS_PX: float = 48.0
+
+
+## Nearest of `candidates` (port or open-end cells) whose centre lies within `radius_px` screen px of `world_pos`
+## (world units; the radius is divided by `zoom` to get world units). Returns the cell, or NO_SNAP
+## when none is in reach. Ties go to the earlier candidate.
+static func snap_to_port(candidates: Array[Vector2i], world_pos: Vector2, radius_px: float = SNAP_RADIUS_PX, zoom: float = 1.0) -> Vector2i:
+	var reach: float = radius_px / maxf(zoom, 0.001)
+	var best: Vector2i = NO_SNAP
+	var best_d: float = reach
+	for c: Vector2i in candidates:
+		var d: float = (TowerGrid.cell_to_world(c) + Vector2(TowerGrid.CELL_W, TowerGrid.FLOOR_H) * 0.5).distance_to(world_pos)
+		if d <= best_d:
+			if best == NO_SNAP or d < best_d:
+				best = c
+				best_d = d
+	return best
+
+
+## Sentinel returned by snap_to_port when nothing is in reach.
+const NO_SNAP := Vector2i(-2147483648, -2147483648)

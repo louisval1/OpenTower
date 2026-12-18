@@ -67,6 +67,8 @@ signal tower_report_tab(tab_id: StringName)
 signal requirement_row_inspected(row_id: StringName)
 ## The tutorial's Continue control was pressed (notify_continue_pressed; the coach panel has no such control yet).
 signal continue_pressed
+## Shortage Report Show button: Main enters the utility view for `utility` and pans to its first down room.
+signal show_in_utility_view(utility: String)
 
 const COST_OK := Color("#E9E1D3")
 const COST_SHORT := Color("#D9534F")
@@ -1952,7 +1954,21 @@ func _shortage_row(row: Dictionary, indent: bool) -> Control:
 		lab.custom_minimum_size.x = 280.0
 		lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		box.add_child(lab)
+	var need: String = String(row.get("need_id", ""))
+	if need == "power" or need == "water":
+		var show := Button.new()
+		show.text = tr("Show")
+		show.custom_minimum_size = Vector2(120.0, 48.0)
+		show.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		show.pressed.connect(_on_shortage_show.bind(need))
+		box.add_child(show)
 	return wrap
+
+
+## Show button: closes the Tower report and asks Main to enter the utility view for `utility`.
+func _on_shortage_show(utility: String) -> void:
+	set_tower_report(false)
+	show_in_utility_view.emit(utility)
 
 
 func _refresh_report(prog: Dictionary) -> void:

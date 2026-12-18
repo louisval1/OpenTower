@@ -83,6 +83,8 @@ var _selected: TowerModel.Placement
 var _move_uid: int = 0  ## Placement carried by the MOVE tool, 0 when none.
 ## LINES tool: utility the next stroke draws.
 var lines_utility: String = "power"
+## Set by Main: source of port sockets and open ends for the 48 px touch snap in the Utility view.
+var utilities: UtilityService = null
 var _lines: LinesStroke = null  ## Stroke in progress (mouse or one finger), null when none.
 var _pending_lines: LinesStroke = null  ## Touch stroke left as a ghost, waiting for Confirm / Cancel.
 ## Quick build (spec section 3): on touch, build on release without Confirm. Mouse is always quick.
@@ -580,6 +582,16 @@ func _update_hover_from_mouse(screen_pos: Variant = null) -> void:
 	_has_hover = true
 
 
+## Utility view: pulls `_hover` to a port socket or open line end within 48 screen px of `screen_pos`.
+func _snap_hover_to_port(screen_pos: Vector2) -> void:
+	if not utility_view or utilities == null or camera == null:
+		return
+	var world: Vector2 = view.get_viewport().get_canvas_transform().affine_inverse() * screen_pos
+	var c: Vector2i = LinesStroke.snap_to_port(utilities.snap_cells(lines_utility), world, LinesStroke.SNAP_RADIUS_PX, camera.zoom.x)
+	if c != LinesStroke.NO_SNAP:
+		_hover = c
+
+
 func _left_pressed(screen_pos: Vector2) -> void:
 	if _over_ui:
 		return
@@ -616,6 +628,7 @@ func _left_pressed(screen_pos: Vector2) -> void:
 			_refresh_preview()
 		Tool.LINES:
 			if not _touch():  # mouse path; touch strokes start in _on_touch_drag_started
+				_snap_hover_to_port(screen_pos)
 				_lines = LinesStroke.new()
 				_lines.begin(lines_utility, _hover, screen_pos)
 				_refresh_preview(true)
@@ -1071,6 +1084,7 @@ func _lines_touch_begin(pos: Vector2) -> void:
 	var at: Vector2 = LinesStroke.offset_pos(pos, ghost_offset_px)
 	_drag_pointer = pos
 	_touch_world_pos(at)
+	_snap_hover_to_port(at)
 	_lines = LinesStroke.new()
 	_lines.begin(lines_utility, _hover, pos)
 	_refresh_preview(true)
@@ -1078,7 +1092,9 @@ func _lines_touch_begin(pos: Vector2) -> void:
 
 func _lines_touch_move(pos: Vector2) -> void:
 	_drag_pointer = pos
-	_touch_world_pos(LinesStroke.offset_pos(pos, ghost_offset_px))
+	var at: Vector2 = LinesStroke.offset_pos(pos, ghost_offset_px)
+	_touch_world_pos(at)
+	_snap_hover_to_port(at)
 	_lines.update(_hover, pos)
 	_refresh_preview(true)
 

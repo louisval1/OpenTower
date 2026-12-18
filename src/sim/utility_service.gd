@@ -250,3 +250,25 @@ func _apply(res: Dictionary) -> void:
 				_required[uid] = {}
 			(_states[uid] as Dictionary)[String(u)] = s
 			(_required[uid] as Dictionary)[String(u)] = true
+
+
+## Snap targets for the Utility view of `utility`: port cells of every room that draws it, then open line ends.
+func snap_cells(utility: String) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for p: TowerModel.Placement in _model.placements_cached():
+		if draws(p.uid, utility):
+			out.append_array(ports_of(p.uid))
+	out.append_array(open_ends(utility))
+	return out
+
+
+## Cell of the first room that draws `utility` and is SHED or NONE (placement order), or null when none.
+## Used by the Shortage Report Show button.
+func first_down_room_cell(utility: String) -> Variant:
+	for p: TowerModel.Placement in _model.placements_cached():
+		if not draws(p.uid, utility):
+			continue
+		var st: int = state(p.uid, utility)
+		if st == SHED or st == NONE:
+			return p.cell
+	return null

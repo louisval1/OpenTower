@@ -136,6 +136,8 @@ func _ready() -> void:
 	_hud.tool_chosen.connect(func(t: int) -> void: _controller.select_tool(t))
 	_hud.undo_pressed.connect(_controller.undo)
 	_hud.lines_utility_chosen.connect(_controller.set_lines_utility)
+	_controller.utilities = sim.utilities
+	_hud.show_in_utility_view.connect(_on_show_in_utility_view)
 	_controller.lines_utility_changed.connect(_hud.set_lines_utility)
 	var lines_overlay := LinesOverlay.new()
 	lines_overlay.name = "LinesOverlay"
@@ -2152,3 +2154,12 @@ func _force_evidence_stress() -> void:
 		p.rest_since = sim.clock.time_minutes()
 		p.rest_rate_per_hour = 0.0
 		i += 1
+
+
+## Shortage Report Show: enter the utility view for `utility` and pan to its first SHED/NONE room.
+func _on_show_in_utility_view(utility: String) -> void:
+	_controller.set_utility_view(true)
+	_controller.set_lines_utility(utility)
+	var cell: Variant = sim.utilities.first_down_room_cell(utility) if sim.utilities != null else null
+	if cell != null:
+		_camera.focus_cell(cell as Vector2i)
