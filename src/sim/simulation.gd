@@ -134,6 +134,8 @@ var _states: Dictionary = {}  ## placement uid -> FacilityState
 var _reach_planned: bool = false  ## _reach holds the answers for _reach_version
 var _state_keys: Array[int] = []  ## sorted keys of _states (cache for the cleaner dispatch)
 var _state_keys_dirty: bool = true
+var _guard_n: int = 0  ## security guards in _persons (staff: not population, census, Size or Mix)
+var _guard_version: int = -1  ## model.version of the last guard sync (not saved: the sync is idempotent)
 var _clerk_n: int = 0  ## clerks in _persons (not residents of the census or population)
 var _staff: Array[Person] = []  ## staff people in uid order (cache for the cleaner dispatch)
 var _staff_key: Vector2i = Vector2i(-1, -1)  ## (_persons.size(), _next_person_uid) the cache was built for
@@ -353,6 +355,7 @@ func _run_minute_work() -> void:
 			_settle_quarter(day)
 	if _now % config.move_in_check_minutes == 0:
 		_run_first_move_ins()
+	_run_guards(mod)
 	if mod == config.tenant_check_minute:
 		_run_tenancy(day)
 		if _pending_grant > 0:
@@ -419,7 +422,7 @@ func speed() -> int:
 
 ## Live person count.
 func population() -> int:
-	return _persons.size() - _clerk_n  # shop clerks are scenery: not population, census or tier input
+	return _persons.size() - _clerk_n - _guard_n  # guards are staff, not population; shop clerks are scenery: not population, census or tier input
 
 
 ## Person uids in ascending order.
@@ -1698,6 +1701,8 @@ func _remove_person(uid: int) -> void:
 		_visitor_count -= 1
 	if p.role == "clerk":
 		_clerk_n -= 1
+	if p.role == "guard":
+		_guard_n -= 1
 	_persons.erase(uid)
 	_floor_index_dirty = true
 	_moving.erase(uid)
@@ -2514,6 +2519,67 @@ func _clerk_done(p: Person, failed: bool) -> void:
 		_remove_person(p.uid)
 		return
 	p.job_phase = 0
+
+
+## Guards (utilities 07 s6): every reachable Security Post keeps `occupants` guards as staff, homed at the Post.
+## Guard 0 works the day shift (guard_day_from..guard_day_to), guard 1 the night shift; off shift they are
+## OFFSITE. They never join the census, Size, Mix or population, and the M6 fire/scare posts stay presence-based.
+func _run_guards(mod: int) -> void:
+	var edge: bool = mod == config.guard_day_from or mod == config.guard_day_to
+	if _guard_version != model.version or mod == config.tenant_check_minute:
+		_guard_version = model.version
+		_sync_guards(mod)
+	elif edge:
+		_apply_guard_shifts(mod)
+
+
+func _sync_guards(mod: int) -> void:
+	for pl: TowerModel.Placement in security_posts():
+		var fs: FacilityState = _state_for(pl)
+		var want: int = _fsim(pl.def_id).occupants
+		while fs.tenants.size() < want:
+			var i: int = fs.tenants.size()
+			var p := Person.new()
+			p.uid = _next_person_uid
+			_next_person_uid += 1
+			p.role = "guard"
+			p.home_uid = pl.uid
+			p.home_floor = pl.cell.y
+			p.home_x = pl.cell.x + (i + 0.5) * pl.width / float(want)
+			p.at_floor = p.home_floor
+			p.at_x = p.home_x
+			p.lane = p.uid % config.lane_count
+			p.rest_since = float(_now)
+			p.rest_rate_per_hour = _rest_rate(p)
+			p.loc = Person.Loc.HOME if _guard_on_shift(i, mod) else Person.Loc.OFFSITE
+			_persons[p.uid] = p
+			_guard_n += 1
+			_floor_index_dirty = true
+			fs.tenants.append(p.uid)
+			person_spawned.emit(p.uid)
+	_apply_guard_shifts(mod)
+
+
+## True when guard number `index` of a Post is on shift at minute-of-day `mod` (even index day, odd night).
+func _guard_on_shift(index: int, mod: int) -> bool:
+	var day_on: bool = mod >= config.guard_day_from and mod < config.guard_day_to
+	return day_on if index % 2 == 0 else not day_on
+
+
+func _apply_guard_shifts(mod: int) -> void:
+	for uid: int in _persons:
+		var p: Person = _persons[uid] as Person
+		if p.role != "guard" or p.trip != null:
+			continue
+		var fs: FacilityState = facility_state(p.home_uid)
+		var idx: int = fs.tenants.find(uid) if fs != null else 0
+		var on: bool = _guard_on_shift(maxi(idx, 0), mod)
+		var loc: Person.Loc = Person.Loc.HOME if on else Person.Loc.OFFSITE
+		if p.loc != loc:
+			p.loc = loc
+			p.at_floor = p.home_floor
+			p.at_x = p.home_x
+			_floor_index_dirty = true
 
 
 func _shift_start() -> void:
@@ -3399,9 +3465,13 @@ func _people_load_dict(d: Dictionary) -> bool:
 	_persons = new_persons
 	_staff_key = Vector2i(-1, -1)
 	_clerk_n = 0
+	_guard_n = 0
+	_guard_version = -1
 	for cp: Person in new_persons.values():
 		if cp.role == "clerk":
 			_clerk_n += 1
+		elif cp.role == "guard":
+			_guard_n += 1
 	_floor_index_dirty = true
 	_queue = new_queue
 	_next_person_uid = int(d["next_person_uid"])

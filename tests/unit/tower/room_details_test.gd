@@ -164,3 +164,77 @@ func test_wave3_candles_and_clocks_load_and_validate() -> void:
 	assert_array(rd.validate("boutique", 1, 768)).is_empty()
 	assert_array(rd.validate("hotel_single", 0, 256)).is_empty()
 	assert_array(rd.validate("hotel_double", 2, 384)).is_empty()
+
+
+# --- Wave 4: living-room TVs (apartments) ---
+
+const TV_EVENING := 1080
+const TV_MORN_A := 420
+const TV_MORN_B := 540
+
+
+func _tv(uid: int, minutes: float, present: int, asleep: bool = false, share: float = 0.35) -> int:
+	return RoomDetails.tv_state(uid, minutes, present, asleep, TV_EVENING, TV_MORN_A, TV_MORN_B, share)
+
+
+func test_tv_on_in_the_evening_only_when_someone_is_home_and_awake() -> void:
+	assert_int(_tv(7, 20.0 * 60.0, 1)).is_equal(RoomDetails.Tv.ON)
+	assert_int(_tv(7, 18.0 * 60.0, 2)).is_equal(RoomDetails.Tv.ON)
+	assert_int(_tv(7, 20.0 * 60.0, 0)).is_equal(RoomDetails.Tv.STANDBY)  # nobody home
+	assert_int(_tv(7, 20.0 * 60.0, 1, true)).is_equal(RoomDetails.Tv.STANDBY)  # asleep
+	assert_int(_tv(7, 17.0 * 60.0 + 59.0, 1)).is_equal(RoomDetails.Tv.STANDBY)  # before the evening window
+	assert_int(_tv(7, 13.0 * 60.0, 1)).is_equal(RoomDetails.Tv.STANDBY)  # afternoon
+
+
+func test_tv_evening_window_repeats_every_day() -> void:
+	assert_int(_tv(3, 1440.0 * 5.0 + 21.0 * 60.0, 1)).is_equal(RoomDetails.Tv.ON)
+	assert_int(_tv(3, 1440.0 * 5.0 + 3.0 * 60.0, 1)).is_equal(RoomDetails.Tv.STANDBY)
+
+
+func test_tv_morning_is_on_for_some_days_and_off_for_others() -> void:
+	var on := 0
+	for day in 100:
+		if _tv(11, float(day) * 1440.0 + 8.0 * 60.0, 1) == RoomDetails.Tv.ON:
+			on += 1
+	assert_bool(on > 15 and on < 60).is_true()
+	assert_int(_tv(11, 8.0 * 60.0, 1, false, 0.0)).is_equal(RoomDetails.Tv.STANDBY)
+	assert_int(_tv(11, 8.0 * 60.0, 1, false, 1.0)).is_equal(RoomDetails.Tv.ON)
+	assert_int(_tv(11, 8.0 * 60.0, 1, true, 1.0)).is_equal(RoomDetails.Tv.STANDBY)
+	assert_int(_tv(11, 9.5 * 60.0, 1, false, 1.0)).is_equal(RoomDetails.Tv.STANDBY)  # after the morning window
+
+
+func test_tv_program_and_flicker_are_deterministic_and_in_range() -> void:
+	var seen := {}
+	for i in 60:
+		var s: float = float(i) * 1.7
+		var pr: int = RoomDetails.tv_program(s, 5, 0, 6.0)
+		assert_int(pr).is_equal(RoomDetails.tv_program(s, 5, 0, 6.0))
+		assert_bool(pr >= 0 and pr < RoomDetails.TV_PROGRAMS).is_true()
+		seen[pr] = true
+		var f: float = RoomDetails.tv_flicker(s, 5, 0, 4.0)
+		assert_bool(f >= 0.82 and f <= 1.0).is_true()
+		assert_int(RoomDetails.tv_band_shift(s, 5, 6.0)).is_between(0, 2)
+	assert_int(seen.size()).is_equal(RoomDetails.TV_PROGRAMS)
+
+
+func test_tv_program_holds_within_a_cycle() -> void:
+	var base: float = 12.0
+	var pr: int = RoomDetails.tv_program(base, 9, 0, 6.0)
+	var changes := 0
+	for i in 20:
+		if RoomDetails.tv_program(base + 0.1 * float(i) / 20.0, 9, 0, 6.0) != pr:
+			changes += 1
+	assert_int(changes).is_less_equal(1)
+
+
+func test_apartment_tv_anchors_load_and_validate() -> void:
+	var rd := RoomDetails.load_file()
+	assert_int(rd.tvs("apartment", 2).size()).is_equal(1)
+	assert_int(rd.tvs("apartment", 3).size()).is_equal(1)
+	assert_bool(rd.has_live("apartment", 2)).is_true()
+	for v in [0, 1, 4, 5]:
+		assert_bool(rd.has_live("apartment", v)).is_false()
+	assert_int(rd.tvs("condo", 0).size()).is_equal(0)  # condo art has paintings, no TV
+	for v in 6:
+		assert_array(rd.validate("apartment", v, 896)).is_empty()
+	assert_array(RoomDetails.from_dict({"apartment": [{"tv": [{"x": 880, "y": 10, "w": 40, "h": 20}]}]}).validate("apartment", 0, 896)).is_not_empty()

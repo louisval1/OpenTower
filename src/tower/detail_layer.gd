@@ -20,6 +20,7 @@ const LED_COST := 3  ## dot plus halo
 const NEON_COST := 6  ## plate, glow, frame, text
 const CANDLE_COST := 3  ## halo, flame tip
 const LIVE_HZ := 4  ## real-time ticks per second while a live detail (steam, LED, lit neon) is in view
+const TV_COST := 8  ## patch, up to 4 content bands, night glow (2), standby dot
 const STEAM_WISPS := 3
 
 var _model: TowerModel
@@ -115,6 +116,7 @@ func _refresh_entries() -> void:
 		var led_list: Array = _details.leds(p.def_id, p.variant)
 		var neon_list: Array = _details.neons(p.def_id, p.variant)
 		var candle_list: Array = _details.candles(p.def_id, p.variant)
+		var tv_list: Array = _details.tvs(p.def_id, p.variant)
 		var led_cols: Array[Color] = []
 		for l: Dictionary in led_list:
 			led_cols.append(Color(str(l.get("c", _details.kind_value("led", "on", "#46e06a")))))
@@ -123,11 +125,11 @@ func _refresh_entries() -> void:
 			neon_cols.append(Color(str(n.get("c", _details.kind_value("neon", "color", "#ff4f8b")))))
 		_entries.append({
 			"p": p, "rect": rect, "centre": rect.get_center(),
-			"clocks": clock_list, "ms": ms, "steams": steam_list, "leds": led_list, "neons": neon_list, "candles": candle_list,
+			"clocks": clock_list, "ms": ms, "steams": steam_list, "leds": led_list, "neons": neon_list, "candles": candle_list, "tvs": tv_list,
 			"led_cols": led_cols, "neon_cols": neon_cols,
 			"seats": _details.seat_count(p.def_id, p.variant),
 			"cost": clock_list.size() * CLOCK_COST + ms.size() * MONITOR_COST + steam_list.size() * STEAM_COST \
-					+ led_list.size() * LED_COST + neon_list.size() * NEON_COST + candle_list.size() * CANDLE_COST,
+					+ led_list.size() * LED_COST + neon_list.size() * NEON_COST + candle_list.size() * CANDLE_COST + tv_list.size() * TV_COST,
 		})
 
 
@@ -147,12 +149,27 @@ func _build_style() -> void:
 		"candle_halo": float(_details.kind_value("candle", "halo_px", 8.0)),
 		"candle_col": _col("candle", "color", "#ffb347"), "candle_core": _col("candle", "core", "#fff1c2"),
 		"neon_on": float(_details.kind_value("neon", "on_darkness", 0.35)),
+		"tv_cycle": float(_details.kind_value("tv", "cycle_seconds", 6.0)),
+		"tv_rate": float(_details.kind_value("tv", "flicker_rate", 4.0)),
+		"tv_evening": int(_details.kind_value("tv", "evening_start", 1080)),
+		"tv_morning_start": int(_details.kind_value("tv", "morning_start", 420)),
+		"tv_morning_end": int(_details.kind_value("tv", "morning_end", 540)),
+		"tv_share": float(_details.kind_value("tv", "morning_share", 0.35)),
+		"tv_glow_dark": float(_details.kind_value("tv", "glow_darkness", 0.3)),
+		"tv_standby": _col("tv", "standby", "#c23a2e"), "tv_off": _col("tv", "off", "#0d1114"),
+		"sleep_bed": _details_sleep("bed_minute", PeopleView.SLEEP_BED_MIN),
+		"sleep_wake": _details_sleep("wake_minute", PeopleView.SLEEP_WAKE_MIN),
+		"sleep_offset": _details_sleep("offset_minutes", PeopleView.SLEEP_OFFSET_MIN),
 		"mon_pad": float(_details.kind_value("monitor", "patch_pad", 1)),
 		"mon_cycle": float(_details.kind_value("monitor", "cycle_seconds", 5.0)),
 		"mon_off": _col("monitor", "off", "#0e141b"),
 		"mon_start": int(_details.kind_value("monitor", "work_start", 480)),
 		"mon_end": int(_details.kind_value("monitor", "work_end", 1080)),
 	}
+
+
+func _details_sleep(key: String, fallback: float) -> float:
+	return _model.variants.sleep_value(key, fallback) if _model.variants != null else fallback
 
 
 func _draw() -> void:
@@ -196,6 +213,9 @@ func _draw() -> void:
 		var candle_list: Array = e["candles"]
 		if not (steam_list.is_empty() and led_list.is_empty() and neon_list.is_empty() and candle_list.is_empty()):
 			_draw_live(p, origin, e, real_s, dark, neon_on)
+		var tv_list: Array = e["tvs"]
+		if not tv_list.is_empty():
+			live = _draw_tvs(p, origin, tv_list, t, real_s, dark) or live
 		live = live or not steam_list.is_empty() or not led_list.is_empty() or not candle_list.is_empty() \
 				or (not neon_list.is_empty() and dark >= neon_on)
 		var ms: Array = e["ms"]
@@ -303,6 +323,61 @@ func _draw_candles(p: TowerModel.Placement, origin: Vector2, list: Array, real_s
 		draw_line(c + Vector2(0.0, 2.0), tip, Color(core, 0.85), 2.0, true)
 		if debug_boxes:
 			draw_rect(Rect2(c - Vector2(4, 8), Vector2(8, 12)), Color.ORANGE, false, 1.0)
+
+
+## Living-room TVs (wave 4). On: flickering light content (news, show or film bands, a new programme every few seconds)
+## and, after dusk, a soft tinted wash around the set. Standby (nobody home, asleep, or off hours): dark glass and a red dot.
+## Returns true when any TV is on (the layer then redraws at LIVE_HZ for the flicker).
+func _draw_tvs(p: TowerModel.Placement, origin: Vector2, list: Array, t: float, real_s: float, dark: float) -> bool:
+	var present: int = int(_present.call(p)) if _present.is_valid() else 0
+	var asleep: bool = PeopleView.is_asleep_time(p.uid, t, 1440.0, _st["sleep_bed"], _st["sleep_wake"], _st["sleep_offset"])
+	var state: int = RoomDetails.tv_state(p.uid, t, present, asleep, _st["tv_evening"], _st["tv_morning_start"],
+			_st["tv_morning_end"], _st["tv_share"])
+	var any_on: bool = false
+	for i in list.size():
+		var tv: Dictionary = list[i]
+		var rect := Rect2(origin + Vector2(float(tv["x"]), float(tv["y"])), Vector2(float(tv["w"]), float(tv["h"])))
+		if state != RoomDetails.Tv.ON:
+			draw_rect(rect, _st["tv_off"])
+			draw_circle(Vector2(rect.end.x - 4.0, rect.end.y - 3.5), 1.6, _st["tv_standby"])
+		else:
+			any_on = true
+			_draw_tv_content(rect, RoomDetails.tv_program(real_s, p.uid, i, _st["tv_cycle"]),
+					RoomDetails.tv_flicker(real_s, p.uid, i, _st["tv_rate"]), RoomDetails.tv_band_shift(real_s, p.uid, _st["tv_cycle"]), dark)
+		if debug_boxes:
+			draw_rect(rect, Color.LIME, false, 1.0)
+	return any_on
+
+
+const _TV_NEWS: Array[Color] = [Color("#cfdcec"), Color("#2f5d9c"), Color("#d8453a")]
+const _TV_SHOW: Array[Color] = [Color("#f4c04e"), Color("#ee7a4b"), Color("#86cfae")]
+const _TV_FILM: Array[Color] = [Color("#5fb3b8"), Color("#d98b4f"), Color("#1f3d4a")]
+
+
+func _draw_tv_content(rect: Rect2, program: int, level: float, shift: int, dark: float) -> void:
+	var pal: Array[Color] = _TV_NEWS if program == 0 else (_TV_SHOW if program == 1 else _TV_FILM)
+	var lit := func(c: Color) -> Color: return Color(c.r * level, c.g * level, c.b * level, 1.0)
+	var w: float = rect.size.x
+	var h: float = rect.size.y
+	match program:
+		0:  # news: studio backdrop, presenter block, red lower third with a white ticker
+			draw_rect(rect, lit.call(pal[0]))
+			draw_rect(Rect2(rect.position + Vector2(w * (0.12 + 0.1 * shift), h * 0.15), Vector2(w * 0.22, h * 0.55)), lit.call(pal[1]))
+			draw_rect(Rect2(rect.position + Vector2(0.0, h * 0.72), Vector2(w, h * 0.16)), lit.call(pal[2]))
+			draw_rect(Rect2(rect.position + Vector2(w * 0.05, h * 0.9), Vector2(w * 0.9, h * 0.06)), lit.call(Color.WHITE))
+		1:  # show: three warm colour bands that rotate
+			for b in 3:
+				draw_rect(Rect2(rect.position + Vector2(w * float(b) / 3.0, 0.0), Vector2(w / 3.0 + 1.0, h)), lit.call(pal[(b + shift) % 3]))
+		_:  # film: letterbox, teal sky over an orange horizon
+			draw_rect(rect, lit.call(Color.BLACK))
+			var bar: float = h * 0.14
+			draw_rect(Rect2(rect.position + Vector2(0.0, bar), Vector2(w, (h - 2.0 * bar) * 0.55)), lit.call(pal[0]))
+			draw_rect(Rect2(rect.position + Vector2(0.0, bar + (h - 2.0 * bar) * 0.55), Vector2(w, (h - 2.0 * bar) * 0.45)), lit.call(pal[1 if shift != 2 else 2]))
+	if dark >= float(_st["tv_glow_dark"]):
+		var tint: Color = pal[1]
+		var a: float = clampf((dark - float(_st["tv_glow_dark"])) / 0.4, 0.0, 1.0) * level
+		draw_rect(rect.grow(12.0), Color(tint, 0.05 * a))
+		draw_rect(rect.grow(5.0), Color(tint, 0.09 * a))
 
 
 func _draw_monitor(p: TowerModel.Placement, origin: Vector2, m: Dictionary, index: int, seats: int,

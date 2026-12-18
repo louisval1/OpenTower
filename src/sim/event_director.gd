@@ -11,9 +11,11 @@ signal event_ended(record: EventRecord)
 const SAVE_VERSION: int = 1
 const _NEVER: int = -1000000
 
+const _SIM_CONFIG_PATH := "res://assets/data/simulation.json"
+
 var config: EventConfig
 var seed_value: int = 0
-var days_per_quarter: int = 4
+var days_per_quarter: int = configured_days_per_quarter()  ## Overwritten by _init; the fallback is the config value, never a literal
 var natural_rolls: bool = true  ## Daily rolls on; grace still applies. With no kinds registered nothing happens.
 var capsules_found: int = 0  ## Time capsule counters (part A4 uses them; saved here so the format is stable).
 var basements_built: Array[int] = []
@@ -32,6 +34,11 @@ var _last_major_start_day: int = _NEVER
 var _next_uid: int = 1
 var _feed: ProblemFeed
 var _log: EventLog
+
+
+## `time.days_per_quarter` from simulation.json: the one quarter length (utilities 09 s2.2).
+static func configured_days_per_quarter() -> int:
+	return maxi(SimConfig.load_from_file(_SIM_CONFIG_PATH).days_per_quarter, 1)
 
 
 func _init(p_config: EventConfig, p_seed: int, p_days_per_quarter: int, p_feed: ProblemFeed, p_log: EventLog) -> void:
@@ -102,11 +109,11 @@ func type_index(type: String) -> int:
 
 # --- EV1 and the roll ------------------------------------------------------------------
 
-## EV1: p_day = clamp(rate_q / 4 * scale * size_mult * ramp, 0, p_day_max).
+## EV1: p_day = clamp(rate_q / days_per_quarter * scale * size_mult * ramp, 0, p_day_max).
 func daily_chance(type: String, size: float, quarters_since_min_tier: int) -> float:
 	var size_mult: float = clampf(1.0 + config.size_slope * (size - config.size_free) / 1000.0, 1.0, config.size_mult_max)
 	var ramp: float = minf(1.0, 0.5 + 0.5 * float(quarters_since_min_tier) / float(maxi(config.ramp_quarters, 1)))
-	var p: float = config.ev_float(type, "rate_q") / 4.0 * config.event_rate_scale * size_mult * ramp
+	var p: float = config.ev_float(type, "rate_q") / float(maxi(days_per_quarter, 1)) * config.event_rate_scale * size_mult * ramp
 	return clampf(p, 0.0, config.p_day_max)
 
 

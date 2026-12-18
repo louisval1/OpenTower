@@ -78,10 +78,15 @@ func candles(def_id: String, variant: int) -> Array:
 	return entry(def_id, variant).get("candle", [])
 
 
-## True when a variant has anything that animates in real time (steam, LED, neon, candles), not just clocks and monitors.
+## TV anchors (apartments): Array of {x, y, w, h} (the baked screen's inner rect, px; patched, bezel stays baked).
+func tvs(def_id: String, variant: int) -> Array:
+	return entry(def_id, variant).get("tv", [])
+
+
+## True when a variant has anything that animates in real time (steam, LED, neon, candles, TV), not just clocks and monitors.
 func has_live(def_id: String, variant: int) -> bool:
 	return not (steams(def_id, variant).is_empty() and leds(def_id, variant).is_empty() and neons(def_id, variant).is_empty() \
-			and candles(def_id, variant).is_empty())
+			and candles(def_id, variant).is_empty() and tvs(def_id, variant).is_empty())
 
 
 ## Number of seats a variant's monitors refer to (highest seat index + 1).
@@ -134,6 +139,10 @@ func validate(def_id: String, variant: int, width_px: int) -> Array[String]:
 	for cd: Dictionary in candles(def_id, variant):
 		if float(cd["x"]) < 0 or float(cd["x"]) > width_px or float(cd["y"]) < 0 or float(cd["y"]) > ROOM_H_PX:
 			errs.append("%s[%d] candle out of range" % [def_id, variant])
+	for tv: Dictionary in tvs(def_id, variant):
+		if float(tv["w"]) <= 0 or float(tv["h"]) <= 0 or float(tv["x"]) < 0 or float(tv["y"]) < 0 \
+				or float(tv["x"]) + float(tv["w"]) > width_px or float(tv["y"]) + float(tv["h"]) > ROOM_H_PX:
+			errs.append("%s[%d] tv out of range" % [def_id, variant])
 	return errs
 
 
@@ -223,3 +232,44 @@ static func candle_flicker(real_s: float, uid: int, index: int, rate: float) -> 
 	var a: float = float(posmod(h, 256)) / 255.0
 	var b: float = float(posmod(h >> 8, 256)) / 255.0
 	return Vector3(a * 2.0 - 1.0, 0.8 + 0.45 * b, 0.55 + 0.45 * (1.0 - absf(a - b)))
+
+
+## TV states.
+enum Tv { STANDBY, ON }
+const TV_PROGRAMS := 3  ## news, show, film
+
+## Whether a living-room TV is on (wave 4, apartments). Needs someone home (`present` > 0) and awake (`asleep` false, from the same
+## bed and wake times the residents use). On in the evening [evening_start, midnight) and on a deterministic ~`morning_share`
+## of mornings in [morning_start, morning_end); standby otherwise. `game_minutes` is absolute, so the morning pick changes by day.
+static func tv_state(uid: int, game_minutes: float, present: int, asleep: bool, evening_start: int, morning_start: int,
+		morning_end: int, morning_share: float) -> int:
+	if present <= 0 or asleep:
+		return Tv.STANDBY
+	var m: int = int(floor(fposmod(game_minutes, 1440.0)))
+	if m >= evening_start:
+		return Tv.ON
+	if m >= morning_start and m < morning_end:
+		var day: int = int(floor(game_minutes / 1440.0))
+		var h: int = ((day * 73856093) ^ (uid * 19349663)) >> 5
+		return Tv.ON if float(posmod(h, 100)) < morning_share * 100.0 else Tv.STANDBY
+	return Tv.STANDBY
+
+
+## Program on a TV (0 news, 1 show, 2 film): changes every `cycle_seconds` of real time, staggered per TV by (uid, index).
+static func tv_program(real_s: float, uid: int, index: int, cycle_seconds: float) -> int:
+	var shifted: float = real_s + float((uid * 5 + index * 3) % 7) * 0.9
+	var step: int = int(floor(shifted / maxf(0.5, cycle_seconds)))
+	var h: int = ((step * 73856093) ^ (uid * 19349663) ^ (index * 83492791)) >> 4
+	return posmod(h, TV_PROGRAMS)
+
+
+## Screen brightness flicker 0.82..1 at `rate` steps per second (deterministic per (uid, index)).
+static func tv_flicker(real_s: float, uid: int, index: int, rate: float) -> float:
+	var step: int = int(floor(real_s * maxf(0.5, rate)))
+	var h: int = ((step * 2654435) ^ (uid * 40503) ^ (index * 9973)) >> 3
+	return 0.82 + 0.18 * float(posmod(h, 256)) / 255.0
+
+
+## Colour band index 0..2 selector of a program at flicker step: bands drift one slot every `drift_seconds`.
+static func tv_band_shift(real_s: float, uid: int, drift_seconds: float) -> int:
+	return posmod(int(floor(real_s / maxf(0.5, drift_seconds))) + uid, 3)
