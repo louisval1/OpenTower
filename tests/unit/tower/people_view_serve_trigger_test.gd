@@ -17,8 +17,14 @@ func test_unprimed_first_frame_never_triggers() -> void:
 	assert_array(PeopleView.new_arrivals({}, {7: true}, false)).is_empty()
 
 
-func test_visitor_in_bistro_variant_with_chairs_is_not_a_browser() -> void:
+func test_bistro_variants_have_chairs_and_no_browse_spots() -> void:
 	var rv := RoomVariants.load_from_file("res://assets/data/room_variants.json")
+	var checked := 0
+	for i in range(8):
+		if rv.seat_anchors("bistro", i).is_empty():
+			continue
+		checked += 1
+		# Bistro visitors sit: no browse spots may be listed for a variant with chairs.
+		assert_bool(rv.browse_spots("bistro", i).is_empty()).is_true()
+	assert_int(checked).is_greater(0)
 	assert_bool(rv.seat_anchors("bistro", 6).is_empty()).is_false()
-	# PR 210: bistro lists chairs only, so visitors sit and never browse
-	assert_bool(rv.browse_spots("bistro", 6).is_empty()).is_true()
