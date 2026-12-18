@@ -565,6 +565,8 @@ func _append_view_row(p: Person, t: float, rect_cells: Rect2, out: PackedFloat32
 		fp = float(p.home_floor)
 		state = Person.State.USING
 	else:
+		if _is_pre_departure(p, t):
+			return 0
 		var s: Person.Seg = p.trip.segment_at(t)
 		var f: float = clampf((t - s.t0) / (s.t1 - s.t0), 0.0, 1.0) if s.t1 > s.t0 else 1.0
 		x = lerpf(s.x0, s.x1, f)
@@ -1555,6 +1557,13 @@ func _sorted_keys(d: Dictionary) -> Array[int]:
 	return out
 
 
+## True for an arrival whose departure jitter offset has not elapsed: still off site, so not drawn
+## (otherwise it would stand at the street edge until its walk starts).
+func _is_pre_departure(p: Person, t: float) -> bool:
+	return p.trip != null and p.loc == Person.Loc.OFFSITE and not p.trip.segs.is_empty() \
+			and t < p.trip.segs[0].t0
+
+
 func _view_of(p: Person, t: float) -> PersonView:
 	var v := PersonView.new()
 	v.uid = p.uid
@@ -1562,6 +1571,9 @@ func _view_of(p: Person, t: float) -> PersonView:
 	v.lane = p.lane
 	v.stress = current_stress(p, t)
 	v.tint = stress.tint(v.stress)
+	if _is_pre_departure(p, t):
+		v.state = Person.State.OFFSITE
+		return v
 	if p.trip == null:
 		if p.loc == Person.Loc.HOME:
 			v.state = Person.State.USING
