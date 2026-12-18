@@ -182,14 +182,14 @@ static func step_expansion(s: BalanceSession) -> void:
 		if reg.is_empty():
 			return
 		for u: String in m.lines.config.utilities:
-			var shed: Array[TowerModel.Placement] = shed_rooms(s, u)
-			if shed.is_empty() or _plant_count(s, u) >= int(s.cfg.get("util_max_plants", DEFAULT_MAX_PLANTS)):
+			if not _wants_plant(s, u) or _plant_count(s, u) >= int(s.cfg.get("util_max_plants", DEFAULT_MAX_PLANTS)):
 				continue
 			var cx: int = 0
+			var shed: Array[TowerModel.Placement] = shed_rooms(s, u)
 			for pl: TowerModel.Placement in shed:
 				cx += pl.cell.x
-			cx = cx / shed.size()
-			var x: int = _shaft_lacking(s, u, cx)
+			cx = cx / shed.size() if not shed.is_empty() else -1
+			var x: int = _shaft_lacking(s, u, cx if cx >= 0 else 60)
 			if x < 0:
 				x = _pick_shaft_x(s, cx)
 			if x < 0:
@@ -219,6 +219,29 @@ static func step_expansion(s: BalanceSession) -> void:
 	s.util_expansions += 1
 
 
+## True when rooms of `utility` are SHED, or a plant of it is loaded past `util_expand_frac` (default 0.7) of its
+## capacity: the bot expands before rooms are shed, as a player watching the plant meter would.
+static func _wants_plant(s: BalanceSession, utility: String) -> bool:
+	if not shed_rooms(s, utility).is_empty():
+		return true
+	var frac: float = float(s.cfg.get("util_expand_frac", 0.7))
+	for pl: TowerModel.Placement in s.model.placements():
+		if pl.def_id != PLANT_DEF.get(utility, ""):
+			continue
+		var use: Dictionary = s.sim.utilities.plant_usage(pl.uid)
+		if not use.is_empty() and float(use["load"]) >= frac * float(use["capacity"]):
+			return true
+	return false
+
+
+## Reserved utility shaft columns (config `util_cols`, left x of a 2-wide column kept free of rooms on every floor).
+static func util_cols(s: BalanceSession) -> Array[int]:
+	var out: Array[int] = []
+	for c: Variant in (s.cfg.get("util_cols", []) as Array):
+		out.append(int(c))
+	return out
+
+
 static func _plant_count(s: BalanceSession, utility: String) -> int:
 	var n: int = 0
 	for pl: TowerModel.Placement in s.model.placements():
@@ -246,6 +269,26 @@ static func _pick_shaft_x(s: BalanceSession, cx: int) -> int:
 	var top: int = m.top_floor()
 	var best: int = -1
 	var best_key: int = 1 << 40
+	var have: Array[int] = shaft_xs(s)
+	var best_gain: int = 0
+	for c: int in util_cols(s):  # reserved columns: pick the one that brings the most load closest to a riser
+		if have.has(c):
+			continue
+		var gain: int = 0
+		for pl: TowerModel.Placement in m.placements():
+			if not m.lines.config.loads.has(pl.def_id):
+				continue
+			var dn: int = 1 << 20
+			for hx: int in have:
+				dn = mini(dn, absi(hx - pl.cell.x))
+			var dc: int = absi(c - pl.cell.x)
+			if dc < dn:
+				gain += (dn - dc) * m.lines.config.load_of(pl.def_id, "power")
+		if gain > best_gain:
+			best_gain = gain
+			best = c
+	if best >= 0:
+		return best
 	for x: int in range(0, TowerGrid.LOT_CELLS - 1):
 		var clear: bool = true
 		for f: int in range(BASEMENT, top + 1):
@@ -385,3 +428,61 @@ static func unserved(s: BalanceSession) -> int:
 		if s.model.lines.config.loads.has(pl.def_id) and not s.sim.utilities.is_served(pl.uid):
 			n += 1
 	return n
+
+
+## Debug dump (env BALANCE_UTIL_DEBUG): per unserved room its floor, utility state and nearby line cells.
+static func debug_dump(s: BalanceSession, q: int) -> void:
+	var m: TowerModel = s.model
+	var rows: Dictionary = {}
+	var top: int = m.top_floor()
+	var riser_top_by_x: Dictionary = {}
+	for u: String in m.lines.config.utilities:
+		for r: Vector2i in m.lines.cells(u, LineNetwork.RISER):
+			riser_top_by_x[str(u, r.x)] = maxi(int(riser_top_by_x.get(str(u, r.x), -99)), r.y)
+	print("[dbg] q=", q, " top=", top, " risers(top by util+x)=", riser_top_by_x, " funds=", m.funds)
+	for u: String in m.lines.config.utilities:
+		for pl: TowerModel.Placement in m.placements():
+			if pl.def_id == PLANT_DEF.get(u, ""):
+				print("[dbg] plant ", u, " uid=", pl.uid, " x=", pl.cell.x, " usage=", s.sim.utilities.plant_usage(pl.uid))
+	var n: int = 0
+	for pl: TowerModel.Placement in m.placements():
+		if not m.lines.config.loads.has(pl.def_id) or s.sim.utilities.is_served(pl.uid):
+			continue
+		for u: String in m.lines.config.utilities:
+			if not s.sim.utilities.draws(pl.uid, u):
+				continue
+			var st: int = s.sim.utilities.state(pl.uid, u)
+			if st >= UtilityService.STRAINED:
+				continue
+			var has_branch: bool = false
+			for x: int in range(pl.cell.x - 1, pl.cell.x + pl.width + 1):
+				if m.lines.has_cell(u, LineNetwork.BRANCH, Vector2i(x, pl.cell.y)):
+					has_branch = true
+			var key: String = str("st=", st, " ", u, " branch_adj=", has_branch, " riser_on_floor=", _riser_on(m, u, pl.cell.y))
+			rows[key] = int(rows.get(key, 0)) + 1
+			if n < 3:
+				var bx: int = -1
+				for r: Vector2i in m.lines.cells(u, LineNetwork.RISER):
+					if r.y == pl.cell.y:
+						var full: bool = false
+						var reg: Dictionary = registry(s)
+						var info: String = str(" riser x=", r.x, " reg=", reg.get(r.x, "none"))
+						var bad: String = ""
+						var x0: int = mini(r.x, pl.cell.x)
+						var x1: int = maxi(r.x, pl.cell.x + pl.width - 1)
+						for xx: int in range(x0, x1 + 1):
+							var cr: int = m.check_line(u, LineNetwork.BRANCH, Vector2i(xx, pl.cell.y))
+							if cr != TowerModel.Result.OK and not m.lines.has_cell(u, LineNetwork.BRANCH, Vector2i(xx, pl.cell.y)):
+								bad += str(" ", xx, ":", cr)
+						print("[dbg]   ", info, " blocked cells:", bad.substr(0, 200), " afford1000=", s._afford(1000), " reserve=", s.reserve_cash())
+			if n < 12:
+				print("[dbg] ", pl.def_id, " floor=", pl.cell.y, " x=", pl.cell.x, " ", key)
+				n += 1
+	print("[dbg] summary ", rows)
+
+
+static func _riser_on(m: TowerModel, u: String, f: int) -> bool:
+	for r: Vector2i in m.lines.cells(u, LineNetwork.RISER):
+		if r.y == f:
+			return true
+	return false

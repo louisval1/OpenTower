@@ -259,6 +259,9 @@ func _slot_free(x: int, f: int, w: int, def_id: String = "") -> bool:
 		var r: Dictionary = reserved_slot(rid)
 		if not r.is_empty() and int(r["floor"]) == f and x < int(r["x"]) + int(r["w"]) and x + w > int(r["x"]):
 			return false
+	for uc: int in BalanceUtilities.util_cols(self):  # keep the reserved utility shaft columns free of rooms
+		if x < uc + 2 and x + w > uc:
+			return false
 	if int(cfg.get("h_max_sky", 0)) > 0 and f >= 1:
 		for ex: int in express_xs():
 			if x < ex + int(cfg["express_w"]) and x + w > ex:
@@ -919,6 +922,8 @@ func sample_quarter(quarter: int, ledger: Ledger) -> Dictionary:
 	r["garden_ok"] = lm["garden_ok"]
 	r["util_unserved"] = BalanceUtilities.unserved(self)
 	r["util_expansions"] = util_expansions
+	if OS.get_environment("BALANCE_UTIL_DEBUG") != "":
+		BalanceUtilities.debug_dump(self, int(r.get("q", -1)))
 	r.merge(event_counts)
 	rebuilds_q = 0
 	idle_rich_q = 0
