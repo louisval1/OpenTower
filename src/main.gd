@@ -186,7 +186,7 @@ func _ready() -> void:
 			_camera.set_zoom_index(1)
 			_camera.center_on(Vector2(lcx, 0.16 * TowerGrid.FLOOR_H))
 		print("[evidence] lobby run, %d lobby cells" % _count_structure("lobby"))
-	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-anim") and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices") and not args.has("--evidence-food") and not args.has("--evidence-home") and not args.has("--evidence-sleep"):
+	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-anim") and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices") and not args.has("--evidence-food") and not args.has("--evidence-home") and not args.has("--evidence-sleep") and not args.has("--evidence-zones"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_fast_forward_to_rush(_evidence_daynight_minute(args))
@@ -419,6 +419,14 @@ func _ready() -> void:
 		_camera.set_zoom_index(1)
 		_camera.center_on(Vector2(float((catalog.start_lobby_x + 20) * TowerGrid.CELL_W), -2.5 * TowerGrid.FLOOR_H))
 		print("[evidence] sleep, %s, population %d" % [sim.clock.time_text(), sim.population()])
+	elif args.has("--evidence-zones"):
+		# Home zones (AR-024): residents at 07:00 run the wake chain at the kitchen, shower, sink and couch spots.
+		_camera.edge_scroll_enabled = false
+		_build_evidence_home_tower()
+		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 420)
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + 20) * TowerGrid.CELL_W), -2.5 * TowerGrid.FLOOR_H))
+		print("[evidence] zones, %s, population %d" % [sim.clock.time_text(), sim.population()])
 	elif args.has("--evidence-skygarden"):
 		# Two Sky Gardens (landmark, floor 50+) on a bare floor-50 slab.
 		_camera.edge_scroll_enabled = false

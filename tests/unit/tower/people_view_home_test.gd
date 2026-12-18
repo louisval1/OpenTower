@@ -56,7 +56,7 @@ func test_segment_mix_covers_every_activity() -> void:
 	for uid in range(1, 6):
 		for k in 200:
 			seen[PeopleView.home_segment_act(uid, k)] = true
-	assert_int(seen.size()).is_equal(PeopleView.HomeAct.size())
+	assert_int(seen.size()).is_equal(PeopleView.HomeAct.LAPTOP + 1)  # SHOWER..FACE come only from the zone rhythm
 
 
 func test_rest_share_is_about_fifteen_percent() -> void:

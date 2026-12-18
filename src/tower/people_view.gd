@@ -90,10 +90,19 @@ const HOME_KEY_OFFSET := ROLE_SHEET_TOTAL * 3  ## draw-group key offset of home 
 const HOME2_SUFFIX := "_home2_sheet_96x128.png"
 const HOME2_KEY_OFFSET := ROLE_SHEET_TOTAL * 4  ## draw-group key offset of home2 sheets
 const HOME2_CELL_STEP := 2
+## AR-025 bathroom sheet: optional 8 cells, 2 per activity in HomeAct order SHOWER..FACE. Missing -> idle at the same zone spot.
+const BATH_SUFFIX := "_bath_sheet_96x128.png"
+const BATH_KEY_OFFSET := ROLE_SHEET_TOTAL * 6  ## draw-group key offset of bath sheets
+const BATH_CELL_STEP := 2
 const HOME_SEAT_CLEAR_PX := 48.0  ## self-seated activities (TV, laptop) keep this far from every seat anchor
 const HOME_RESIDENTIAL: PackedStringArray = ["apartment", "condo", "hotel_single", "hotel_double", "hotel_penthouse", "penthouse_critic"]
 enum HomeAct { REST_SIT, IDLE, TEA, READ, SWEEP, WATER_PLANTS, STRETCH, WANDER,
-		COOK, DISHES, PHONE, TV, YOGA, LAUNDRY, DUSTING, WINDOW_GAZE, GUITAR, LAPTOP }
+		COOK, DISHES, PHONE, TV, YOGA, LAUNDRY, DUSTING, WINDOW_GAZE, GUITAR, LAPTOP,
+		SHOWER, TOWEL, TEETH, FACE }  ## SHOWER..FACE (AR-025 bath sheet) are only ever chosen by the zone rhythm, never by the random routine
+## AR-024 home zones: `zones` = RoomVariants.zone_pack [kitchen, shower, sink] px (-1 absent); `rhythm` = [minutes per day,
+## bed minute, wake minute, offset] (the sleep window). Morning chain after waking, evening chain before bed (absent zones skipped).
+const MORNING_CHAIN: Array[int] = [HomeAct.SHOWER, HomeAct.TOWEL, HomeAct.TEETH, HomeAct.FACE, HomeAct.COOK]
+const EVENING_CHAIN: Array[int] = [HomeAct.COOK, HomeAct.TV, HomeAct.READ, HomeAct.DISHES, HomeAct.TEETH]
 ## Night sleep (AR-023): inside a per-resident window (room_variants.json "sleep") residents of a variant with a floor bed lie
 ## on it (optional 2-cell sheet, head left), others stand idle; both are pure functions of (uid, game minutes).
 const SLEEP_SUFFIX := "_sleep_sheet_160x64.png"
@@ -108,7 +117,7 @@ const SLEEP_BREATH_MSEC := 1500  ## cell 0/1 alternate this often (real time)
 const ZZZ_CYCLE_MSEC := 2000
 const ZZZ_REDRAW_MSEC := 66  ## sleepers on screen: redraw about 15 times a second for the Zzz and breathing
 enum SleepMode { AWAKE, IN_BED, STANDING }  ## STANDING: night but the variant has no floor bed (no lying, no bubble)
-enum HomeKind { OLD_SHEET, ANIM_SHEET, HOME_SHEET, HOME2_SHEET }  ## which sheet `frame` indexes
+enum HomeKind { OLD_SHEET, ANIM_SHEET, HOME_SHEET, HOME2_SHEET, BATH_SHEET }  ## which sheet `frame` indexes
 const HOME_CELL_TEA := 0
 const HOME_CELL_READ := 2
 const HOME_CELL_SWEEP := 4
@@ -155,6 +164,8 @@ var _anim_sheets: Dictionary = {}  ## sheet index -> anim Texture2D (or null whe
 var _deskback_sheets: Dictionary = {}  ## sheet index -> desk-back Texture2D (or null when absent)
 var _home_sheets: Dictionary = {}  ## sheet index -> home Texture2D (or null when absent)
 var _home2_sheets: Dictionary = {}  ## sheet index -> home2 Texture2D (or null when absent)
+var _bath_sheets: Dictionary = {}  ## sheet index -> bath Texture2D (or null when absent)
+var _rhythm := PackedFloat32Array()  ## scratch [minutes per day, bed, wake, offset] for the zone rhythm
 var _home_out := PackedFloat64Array()  ## scratch for home_life
 var _sleep_out := PackedFloat64Array()  ## scratch for sleep_life
 var _sleep_sheets: Dictionary = {}  ## sheet index -> sleep Texture2D (or null when absent)
@@ -377,6 +388,10 @@ static func home_path_for(path: String) -> String:
 
 
 ## Home2 sheet path for an old sheet path (`..._sheet_96x128.png` -> `..._home2_sheet_96x128.png`).
+static func bath_path_for(path: String) -> String:
+	return path.replace("_sheet_96x128.png", BATH_SUFFIX)
+
+
 static func home2_path_for(path: String) -> String:
 	return path.replace("_sheet_96x128.png", HOME2_SUFFIX)
 
@@ -416,7 +431,7 @@ static func home_segment_act(uid: int, k: int) -> int:
 	var r := _home_hf(uid, k, 2)
 	if r < HOME_REST_WEIGHT:
 		return HomeAct.REST_SIT
-	var kinds := HomeAct.size() - 1
+	var kinds := int(HomeAct.LAPTOP)
 	return HomeAct.IDLE + mini(int((r - HOME_REST_WEIGHT) / (1.0 - HOME_REST_WEIGHT) * float(kinds)), kinds - 1)
 
 
@@ -430,6 +445,102 @@ static func home_effective_act(uid: int, k: int, anchors: PackedFloat32Array, ho
 	if act >= HomeAct.COOK and (not has_home2 or (home_act_needs_household(act) and not household)):
 		return HomeAct.TEA + mini(int(_home_hf(uid, k, 7) * 5.0), 4)
 	return act
+
+
+## True when the zones `zones` (RoomVariants.zone_pack) supply what `act` needs (couch = `has_couch`).
+static func zone_has(act: int, zones: PackedFloat32Array, has_couch: bool) -> bool:
+	match act:
+		HomeAct.COOK, HomeAct.DISHES:
+			return zones[0] >= 0.0
+		HomeAct.SHOWER:
+			return zones[1] >= 0.0
+		HomeAct.TOWEL:
+			return zones[1] >= 0.0 and zones[2] >= 0.0
+		HomeAct.TEETH, HomeAct.FACE:
+			return zones[2] >= 0.0
+		HomeAct.REST_SIT, HomeAct.TV, HomeAct.READ, HomeAct.LAPTOP, HomeAct.PHONE:
+			return has_couch
+	return true
+
+
+## Index of the first schedule segment of a uid that starts at or after game minute `t`. O(1): the estimate is off by <= 2.
+static func _home_first_segment_at(uid: int, t: float) -> int:
+	var k := floori((t - _home_hf(uid, -1, 0) * HOME_SEGMENT_MEAN_MIN) / HOME_SEGMENT_MEAN_MIN) + 1
+	while home_segment_start(uid, k - 1) >= t:
+		k -= 1
+	while home_segment_start(uid, k) < t:
+		k += 1
+	return k
+
+
+## Rhythm act (morning chain after waking, evening chain before bed) of segment k, or -1 when k is in neither chain.
+## Chain steps whose zone is absent are skipped, so the chain stays gap-free. Pure; no allocation.
+static func home_rhythm_act(uid: int, k: int, zones: PackedFloat32Array, rhythm: PackedFloat32Array, has_couch: bool) -> int:
+	if zones.is_empty() or rhythm.size() < 4:
+		return -1
+	var s := home_segment_start(uid, k)
+	var day := floorf(s / rhythm[0]) * rhythm[0]
+	var w := day + sleep_wake_minute(uid, rhythm[2], rhythm[3])
+	if s >= w:
+		var slot := k - _home_first_segment_at(uid, w)
+		if slot < MORNING_CHAIN.size():
+			for act in MORNING_CHAIN:
+				if zone_has(act, zones, has_couch):
+					if slot == 0:
+						return act
+					slot -= 1
+	var b := day + sleep_bed_minute(uid, rhythm[1], rhythm[3])
+	if s < b:
+		var back := _home_first_segment_at(uid, b) - k - 1  # 0 = the segment right before bed
+		if back >= 0 and back < EVENING_CHAIN.size():
+			for i in range(EVENING_CHAIN.size() - 1, -1, -1):
+				var act: int = EVENING_CHAIN[i]
+				if zone_has(act, zones, has_couch):
+					if back == 0:
+						return act
+					back -= 1
+	return -1
+
+
+## Zone-aware activity of segment k: the rhythm act, else the random routine with absent-zone activities swapped for a
+## wave-1 one (TEA..STRETCH). A rhythm act may need a sheet the caller lacks; home_life then draws an idle at its spot.
+static func home_zone_act(uid: int, k: int, anchors: PackedFloat32Array, household: bool, has_home2: bool,
+		zones: PackedFloat32Array, rhythm: PackedFloat32Array) -> int:
+	var ra := home_rhythm_act(uid, k, zones, rhythm, not anchors.is_empty())
+	if ra >= 0:
+		return ra
+	var act := home_effective_act(uid, k, anchors, household, has_home2)
+	if act >= HomeAct.COOK and act <= HomeAct.LAPTOP and not zone_has(act, zones, not anchors.is_empty()):
+		return HomeAct.TEA + mini(int(_home_hf(uid, k, 7) * 5.0), 4)
+	return act
+
+
+## Spot of a zone-aware segment: the zone x for zone activities, a couch seat for couch ones, else free space.
+static func _home_zone_spot(uid: int, k: int, act: int, lo: float, span: float, origin: float,
+		anchors: PackedFloat32Array, zones: PackedFloat32Array) -> float:
+	match act:
+		HomeAct.COOK, HomeAct.DISHES:
+			return origin + zones[0]
+		HomeAct.SHOWER:
+			return origin + zones[1]
+		HomeAct.TOWEL, HomeAct.TEETH, HomeAct.FACE:
+			return origin + zones[2]
+		HomeAct.REST_SIT, HomeAct.TV, HomeAct.READ, HomeAct.LAPTOP, HomeAct.PHONE:
+			if not anchors.is_empty():
+				return origin + anchors[home_seat_index(uid, k, anchors.size())]
+	return lo + _home_hf(uid, k, 3) * span
+
+
+## Spot where zone-aware segment k ends (WANDER: a second spot at least a quarter of the span away).
+static func _home_zone_end_spot(uid: int, k: int, act: int, lo: float, span: float, origin: float,
+		anchors: PackedFloat32Array, zones: PackedFloat32Array) -> float:
+	var p := _home_zone_spot(uid, k, act, lo, span, origin, anchors, zones)
+	if act != HomeAct.WANDER:
+		return p
+	var e := lo + _home_hf(uid, k, 4) * span
+	if absf(e - p) < span * 0.25:
+		e = p + span * 0.25 if p - lo < span * 0.5 else p - span * 0.25
+	return e
 
 
 ## Index into `anchors` of the seat used by the REST_SIT segment k of a uid.
@@ -476,7 +587,8 @@ static func _home_end_spot(uid: int, k: int, lo: float, span: float, origin: flo
 static func home_life(uid: int, game_minutes: float, origin_px: float, width_px: float, residential: bool,
 		has_home_sheet: bool, out: PackedFloat64Array, walk_px_per_min: float = HOME_WALK_PX_PER_MIN,
 		anchors: PackedFloat32Array = PackedFloat32Array(), facings: PackedInt32Array = PackedInt32Array(),
-		household: bool = true, has_home2: bool = false) -> void:
+		household: bool = true, has_home2: bool = false, zones: PackedFloat32Array = PackedFloat32Array(),
+		rhythm: PackedFloat32Array = PackedFloat32Array(), has_bath: bool = false) -> void:
 	out.resize(4)
 	if not residential:
 		out[0] = origin_px + width_px * 0.5
@@ -494,10 +606,20 @@ static func home_life(uid: int, game_minutes: float, origin_px: float, width_px:
 	var t0 := home_segment_start(uid, k)
 	var u := game_minutes - t0
 	var seg_len := home_segment_start(uid, k + 1) - t0
-	var act := home_effective_act(uid, k, anchors, household, has_home2)
-	var a := _home_end_spot(uid, k - 1, lo, span, origin_px, anchors)
-	var b := _home_spot(uid, k, lo, span, origin_px, anchors)
-	var c := _home_end_spot(uid, k, lo, span, origin_px, anchors)
+	var act := 0
+	var a := 0.0
+	var b := 0.0
+	var c := 0.0
+	if zones.is_empty():
+		act = home_effective_act(uid, k, anchors, household, has_home2)
+		a = _home_end_spot(uid, k - 1, lo, span, origin_px, anchors)
+		b = _home_spot(uid, k, lo, span, origin_px, anchors)
+		c = _home_end_spot(uid, k, lo, span, origin_px, anchors)
+	else:
+		act = home_zone_act(uid, k, anchors, household, has_home2, zones, rhythm)
+		a = _home_zone_end_spot(uid, k - 1, home_zone_act(uid, k - 1, anchors, household, has_home2, zones, rhythm), lo, span, origin_px, anchors, zones)
+		b = _home_zone_spot(uid, k, act, lo, span, origin_px, anchors, zones)
+		c = _home_zone_end_spot(uid, k, act, lo, span, origin_px, anchors, zones)
 	var x := b
 	var left := b < a
 	var walking := false
@@ -525,6 +647,13 @@ static func home_life(uid: int, game_minutes: float, origin_px: float, width_px:
 		out[2] = A_WALK_FIRST + anim_walk_frame(x)
 		return
 	match act:
+		HomeAct.SHOWER, HomeAct.TOWEL, HomeAct.TEETH, HomeAct.FACE:
+			if has_bath:
+				out[1] = HomeKind.BATH_SHEET
+				out[2] = (act - HomeAct.SHOWER) * BATH_CELL_STEP + flip
+			else:
+				out[1] = HomeKind.ANIM_SHEET
+				out[2] = A_IDLE_FIRST + flip
 		HomeAct.REST_SIT:
 			out[1] = HomeKind.OLD_SHEET
 			out[2] = F_SIT
@@ -550,8 +679,12 @@ static func home_life(uid: int, game_minutes: float, origin_px: float, width_px:
 				out[2] = A_IDLE_FIRST + flip
 		HomeAct.COOK, HomeAct.DISHES, HomeAct.PHONE, HomeAct.TV, HomeAct.YOGA, HomeAct.LAUNDRY, HomeAct.DUSTING,\
 		HomeAct.WINDOW_GAZE, HomeAct.GUITAR, HomeAct.LAPTOP:
-			out[1] = HomeKind.HOME2_SHEET  # effective act is only ever here when has_home2
-			out[2] = (act - HomeAct.COOK) * HOME2_CELL_STEP + flip
+			if has_home2:
+				out[1] = HomeKind.HOME2_SHEET
+				out[2] = (act - HomeAct.COOK) * HOME2_CELL_STEP + flip
+			else:  # only a rhythm act can get here without the sheet: idle at its zone spot
+				out[1] = HomeKind.ANIM_SHEET
+				out[2] = A_IDLE_FIRST + flip
 		_:
 			out[1] = HomeKind.ANIM_SHEET
 			out[2] = A_IDLE_FIRST + flip
@@ -605,10 +738,11 @@ static func sleep_cell(msec: int, uid: int) -> int:
 static func home_pose(uid: int, game_minutes: float, origin_px: float, width_px: float, residential: bool,
 		has_home_sheet: bool = true, walk_px_per_min: float = HOME_WALK_PX_PER_MIN,
 		anchors: PackedFloat32Array = PackedFloat32Array(), facings: PackedInt32Array = PackedInt32Array(),
-		household: bool = true, has_home2: bool = false) -> Dictionary:
+		household: bool = true, has_home2: bool = false, zones: PackedFloat32Array = PackedFloat32Array(),
+		rhythm: PackedFloat32Array = PackedFloat32Array(), has_bath: bool = false) -> Dictionary:
 	var out := PackedFloat64Array()
 	home_life(uid, game_minutes, origin_px, width_px, residential, has_home_sheet, out, walk_px_per_min, anchors, facings,
-			household, has_home2)
+			household, has_home2, zones, rhythm, has_bath)
 	return {"x": out[0], "cell_kind": int(out[1]), "frame": int(out[2]), "flip": out[3] > 0.5}
 
 
@@ -690,6 +824,13 @@ func _deskback_sheet(index: int) -> Texture2D:
 		var path := deskback_path_for(sheet_path_for_index(index))
 		_deskback_sheets[index] = load(path) as Texture2D if ResourceLoader.exists(path) else null
 	return _deskback_sheets[index] as Texture2D
+
+
+func _bath_sheet(index: int) -> Texture2D:
+	if not _bath_sheets.has(index):
+		var path := bath_path_for(sheet_path_for_index(index))
+		_bath_sheets[index] = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	return _bath_sheets[index] as Texture2D
 
 
 func _home2_sheet(index: int) -> Texture2D:
@@ -784,6 +925,7 @@ func _draw() -> void:
 				var huid := int(_rows[ro + 5])
 				var hsheet := _home_sheet(sidx)
 				var h2sheet := _home2_sheet(sidx)
+				var bsheet := _bath_sheet(sidx)
 				var smode := _night_pose(hp, huid, clock_min, sidx)
 				if smode != SleepMode.AWAKE:
 					_seat_x[i] = float(_sleep_out[0]) / float(TowerGrid.CELL_W)
@@ -794,20 +936,21 @@ func _draw() -> void:
 					continue
 				home_life(huid, clock_min, float(hp.cell.x * TowerGrid.CELL_W), float(hp.width * TowerGrid.CELL_W), true,
 						hsheet != null, _home_out, sim.config.walk_speed * float(TowerGrid.CELL_W),
-						sim.model.variants.seat_anchors(hp.def_id, hp.variant), sim.model.variants.seat_facings(hp.def_id, hp.variant),
-						is_household_room(hp.def_id), h2sheet != null)
+						sim.model.variants.zone_couch(hp.def_id, hp.variant), sim.model.variants.zone_couch_facing(hp.def_id, hp.variant),
+						is_household_room(hp.def_id), h2sheet != null, sim.model.variants.zone_pack(hp.def_id, hp.variant),
+						_rhythm_for(sim.model.variants), bsheet != null)
 				_seat_x[i] = float(_home_out[0]) / float(TowerGrid.CELL_W)
 				_seat_left[i] = int(_home_out[3])
 				_lane_of[i] = lc
 				var hkind := int(_home_out[1])
 				_cell_of[i] = int(_home_out[2]) if hkind != HomeKind.OLD_SHEET else -1
-				_sheet_of[i] = sidx + (0 if hkind == HomeKind.OLD_SHEET else (ANIM_KEY_OFFSET if hkind == HomeKind.ANIM_SHEET else (HOME2_KEY_OFFSET if hkind == HomeKind.HOME2_SHEET else HOME_KEY_OFFSET)))
+				_sheet_of[i] = sidx + (0 if hkind == HomeKind.OLD_SHEET else (ANIM_KEY_OFFSET if hkind == HomeKind.ANIM_SHEET else (HOME2_KEY_OFFSET if hkind == HomeKind.HOME2_SHEET else (BATH_KEY_OFFSET if hkind == HomeKind.BATH_SHEET else HOME_KEY_OFFSET))))
 				continue
 			var trv := _rows[ro] * float(TowerGrid.CELL_W) + _rows[ro + 1] * float(TowerGrid.FLOOR_H)
 			cell = anim_cell(int(_rows[ro + 4]) as Person.State, act, trv, clock_min, int(_rows[ro + 5]), _lane_of[i] >= lc)
 		_cell_of[i] = cell
 		_sheet_of[i] = sidx + (ANIM_KEY_OFFSET if cell >= 0 else 0)
-	group_order(_lane_of, _sheet_of, n, lc + 1, ROLE_SHEET_TOTAL * 6, _order, _lane_start)
+	group_order(_lane_of, _sheet_of, n, lc + 1, ROLE_SHEET_TOTAL * 7, _order, _lane_start)
 	var dots := use_dots(_screen_scale(), n)
 	_draw_calls = 0
 	_sleepers_drawn = false
@@ -834,14 +977,15 @@ func _draw() -> void:
 			continue
 		var cell := _cell_of[_order[k]]
 		var key := _sheet_of[_order[k]]
-		if key >= SLEEP_KEY_OFFSET:
+		if key >= SLEEP_KEY_OFFSET and key < BATH_KEY_OFFSET:
 			_draw_sleeper(key - SLEEP_KEY_OFFSET, cell, foot, uid, _seat_left[_order[k]], li)
 			continue
-		var home2 := key >= HOME2_KEY_OFFSET
-		var home := not home2 and key >= HOME_KEY_OFFSET
-		var deskback := not home and not home2 and key >= DESKBACK_KEY_OFFSET
-		var sidx := key - (HOME2_KEY_OFFSET if home2 else (HOME_KEY_OFFSET if home else (DESKBACK_KEY_OFFSET if deskback else (ANIM_KEY_OFFSET if cell >= 0 else 0))))
-		var tex := _home2_sheet(sidx) if home2 else _home_sheet(sidx) if home else (_deskback_sheet(sidx) if deskback else (_anim_sheet(sidx) if cell >= 0 else _sheet(sidx)))
+		var bath := key >= BATH_KEY_OFFSET
+		var home2 := not bath and key >= HOME2_KEY_OFFSET
+		var home := not home2 and not bath and key >= HOME_KEY_OFFSET
+		var deskback := not home and not home2 and not bath and key >= DESKBACK_KEY_OFFSET
+		var sidx := key - (BATH_KEY_OFFSET if bath else (HOME2_KEY_OFFSET if home2 else (HOME_KEY_OFFSET if home else (DESKBACK_KEY_OFFSET if deskback else (ANIM_KEY_OFFSET if cell >= 0 else 0)))))
+		var tex := _bath_sheet(sidx) if bath else _home2_sheet(sidx) if home2 else _home_sheet(sidx) if home else (_deskback_sheet(sidx) if deskback else (_anim_sheet(sidx) if cell >= 0 else _sheet(sidx)))
 		if tex == null:
 			_draw_figure(foot, tint_color(tint), li)
 			continue
@@ -865,6 +1009,16 @@ func _draw() -> void:
 	# Third pass: Zzz bubbles over everything.
 	for j in _zzz_pts.size():
 		_draw_zzz(_zzz_pts[j])
+
+
+## Zone rhythm scratch [minutes per day, bed minute, wake minute, offset] from the sleep settings (no allocation after the first call).
+func _rhythm_for(rv: RoomVariants) -> PackedFloat32Array:
+	_rhythm.resize(4)
+	_rhythm[0] = float(sim.config.minutes_per_day)
+	_rhythm[1] = rv.sleep_value("bed_minute", SLEEP_BED_MIN)
+	_rhythm[2] = rv.sleep_value("wake_minute", SLEEP_WAKE_MIN)
+	_rhythm[3] = rv.sleep_value("offset_minutes", SLEEP_OFFSET_MIN)
+	return _rhythm
 
 
 ## Night pose of the home resident of placement `hp`: fills `_sleep_out` ([x px, flip]) and returns the SleepMode.
