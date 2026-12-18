@@ -23,6 +23,7 @@ var _sim: Simulation
 
 ## Binds the model, the controller (tool and utility) and the camera (visible rect, zoom).
 func setup(model: TowerModel, controller: BuildController, camera: CameraRig) -> void:
+	z_index = 1  # above people and facilities (tags and sockets must not be crossed by person dots); the HUD is a CanvasLayer
 	_model = model
 	_controller = controller
 	_camera = camera

@@ -265,7 +265,7 @@ func _ready() -> void:
 			float(catalog.start_lobby_width * TowerGrid.CELL_W) + 192.0 * TowerGrid.LEGACY_SCALE, float(14 * TowerGrid.FLOOR_H)))
 		_controller.stage_lines_stroke("power", Vector2i(shaft_x, 4), Vector2i(shaft_x + 7, 4), Vector2(120.0, 3.0))
 		print("[evidence] lines, shaft x %d, power cells %d" % [shaft_x, model.lines.cell_count("power", LineNetwork.RISER) + model.lines.cell_count("power", LineNetwork.BRANCH)])
-	elif args.has("--evidence-lines-tags"):
+	elif args.has("--evidence-lines-tags") or args.has("--evidence-utility-normal"):
 		# LINES tool with the overlay on: starter core auto-connects the rooms left of the shaft; the power plant is
 		# one load short (one room Overloaded) and the rooms right of the shaft stay unconnected (04-ux s3.2).
 		_camera.edge_scroll_enabled = false
@@ -289,8 +289,9 @@ func _ready() -> void:
 		_camera.frame_rect(Rect2(
 			float(gshaft_x * TowerGrid.CELL_W) - 100.0 * TowerGrid.LEGACY_SCALE, float(-6 * TowerGrid.FLOOR_H),
 			360.0 * TowerGrid.LEGACY_SCALE, float(6 * TowerGrid.FLOOR_H)))
-		_controller.select_tool(BuildController.Tool.LINES)
-		_controller.set_lines_utility("power")
+		if not args.has("--evidence-utility-normal"):  # normal view: same tower, Utility view left off
+			_controller.select_tool(BuildController.Tool.LINES)
+			_controller.set_lines_utility("power")
 		var counts := {}
 		for pl: TowerModel.Placement in model.placements():
 			if sim.utilities.draws(pl.uid, "power"):

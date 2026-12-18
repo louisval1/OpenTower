@@ -976,7 +976,14 @@ func _build_lines_chips() -> void:
 		b.tooltip_text = tr("%s lines (%s)" % [LinesStroke.label_of(u), "dashed" if LinesStroke.is_dashed(u) else "solid"])
 		b.custom_minimum_size = Vector2(96.0, LayoutMetrics.TOUCH_TARGET_PX)
 		b.add_theme_color_override("font_color", LinesStroke.color_of(u))
-		b.add_theme_color_override("font_pressed_color", LinesStroke.color_of(u))
+		b.add_theme_color_override("font_pressed_color", ThemeTokens.INK)  # dark ink on the lit fill
+		b.add_theme_color_override("font_hover_pressed_color", ThemeTokens.INK)
+		for st: String in ["pressed", "hover_pressed"]:
+			var sb := _theme.get_stylebox(st, ThemeBuilder.HUD_BUTTON).duplicate() as StyleBoxFlat
+			if sb != null:  # utility colour stays as the border of the lit chip
+				sb.border_color = LinesStroke.color_of(u)
+				sb.set_border_width_all(3)
+				b.add_theme_stylebox_override(st, sb)
 		b.button_pressed = u == "power"
 		b.pressed.connect(func() -> void: lines_utility_chosen.emit(u))
 		row.add_child(b)
