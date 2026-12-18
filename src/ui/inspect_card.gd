@@ -171,7 +171,9 @@ func show_info(vm: Dictionary) -> void:
 	_vacant.text = str(vm["vacant_text"])
 	_vacant.visible = vacant
 	_vacant_box.visible = vacant
-	_people_box.visible = not vacant and (str(vm["occupant_line"]) != "" or str(vm["count_line"]) != "")
+	# Hide the paper PanelContainer (the VBox's parent) too, or an empty slim card remains.
+	_people_box.get_parent().visible = not vacant and (str(vm["occupant_line"]) != "" or str(vm["count_line"]) != "")
+	_people_box.visible = _people_box.get_parent().visible
 	_occupant.text = str(vm["occupant_line"])
 	_occupant.visible = _occupant.text != ""
 	_count.text = str(vm["count_line"])
@@ -196,6 +198,7 @@ func show_info(vm: Dictionary) -> void:
 		_last_complaints = signature
 		_rebuild_complaints(complaints, empty_text)
 	_complaints_box.visible = _complaints_head.visible
+	_complaints_head.get_parent().get_parent().visible = _complaints_head.visible
 	var facts: Array = vm["facts"] as Array
 	if facts != _last_facts:
 		_last_facts = facts.duplicate(true)

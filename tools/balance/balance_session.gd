@@ -606,9 +606,10 @@ func lift_step() -> void:
 		var st: Dictionary = stacks[k] as Dictionary
 		var b: int = int(st["base"])
 		var sxs: Array = st["xs"] as Array
-		if bool(over_base.get(b, false)) and sxs.size() < xs_all.size() and bool(full_base.get(b, false)):
+		if bool(over_base.get(b, false)) and sxs.size() < xs_all.size() and bool(full_base.get(b, false)) and not bool(st.get("closed", false)):
 			if not _stack_open_shaft(st, int(xs_all[sxs.size()]) + _stack_dx(int(k)), int(st["top"])):
-				lift_hold = true
+				# A refused (not unaffordable) column is closed for good: holding rooms and the climb on it stalls the tower.
+				lift_hold = not bool(st.get("closed", false))
 	lift_pressure = false
 
 
@@ -651,7 +652,14 @@ func ensure_concourse(f: int) -> bool:
 	for c: int in range(sky_first(), f + 1, sky_every()):
 		stops.append(c)
 	for ex2: int in exs:
-		model.set_shaft_stops(_uid_at(ex2, 0), stops)
+		# Keep the stops already on the shaft: a placed Sky Garden's express stop (Landmark reach test) lives there.
+		var all_stops: Array[int] = stops.duplicate()
+		var held: TowerModel.Placement = model.placement_at(Vector2i(ex2, 0))
+		if held != null:
+			for old_f: Variant in (held.config.get("stops", []) as Array):
+				if not all_stops.has(int(old_f)):
+					all_stops.append(int(old_f))
+		model.set_shaft_stops(_uid_at(ex2, 0), all_stops)
 		var ecars: int = int(cfg.get("express_cars_min", 1))
 		while _cars_at(ex2, 0) < ecars and _afford(sim_of("express_lift").car_cost):
 			if model.set_shaft_cars(_uid_at(ex2, 0), _cars_at(ex2, 0) + 1) != TowerModel.Result.OK:
@@ -711,6 +719,8 @@ func _stack_open_shaft(st: Dictionary, x: int, top: int) -> bool:
 			return false
 	var r: TowerModel.Result = model.place_shaft("lift", Vector2i(x, base), top - base + 1)
 	if r != TowerModel.Result.OK:
+		if r == TowerModel.Result.OCCUPIED and not (st["xs"] as Array).is_empty():
+			st["closed"] = true  # rooms already stand in this column: keep the stack's existing shafts
 		sky_note = sky_note if sky_note != "" else "stack %d lift at x=%d refused (%d)" % [stack_k(base), x, r]
 		return false
 	(st["xs"] as Array).append(x)
