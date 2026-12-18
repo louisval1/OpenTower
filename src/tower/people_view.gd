@@ -1264,6 +1264,8 @@ func _assign_seats(n: int) -> void:
 		_seat_x[i] = _rows[i * stride]
 		if _clerk_placement(i * stride) != null:
 			continue  # clerks stand at the counter end, never take a customer chair
+		if _browse_placement(i * stride) != null:
+			continue  # browsing visitors take browse spots, not chairs
 		var pl := _seat_placement(i * stride)
 		if pl != null:
 			_seat_keys.append((pl.uid << 32) | int(_rows[i * stride + 5]))
@@ -1283,10 +1285,20 @@ func _assign_seats(n: int) -> void:
 		if cpl != null:  # shop clerk: stands near the room's left edge, one slot per clerk, facing into the room
 			var cr := int(_clerk_rank.get(cpl.uid, 0))
 			_clerk_rank[cpl.uid] = cr + 1
-			_seat_x[i] = float(cpl.cell.x) + CLERK_OFFSET_CELLS + float(cr) * CLERK_SPACING_CELLS
+			var cplan := clerk_plan(cr, cpl.cell.x, cpl.width, sim.model.variants.staff_anchors(cpl.def_id, cpl.variant), sim.model.variants.staff_facings(cpl.def_id, cpl.variant))
+			_seat_x[i] = float(cplan["x"])
 			_stand[i] = 1
-			_seat_left[i] = 0
+			_seat_left[i] = 1 if bool(cplan["faces_left"]) else 0
 			continue  # _lane_of stays -1: resolved to the row lane, so the clerk is drawn standing (not seated)
+		var bpl := _browse_placement(ro)
+		if bpl != null:  # visitor in a shop that lists browse spots: stands at one, ranked by uid
+			var br := int(_clerk_rank.get(-1 - bpl.uid, 0))
+			_clerk_rank[-1 - bpl.uid] = br + 1
+			var bplan := browse_plan(br, bpl.cell.x, bpl.width, sim.model.variants.browse_spots(bpl.def_id, bpl.variant))
+			_seat_x[i] = float(bplan["x"])
+			_stand[i] = 1
+			_seat_left[i] = 1 if bool(bplan["faces_left"]) else 0
+			continue
 		var pl := _seat_placement(ro)
 		if pl == null:
 			continue
@@ -1404,6 +1416,35 @@ func _clerk_placement(ro: int) -> TowerModel.Placement:
 	if pr == null or pr.role != "clerk":
 		return null
 	return sim.model.placement_at(Vector2i(floori(_rows[ro]), roundi(_rows[ro + 1])))
+
+
+## Placement of a USING visitor row whose room variant lists browse spots, or null. Presentation only.
+func _browse_placement(ro: int) -> TowerModel.Placement:
+	if int(_rows[ro + 4]) != Person.State.USING or sim.model == null:
+		return null
+	if _role_for(int(_rows[ro + 5])) != "visitor":
+		return null
+	var pl := sim.model.placement_at(Vector2i(floori(_rows[ro]), roundi(_rows[ro + 1])))
+	if pl == null or sim.model.variants.browse_spots(pl.def_id, pl.variant).is_empty():
+		return null
+	return pl
+
+
+## Where the `rank`-th clerk of a room stands: x in cells and facing. Rank N takes staff anchor N (px from the room
+## left edge, converted like seat anchors) facing per `facings` (1 right, -1 left; missing = right); with no anchor
+## for that rank it falls back to the CLERK_OFFSET_CELLS/CLERK_SPACING_CELLS slots facing right.
+## Returns {x: float, faces_left: bool, anchored: bool}. Pure.
+static func clerk_plan(rank: int, origin_cell_x: int, width_cells: int, anchors: PackedFloat32Array, facings: PackedInt32Array) -> Dictionary:
+	if rank >= 0 and rank < anchors.size():
+		return {"x": RoomVariants.seat_x_at(origin_cell_x, width_cells, anchors, rank), "faces_left": RoomVariants.has_seat_facing(facings, rank) and RoomVariants.seat_faces_left(facings, rank), "anchored": true}
+	return {"x": float(origin_cell_x) + CLERK_OFFSET_CELLS + float(rank) * CLERK_SPACING_CELLS, "faces_left": false, "anchored": false}
+
+
+## Where the `rank`-th browsing visitor of a room stands: browse spot rank (wrapping when more visitors than
+## spots), facing the room centre. Returns {x: float (cells), faces_left: bool}. Pure.
+static func browse_plan(rank: int, origin_cell_x: int, width_cells: int, spots: PackedFloat32Array) -> Dictionary:
+	var x := RoomVariants.seat_x_at(origin_cell_x, width_cells, spots, rank)
+	return {"x": x, "faces_left": x > float(origin_cell_x) + float(width_cells) * 0.5}
 
 
 ## The anchored placement a row is seated in, or null (not USING, no room, or room without chair anchors).

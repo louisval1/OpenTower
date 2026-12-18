@@ -461,6 +461,68 @@ func _ready() -> void:
 				clerks += 1
 				print("[evidence] clerk x=%.1f loc=%d" % [sim.person(cuid).home_x, sim.person(cuid).loc])
 		print("[evidence] shop staff, %s, clerks %d (shops at x %d..%d)" % [sim.clock.time_text(), clerks, sx_lo, shop_x])
+	elif args.has("--evidence-shop-staff-close"):
+		# Close-up of clerk anchors and browse spots: bistro (20 wide) and boutique (12 wide) side by side on
+		# floor 1 at 0.5x, run until each holds a clerk and a visitor, then paused.
+		_camera.edge_scroll_enabled = false
+		sim.tier_state.current = 3
+		model.tier = 3
+		model.funds = model.funds * 10
+		var cx_lo := catalog.start_lobby_x
+		var cx_hi := cx_lo + catalog.start_lobby_width - 1
+		for cf in range(1, 3):
+			var ccells: Array[Vector2i] = []
+			for cx in range(cx_lo, cx_hi + 1):
+				ccells.append(Vector2i(cx, cf))
+			model.place_many("floor", ccells)
+		model.place("stairs", Vector2i(cx_lo + 46, 0))
+		model.place("stairs", Vector2i(cx_lo + 50, 1))
+		var bistro_x := cx_lo
+		var boutique_x := cx_lo + catalog.get_def("bistro").width
+		model.place("bistro", Vector2i(bistro_x, 1))
+		model.place("boutique", Vector2i(boutique_x, 1))
+		for cf in range(1, 3):  # offices elsewhere so the census (visit demand) is not zero
+			var cox := cx_lo
+			while cox <= cx_hi - 8:
+				if model.placement_at(Vector2i(cox, cf)) != null:
+					var cex := model.placement_at(Vector2i(cox, cf))
+					cox = cex.cell.x + cex.width
+				elif model.place("office", Vector2i(cox, cf)) == TowerModel.Result.OK:
+					cox += catalog.get_def("office").width
+				else:
+					cox += 1
+		sim.sync_with_model()
+		var cguard := sim.config.minutes_per_day * 6
+		var bw := catalog.get_def("bistro").width
+		var tw := catalog.get_def("boutique").width
+		while cguard > 0:
+			sim.step_minute()
+			cguard -= 1
+			if sim.clock.minute_of_day() < 11 * 60 or sim.clock.minute_of_day() > 18 * 60:
+				continue
+			var in_bistro := 0
+			var in_boutique := 0
+			var cclerks := 0
+			for cpv in sim.people_views():
+				if cpv.role == "clerk":
+					cclerks += 1
+				elif cpv.role == "visitor" and cpv.state == Person.State.USING:
+					if cpv.x >= bistro_x and cpv.x < bistro_x + bw:
+						in_bistro += 1
+					elif cpv.x >= boutique_x and cpv.x < boutique_x + tw:
+						in_boutique += 1
+			if cclerks >= 3 and in_bistro >= 1 and in_boutique >= 1:
+				break
+		sim.set_speed(0)
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(float((bistro_x + (bw + tw) / 2.0) * TowerGrid.CELL_W), -1.0 * TowerGrid.FLOOR_H))
+		for cqv in sim.people_views():
+			if cqv.role == "clerk" or cqv.role == "visitor":
+				print("[evidence] %s state=%d x=%.1f floor=%.1f" % [cqv.role, cqv.state, cqv.x, cqv.floor_pos])
+		for cpl in model.placements():
+			if cpl.def_id == "bistro" or cpl.def_id == "boutique":
+				print("[evidence] %s variant %d anchors %s browse %s" % [cpl.def_id, cpl.variant, model.variants.staff_anchors(cpl.def_id, cpl.variant), model.variants.browse_spots(cpl.def_id, cpl.variant)])
+		print("[evidence] shop staff close, %s (bistro x %d..%d, boutique x %d..%d)" % [sim.clock.time_text(), bistro_x, bistro_x + bw, boutique_x, boutique_x + tw])
 	elif args.has("--evidence-guards"):
 		# Guards (utilities 07 s6): a Security Post on floor 1 with its day guard on shift at about 12:00. Sim is paused.
 		_camera.edge_scroll_enabled = false
