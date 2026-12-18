@@ -94,14 +94,20 @@ static func view_model(info: Dictionary, extra: Dictionary = {}) -> Dictionary:
 ## the floor ruler takes from the right safe edge, `bottom_reserve` what sits at the bottom (build bar).
 ## The card never leaves the safe area and hugs its content up to the free height.
 static func card_rect(viewport: Vector2, insets: Dictionary, top_y: float, bottom_reserve: float,
-		want_h: float, right_reserve: float = 0.0) -> Rect2:
+		want_h: float, right_reserve: float = 0.0, blocked: Array[Rect2] = []) -> Rect2:
 	var left: float = float(insets["left"])
 	var right: float = viewport.x - float(insets["right"]) - right_reserve
 	var avail_w: float = maxf(0.0, right - left)
 	var w: float = minf(avail_w, clampf(viewport.x * 0.3, MIN_W, CARD_W))
 	var y: float = top_y + GAP
 	var free_h: float = maxf(0.0, viewport.y - float(insets["bottom"]) - bottom_reserve - y)
-	return Rect2(right - w, y, w, minf(want_h, free_h))
+	# Floating controls (touch zoom buttons) below the card's top edge cap its height so they never overlap;
+	# the card body scrolls. `blocked` holds real rects in the same coordinate space as `viewport`.
+	var x := right - w
+	for b: Rect2 in blocked:
+		if b.size.x > 0.0 and b.end.x > x and b.position.x < x + w and b.end.y > y and b.position.y > y:
+			free_h = minf(free_h, maxf(0.0, b.position.y - GAP - y))
+	return Rect2(x, y, w, minf(want_h, free_h))
 
 
 ## Pure: colour (on the charcoal or paper card) for a grade word.
