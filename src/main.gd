@@ -852,6 +852,10 @@ func _setup_details() -> void:
 			# Evidence only: screen content follows game minutes so a 10:10 and a 14:40 capture differ.
 			(func() -> float: return sim.clock.time_minutes() * 1.7) if OS.get_cmdline_user_args().has("--evidence-details") or OS.get_cmdline_user_args().has("--evidence-details-food") else Callable(),
 			(func() -> float: return _day_night.sample(sim.clock.time_minutes()).darkness) if _day_night != null else Callable())
+	_detail_layer.set_details_enabled(bool(settings.get_value("room_details")))
+	settings.changed.connect(func(key: String, _v: Variant) -> void:
+		if key == "room_details":
+			_detail_layer.set_details_enabled(bool(settings.get_value("room_details"))))
 
 
 ## Live occupancy for the glow gate: Vector2i(people inside now, 1 if leased). People come from the sim's

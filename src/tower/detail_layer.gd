@@ -37,6 +37,7 @@ var _hz: int = 0  ## tick rate the last draw needs: 0 none, 1 monitors, LIVE_HZ 
 var _last_redraw_ms: int = -1000000
 var _pending: bool = false
 var commands_last: int = 0  ## draw commands issued by the last _draw (perf evidence, tests)
+var details_enabled: bool = true  ## "Room details" setting; off = hidden, no redraw scheduling, no work in _process
 var debug_boxes: bool = false  ## --evidence-details-debug: outline every anchor
 
 
@@ -58,17 +59,33 @@ func setup(model: TowerModel, details: RoomDetails, camera: CameraRig, time_sour
 	_on_model_changed()
 
 
+## Turns every animated detail on or off live (the "room_details" setting). Off hides the layer and clears its
+## draw commands; on queues one redraw. Same rule on desktop and touch devices.
+func set_details_enabled(on: bool) -> void:
+	if on == details_enabled:
+		return
+	details_enabled = on
+	visible = on
+	_pending = on
+	_shown_minute = -1
+	_shown_tick = -1
+	_hz = 0
+	if not on:
+		commands_last = 0
+	queue_redraw()
+
+
 func _on_model_changed() -> void:
 	_dirty_entries = true
 	_request_redraw()
 
 
 func _request_redraw() -> void:
-	_pending = true
+	_pending = details_enabled
 
 
 func _process(_delta: float) -> void:
-	if _model == null:
+	if _model == null or not details_enabled:
 		return
 	var minute: int = int(floor(float(_time_source.call())))
 	if minute != _shown_minute:
@@ -134,7 +151,8 @@ func _build_style() -> void:
 
 
 func _draw() -> void:
-	if _model == null:
+	if _model == null or not details_enabled:
+		commands_last = 0
 		return
 	_refresh_entries()
 	var vis: Rect2 = _camera.get_visible_world_rect() if _camera != null \
