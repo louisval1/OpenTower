@@ -70,6 +70,15 @@ const ACT_WORK := 1
 const ACT_EAT := 2
 const ACT_REST := 3
 const ANIM_KEY_OFFSET := ROLE_SHEET_TOTAL  ## draw-group key offset of anim sheets
+## AR-020 desk-back sheet (optional `<name>_deskback_sheet_96x128.png`): 4 cells, 0-1 typing, 2-3 thinking/reading.
+const DESKBACK_SUFFIX := "_deskback_sheet_96x128.png"
+const DESKBACK_TYPING_FIRST := 0
+const DESKBACK_THINK_FIRST := 2
+const DESKBACK_KEY_OFFSET := ROLE_SHEET_TOTAL * 2  ## draw-group key offset of desk-back sheets
+## The art is drawn this many px higher than the standard baseline to sit in the room's own chair.
+const DESKBACK_LIFT_PX := 38.0
+## Typing/thinking is decided once per this many flips (~2.4 game minutes); about 1 interval in 4 is thinking.
+const DESKBACK_INTERVAL_FLIPS := 6
 ## Stress tint that maps to AR-006 "stress 3" (slump + overlay 3) and "stress 4" (overlay 4).
 const STRESS3_TINT := StressModel.Tint.UNEASY
 const DOT_CROWD_MIN := 300  ## dots are only a perf fallback: used only when more than this many people are visible
@@ -89,6 +98,7 @@ var sim: Simulation
 ## Evidence-only override: every person uses this pool sheet index (-1 = off).
 var debug_force_sheet: int = -1
 var _anim_sheets: Dictionary = {}  ## sheet index -> anim Texture2D (or null when absent)
+var _deskback_sheets: Dictionary = {}  ## sheet index -> desk-back Texture2D (or null when absent)
 var _cell_of := PackedInt32Array()  ## scratch: anim cell per row, -1 = old sheet
 var _rows := PackedFloat32Array()  ## reused row buffer for Simulation.people_view_rows
 var _sheets: Dictionary = {}  ## sheet index -> Texture2D (or null when missing)
@@ -268,6 +278,21 @@ static func anim_cell(state: Person.State, activity: int, travel_px: float, cloc
 	return A_IDLE_FIRST + flip
 
 
+## Cell (0..3) of the desk-back sheet: typing (0-1, alternating with anim_flip) most of the time, a thinking pair
+## (2-3) for about 1 interval in 4. Deterministic from uid and game clock.
+static func deskback_cell(uid: int, game_minutes: float) -> int:
+	var interval := int(floorf(game_minutes / (ANIM_FLIP_MINUTES * float(DESKBACK_INTERVAL_FLIPS))))
+	var h := (absi(uid) * 2654435761 + interval * 2246822519) & 0xFFFFFFFF
+	h = ((h ^ (h >> 15)) * 2246822519) & 0xFFFFFFFF
+	var thinking := ((h >> 13) & 3) == 0
+	return (DESKBACK_THINK_FIRST if thinking else DESKBACK_TYPING_FIRST) + anim_flip(game_minutes, uid)
+
+
+## Desk-back sheet path for an old sheet path (`..._sheet_96x128.png` -> `..._deskback_sheet_96x128.png`).
+static func deskback_path_for(path: String) -> String:
+	return path.replace("_sheet_96x128.png", DESKBACK_SUFFIX)
+
+
 ## Anim sheet path for an old sheet path (`..._sheet_96x128.png` -> `..._anim_sheet_96x128.png`).
 static func anim_path_for(path: String) -> String:
 	return path.replace("_sheet_96x128.png", ANIM_SUFFIX)
@@ -341,6 +366,13 @@ func _anim_sheet(index: int) -> Texture2D:
 	return _anim_sheets[index] as Texture2D
 
 
+func _deskback_sheet(index: int) -> Texture2D:
+	if not _deskback_sheets.has(index):
+		var path := deskback_path_for(sheet_path_for_index(index))
+		_deskback_sheets[index] = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	return _deskback_sheets[index] as Texture2D
+
+
 func _overlay(level: int) -> Texture2D:
 	if not _overlays.has(level):
 		var path := OVERLAY_PATH % level
@@ -384,6 +416,12 @@ func _draw() -> void:
 			_lane_of[i] = int(_rows[ro + 2]) % lc
 		var sidx := _index_for_uid(int(_rows[ro + 5]))
 		var cell := -1
+		if stress_level(int(_rows[ro + 3]) as StressModel.Tint) < 3:
+			var act := int(_rows[ro + 6]) if has_activity else 0
+			if act == ACT_WORK and _lane_of[i] >= lc and _deskback_sheet(sidx) != null:
+				_cell_of[i] = deskback_cell(int(_rows[ro + 5]), clock_min)
+				_sheet_of[i] = sidx + DESKBACK_KEY_OFFSET
+				continue
 		if stress_level(int(_rows[ro + 3]) as StressModel.Tint) < 3 and _anim_sheet(sidx) != null:
 			var act := int(_rows[ro + 6]) if has_activity else 0
 			var trv := _rows[ro] * float(TowerGrid.CELL_W) + _rows[ro + 1] * float(TowerGrid.FLOOR_H)
@@ -413,8 +451,10 @@ func _draw() -> void:
 			_draw_dot(foot, tint_color(tint), li)
 			continue
 		var cell := _cell_of[_order[k]]
-		var sidx := _sheet_of[_order[k]] - (ANIM_KEY_OFFSET if cell >= 0 else 0)
-		var tex := _anim_sheet(sidx) if cell >= 0 else _sheet(sidx)
+		var key := _sheet_of[_order[k]]
+		var deskback := key >= DESKBACK_KEY_OFFSET
+		var sidx := key - (DESKBACK_KEY_OFFSET if deskback else (ANIM_KEY_OFFSET if cell >= 0 else 0))
+		var tex := _deskback_sheet(sidx) if deskback else (_anim_sheet(sidx) if cell >= 0 else _sheet(sidx))
 		if tex == null:
 			_draw_figure(foot, tint_color(tint), li)
 			continue
@@ -424,7 +464,10 @@ func _draw() -> void:
 		var flip := bool(_facing_left.get(uid, false))
 		if _seat_left[_order[k]] >= 0:
 			flip = _seat_left[_order[k]] == 1  # seated: face the chair's direction, not the last walk direction
-		_draw_sprite(tex, foot, frame, flip, li)
+		if deskback:
+			_draw_sprite(tex, Vector2(foot.x, foot.y - DESKBACK_LIFT_PX), frame, false, li)  # back view: never mirrored
+		else:
+			_draw_sprite(tex, foot, frame, flip, li)
 		if level >= 3 and cell < 0:
 			_pend_foot.append(foot)
 			_pend_info.append(_head_top(sidx, tex, frame))
