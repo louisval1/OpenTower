@@ -1,5 +1,5 @@
 {
-	"_comment": "seat_kind: same shape as seat_anchors, the furniture kind of each chair (key of seat_lift_px). seat_lift_px: world px a seated figure is drawn above floor depth so the hips meet that furniture's seat (chair 0 = the sprite's own sit height; stool = tall island stool; bench = low-backed bench against the back wall). home_zones: per home facility id, per variant (same order as variants): px from the room left edge, -1 = absent; couch/couch_facing are lists (1 right, -1 left); bed_facing = head side as bed_facing. seat_facing: same shape as seat_anchors (rooms without it, the offices, keep movement-based facing), 1 = seat faces right, -1 = left. seat_anchors: per facility id, per variant (same order as variants), sorted chair centre x in px from the room left edge; seated people are drawn on one of them. size_suffix: facilities whose single image covers the whole footprint (file <basename>_<WxH>.png, drawn once). animation: looping frame sets (<basename>_<WxH>.png at fps). sky_lobby: per-run tile/endcap variants. dirty_infix: facilities with a dirty twin, file <basename>_<infix>_<widthpx>.png (env_hotel_single_l1p1_dirty_256.png). Sprite basenames per facility id, in variant order (the variant stored on a placement is an index into the list). File = res://assets/sprites/glossy/rooms/<basename>_<widthpx>.png. Names from design/asset-requests/AR-005-glossy-m1-rooms.md.",
+	"_comment": "staff_anchors/staff_facing: per shop id, per variant, px from the room left of the clerk spot behind the counter and its facing (1 right, -1 left); browse_spots: px of customer browse points; empty = none listed. seat_kind: same shape as seat_anchors, the furniture kind of each chair (key of seat_lift_px). seat_lift_px: world px a seated figure is drawn above floor depth so the hips meet that furniture's seat (chair 0 = the sprite's own sit height; stool = tall island stool; bench = low-backed bench against the back wall). home_zones: per home facility id, per variant (same order as variants): px from the room left edge, -1 = absent; couch/couch_facing are lists (1 right, -1 left); bed_facing = head side as bed_facing. seat_facing: same shape as seat_anchors (rooms without it, the offices, keep movement-based facing), 1 = seat faces right, -1 = left. seat_anchors: per facility id, per variant (same order as variants), sorted chair centre x in px from the room left edge; seated people are drawn on one of them. size_suffix: facilities whose single image covers the whole footprint (file <basename>_<WxH>.png, drawn once). animation: looping frame sets (<basename>_<WxH>.png at fps). sky_lobby: per-run tile/endcap variants. dirty_infix: facilities with a dirty twin, file <basename>_<infix>_<widthpx>.png (env_hotel_single_l1p1_dirty_256.png). Sprite basenames per facility id, in variant order (the variant stored on a placement is an index into the list). File = res://assets/sprites/glossy/rooms/<basename>_<widthpx>.png. Names from design/asset-requests/AR-005-glossy-m1-rooms.md.",
 	"seat_anchors": {
 		"office": [
 			[158, 247, 336, 425, 514],
@@ -21,12 +21,29 @@
 			[61, 191, 278, 410, 524],
 			[72, 179, 286, 397],
 			[69, 185, 294, 420],
-			[56, 176, 256, 377, 477]
+			[56, 176, 256, 377, 477],
+			[362, 456, 592, 688],
+			[],
+			[658, 729],
+			[129, 186, 580, 638]
 		],
 		"bistro": [
 			[96, 175, 417, 509, 764, 849, 1061, 1178],
 			[92, 215, 408, 483, 732, 808, 1055, 1137],
-			[125, 211, 445, 524, 766, 848, 1104, 1207]
+			[125, 211, 445, 524, 766, 848, 1104, 1207],
+			[462, 551, 766, 865, 1091, 1184],
+			[68, 191, 274, 373, 1110, 1192],
+			[200, 286, 929, 1013],
+			[386, 484, 1079, 1197]
+		],
+		"boutique": [
+			[],
+			[],
+			[],
+			[],
+			[],
+			[],
+			[641, 683]
 		],
 		"apartment": [
 			[405],
@@ -71,30 +88,53 @@
 			["chair"],
 			["chair"],
 			["chair", "chair", "chair", "chair", "chair"],
-			["chair", "chair", "chair", "chair", "chair", "chair"]
+			["chair", "chair", "chair", "chair", "chair", "chair"],
+			["chair", "chair", "chair", "chair"],
+			["chair", "chair", "chair"],
+			["chair", "chair", "chair", "chair"],
+			["chair", "chair", "chair", "chair"],
+			["chair", "chair", "chair", "chair"],
+			["chair", "chair"]
 		],
 		"snack_bar": [
 			["chair", "chair", "chair", "chair", "chair"],
 			["chair", "chair", "chair", "chair"],
 			["chair", "chair", "chair", "chair"],
-			["chair", "chair", "chair", "chair", "chair"]
+			["chair", "chair", "chair", "chair", "chair"],
+			["chair", "chair", "chair", "chair"],
+			[],
+			["chair", "chair"],
+			["chair", "chair", "chair", "chair"]
 		],
 		"bistro": [
 			["chair", "chair", "chair", "chair", "chair", "chair", "chair", "chair"],
 			["chair", "chair", "chair", "chair", "chair", "chair", "chair", "chair"],
-			["chair", "chair", "chair", "chair", "chair", "chair", "chair", "chair"]
+			["chair", "chair", "chair", "chair", "chair", "chair", "chair", "chair"],
+			["chair", "chair", "chair", "chair", "chair", "chair"],
+			["chair", "chair", "chair", "chair", "chair", "chair"],
+			["chair", "chair", "chair", "chair"],
+			["chair", "chair", "chair", "chair"]
+		],
+		"boutique": [
+			[],
+			[],
+			[],
+			[],
+			[],
+			[],
+			["chair", "chair"]
 		],
 		"apartment": [
 			["chair"],
 			["chair"],
-			["chair", "chair", "chair"],
-			["chair", "chair", "chair"],
-			["chair", "chair"],
+			["chair"],
+			["chair"],
+			["chair"],
 			["chair"]
 		],
 		"condo": [
 			["chair"],
-			["stool", "stool"],
+			["chair"],
 			["chair"],
 			["bench"]
 		],
@@ -128,12 +168,29 @@
 			[1, -1, 1, -1, 1],
 			[1, -1, 1, -1],
 			[1, -1, 1, -1],
-			[1, -1, 1, -1, 1]
+			[1, -1, 1, -1, 1],
+			[1, -1, 1, -1],
+			[],
+			[1, -1],
+			[1, -1, 1, -1]
 		],
 		"bistro": [
 			[1, -1, 1, -1, 1, -1, 1, -1],
 			[1, -1, 1, -1, 1, -1, 1, -1],
-			[1, -1, 1, -1, 1, -1, 1, -1]
+			[1, -1, 1, -1, 1, -1, 1, -1],
+			[1, -1, 1, -1, 1, -1],
+			[1, -1, 1, -1, 1, -1],
+			[1, -1, 1, -1],
+			[1, -1, 1, -1]
+		],
+		"boutique": [
+			[],
+			[],
+			[],
+			[],
+			[],
+			[],
+			[-1, -1]
 		],
 		"apartment": [
 			[1],
@@ -167,6 +224,96 @@
 			[1],
 			[-1],
 			[1]
+		]
+	},
+	"staff_anchors": {
+		"boutique": [
+			[],
+			[],
+			[],
+			[140],
+			[620],
+			[99],
+			[306]
+		],
+		"snack_bar": [
+			[],
+			[],
+			[],
+			[],
+			[185],
+			[463],
+			[73],
+			[375]
+		],
+		"bistro": [
+			[],
+			[],
+			[],
+			[148, 226],
+			[582, 628],
+			[652, 731],
+			[837, 925]
+		]
+	},
+	"staff_facing": {
+		"boutique": [
+			[],
+			[],
+			[],
+			[1],
+			[-1],
+			[1],
+			[-1]
+		],
+		"snack_bar": [
+			[],
+			[],
+			[],
+			[],
+			[1],
+			[-1],
+			[1],
+			[-1]
+		],
+		"bistro": [
+			[],
+			[],
+			[],
+			[1, 1],
+			[-1, 1],
+			[-1, 1],
+			[-1, 1]
+		]
+	},
+	"browse_spots": {
+		"boutique": [
+			[],
+			[],
+			[],
+			[332, 387, 441, 518, 600, 658, 715],
+			[96, 233, 387, 710],
+			[208, 324, 441, 572, 671],
+			[64, 168, 338, 478]
+		],
+		"snack_bar": [
+			[],
+			[],
+			[],
+			[],
+			[280, 318],
+			[55, 151, 252, 374, 565, 646, 727],
+			[151, 194],
+			[254, 505]
+		],
+		"bistro": [
+			[],
+			[],
+			[],
+			[333, 383],
+			[461, 752, 926],
+			[487, 874],
+			[741, 1008]
 		]
 	},
 	"sleep": {"bed_minute": 1380, "wake_minute": 390, "offset_minutes": 45, "bed_lift_px": 58, "bed_side_px": 70},
@@ -250,7 +397,11 @@
 			"env_snackbar_l1p1",
 			"env_snackbar_l1p2",
 			"env_snackbar_l2p1",
-			"env_snackbar_l2p2"
+			"env_snackbar_l2p2",
+			"env_snackbar_l3p1",
+			"env_snackbar_l3p2",
+			"env_snackbar_l3p3",
+			"env_snackbar_l3p4"
 		],
 		"stairs": [
 			"env_stairs_main",
@@ -282,12 +433,20 @@
 		"bistro": [
 			"env_bistro_l3p1",
 			"env_bistro_l3p2",
-			"env_bistro_l3p3"
+			"env_bistro_l3p3",
+			"env_bistro_l3p4",
+			"env_bistro_l3p5",
+			"env_bistro_l3p6",
+			"env_bistro_l3p7"
 		],
 		"boutique": [
 			"env_boutique_l3p1",
 			"env_boutique_l3p2",
-			"env_boutique_l3p3"
+			"env_boutique_l3p3",
+			"env_boutique_l3p4",
+			"env_boutique_l3p5",
+			"env_boutique_l3p6",
+			"env_boutique_l3p7"
 		],
 		"event_hall": [
 			"env_eventhall_l3p1",
