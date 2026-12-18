@@ -28,10 +28,12 @@ One fixed footprint each (GDD s4); service block family is 14 m wide.
 
 | Id | Name | Tier | Footprint | Cost | Staff | Upkeep (per quarter) | Radius (floors) |
 |---|---|---|---|---|---|---|---|
-| `maintenance_room` | Maintenance Room | II (`unlock_tier`; follows the lines doc if it unlocks lines later) | 14 x 1 | 25,000 | 4 trade seats, 1 each | 600 per active seat (max 2,400) | 20 |
+| `maintenance_room` | Maintenance Room | II (`unlock_tier`, confirmed 2026-12-18: lines start at tier I, faults at tier II, see below) | 14 x 1 | 25,000 | 4 trade seats, 1 each | 600 per active seat (max 2,400) | 20 |
 | `maintenance_depot` | Maintenance Depot (optional, [D6]) | IV | 20 x 1 | 60,000 | 4 trades, 2 each (8 seats) | 600 per active seat (max 4,800) | 45 |
 | `cleaning_crew` | Cleaning Crew (kept id, saves stay valid) | II | 14 x 1 | 20,000 | 4 Cleaners | 600 per Cleaner (2,400, unchanged) | 40 |
 | `service_lift` | Service Lift (exists) | II | shaft | exists | staff only | exists | n/a |
+
+**Unlock tier with lines at tier I (recommendation: keep tier II).** Line faults need `min_tier` 2 and a grace of 3 quarters counted from the tier II award (01 section 6.1), so the first fault is at least 6 game days after the room is buildable and the player has a feed hint to build one. Tier I has no faults, so a room there would cost 25,000 plus wages in the cash-bound window for no job. The first outages are therefore always covered if the player builds one within about 3 quarters; if not, the contractor fallback (240 minutes, fee) still ends the fault. Tier I is the other option and is not recommended.
 
 Wages are the one pay number: `wage_per_seat_per_quarter` 600 (2,400 / 4 cleaners). Upkeep is booked under a new ledger class `staff` so the Finance report shows "Maintenance and cleaning". Data mismatch to fix: `facilities.json` says `occupants: 2` for the Crew but M4 3.4 and the 2,400 upkeep imply 4 cleaners; this doc assumes **4** [D7].
 

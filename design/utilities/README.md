@@ -25,11 +25,11 @@ One Shortage Report gathers all of these. Each row says what is short, who suffe
 
 ## Utility lines: how the player draws them
 
-Power and water come from plants in the basement. The player builds a Utility Shaft, draws a riser up through it, and then drags a branch along each floor under the rooms. A room is connected when a branch runs beneath it. Drags snap straight like floors and lifts; on a tablet each stroke has end handles and a Confirm button. Each utility has its own overlay, so unconnected rooms stand out. Gas arrives later for kitchens and internet for offices. These two are "soft": a room without them still works, just worse, so a new tier never takes away income the player already has. Rooms built before lines unlock get a grace period of about 6 game days.
+Power and water come from plants in the basement. The player builds a Utility Shaft, draws a riser up through it, and then drags a branch along each floor under the rooms. A room is connected when a branch runs beneath it. Drags snap straight like floors and lifts; on a tablet each stroke has end handles and a Confirm button. Each utility has its own overlay, so unconnected rooms stand out. Power and water start at tier I (Tsuda, decided), so every new player draws lines from the first minutes. To ease them in, each new game starts with a free **starter core**: a Power Station and a Water Pumphouse, plus a riser up the first 8 floors, with plant upkeep waived while the tower is tier I. The player draws only branches, and in tier I a newly placed room offers to draw its own branch. Gas arrives later (tier IV) for kitchens and internet (tier IV) for offices. These two are "soft": a room without them still works, just worse, so a new tier never takes away income the player already has. The 6-day grace only covers saves migrated from before lines existed.
 
 ## Maintenance rooms and automatic dispatch
 
-There is one Maintenance Room type. It has four trade seats: Electrician, Plumber, Gas Fitter and Network Technician. A seat is staffed and paid only once the tower has that kind of line, so a tower with power and water pays two people. When something breaks, the nearest free worker with that trade walks or takes the service lift there and fixes it on screen. A room covers about 20 floors; an optional, slower night duty worker covers nights. If no room covers the fault, an outside contractor comes after one game day and charges a stiff fee.
+There is one Maintenance Room type, unlocked at tier II (faults cannot start before it is available). It has four trade seats: Electrician, Plumber, Gas Fitter and Network Technician. A seat is staffed and paid only once the tower has that kind of line, so a tower with power and water pays two people. When something breaks, the nearest free worker with that trade walks or takes the service lift there and fixes it on screen. A room covers about 20 floors; an optional, slower night duty worker covers nights. If no room covers the fault, an outside contractor comes after one game day and charges a stiff fee.
 
 **The cleaning variant** is the existing Cleaning Crew. It keeps its hotel work and pest control, and it now also sweeps each occupied floor once a day. A floor left unswept for 2 days turns scruffy, and the people on it get mildly unhappy. The Crew grows from 2 to 4 cleaners, which matches what it already costs.
 
@@ -57,7 +57,7 @@ The Snack Bar is no longer alone. Tier I adds a Coffee Stand and a Convenience S
 
 ## Economy and costs
 
-All running costs together should take about 4 to 7 % of income at tier III and 6 to 10 % at tier V. A hard cap of 12 % covers everything in this design. Building plants, lines and maintenance costs about 163,000 at tier III, after the tier III grant eases cash. Services cost under 1 % of income. Expected crime losses are under 100 per quarter. A shop pays back its build cost in about 8 quarters; an office takes about 3.6. Wages sit inside room upkeep (600 per seat, 750 per guard), shown on one "Staff" Finance line. No number is bot-tested yet; every stage must pass a bot run before it ships.
+All running costs together should take about 2 to 5 % of income at tier I (plants are free and upkeep-free), 3 to 6 % at tier II, 4 to 7 % at tier III and 6 to 10 % at tier V. A hard cap of 12 % covers everything in this design. With power and water at tier I, line capital now lands in the first two quarters: about 17,000 to 35,000 for branches with the free starter core (1 to 3.5 % of a 1,000,000 start, 1 to 2 % of 2,000,000), and about 135,000 to 165,000 cumulative by tier III including the second power plant and maintenance rooms. This is an estimate, not bot-tested: the early-cash result depends on the start funds (the data file still says 1,000,000, the GDD says 2,000,000; see 03 section 1). Services cost under 1 % of income. Expected crime losses are under 100 per quarter. A shop pays back its build cost in about 8 quarters; an office takes about 3.6. Wages sit inside room upkeep (600 per seat, 750 per guard), shown on one "Staff" Finance line. No number is bot-tested yet; every stage must pass a bot run before it ships.
 
 ## Interface
 
@@ -69,11 +69,11 @@ The utilities need about 230 files: plants, the shaft, line pieces, junction box
 
 ## Build stages
 
-Full detail in [09](09-build-plan.md); each stage is playable on its own. **A** fixes (guards finally appear), **B** Shortage Report, **C** early shops, **D** power and water lines, **E** maintenance and cleaning rounds, **F** gas and internet, **G** later shops and shop rent, **H** concierge, laundry, valet, **I** security and cameras, **J** parcels and bell desk. A can start now; B onward waits for the regression suite and the balance re-run already on the roadmap.
+Full detail in [09](09-build-plan.md); each stage is playable on its own. **A** fixes (guards finally appear), **B** Shortage Report, **C** early shops, **D** power and water lines (tier I, with the starter core), **E** maintenance and cleaning rounds, **F** gas and internet, **G** later shops and shop rent, **H** concierge, laundry, valet, **I** security and cameras, **J** parcels and bell desk. A can start now; B onward waits for the regression suite and the balance re-run already on the roadmap.
 
 ## Conflicts between the detail docs, and how they are resolved
 
-1. **Utility unlock**: 01 said tier II, 03 tier III. Adopted tier III (power, water) and IV (gas, internet), since cash is tight before III. Key decision 1.
+1. **Utility unlock**: 01 said tier II, 03 tier III. **Decided by Tsuda: tier I** for power and water, tier IV for gas and internet. Cash pressure is handled by the free starter core, not by a later unlock. Key decision 1 (settled).
 2. **Contractor**: 02 said one day and 800, 03 four hours and 6,000. Adopted 02's timing and 03's price; each doc owns its domain.
 3. **Coverage**: adopted 02's 20-floor radius; the dashboard shows travel time (04); 03 re-checks costs at 1 room per 20 floors.
 4. **Names**: 01's plant ids and 02's `maintenance_room` win over 03's names.
@@ -87,7 +87,7 @@ Full detail in [09](09-build-plan.md); each stage is playable on its own. **A** 
 
 ## Key decisions for Tsuda
 
-1. **When do utility lines start?** Tier III for power and water, tier IV for gas and internet (**recommended**), or tier II for everything.
+1. **When do utility lines start?** DECIDED (Tsuda, 2026-12-18): tier I for power and water, tier IV for gas and internet. Numbering of the list below is unchanged because other docs cite it.
 2. **What does a missing line do?** Power and water stop a room; gas and internet only slow it (**recommended**). Or all four stop a room, or all four only slow it.
 3. **Ageing lines?** Out of v1, revisit after playtests (**recommended**); or old lines fail more often; or ageing plus a paid refit.
 4. **Do hungry workers "work worse"?** A small rent loss of up to 15 % that grows with the shortage (**recommended**, because it is what you described), or more stress only.
@@ -97,3 +97,4 @@ Full detail in [09](09-build-plan.md); each stage is playable on its own. **A** 
 8. **What if nobody can fix a fault?** An outside contractor after one game day with a stiff fee (**recommended**), or the fault stays until you build a room.
 9. **Does crime count toward tenant happiness and evaluations?** Yes (**recommended**, the happiness loop you asked for), or treat it as an excused event.
 10. **How many services?** Five, phased: concierge, laundry and valet first (**recommended**), or only those three.
+11. **How are new players eased into lines at tier I?** A free starter core (both plants, 8-floor riser, plant upkeep waived in tier I) plus tier I auto-branch for new rooms (**recommended**); or free plants only; or fully paid with only the tutorial assist. Also open: build stage order C before D (**recommended**) or D before C (see 09). Details in 01 section 12 and 03 section 9 (D8).

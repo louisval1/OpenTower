@@ -75,16 +75,17 @@ Every stage closes with: unit tests green in CI, a run-and-observe screenshot se
 - **Devlog:** "Lunch is served (and coffee, and groceries)". **Art:** AR-024 retail wave 1 (15 images).
 
 ### Stage D: Power and water lines (L)
-- **Scope:** Power Station and Water Pumphouse in the basement; the Utility Shaft (01 D2a); drawing risers and branches (04 D1 A, axis-locked drag, one Confirm per stroke on touch); one overlay per utility; connection states; capacity and shedding (01 UN1); grandfathering for 6 days. **Faults stay off** until Stage E. Unlocks at the tier Tsuda picks (README key decision 1).
+- **Scope:** Power Station and Water Pumphouse in the basement; the Utility Shaft (01 D2a); drawing risers and branches (04 D1 A, axis-locked drag, one Confirm per stroke on touch); one overlay per utility; connection states; capacity and shedding (01 UN1); grandfathering for 6 days. **Faults stay off** until Stage E. Unlocks at **tier I** (Tsuda, decided); gas and internet stay tier IV (Stage F). Because every tier I room is now a hard consumer, this stage also ships the **starter core** (01 section 12: free plants and an 8-floor riser, plant upkeep waived in tier I), the tier I auto-branch, and the core tutorial steps (04 section 8: T17 and T19 are no longer optional). The staged tutorial tower is pre-wired.
+- **Ordering with Stage C (open, README decision 11):** recommended order stays B, C, D, because C is a cheap visible win and its shops only need a `load` value in data. C ships with no line rule, so its tier I shops are not wired until D lands; the C balance gate is therefore re-run once at the end of D with lines on. If Tsuda prefers D before C, nothing else in the plan changes except that D then waits only for B.
 - **Depends on:** B. An ADR from technical-director on the line-network data model and the flow solver is needed before code starts.
 - **Owners:** technical-director (ADR), systems-designer, gameplay-programmer (network and flow), ui-programmer (drawing tool, overlay), ux-designer, accessibility-specialist (overlay colours and patterns), performance-analyst (flow cost at 240x on a throttled tablet), art-director.
 - **Evidence:** 01 section 11 tests; the same `state_hash` at 1x and 16x and across save and load; a drawing flow screenshot set for mouse and touch; a perf trace.
-- **BG:** yes, with `util_share_pct` in band and a bot that wires every floor.
+- **BG:** yes, with `util_share_pct` in band (tier I up to 5 %, tier II 3 to 6 %, 03 section 7) and a bot that wires every floor, run at both `start_funds` 1,000,000 and 2,000,000, starter core on and off (03 section 8, item 0). Stage D does not close until the tier II award at q1 holds within +1 quarter at the final start funds.
 - **Devlog:** "Drawing the building's veins". **Art:** AR-025 plants and riser, AR-026 lines and junctions (05 wave 1, pilot first).
 - **Risk:** save format change. Bump the save version; old saves are refused, which is the current policy.
 
 ### Stage E: Maintenance rooms, automatic dispatch, the cleaning variant (M)
-- **Scope:** Maintenance Room with trade seats (02 D1 C); one dispatch engine for all staff, with priority order intruder, class-3 utility, booked clean, errands (00 conflict 6); visible travel by service lift and stairs; line fault events (01 6.1) on slots 20 to 22; the contractor fallback; the Night duty toggle (02 D2a); the Cleaning Crew widened to floor rounds and the scruffy flag (02 s9); the maintenance dashboard (hotkey M, 04 D7A).
+- **Scope:** Maintenance Room with trade seats (02 D1 C), unlocked at tier II so it is buildable at least 3 quarters before the first line fault (01 section 6.1 counts the grace from the tier II award); one dispatch engine for all staff, with priority order intruder, class-3 utility, booked clean, errands (00 conflict 6); visible travel by service lift and stairs; line fault events (01 6.1) on slots 20 to 22; the contractor fallback; the Night duty toggle (02 D2a); the Cleaning Crew widened to floor rounds and the scruffy flag (02 s9); the maintenance dashboard (hotkey M, 04 D7A).
 - **Depends on:** D for faults. Floor rounds only need A.
 - **Owners:** game-designer, ai-programmer (dispatch and job pick), gameplay-programmer, ui-programmer (dashboard, panel), writer (feed lines), sound-designer (calm repair cues, 05 s11).
 - **Evidence:** 02 section 14 tests (no teleport, contractor timing, two electricians never sharing a job); screenshots of a repair in progress and of a scruffy floor.
@@ -142,6 +143,7 @@ Every stage closes with: unit tests green in CI, a run-and-observe screenshot se
 | Line flow plus extra staff agents cost too much on tablet at 240x | M | H | Perf trace in D and E; flow recomputed only on edits and faults |
 | Save format churn across 9 stages | H | M | One version bump per stage, migration test from the previous stage |
 | Too much to learn (lines, needs, staff, crime) | M | H | 00 s6.2: a need counts only after its unlock and a tooltip; tutorial steps in D |
+| Lines at tier I add a new first-hour task and early cash pressure at the 1,000,000 start | M | H | Starter core, tier I auto-branch, core tutorial steps, balance gate at both start funds (03 s8 item 0) |
 | Art volume, about 300 files | H | M | Pilot-first waves; retail and lines first |
 | The quarter fix raises event stress | M | M | Re-tune `rate_q` in Stage A |
 | Decisions still open block specs | H | M | README key decisions; nothing past A starts without its decisions |

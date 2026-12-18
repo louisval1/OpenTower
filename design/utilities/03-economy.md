@@ -1,13 +1,15 @@
 # Utilities and Maintenance: Costs and Economy
 
 Status: draft for game-designer. Author: economy-designer. Every number is a tunable default (new keys in `assets/data/facilities.json` and `events.json`). Open choices are **[D]** (section 9).
+**Revision 2026-12-18 (Tsuda): power and water are tier I; gas and internet stay tier IV.** Sections 1, 2, 7, 8 and 9 are updated. Everything below is an estimate; a balance re-run is required before any number is locked (section 8, item 0).
 Sources: `production/balance/run-012` mixed `quarters.csv` (per-quarter ledger, 40 quarters), run-013 and run-014 summaries, `assets/data/facilities.json`, `design/quick-specs/m6-events.md` (FD1, 3.4), GDD s5 and s9.
 
 ## 1. What the data says (and what it cannot say)
 
 - **Run-013/014 `quarters.csv` are not in the repo** (they were in `/tmp`). Their summaries give awards only (II q1, III q4, IV q14, V q18, Landmark q19, peak population 1,011) and no ledger. All margins below are **estimates from run-012 mixed rates, scaled to run-014 population**. Confidence: medium. The bot must log the ledger (section 8) before any number here is locked.
 - Run-012 rates (pop about 1,000 to 2,170): recurring income (rent + hotel + sales outside build waves) is about **900 per person per quarter**; existing upkeep is about **240 to 255 per person** (12 % of income at q12, 26 % at steady state q22+). So recurring margin before construction is about 650 per person per quarter.
-- **Cash is binding only early.** Closing funds: q0 83k, q3 289k, q5 403k, q7 564k, then 1.3M at q9, 2.3M at q15, 19M at q28. Construction runs 230k to 410k per quarter at q2 to q7. Tier grants: II 150k, III 400k, IV 1.2M (paid the quarter after the award). So utility capital must land **after the tier III award**, and must stay small (about 10 to 15 % of that window's build spend). After q10 cash is not a constraint in any bot.
+- **Cash is binding only early.** Closing funds: q0 83k, q3 289k, q5 403k, q7 564k, then 1.3M at q9, 2.3M at q15, 19M at q28. Construction runs 230k to 410k per quarter at q2 to q7. Tier grants: II 150k, III 400k, IV 1.2M (paid the quarter after the award). After q10 cash is not a constraint in any bot. *(Superseded 2026-12-18: the earlier rule "utility capital lands after the tier III award" no longer holds, power and water are needed from the first room. See the early-cash check below.)*
+- **Early-cash check at tier I (new).** Tier I lasts about 2 quarters (II award at q1, about 4 game days). The data file `facilities.json` has `start_funds` 1,000,000 and `core-loops` C-1 proposed that; GDD s9 says 2,000,000. The run quarters above (q0 close 83k) were measured at 1,000,000, so they are the 1M case. Tier I tower assumption: 20 floors, about 60 rooms served, population 100 to 250. Capital if everything is bought (03 prices, 01 prices in brackets): plants 70k (85k), shaft and risers 3k to 7k (18k to 25k), branches 15k (30k per cell doubles it, so about 30k). Total about **90k to 130k** unaided. At 1M that is 9 to 13 % of start funds and more than the whole q0 close (83k): about 5 to 7 offices not built, about 40 to 55 workers, about 36k to 50k of recurring income per quarter, a real threat to II at q1. At 2M it is 4.5 to 6.5 % of start funds and the start is slack (C-1: "pull pacing forward about 2 quarters"), so it does not break the balance. **Conclusion: at 2M the unaided cost is tolerable; at 1M it is not. With the free starter core (section 9, D8) the tier I spend is only branches and riser extension, 17k to 35k (1.7 to 3.5 % of 1M, 0.9 to 1.8 % of 2M), which is safe at either start.** The tier II award at q1 is not endangered by cost, only by population loss if rooms are left unwired (hard rule). Both facts need the re-run.
 - Run-013/014 population is about half of run-012 at the same floor count (pace change). If rent per facility is unchanged, income per person is higher than 900; if facilities also halved, it is about equal. I assume **900** (conservative for margins, so a share that passes here passes with more income).
 - Tier gates in the run data differ from GDD s5 text (run-014: Landmark gate 930, tier V earned at pop about 1,000; GDD says 1,700 and 1,800). I used the run data. Landmark margin is **8 %** in population, so this design must not cost population (no hard blockers on rentable floors, section 7).
 
@@ -17,13 +19,13 @@ Existing reference: floor cell 150, sky lobby cell 400, lift shaft 2,500 + 8,000
 
 | Item | Tier | Cost | Upkeep per quarter | Notes |
 |---|---|---|---|---|
-| Power Plant (basement) | III | 40,000 | 3,000 | `plant_cap_floors` 50 floors served; a taller tower needs a second plant at the same price |
-| Water Plant (basement) | III | 30,000 | 2,000 | cap 50 floors |
+| Power Plant (basement) | **I** | 40,000 (first one free as the starter core) | 3,000 (waived while tier I, first plant only) | `plant_cap_floors` 50 floors served; a taller tower needs a second plant at the same price. 01 prices it at 45,000 and the Water Pumphouse at 40,000; 01 owns the final price, so the 03 figures are 15,000 low per pair |
+| Water Plant (basement) | **I** | 30,000 (first one free as the starter core) | 2,000 (waived while tier I, first plant only) | cap 50 floors |
 | Internet Hub (basement) | IV | 40,000 | 1,500 | cap 60 floors; offices only |
 | Gas Plant (basement) | IV | 35,000 | 1,200 | cap 60 floors; restaurants only |
 | Trunk line cell (one floor of shaft) | by utility | 80 | 2 per cell | per utility per floor |
 | Branch line cell (one cell along a floor) | by utility | 15 | 0.5 per cell | the player draws about 25 cells per floor per utility |
-| **Technical Maintenance Office** | III | 26,000 | 2,800 | 2 staff, one room serves electric, water, internet, gas; footprint per game-designer |
+| **Technical Maintenance Office** (02: `maintenance_room`) | **II** (was III) | 26,000 (02 says 25,000) | 2,800 here; 02 says 600 per active seat, so 1,200 with power and water only | one room serves all trades. The totals in section 7 keep 2,800, which is conservative until 02's seat wages are adopted |
 | Cleaning Crew (existing) | II | 20,000 | 2,400 | unchanged, see D4 |
 | Plant Room (existing) | III | 90,000 | 2,500 | stays the **backup generator** (m6 3.4); not renamed, not a utility plant |
 
@@ -83,9 +85,9 @@ Share = (`util_supply` + `util_infra` + `staff_maint` + `staff_clean` + maintena
 
 | Tier | Target band | Why |
 |---|---|---|
-| I | 0 % | no utilities, city mains implied |
-| II | up to 2 % | Cleaning Crew only; cash-bound window |
-| III | 4 to 7 % | first utilities; spend after the 400k grant |
+| I | up to 5 % | power and water consumption plus branch upkeep; starter plants are upkeep-free |
+| II | 3 to 6 % | plant upkeep starts (5,000), consumption grows, Cleaning Crew, first maintenance room |
+| III | 4 to 7 % | utilities already running; second plant pair, more maintenance rooms, Plant Room |
 | IV | 5 to 9 % | internet and gas added; wealthier towers |
 | V | 6 to 10 % | most plants and offices; cash is not binding |
 | Landmark | up to 10 % | no extra step; Sky Garden upkeep 15,000 counted elsewhere |
@@ -108,13 +110,30 @@ Share = (`util_supply` + `util_infra` + `staff_maint` + `staff_clean` + maintena
 | Existing upkeep as % of income (run-012 rate) | about 25 % | about 25 % |
 | Margin after all upkeep, before construction | about 69 % | about 68 % |
 
-Reading: the new lines cut recurring margin by 5 to 6 points; margin stays about two thirds of income. Capex of 163k at tier III is about 40 k per quarter over the four tier III quarters (10 to 15 % of that window's build spend) and 41 % of the 400k grant. The tier V total is under a quarter of one late-game build wave (run-012 q18 construction 1.88M).
+**Tier I and II worked values (new, estimates; 900 per person per quarter, 03 rates).**
+
+| Per quarter | Tier I, pop 100 (24 rooms) | Tier I, pop 250 (60 rooms) | Tier II, pop 400 (110 rooms, 30 floors) |
+|---|---|---|---|
+| Recurring income | 90,000 | 225,000 | 360,000 |
+| Consumption (power 45, water 30 per room) | 1,800 | 4,500 | 8,250 |
+| Line cells upkeep | 600 | 580 | 900 |
+| Plants upkeep | 0 (starter waiver) | 0 (starter waiver) | 5,000 (second power plant adds 1,800 near the end) |
+| Cleaning Crew (existing) | 0 | 0 | 2,400 |
+| Maintenance room (02 pricing, 2 active seats) | 0 | 0 | 1,200 |
+| **Total** | **2,400 = 2.7 %** | **5,080 = 2.3 %** | **17,750 = 4.9 %** (5.4 % with the second plant) |
+| Without the plant waiver | 7,400 = 8.2 % | 10,080 = 4.5 % | no change |
+| New money only (excl. Cleaning Crew) | 2.7 % | 2.3 % | 15,350 = 4.3 % |
+
+Reading: the plant waiver matters most in the first quarter, when the tower is small and a fixed 5,000 would be 8 % of income. Without it the tier I band (up to 5 %) fails for towers under about 200 people. From tier II the share is 4 to 5.5 %, above the old "up to 2 %" because plants now run for the whole of tier II. Cash impact at tier II is small: 17,750 is about 5 % of recurring income and the 150k grant is still paid. The tier III table below stays valid because plants and lines were already running; its capital row now reads as "cumulative since tier I" and the second power plant (40,000 to 45,000) is the main new item at tier II.
+
+Reading (tier III): the new lines cut recurring margin by 5 to 6 points; margin stays about two thirds of income. Capex of 163k at tier III is about 40 k per quarter over the four tier III quarters (10 to 15 % of that window's build spend) and 41 % of the 400k grant. The tier V total is under a quarter of one late-game build wave (run-012 q18 construction 1.88M).
 
 **Sink question (open, not approved as balanced):** these costs are real but small; run-012 funds reach 19M at q28 and nothing here caps that. Utilities and maintenance scale with tower size, not with wealth, so they do not drain a rich late tower. This is an existing problem the design does not worsen or solve. Sinks that can run out: the catalog (all facilities built). Decision for the director, outside this spec.
 
 ## 8. Re-balance flags and balance bot changes
 
 Must re-balance or re-confirm:
+0. **Tier I and II early cash (new, blocking).** Re-run run-011 style bots and run-014 mixed at **both** `start_funds` 1,000,000 and 2,000,000 with the starter core on and off, 3 seeds. Pass: II award within +1 quarter of the baseline for that start funds, no `negative_funds`, q3 closing funds at least 80 % of baseline, no population loss from unwired rooms (bot wires every room it places). If 1M fails with the starter core, raise the free riser from 8 floors to 12 or make branch cells free in tier I before touching prices. Also: the old baselines (II q1) were made at 1M, so a 2M start moves every award quarter (C-1), so the R7 baseline must be taken at whichever start funds is final.
 1. **Tiers III to V pacing**, especially q4 to q9 cash. Pass criteria: award quarters within +1 of run-013/014 (II q1, III q4, IV q14, V q18, Landmark q19); no `negative_funds`; closing funds at q8 at least 70 % of the current value.
 2. **Landmark population margin (8 %)**. Utilities must not remove rentable floors or add unrented gaps; a bot that starves a floor of power must not lose population. Re-run with at least 3 seeds (only seed 20261217 exists).
 3. **m6 FD1 and `plant_fuel_cost`**: day length constant (section 5); decide if a Power Plant makes the Plant Room redundant (recommendation: Plant Room remains the only thing that prevents a whole-tower cut; the plant failing locally is a different event).
@@ -123,7 +142,7 @@ Must re-balance or re-confirm:
 6. GDD s9 ("costs: construction, upkeep, lift cars") gains utility lines; s4 table gains the rooms.
 
 Bot changes (`tools`/balance runner, not code by me):
-- Build one Power and one Water Plant right after the tier III award; add trunk and branch for each new floor automatically; add Internet Hub and Gas Plant at tier IV; add a second plant pair when floors exceed `plant_cap_floors`.
+- Start with the starter core; from the first room add trunk and branch for each new floor automatically (a room placed unwired counts as a bot error); build the second power plant when load nears `plant_cap`; add Internet Hub and Gas Plant at tier IV; add a second plant pair when floors exceed `plant_cap_floors`.
 - Place Technical Maintenance Offices at 1 per 25 floors served (rounded up, `maint_floors_per_office` 25); keep the Cleaning Crew rule.
 - New `quarters.csv` columns: `recurring_income`, `util_supply`, `util_infra`, `staff_maint`, `staff_clean`, `rebates`, `contractor_fees`, `util_share_pct`, `line_failures`, `unserved_facilities`, `n_power_plant`, `n_water_plant`, `n_internet_hub`, `n_gas_plant`, `n_tech_office`.
 - Add `build:utility` and `utility_unserved` to the unmet reasons list.
@@ -134,10 +153,13 @@ Bot changes (`tools`/balance runner, not code by me):
 
 **D1 Who pays utilities.** A owner absorbs (UT1) (recommended: simplest, no tenant meter, small number); B tenant "Utility fees" income line at about 3 % of rent (visible, offsets cost, adds a UI and a stress risk); C connected-premium rent (+5 % rent on connected offices, gas-connected restaurants), rewards drawing lines, risks making utilities a pure profit tool. D1 can be revisited after the first bot results.
 **D2 Wages.** A inside the room's upkeep, split only in the report (recommended, matches Cleaning Crew and Security Post); B separate payroll line with its own hiring step (more simulation, conflicts with "no manual dispatch" spirit).
-**D3 When utilities start.** A tier III, costs as section 2 (recommended: cash is binding q0 to q3, the tier III grant covers it); B first 20 floors on a free "city stub" until tier IV (softer, makes early lines trivial); C tier II (breaks the early cash window, not recommended).
+**D3 When utilities start.** SETTLED by Tsuda 2026-12-18: tier I for power and water, tier IV for gas and internet. The old options (tier III, free city stub, tier II) are closed; the free starter core in D8 takes over the role of the stub.
 **D4 Cleaning variant.** A Cleaning Crew becomes the cleaning variant of the maintenance room, same price and upkeep, scope widened to common areas (recommended: no re-balance of existing runs, one fewer room); B new "Janitorial Office" alongside it (two rooms, more bot logic); C widen and raise upkeep to 3,000 (honest if scope doubles, needs a re-run).
 **D5 No staff on site.** A automatic contractor after 240 minutes, 6,000 (recommended: no softlock, cost pushes the purchase); B outage lasts until a staffed office exists (harsh, possible softlock); C no unstaffed rule, failures only start once an office exists (no pressure to buy).
 **D6 Ageing lines** (floated, unanswered): A not in the first version (recommended: it is an unbounded hidden sink that scales with tower age and clashes with "no twitch"); B ageing only raises failure rate after 20 quarters, repair cost 0 (cheap, readable); C ageing plus a paid "refit" at 5 % of line cost (extra sink for late towers, answers part of the open sink question; needs a UI).
 **D7 Offices per height.** Economy assumes 1 technical office per 25 floors. If spec 02 sets coverage by radius or by lifts, restate this ratio and re-check the share bands.
+
+**D8 Starter core (new).** A free Power Station and Water Pumphouse, a free riser to floor 8, plant upkeep waived while tier I; branches and any extension paid (recommended: costs the player 17k to 35k, safe at 1M and 2M, teaches drawing without a purchase decision first); B free plants only, paid riser (about 25k to 50k at 1M, borderline); C nothing free (fails at 1M, tolerable at 2M, the only choice that keeps the "build a plant" tutorial step). The starter plants have refund 0 so they cannot be sold for cash.
+**D9 Which start funds.** The sim data says 1,000,000; the GDD says 2,000,000 and Tsuda quoted 2,000,000. This doc needs one value to re-run against (see section 8, item 0).
 
 Registry candidates (need a yes): `power_plant`, `water_plant`, `internet_hub`, `gas_plant`, `technical_maintenance_office`, `util_rate_per_facility_q`, `wage_share`, `contractor_cost`, formulas `util_cost_quarter` (UT1), `outage_rebate` (OR1).

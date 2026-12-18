@@ -4,15 +4,15 @@
 
 ## 1. Overview
 
-Four utilities: **power, water** (tier II), **gas** (tier III, restaurants), **internet** (tier IV, offices). Each has a **plant** in the basement (the supply) and a **riser** the player draws up a **Utility Shaft**. The player draws **branches** along each floor under the rooms. A room is connected when a branch cell lies under its footprint. Power and water are **hard** (an unconnected room cannot open or be leased). Gas and internet are **soft** (the room works at a penalty). Faults are rare, always have a warning, and are fixed automatically by matching maintenance staff, or by a paid contractor. Heating and cooling are **not** included: no room in the data has a need that differs by season, and a fifth line would add drawing work with no new decision. Revisit only if the weather or day-night work adds one.
+Four utilities: **power, water** (tier I, decided by Tsuda 2026-12-18), **gas** (tier IV, restaurants), **internet** (tier IV, offices). Each has a **plant** in the basement (the supply) and a **riser** the player draws up a **Utility Shaft**. The player draws **branches** along each floor under the rooms. A room is connected when a branch cell lies under its footprint. Power and water are **hard** (an unconnected room cannot open or be leased). Gas and internet are **soft** (the room works at a penalty). Faults are rare, always have a warning, and are fixed automatically by matching maintenance staff, or by a paid contractor. Heating and cooling are **not** included: no room in the data has a need that differs by season, and a fifth line would add drawing work with no new decision. Revisit only if the weather or day-night work adds one.
 
 ## 2. Tiers, rooms and loads
 
 | Utility | Unlocks | Plant (basement, fixed footprint) | Plant capacity | Cost / upkeep per quarter |
 |---|---|---|---|---|
-| Power | tier II | Power Station, 20 wide | 400 | 45,000 / 1,800 |
-| Water | tier II | Water Pumphouse, 16 wide | 300 | 40,000 / 1,500 |
-| Gas | tier III | Gas Meter Room, 10 wide | 100 | 25,000 / 900 |
+| Power | tier I (first one free, see 12) | Power Station, 20 wide | 400 | 45,000 / 1,800 |
+| Water | tier I (first one free, see 12) | Water Pumphouse, 16 wide | 300 | 40,000 / 1,500 |
+| Gas | tier IV | Gas Meter Room, 10 wide | 100 | 25,000 / 900 |
 | Internet | tier IV | Data Hub, 12 wide | 200 | 30,000 / 1,200 |
 
 Plants sit on basement floors (below 0). They need the underground build rule (also wanted by time capsule and Transit Hub); if basements are not buildable yet, plants may sit on floor 1 as a fallback **[D1 in section 9]**. A second plant of the same utility adds capacity and redundancy. Unit: **load points** (`load[u]` per room, data).
@@ -32,7 +32,7 @@ Plants sit on basement floors (below 0). They need the underground build rule (a
 | Plant Room (backup) | 0 | 0 | | | none; it is a generator, not a consumer |
 | Lifts, stairs, shafts, structures | none | | | | exempt, see 6.3 |
 
-Tier I rooms placed before tier II unlocks are **grandfathered** for `grandfather_quarters` 3: no penalty, a feed line "Connect power" per floor. Afterwards the normal rules apply.
+Tier I rooms need lines from the first room, so new games are not grandfathered; the starter core (section 12) eases players in instead. `grandfather_quarters` 3 now applies only to rooms in a save made before lines existed (no penalty, a feed line "Connect power" per floor, then the normal rules). 09 says old saves are refused today, so this is a safety net.
 
 ## 3. Data model: the line network
 
@@ -119,7 +119,7 @@ Worked: line fault, haz 1: `0.10 / 2 = 0.05`, threshold 500. About 0.18 utility 
 ## 6. Rules
 
 ### 6.1 Events (new, same guard list and log as m6)
-All use `hash_range` slots 16 roll, 17 target, 18 span, 19 start offset (m6 uses 8 to 15). Events have `min_tier` 2 and a per-utility `grace_quarters` 3 counted from the first plant of that utility (nothing to fault before then). A roll that fails a guard is skipped, not deferred (m6 3.1).
+All use `hash_range` slots 16 roll, 17 target, 18 span, 19 start offset (m6 uses 8 to 15). Events have `min_tier` 2 and a per-utility `grace_quarters` 3 counted from the **tier II award** (not from the free starter plant, which exists from minute one), so the first fault is at least 3 quarters (6 game days) after the maintenance room becomes buildable. Gas and internet count from their first player-built plant. A roll that fails a guard is skipped, not deferred (m6 3.1).
 | Event | Class | What happens | Levers |
 |---|---|---|---|
 | Line fault | minor | Breakers trip on `span = 2 + hash(18, 3)` consecutive connected floors (2 to 4, mean 3) of one utility, riser stays live. Start offset hashed in 360-1260. The 20-minute warning is "Lights flickering, floors 12 to 14" (water: "Pressure dropping") | Matching staff (auto), contractor 5,000, a loop (2nd riser) does not help a branch fault, it helps plant trips |
@@ -158,7 +158,7 @@ Lifts, stairs, shafts, structures, the Utility Shaft and the Plant Room have no 
 8. Event during pause or at 1x versus 10x: whole-minute timers, same as m6 edges 1 and 2.
 9. Contractor refused by funds: button disabled with reason (m6 edge 9). Without any staff or funds the outage ends at `unattended_min`, so every event can end.
 10. Grandfathered rooms after the grace: evaluation turns red; the player sees the feed lines from tier II.
-11. Existing saves: no utilities state; migration places nothing, grandfather timer starts at tier II unlock.
+11. Existing saves: no utilities state; migration places nothing, grandfather timer starts at the first load after the update (no tier gate any more).
 12. Performance: BFS per utility only on edit and event, O(cells); 5,000 cells at 60 fps required.
 
 ## 9. Open decisions [D] (recommended first)
@@ -166,11 +166,20 @@ Lifts, stairs, shafts, structures, the Utility Shaft and the Plant Room have no 
 - **[D2] Shaft**: (a) new Utility Shaft, width 2, all channels (recommended: lift code stays untouched, floors_max 60); (b) channels share the Service Lift shaft (literal "service shaft", fewer shafts, but ties cap 30 floors to lifts).
 - **[D3] Ageing**: options in 6.4; recommend 3 (load stress).
 - **[D4] Soft versus hard**: (a) power and water hard, gas and internet soft (recommended: later tiers must not remove income); (b) all hard; (c) all soft (weakest drawing pressure).
-- **[D5] Grandfathering**: (a) 3 quarters (recommended); (b) none; (c) tier I rooms exempt forever (mains), weakens early wiring.
+- **[D5] Grandfathering**: settled by the tier I decision for new games: none (the starter core replaces it). Remaining choice for migrated saves only: (a) 3 quarters (recommended); (b) none.
+- **[D7] Starter core** (shared with 03 D8): (a) free plants plus free riser to floor 8, branches paid (recommended); (b) free plants only; (c) nothing free.
 - **[D6] Flow model**: (a) shortest-path shedding, UN1 (recommended); (b) simple room count per riser (easier, less mesh play).
 
+## 12. Easing in at tier I (new, 2026-12-18)
+
+Every tier I room (Office Suite, Apartment, Snack Bar, Coffee Stand, Convenience Store) is a hard consumer, so a first-time player must be able to open a room within minutes without a plant or riser decision.
+- **Starter core** (`starter_core: true`, new game and tutorial tower): a free Power Station and Water Pumphouse in the basement, a free Utility Shaft with power and water risers floors 1 to `starter_riser_floors` 8, plants refund 0, upkeep waived while the tower is tier I (charged from the tier II award), full normal capacity (400 and 300 load; a tier II tower of about 110 rooms needs a second power plant at full price). The player draws only branches, so the first purchase is a drag, not a plant.
+- **Tier I auto-branch**: while the tower is tier I, a placed room with a tap within `auto_branch_reach` 12 cells draws its own branch (paid at normal cell price, shown as one undoable "Auto-connected" feed line). From tier II the player draws, with the existing "Connect here" auto-route offered as before. Placing a room above floor 8 shows "Extend the shaft" with the cost.
+- **Unconnected rooms**: a vacant room without lines shows the "No power" tag and cannot be leased (section 4), with the single hint "Draw a line here", never a stress penalty (it has no tenants).
+- Costs and balance: see 03 sections 1, 7 and 9 (D8). The rooms keep the rent-free "cannot open" rule, so population is lost only if the player leaves rooms unwired.
+
 ## 10. Tuning knobs (all in data)
-`plant_cap`, `cap_riser`, `cap_branch`, `load[u]` per room, `strain_pct` 0.9, `grandfather_quarters` 3, costs in section 3, down-stress rates and caps (section 4), `gas_missing_visit_mult` 0.5, `net_missing_rent_mult` 0.85, per event: `rate_q`, `W`, `R`, `H`, `unattended_min`, `contractor_cost` 5,000, `contractor_total_min` 35, `span` range, `leak_spread_min` 60, `dry_min` 120, `wet_repair_pct` 0.03, `loss_q_per_hour`, `loss_cap`, `min_rooms_hit` 2, `grace_quarters` 3, `haz_max`, `u0`, `strain_slope`. Tune order: warnings, rates, costs, losses; never weaken stress rules (m6).
+`plant_cap`, `cap_riser`, `cap_branch`, `load[u]` per room, `strain_pct` 0.9, `grandfather_quarters` 3 (migrated saves only), `starter_core`, `starter_riser_floors` 8, `auto_branch_reach` 12, costs in section 3, down-stress rates and caps (section 4), `gas_missing_visit_mult` 0.5, `net_missing_rent_mult` 0.85, per event: `rate_q`, `W`, `R`, `H`, `unattended_min`, `contractor_cost` 5,000, `contractor_total_min` 35, `span` range, `leak_spread_min` 60, `dry_min` 120, `wet_repair_pct` 0.03, `loss_q_per_hour`, `loss_cap`, `min_rooms_hit` 2, `grace_quarters` 3, `haz_max`, `u0`, `strain_slope`. Tune order: warnings, rates, costs, losses; never weaken stress rules (m6).
 
 ## 11. Acceptance criteria and tests (gdUnit4, `tests/unit/sim/`)
 | File | Cases |
