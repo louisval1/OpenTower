@@ -62,6 +62,11 @@ static func create(p_seed: int, p_cfg: Dictionary) -> BalanceSession:
 	return s
 
 
+## Sets the sim event config's event_rate_scale (0 turns natural events off). Call before the first tick.
+func set_event_rate_scale(scale: float) -> void:
+	sim.events.config.event_rate_scale = scale
+
+
 # --- small queries ---------------------------------------------------------------------
 
 func action_cap() -> int:
