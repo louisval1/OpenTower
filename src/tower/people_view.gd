@@ -1579,14 +1579,23 @@ func _seat_placement(ro: int) -> TowerModel.Placement:
 	return pl
 
 
+## Translation that makes a (-1, 1) scale mirror about the vertical line x = `foot_x`: x' = offset - x. Pure.
+static func mirror_offset_x(foot_x: float) -> float:
+	return foot_x * 2.0
+
+
 func _draw_sprite(tex: Texture2D, foot: Vector2, frame: int, flip: bool, lane: int) -> void:
 	var shade := 1.0 - 0.06 * float(lane)
 	# No draw_set_transform: a flip is a negative-width destination rect, so the transform state never changes
 	# between sprites and consecutive same-texture draws batch.
 	var src := Rect2(CELL_SIZE.x * float(frame), 0.0, CELL_SIZE.x, CELL_SIZE.y)
-	var dst := Rect2(foot.x + CELL_SIZE.x * 0.5, foot.y - FEET_Y, -CELL_SIZE.x, CELL_SIZE.y) if flip \
-			else Rect2(foot.x - CELL_SIZE.x * 0.5, foot.y - FEET_Y, CELL_SIZE.x, CELL_SIZE.y)
-	draw_texture_rect_region(tex, dst, src, Color(shade, shade, shade))
+	var dst := Rect2(foot.x - CELL_SIZE.x * 0.5, foot.y - FEET_Y, CELL_SIZE.x, CELL_SIZE.y)
+	if flip:  # mirror about the foot x with a transform: a negative-width rect is not reliable in 4.8 (figure drew a cell to the right)
+		draw_set_transform(Vector2(mirror_offset_x(foot.x), 0.0), 0.0, Vector2(-1.0, 1.0))
+		draw_texture_rect_region(tex, dst, src, Color(shade, shade, shade))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	else:
+		draw_texture_rect_region(tex, dst, src, Color(shade, shade, shade))
 	_draw_calls += 1
 
 
