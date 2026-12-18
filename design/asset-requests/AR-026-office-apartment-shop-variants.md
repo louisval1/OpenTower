@@ -1,6 +1,7 @@
 ﻿# AR-026: More office, apartment/condo and shop variants
 
-- **Status:** in progress (Batch A pilot)
+- **Status:** in progress (Batch A delivered, B/C held)
+- **Delivery (2026-12-18):** Six offices (l4p1 through l6p2) and matching glow masks. [Day and night preview](previews/AR-026-offices-batch-A-preview.png). Wiring remains separate.
 - **Priority:** takes priority over the batches of AR-023.
 - **Why:** Tsuda's playtest (2026-12-18): offices, apartments (bedrooms) and shops "all look the same". `production/polish/audit-rooms.md` finding 4 (office bays repeat the same desk, chair and monitors). Current counts in `assets/data/room_variants.json`: office 8, apartment 6, condo 4, snack_bar 4, boutique 3, bistro 3. New layouts must differ in **silhouette and furniture placement**, not tint (art bible section 7). Same style as AR-005 and AR-013: glossy 3D, straight-on orthographic cutaway, black cut walls and slabs, 6 px cut-wall edges, palette family of the room type (art bible section 3), floor tone #B88A5A (snack bar tile #CBB9A4), no text or readable signs, one story prop per variant, 10-15 props, walking band rule (art bible section 2: bottom 110 px, at least 65% of width free of floor props taller than 40 px).
 - **Wiring is not part of this request.** Data and code come after delivery, from the anchors reported below. Every sprite needs its glow mask or `tests/unit/tower/room_variants_schema_test.gd` fails. Deliver to `assets/sprites/glossy/rooms/` on branch `codex/glossy-rooms-wave3`.
