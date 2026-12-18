@@ -90,6 +90,11 @@ var edge_pan_speed: float = 600.0
 var _drag_pointer: Vector2 = Vector2.ZERO
 var _pending: bool = false  ## A ghost is waiting for Confirm / Cancel (touch, quick build off).
 var _pending_cells: Array[Vector2i] = []  ## Structure / bulldoze run awaiting Confirm.
+var _vrun: bool = false  ## The live drag is a vertical lift/stairs run (column locked to `_run_col`).
+var _run_pending: bool = false  ## The pending ghost is a vertical run (touch Confirm flow).
+var _run_col: int = 0  ## Left cell x of the run's column.
+var _run_from: int = 0  ## Floor the press landed on.
+var _run_to: int = 0  ## Floor the drag has reached.
 var _finger_ghosting: bool = false  ## A finger is moving a facility ghost right now.
 ## Returns the screen x run handles must stay left of (Hud.right_dock_left_edge); unset = no limit.
 var handle_limit_provider: Callable = Callable()
@@ -192,7 +197,11 @@ func confirm() -> bool:
 	var applied := false
 	if tool == Tool.PLACE:
 		var def := catalog.get_def(def_id)
-		if _is_sky_run(def):
+		if _run_pending:
+			var rr: TowerModel.Result = model.place_run(def_id, Vector2i(_run_col, _run_from), _run_to)
+			_report_place(def, rr, 1 if rr == TowerModel.Result.OK else 0, Vector2i(_run_col, mini(_run_from, _run_to)))
+			applied = rr == TowerModel.Result.OK
+		elif _is_sky_run(def):
 			var rs: TowerModel.Result = model.place_sky_run(def_id, _pending_cells)
 			_report_place(def, rs, _pending_cells.size() if rs == TowerModel.Result.OK else 0)
 			applied = rs == TowerModel.Result.OK
@@ -231,7 +240,14 @@ func pending_info() -> Dictionary:
 		return info
 	if tool == Tool.PLACE:
 		var def := catalog.get_def(def_id)
-		if def.is_structure():
+		if _run_pending:
+			var pv := model.preview_run(def_id, Vector2i(_run_col, _run_from), _run_to)
+			var rr: int = pv["result"]
+			info["count"] = int(pv["new_floors"]) if rr == TowerModel.Result.OK else 0
+			info["cost"] = int(pv["cost"])
+			info["valid"] = rr == TowerModel.Result.OK
+			info["reason"] = "" if rr == TowerModel.Result.OK else EndgameUi.ghost_reason(def, rr)
+		elif def.is_structure():
 			var ok := 0
 			var first := TowerModel.Result.OK
 			for c in _pending_cells:
@@ -434,6 +450,7 @@ func _on_touch_tap(pos: Vector2) -> void:
 		inspect_card_dismissed.emit()
 	if _wants_pending():
 		# Ghost first, Confirm builds (spec section 3). A tap moves an existing ghost.
+		_run_pending = false
 		_pending_cells = [_hover]
 		_set_pending(true)
 		_refresh_preview(true)
@@ -454,7 +471,7 @@ func _wants_pending() -> bool:
 ## Position whose cell the ghost occupies: floated `ghost_offset_px` above the finger for facilities.
 func _touch_ghost_pos(screen_pos: Vector2) -> Vector2:
 	var def := _ghost_def()
-	if def != null and not def.is_structure():
+	if def != null and not def.is_structure() and not _is_run_def(def):
 		return screen_pos - Vector2(0.0, ghost_offset_px)
 	return screen_pos
 
@@ -484,7 +501,7 @@ func _on_touch_drag_started(start: Vector2) -> void:
 		_lines_touch_begin(start)
 		return
 	var def := _ghost_def()
-	if tool == Tool.BULLDOZE or (def != null and def.is_structure()):
+	if tool == Tool.BULLDOZE or (def != null and def.is_structure()) or (tool == Tool.PLACE and _is_run_def(def)):
 		_set_pending(false)  # a new run replaces the pending one
 		_touch_world_pos(start)
 		_left_pressed(start)
@@ -571,6 +588,13 @@ func _left_pressed(screen_pos: Vector2) -> void:
 				_dragging = true
 				_drag_start = _hover
 				_refresh_preview()
+			elif _is_run_def(def):
+				_dragging = true
+				_vrun = true
+				_run_col = _facility_cell(def, _hover).x
+				_run_from = _hover.y
+				_run_to = _hover.y
+				_refresh_preview()
 			else:
 				var r := model.place(def_id, _facility_cell(def, _hover))
 				_report_place(def, r, 1 if r == TowerModel.Result.OK else 0, _facility_cell(def, _hover))
@@ -586,6 +610,9 @@ func _left_pressed(screen_pos: Vector2) -> void:
 
 
 func _finish_drag() -> void:
+	if _vrun:
+		_finish_run_drag()
+		return
 	var cells := _drag_cells()
 	_dragging = false
 	if _wants_pending() and not cells.is_empty():
@@ -606,6 +633,38 @@ func _finish_drag() -> void:
 	elif tool == Tool.BULLDOZE:
 		_apply_bulldoze(cells)
 	_refresh_preview()
+
+
+## Ends a vertical lift/stairs drag: no vertical travel is a plain single-floor click; otherwise the run is placed
+## (mouse / Quick build) or left as a ghost for Confirm (touch).
+func _finish_run_drag() -> void:
+	var def := catalog.get_def(def_id)
+	_dragging = false
+	_vrun = false
+	_run_to = _hover.y
+	if _run_to == _run_from:
+		if _wants_pending():
+			_pending_cells = [_hover]
+			_set_pending(true)
+			_refresh_preview(true)
+			return
+		var cell := Vector2i(_run_col, _run_from)
+		var r := model.place(def_id, cell)
+		_report_place(def, r, 1 if r == TowerModel.Result.OK else 0, cell)
+	elif _wants_pending():
+		_run_pending = true
+		_set_pending(true)
+		_refresh_preview(true)
+		return
+	else:
+		var rr := model.place_run(def_id, Vector2i(_run_col, _run_from), _run_to)
+		_report_place(def, rr, 1 if rr == TowerModel.Result.OK else 0, Vector2i(_run_col, mini(_run_from, _run_to)))
+	_refresh_preview()
+
+
+## True for lifts and stackable stairs: placed by dragging a vertical run (`TowerModel.place_run`).
+func _is_run_def(def: FacilityDef) -> bool:
+	return def != null and not def.is_structure() and (def.is_shaft() or def.stackable)
 
 
 ## Definition of the facility whose ghost follows the pointer: the placed item, or the carried one (MOVE).
@@ -712,6 +771,7 @@ func _set_pending(on: bool) -> void:
 	if not on:
 		_pending_cells = []
 		_pending_lines = null
+		_run_pending = false
 		_handle_drag = RunHandles.Handle.NONE
 	_emit_pending()
 
@@ -1007,6 +1067,7 @@ func _cancel_or_exit() -> void:
 func _cancel_drag() -> void:
 	_dragging = false
 	_lines = null
+	_vrun = false
 	_panning = false
 	_refresh_preview()
 
@@ -1080,6 +1141,18 @@ func _refresh_preview(report: bool = false) -> void:
 				var first := model.check_place(def_id, _hover)
 				if report:
 					status_changed.emit(def.name + (": ok" if first == TowerModel.Result.OK else ": " + TowerModel.result_text(first)))
+		elif _vrun or _run_pending:
+			if _vrun:
+				_run_to = _hover.y
+			var pv := model.preview_run(def_id, Vector2i(_run_col, _run_from), _run_to)
+			var rr: int = pv["result"]
+			var n := absi(_run_to - _run_from) + 1
+			var label := "%s x%d - %s" % [def.name, n, HudFormat.money(int(pv["cost"]))] if rr == TowerModel.Result.OK \
+					else "%s - %s" % [def.name, EndgameUi.ghost_reason(def, rr)]
+			rects.append({"cell": Vector2i(_run_col, mini(_run_from, _run_to)), "size": Vector2i(def.width, n),
+					"valid": rr == TowerModel.Result.OK, "label": label})
+			if report:
+				status_changed.emit(label)
 		else:
 			var c := _facility_cell(def, _hover)
 			var r := model.check_place(def_id, c)

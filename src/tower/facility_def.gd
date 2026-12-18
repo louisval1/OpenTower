@@ -11,6 +11,10 @@ var width: int = 1
 var floors_tall: int = 1
 var floors_min: int = 0  ## kind "shaft": shortest allowed height in floors
 var floors_max: int = 0  ## kind "shaft": tallest allowed height in floors
+## Facility kind only: `true` lets same-column copies merge into one taller placement, like lift segments (stairs).
+## `floors_tall` is then the default piece height (one click) and `floors_max` the tallest merged stack
+## (0 = no extension). `cost` is per `floors_tall` floors, so each added floor costs `cost / floors_tall`.
+var stackable: bool = false
 var cost: int = 0  ## per cell for structures, per shaft floor for shafts
 const NO_MIN_FLOOR: int = -2147483648  ## `min_floor` value meaning "no lower limit"
 
@@ -36,6 +40,7 @@ static func from_dict(d: Dictionary) -> FacilityDef:
 	def.floors_tall = int(d.get("floors_tall", 1))
 	def.floors_min = int(d.get("floors_min", 0))
 	def.floors_max = int(d.get("floors_max", 0))
+	def.stackable = bool(d.get("stackable", false)) and def.kind == "facility"
 	def.cost = int(d.get("cost", 0))
 	def.floors = str(d.get("floors", "any"))
 	def.min_floor = int(d.get("min_floor", NO_MIN_FLOOR))
@@ -72,3 +77,8 @@ func is_utility_shaft() -> bool:
 ## True when a placed copy may be picked up and moved: a facility with `movable` on that is not a shaft or structure.
 func is_movable() -> bool:
 	return movable and kind == "facility"
+
+
+## Tallest merged stack for a stackable facility (`floors_max`, never below the default piece height).
+func stack_max() -> int:
+	return maxi(floors_max, floors_tall)
