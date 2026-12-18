@@ -51,13 +51,23 @@
 			[87],
 			[819],
 			[499],
-			[225]
+			[225],
+			[407],
+			[768],
+			[393],
+			[345],
+			[693],
+			[581]
 		],
 		"condo": [
 			[134],
 			[203],
 			[390],
-			[108]
+			[108],
+			[273],
+			[438],
+			[212],
+			[365]
 		],
 		"hotel_single": [
 			[60],
@@ -130,13 +140,23 @@
 			["chair"],
 			["chair"],
 			["chair"],
+			["chair"],
+			["chair"],
+			["chair"],
+			["chair"],
+			["chair"],
+			["chair"],
 			["chair"]
 		],
 		"condo": [
 			["chair"],
 			["chair"],
 			["chair"],
-			["bench"]
+			["bench"],
+			["chair"],
+			["chair"],
+			["chair"],
+			["chair"]
 		],
 		"hotel_single": [
 			["chair"],
@@ -198,9 +218,19 @@
 			[1],
 			[1],
 			[1],
+			[1],
+			[1],
+			[1],
+			[1],
+			[-1],
+			[1],
 			[1]
 		],
 		"condo": [
+			[1],
+			[1],
+			[1],
+			[1],
 			[1],
 			[1],
 			[1],
@@ -318,16 +348,16 @@
 	},
 	"sleep": {"bed_minute": 1380, "wake_minute": 390, "offset_minutes": 45, "bed_lift_px": 58, "bed_side_px": 70},
 	"bed_anchors": {
-		"apartment": [92, 773, 307, 349, 83, 677],
-		"condo": [391, 79, 266, 363],
+		"apartment": [92, 773, 307, 349, 83, 677, 717, 133, 803, 549, 512, 407],
+		"condo": [391, 79, 266, 363, 142, 145, 359, 217],
 		"hotel_single": [55, 210, 128],
 		"hotel_double": [68, 195, 313],
 		"hotel_penthouse": [90, 550],
 		"penthouse_critic": [55, 690, 310]
 	},
 	"bed_facing": {
-		"apartment": [-1, 1, -1, -1, -1, 1],
-		"condo": [1, -1, -1, 1],
+		"apartment": [-1, 1, -1, -1, -1, 1, 1, -1, 1, 1, -1, -1],
+		"condo": [1, -1, -1, 1, -1, -1, 1, -1],
 		"hotel_single": [-1, -1, -1],
 		"hotel_double": [-1, -1, -1],
 		"hotel_penthouse": [-1, -1],
@@ -340,13 +370,23 @@
 			{"bed": 307, "bed_facing": -1, "couch": [87], "couch_facing": [1], "kitchen": 595, "shower": 861, "sink": 595},
 			{"bed": 349, "bed_facing": -1, "couch": [819], "couch_facing": [1], "kitchen": 614, "shower": 50, "sink": 614},
 			{"bed": 83, "bed_facing": -1, "couch": [499], "couch_facing": [1], "kitchen": 334, "shower": 850, "sink": 334},
-			{"bed": 677, "bed_facing": 1, "couch": [225], "couch_facing": [1], "kitchen": 491, "shower": 858, "sink": 491}
+			{"bed": 677, "bed_facing": 1, "couch": [225], "couch_facing": [1], "kitchen": 491, "shower": 858, "sink": 491},
+			{"bed": 717, "bed_facing": 1, "couch": [407], "couch_facing": [1], "kitchen": 170, "shower": 858, "sink": 137},
+			{"bed": 133, "bed_facing": -1, "couch": [768], "couch_facing": [1], "kitchen": 544, "shower": 260, "sink": 480},
+			{"bed": 803, "bed_facing": 1, "couch": [393], "couch_facing": [1], "kitchen": 142, "shower": 261, "sink": 105},
+			{"bed": 549, "bed_facing": 1, "couch": [345], "couch_facing": [-1], "kitchen": 727, "shower": 53, "sink": 680},
+			{"bed": 512, "bed_facing": -1, "couch": [693], "couch_facing": [1], "kitchen": 278, "shower": 50, "sink": 246},
+			{"bed": 407, "bed_facing": -1, "couch": [581], "couch_facing": [1], "kitchen": 176, "shower": 851, "sink": 132}
 		],
 		"condo": [
 			{"bed": 391, "bed_facing": 1, "couch": [134], "couch_facing": [1], "kitchen": 239, "shower": 42, "sink": 239},
 			{"bed": 79, "bed_facing": -1, "couch": [203], "couch_facing": [1], "kitchen": 324, "shower": 463, "sink": 324},
 			{"bed": 266, "bed_facing": -1, "couch": [390], "couch_facing": [1], "kitchen": 119, "shower": 41, "sink": 119},
-			{"bed": 363, "bed_facing": 1, "couch": [108], "couch_facing": [1], "kitchen": 214, "shower": 467, "sink": 214}
+			{"bed": 363, "bed_facing": 1, "couch": [108], "couch_facing": [1], "kitchen": 214, "shower": 467, "sink": 214},
+			{"bed": 142, "bed_facing": -1, "couch": [273], "couch_facing": [1], "kitchen": 397, "shower": 42, "sink": 359},
+			{"bed": 145, "bed_facing": -1, "couch": [438], "couch_facing": [1], "kitchen": 260, "shower": 42, "sink": 260},
+			{"bed": 359, "bed_facing": 1, "couch": [212], "couch_facing": [1], "kitchen": 54, "shower": 469, "sink": 54},
+			{"bed": 217, "bed_facing": -1, "couch": [365], "couch_facing": [1], "kitchen": 56, "shower": 469, "sink": 56}
 		],
 		"hotel_single": [
 			{"bed": 55, "bed_facing": -1, "couch": [60], "couch_facing": [1], "kitchen": -1, "shower": -1, "sink": -1},
@@ -391,7 +431,13 @@
 			"env_apartment_l2p1",
 			"env_apartment_l2p2",
 			"env_apartment_l3p1",
-			"env_apartment_l3p2"
+			"env_apartment_l3p2",
+			"env_apartment_l4p1",
+			"env_apartment_l4p2",
+			"env_apartment_l5p1",
+			"env_apartment_l5p2",
+			"env_apartment_l6p1",
+			"env_apartment_l6p2"
 		],
 		"snack_bar": [
 			"env_snackbar_l1p1",
@@ -477,7 +523,11 @@
 			"env_condo_l3p1",
 			"env_condo_l3p2",
 			"env_condo_l3p3",
-			"env_condo_l3p4"
+			"env_condo_l3p4",
+			"env_condo_l3p5",
+			"env_condo_l3p6",
+			"env_condo_l3p7",
+			"env_condo_l3p8"
 		],
 		"sky_garden": [
 			"env_skygarden_l5p1",
