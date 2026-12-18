@@ -83,10 +83,16 @@ func tvs(def_id: String, variant: int) -> Array:
 	return entry(def_id, variant).get("tv", [])
 
 
-## True when a variant has anything that animates in real time (steam, LED, neon, candles, TV), not just clocks and monitors.
+## Fish tank anchors (wave 5): Array of {x, y, w, h, c} (the baked water rect px, optional water colour "#rrggbb").
+## Bubbles and fish are drawn clipped inside this rect, so the glass frame stays baked.
+func tanks(def_id: String, variant: int) -> Array:
+	return entry(def_id, variant).get("tank", [])
+
+
+## True when a variant has anything that animates in real time (steam, LED, neon, candles, TV, tanks), not just clocks and monitors.
 func has_live(def_id: String, variant: int) -> bool:
 	return not (steams(def_id, variant).is_empty() and leds(def_id, variant).is_empty() and neons(def_id, variant).is_empty() \
-			and candles(def_id, variant).is_empty() and tvs(def_id, variant).is_empty())
+			and candles(def_id, variant).is_empty() and tvs(def_id, variant).is_empty() and tanks(def_id, variant).is_empty())
 
 
 ## Number of seats a variant's monitors refer to (highest seat index + 1).
@@ -143,6 +149,10 @@ func validate(def_id: String, variant: int, width_px: int) -> Array[String]:
 		if float(tv["w"]) <= 0 or float(tv["h"]) <= 0 or float(tv["x"]) < 0 or float(tv["y"]) < 0 \
 				or float(tv["x"]) + float(tv["w"]) > width_px or float(tv["y"]) + float(tv["h"]) > ROOM_H_PX:
 			errs.append("%s[%d] tv out of range" % [def_id, variant])
+	for tk: Dictionary in tanks(def_id, variant):
+		if float(tk["w"]) <= 0 or float(tk["h"]) <= 0 or float(tk["x"]) < 0 or float(tk["y"]) < 0 \
+				or float(tk["x"]) + float(tk["w"]) > width_px or float(tk["y"]) + float(tk["h"]) > ROOM_H_PX:
+			errs.append("%s[%d] tank out of range" % [def_id, variant])
 	return errs
 
 
@@ -273,3 +283,33 @@ static func tv_flicker(real_s: float, uid: int, index: int, rate: float) -> floa
 ## Colour band index 0..2 selector of a program at flicker step: bands drift one slot every `drift_seconds`.
 static func tv_band_shift(real_s: float, uid: int, drift_seconds: float) -> int:
 	return posmod(int(floor(real_s / maxf(0.5, drift_seconds))) + uid, 3)
+
+
+## Fish count 3..5 of tank `index` in room `uid` (deterministic).
+static func tank_fish_count(uid: int, index: int, min_fish: int = 3, max_fish: int = 5) -> int:
+	var lo: int = maxi(0, min_fish)
+	var hi: int = maxi(lo, max_fish)
+	var h: int = ((uid * 19349663) ^ (index * 83492791)) >> 4
+	return lo + posmod(h, hi - lo + 1)
+
+
+## Fish `k` of a tank: Vector3(x 0..1, y 0..1, facing -1 or 1) as fractions of the swimmable span (the caller keeps the fish
+## body inside the rect). Slow ping-pong along x at `speed_px` px/s over `span_px`, a gentle vertical bob around a per-fish
+## depth. Phase and depth are hashed from (uid, index, k), so every tank differs and a given time always gives the same pose.
+static func tank_fish(real_s: float, uid: int, index: int, k: int, span_px: float, speed_px: float) -> Vector3:
+	var h: int = ((uid * 73856093) ^ (index * 19349663) ^ (k * 83492791)) >> 3
+	var off: float = float(posmod(h, 1000)) / 1000.0
+	var depth: float = 0.2 + 0.6 * float(posmod(h >> 10, 1000)) / 1000.0
+	var spd: float = speed_px * (0.7 + 0.6 * float(posmod(h >> 20, 100)) / 100.0)
+	var ph: float = fposmod(real_s * spd / maxf(1.0, span_px) * 0.5 + off, 1.0) * 2.0
+	var x: float = ph if ph < 1.0 else 2.0 - ph
+	var y: float = clampf(depth + 0.06 * sin(real_s * 0.9 + float(k) * 1.7 + off * TAU), 0.0, 1.0)
+	return Vector3(x, y, 1.0 if ph < 1.0 else -1.0)
+
+
+## Bubble `k` of `count` in a tank: Vector2(x 0..1 across the rect, rise 0..1 from bottom to top), one rise per
+## `period` seconds, evenly spread in phase with a per-tank offset and a fixed x column per bubble (small sway added by the caller).
+static func tank_bubble(real_s: float, uid: int, index: int, k: int, count: int, period: float) -> Vector2:
+	var h: int = ((uid * 2654435) ^ (index * 40503) ^ (k * 9973)) >> 3
+	var ph: float = fposmod(real_s / maxf(0.5, period) + float(k) / float(maxi(1, count)) + float(posmod(uid * 3 + index, 10)) * 0.1, 1.0)
+	return Vector2(0.1 + 0.8 * float(posmod(h, 1000)) / 1000.0, ph)

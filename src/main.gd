@@ -191,7 +191,7 @@ func _ready() -> void:
 			_camera.set_zoom_index(1)
 			_camera.center_on(Vector2(lcx, 0.16 * TowerGrid.FLOOR_H))
 		print("[evidence] lobby run, %d lobby cells" % _count_structure("lobby"))
-	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-anim") and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices") and not args.has("--evidence-wave3") and not args.has("--evidence-shops") and not args.has("--evidence-details") and not args.has("--evidence-details-food") and not args.has("--evidence-tv") and not args.has("--evidence-food") and not args.has("--evidence-home") and not args.has("--evidence-sleep") and not args.has("--evidence-zones") and not args.has("--evidence-homes") and not args.has("--evidence-tanks"):
+	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-anim") and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices") and not args.has("--evidence-wave3") and not args.has("--evidence-shops") and not args.has("--evidence-details") and not args.has("--evidence-details-food") and not args.has("--evidence-tv") and not args.has("--evidence-food") and not args.has("--evidence-home") and not args.has("--evidence-sleep") and not args.has("--evidence-zones") and not args.has("--evidence-homes") and not args.has("--evidence-tanks") and not args.has("--evidence-tank"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_fast_forward_to_rush(_evidence_daynight_minute(args))
@@ -675,13 +675,15 @@ func _ready() -> void:
 		_camera.set_zoom_index(0)
 		_camera.center_on(Vector2(float((catalog.start_lobby_x + 24) * TowerGrid.CELL_W), -3.5 * TowerGrid.FLOOR_H))
 		print("[evidence] homes, %s, population %d" % [sim.clock.time_text(), sim.population()])
-	elif args.has("--evidence-tanks"):
+	elif args.has("--evidence-tanks") or args.has("--evidence-tank"):
 		# AR-027 tank and neon rooms: floor 1 aquarium office, 2 neon bistro, 3 neon snack bar, 4 tank apartment; `--evidence-daynight=HH:MM` sets the time (default 20:00).
+		# `--evidence-tank` (wave 5 detail check) also takes --evidence-zoom=N, --evidence-cx=N (cells from lobby start), --evidence-fl=N and --evidence-details-debug (anchor boxes).
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tanks_tower()
 		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 1200)
-		_camera.set_zoom_index(1)
-		_camera.center_on(Vector2(float((catalog.start_lobby_x + 22) * TowerGrid.CELL_W), -2.5 * TowerGrid.FLOOR_H))
+		_detail_layer.debug_boxes = args.has("--evidence-details-debug")
+		_camera.set_zoom_index(_evidence_arg_int(args, "--evidence-zoom=", 1))
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + _evidence_arg_int(args, "--evidence-cx=", 22)) * TowerGrid.CELL_W), -(float(_evidence_arg_int(args, "--evidence-fl=", 2)) + 0.5) * TowerGrid.FLOOR_H))
 		print("[evidence] tanks, %s" % sim.clock.time_text())
 	elif args.has("--evidence-sleep"):
 		# Night sleep (AR-023): apartments and hotel rooms at 02:00 (or the daynight minute), residents in bed with Zzz bubbles.
