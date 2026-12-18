@@ -2446,10 +2446,16 @@ func _staff_done(p: Person, failed: bool, t: float) -> void:
 		return
 	# phase 1 (to the room) or 2 (cleaning, aborted)
 	if failed or job_fs == null or (p.job_phase == 1 and job_fs.room != FacilityState.Room.DIRTY):
+		var aborted_in_room: bool = p.job_phase == 2  # standing in the room: at_floor/at_x are the room anchor
 		if job_fs != null:
 			job_fs.cleaner_uid = 0
 			if job_fs.room == FacilityState.Room.CLEANING:
 				job_fs.room = FacilityState.Room.DIRTY
+		if aborted_in_room:
+			# People audit fix 1: walk home from the room instead of teleporting (teleport only when no route).
+			p.job = 0
+			_staff_go_home(p, t)
+			return
 		_staff_teleport_home(p)
 		return
 	var pl: TowerModel.Placement = _live.get(p.job, null) as TowerModel.Placement

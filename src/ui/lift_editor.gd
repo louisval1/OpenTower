@@ -6,8 +6,10 @@ extends PanelContainer
 
 ## Fraction of car capacity assumed filled in the FL3 design aid (spec default; never used by the sim).
 const FILL: float = 0.7
-const MSG_OK := Color("#E9E1D3")
-const MSG_BAD := Color("#D9534F")
+## Message colours on the charcoal window (4.5:1 or better); the glyph prefix means colour is never the only cue.
+const MSG_OK := ThemeTokens.TEXT_ON_CHARCOAL
+const MSG_BAD := Color("#F5A29D")
+const TOUCH_MIN := 48.0
 
 var _model: TowerModel
 var _sim: Simulation
@@ -116,7 +118,7 @@ func set_target_px(px: float) -> void:
 
 
 func _apply_touch() -> void:
-	var h := _touch_h if _touch else 0.0
+	var h := maxf(_touch_h if _touch else 0.0, TOUCH_MIN)  # 48 px floor on every input, touch or not
 	var ctrls: Array = [_cars, _depart, _close]
 	ctrls.append_array(_stop_boxes.values())
 	ctrls.append_array(_mode_menus.values())
@@ -170,6 +172,7 @@ func _rebuild() -> void:
 		var cb := CheckBox.new()
 		cb.text = EndgameUi.stop_label(f, _model.garden_base_at(f) != null, _is_transit_stop(f))
 		cb.disabled = f == lo or f == hi  # end stops are always served
+		cb.custom_minimum_size.y = maxf(_touch_h if _touch else 0.0, TOUCH_MIN)
 		cb.toggled.connect(_on_stop_toggled)
 		_stops_grid.add_child(cb)
 		_stop_boxes[f] = cb
@@ -301,7 +304,8 @@ func _screen_g() -> float:
 
 func _say(r: TowerModel.Result, ok_text: String = "") -> void:
 	_message.add_theme_color_override("font_color", MSG_OK if r == TowerModel.Result.OK else MSG_BAD)
-	_message.text = ok_text if r == TowerModel.Result.OK else tr(TowerModel.result_text(r))
+	_message.text = (HudFormat.JEWEL_OK + " " + ok_text if ok_text != "" else "") if r == TowerModel.Result.OK \
+			else (HudFormat.JEWEL_NO + " " + tr(TowerModel.result_text(r)))
 
 
 func _on_cars(value: float) -> void:

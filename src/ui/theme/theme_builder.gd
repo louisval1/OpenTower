@@ -31,6 +31,8 @@ const TEXT_DISABLED := Color("#8A879A")
 
 const VARIATION_PRIMARY := &"MenuPrimaryButton"
 const VARIATION_DANGER := &"MenuDangerButton"
+## Neutral charcoal secondary (main menu Quit): glyph and label carry the meaning, not a saturated fill.
+const VARIATION_SECONDARY := &"MenuSecondaryButton"
 const VARIATION_CARD := &"CardPanel"
 const VARIATION_TITLE := &"TitleLabel"
 const VARIATION_INK := &"InkLabel"
@@ -42,6 +44,11 @@ const HUD_WINDOW := &"HudWindow"
 const HUD_PAPER := &"HudPaper"
 const HUD_PLATE := &"HudPlate"
 const HUD_TOAST := &"HudToast"
+## Alert toast (events, power cut): heavier red keyline and bold sans text, plus a triangle glyph in the text.
+const HUD_TOAST_ALERT := &"HudToastAlert"
+const HUD_ALERT_LABEL := &"HudAlertLabel"
+## Dark red for text on cream: 4.5:1 or better on CREAM (ALERT_RED itself is about 3.4:1).
+const ALERT_TEXT := Color("#9E2F2B")
 const HUD_STRIP := &"HudStrip"
 const HUD_BADGE := &"HudBadge"
 const HUD_BUTTON := &"HudButton"
@@ -128,7 +135,9 @@ static func build() -> Theme:
 	t.default_font_size = 16
 	_button(t, &"Button", SLATE, SLATE_HI, Color("#3E4563"), Color("#7C86A8"), TEXT)
 	t.set_type_variation(VARIATION_PRIMARY, &"Button")
-	_button(t, VARIATION_PRIMARY, GOLD, GOLD_HI, GOLD_DEEP, Color("#FBE3A0"), INK)
+	_button(t, VARIATION_PRIMARY, BRASS, BRASS_HI, GOLD_DEEP, Color("#FBE3A0"), INK)
+	t.set_type_variation(VARIATION_SECONDARY, &"Button")
+	_button(t, VARIATION_SECONDARY, CHARCOAL, CHARCOAL_HI, CHARCOAL_LO, BRASS, TEXT)
 	t.set_type_variation(VARIATION_DANGER, &"Button")
 	_button(t, VARIATION_DANGER, MAROON, MAROON_HI, Color("#5E3139"), Color("#B07C85"), TEXT)
 
@@ -197,6 +206,7 @@ static func build_hud() -> Theme:
 	_panel_variation(t, HUD_PAPER, _hud_box(CREAM, CREAM_LINE, 10, 1, 14, 10, 0))
 	_panel_variation(t, HUD_PLATE, _hud_box(CHARCOAL_LO, BRASS_LO, 8, 2, 12, 2, 0))
 	_panel_variation(t, HUD_TOAST, _hud_box(CREAM, BRASS, 12, 3, 14, 10, 8))
+	_panel_variation(t, HUD_TOAST_ALERT, _hud_box(CREAM, ThemeTokens.ALERT_RED, 12, 5, 14, 10, 8))
 	_panel_variation(t, HUD_STRIP, _hud_box(CREAM, CREAM_LINE, 6, 1, 10, 3, 0))
 	_panel_variation(t, HUD_BADGE, _hud_box(BRASS, BRASS_HI, 14, 2, 12, 3, 0))
 
@@ -239,6 +249,10 @@ static func build_hud() -> Theme:
 	t.set_font(&"font", HUD_PAPER_HEAD, display_font(700))
 	t.set_font_size(&"font_size", HUD_PAPER_HEAD, 22)
 	t.set_color(&"font_color", HUD_PAPER_HEAD, INK)
+	t.set_type_variation(HUD_ALERT_LABEL, &"Label")
+	t.set_font(&"font", HUD_ALERT_LABEL, ui_font())
+	t.set_font_size(&"font_size", HUD_ALERT_LABEL, 18)
+	t.set_color(&"font_color", HUD_ALERT_LABEL, ALERT_TEXT)
 	t.set_type_variation(HUD_PANEL_TITLE, &"Label")
 	t.set_font(&"font", HUD_PANEL_TITLE, display_font(700))
 	t.set_font_size(&"font_size", HUD_PANEL_TITLE, 22)
