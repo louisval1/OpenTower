@@ -122,6 +122,8 @@ var _pest_lost: int = 0  ## Lost nights on infested rooms not yet taken by the p
 var _power_out: bool = false
 var _esc_saved_climb: float = 1.0
 var _closed_set: Dictionary = {}  ## floors closed now (timed closures plus active events); rebuilt every minute
+var inspect_cfg: InspectInfo  ## inspect_names.json; loaded on first use, tests may replace it.
+var complaint_cfg: Complaints  ## complaints.json; loaded on first use, tests may replace it.
 var _persons: Dictionary = {}  ## uid -> Person (insertion order = ascending uid)
 const VIEW_SPAN_UNKNOWN := Vector2i(-(1 << 30), 1 << 30)
 var _moving: Dictionary = {}  ## uid -> Vector2i(min floor, max floor) of the trip, for people with a trip (view index)
@@ -435,6 +437,83 @@ func person(uid: int) -> Person:
 ## Per-placement state (tenancy, grade, counters) or null.
 func facility_state(placement_uid: int) -> FacilityState:
 	return _states.get(placement_uid, null) as FacilityState
+
+
+## Complaint kinds (strongest first) for a content-type facility graded AMBER or RED; [] for anything
+## else (GREEN, GREY, other types, unknown uid). Reads state only.
+func complaints_for(uid: int) -> Array[String]:
+	var out: Array[String] = []
+	var fs: FacilityState = facility_state(uid)
+	var pl: TowerModel.Placement = _live.get(uid, null) as TowerModel.Placement
+	if fs == null or pl == null or not prestige.content_types.has(pl.def_id):
+		return out
+	if fs.grade != FacilityState.Grade.AMBER and fs.grade != FacilityState.Grade.RED:
+		return out
+	if complaint_cfg == null:
+		complaint_cfg = Complaints.load_default()
+	refresh_reachability()
+	var fsim: FacilitySim = _fsim(pl.def_id)
+	return complaint_cfg.kinds_for(fs, fs.reachable, fsim.is_snack_bar(), fsim.is_visit_facility(),
+			fsim.is_hotel(), fsim.has_tenants(), config)
+
+
+## Everything the inspect panel shows about one placement (see InspectInfo.build); {} for an unknown uid.
+## Pure read: consumes no RNG and changes no state beyond the lazy config/reachability caches.
+func inspect_info(uid: int) -> Dictionary:
+	var pl: TowerModel.Placement = _live.get(uid, null) as TowerModel.Placement
+	if pl == null:
+		pl = model.placement(uid)
+	if pl == null:
+		return {}
+	if inspect_cfg == null:
+		inspect_cfg = InspectInfo.load_default()
+	if complaint_cfg == null:
+		complaint_cfg = Complaints.load_default()
+	var fs: FacilityState = facility_state(uid)
+	var def: FacilityDef = model.catalog.get_def(pl.def_id)
+	var fsim: FacilitySim = _fsim(pl.def_id)
+	return inspect_cfg.build(uid, pl.def_id, def.name if def != null else pl.def_id, fsim, fs,
+			complaints_for(uid), complaint_cfg, config, _now, present_count(uid))
+
+
+## Unhappy content facilities grouped by complaint kind, biggest first. Each row: kind, headline,
+## what_they_want, severity, count, uids (sorted), floors (sorted distinct), red_count,
+## impact (= severity * 10 + red_count * 2 + count). Sorted by impact descending, then kind.
+func content_complaints() -> Array[Dictionary]:
+	if complaint_cfg == null:
+		complaint_cfg = Complaints.load_default()
+	var groups: Dictionary = {}
+	for uid: int in _sorted_keys(_states):
+		var kinds: Array[String] = complaints_for(uid)
+		if kinds.is_empty():
+			continue
+		var fs: FacilityState = _states[uid] as FacilityState
+		var pl: TowerModel.Placement = _live[uid] as TowerModel.Placement
+		for kind: String in kinds:
+			if not groups.has(kind):
+				groups[kind] = {"uids": [] as Array[int], "floors": [] as Array[int], "red": 0}
+			var g: Dictionary = groups[kind] as Dictionary
+			(g["uids"] as Array[int]).append(uid)
+			if not (g["floors"] as Array[int]).has(pl.cell.y):
+				(g["floors"] as Array[int]).append(pl.cell.y)
+			if fs.grade == FacilityState.Grade.RED:
+				g["red"] = int(g["red"]) + 1
+	var rows: Array[Dictionary] = []
+	for kind: String in groups:
+		var g2: Dictionary = groups[kind] as Dictionary
+		var uids: Array[int] = g2["uids"] as Array[int]
+		var floors: Array[int] = g2["floors"] as Array[int]
+		floors.sort()
+		var sev: int = complaint_cfg.severity(kind)
+		rows.append({"kind": kind, "headline": complaint_cfg.headline(kind),
+				"what_they_want": complaint_cfg.want(kind), "severity": sev, "count": uids.size(),
+				"uids": uids, "floors": floors, "red_count": int(g2["red"]),
+				"impact": sev * 10 + int(g2["red"]) * 2 + uids.size()})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["impact"]) != int(b["impact"]):
+			return int(a["impact"]) > int(b["impact"])
+		return String(a["kind"]) < String(b["kind"]))
+	return rows
 
 
 ## People inside a placement this game minute: at home there with no trip active (workers at their
@@ -761,6 +840,7 @@ func _run_tenancy(day: int) -> void:
 
 func _move_in(pl: TowerModel.Placement, fs: FacilityState, fsim: FacilitySim) -> void:
 	fs.occupied = true
+	fs.tenant_since_day = _now / config.minutes_per_day
 	fs.move_in_minute = -1
 	fs.vacancy = FacilityState.Vacancy.NONE
 	if fsim.sale_price > 0 and not fs.sold:
@@ -831,6 +911,7 @@ func _vacate(fs: FacilityState, day: int, placement_uid: int = -1) -> void:
 		_remove_person(uid)
 	fs.tenants.clear()
 	fs.occupied = false
+	fs.tenant_since_day = -1
 	fs.vacancy = FacilityState.Vacancy.RELET_WAIT
 	fs.relet_day = day + relet_delay_days(placement_uid)
 	fs.red_streak = 0
@@ -1658,6 +1739,9 @@ func _state_for(pl: TowerModel.Placement) -> FacilityState:
 		fs = FacilityState.new()
 		fs.uid = pl.uid
 		fs.def_id = pl.def_id
+		var fsim: FacilitySim = _fsim(pl.def_id)
+		if not fsim.has_tenants() and not fsim.is_hotel():
+			fs.tenant_since_day = _now / config.minutes_per_day  # no tenancy: "open since" the first day it has state
 		_states[pl.uid] = fs
 		_state_keys_dirty = true
 	return fs
@@ -2274,6 +2358,7 @@ func _run_bookings(day: int) -> void:
 
 func _spawn_guests(pl: TowerModel.Placement, fs: FacilityState, fsim: FacilitySim, day: int) -> void:
 	var mpd: int = config.minutes_per_day
+	fs.tenant_since_day = day
 	for i: int in range(fsim.occupants):
 		var p := Person.new()
 		p.uid = _next_person_uid
