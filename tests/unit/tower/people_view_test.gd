@@ -162,8 +162,16 @@ func test_role_sheet_paths_and_files_exist() -> void:
 	assert_str(PeopleView.sheet_path_for_index(24)).ends_with("char_staff_cleaner1_sheet_96x128.png")
 	assert_str(PeopleView.sheet_path_for_index(27)).ends_with("char_staff_guard2_sheet_96x128.png")
 	assert_str(PeopleView.sheet_path_for_index(28)).ends_with("char_guest_luggage1_sheet_96x128.png")
-	for i in range(PeopleView.ROLE_SHEET_FIRST, PeopleView.ROLE_SHEET_TOTAL):
+	for i in range(PeopleView.ROLE_SHEET_FIRST, PeopleView.CLERK_SHEET_FIRST):
 		assert_bool(ResourceLoader.exists(PeopleView.sheet_path_for_index(i))).is_true()
+
+
+func test_clerk_sheets_are_anim_only_and_files_exist() -> void:
+	# Clerk sheets (40..42) ship only the anim sheet; no base sheet exists for them.
+	for i in range(PeopleView.CLERK_SHEET_FIRST, PeopleView.ROLE_SHEET_TOTAL):
+		var anim := PeopleView.anim_path_for(PeopleView.sheet_path_for_index(i))
+		assert_str(anim).contains("char_staff_clerk")
+		assert_bool(ResourceLoader.exists(anim)).is_true()
 
 
 func test_group_order_far_lane_first_then_sheet_grouped() -> void:
@@ -223,7 +231,7 @@ func test_visitor_sheet_index_in_visitor_pool_and_deterministic() -> void:
 func test_visitor_sheet_paths_and_files_exist() -> void:
 	assert_str(PeopleView.sheet_path_for_index(30)).ends_with("char_visitor01_sheet_96x128.png")
 	assert_str(PeopleView.sheet_path_for_index(39)).ends_with("char_visitor10_sheet_96x128.png")
-	for i in range(PeopleView.VISITOR_SHEET_FIRST, PeopleView.ROLE_SHEET_TOTAL):
+	for i in range(PeopleView.VISITOR_SHEET_FIRST, PeopleView.CLERK_SHEET_FIRST):
 		assert_bool(ResourceLoader.exists(PeopleView.sheet_path_for_index(i))).is_true()
 
 
