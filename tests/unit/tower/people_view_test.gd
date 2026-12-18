@@ -264,6 +264,36 @@ func test_anim_path_for_inserts_anim() -> void:
 	assert_str(PeopleView.anim_path_for("res://a/char_body1_cw1_sheet_96x128.png")).is_equal("res://a/char_body1_cw1_anim_sheet_96x128.png")
 
 
+func test_deskback_path_for_inserts_deskback() -> void:
+	assert_str(PeopleView.deskback_path_for("res://a/char_body1_cw1_sheet_96x128.png")).is_equal("res://a/char_body1_cw1_deskback_sheet_96x128.png")
+
+
+func test_deskback_cell_in_range_deterministic_mostly_typing() -> void:
+	var thinking := 0
+	var total := 0
+	for uid in range(1, 41):
+		for step in 100:
+			var m := float(step) * 0.4 * float(PeopleView.DESKBACK_INTERVAL_FLIPS) + 0.1
+			var c := PeopleView.deskback_cell(uid, m)
+			assert_int(c).is_between(0, 3)
+			assert_int(c).is_equal(PeopleView.deskback_cell(uid, m))
+			total += 1
+			if c >= 2:
+				thinking += 1
+	var frac := float(thinking) / float(total)
+	assert_float(frac).is_between(0.15, 0.35)
+
+
+func test_deskback_cell_alternates_frames_with_anim_flip() -> void:
+	var m := 0.1
+	assert_int(PeopleView.deskback_cell(7, m) & 1).is_equal(PeopleView.anim_flip(m, 7))
+	assert_int(PeopleView.deskback_cell(7, m + 0.4) & 1).is_equal(PeopleView.anim_flip(m + 0.4, 7))
+
+
+func test_deskback_lift_is_38() -> void:
+	assert_float(PeopleView.DESKBACK_LIFT_PX).is_equal(38.0)
+
+
 func test_cull_rect_keeps_off_lot_street_approach_x() -> void:
 	# Camera showing the left lot edge plus the street approach strip: x = -street_approach_cells must stay inside the rect.
 	var cw := float(TowerGrid.CELL_W)
