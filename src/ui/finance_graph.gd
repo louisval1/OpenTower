@@ -4,8 +4,8 @@ extends Control
 ## below zero (also told apart by sign and position against the zero line), value labels on
 ## the left axis, "Q#" labels below. The open quarter is an outlined bar.
 
-const POS := Color("#2F4A7A")  ## jewel navy; sign and position carry the meaning too
-const NEG := Color("#B8620E")
+const POS := ThemeTokens.JEWEL_NAVY  ## jewel navy; sign and position carry the meaning too
+const NEG := ThemeTokens.GRAPH_NEG
 const INK := ThemeTokens.INK  ## dark ink: the graph sits on the cream report paper
 const GRID := Color(0.18, 0.16, 0.14, 0.18)
 const LEFT := 56.0

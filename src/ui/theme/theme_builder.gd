@@ -319,12 +319,7 @@ static func _apply_button(t: Theme, type: StringName, boxes: Dictionary, text: C
 	t.set_stylebox(&"pressed", type, boxes["pressed"])
 	t.set_stylebox(&"hover_pressed", type, boxes["pressed"])
 	t.set_stylebox(&"disabled", type, boxes["disabled"])
-	var foc := StyleBoxFlat.new()
-	foc.draw_center = false
-	foc.border_color = Color("#FFF1B8")
-	foc.set_border_width_all(2)
-	foc.set_corner_radius_all(9)
-	t.set_stylebox(&"focus", type, foc)
+	t.set_stylebox(&"focus", type, FocusRing.new())
 	var pressed_text: Color = INK if type != HUD_TAB and type != HUD_CARD else TEXT
 	if type == &"Button" or type == HUD_BUTTON or type == HUD_GOLD_BUTTON:
 		pressed_text = INK

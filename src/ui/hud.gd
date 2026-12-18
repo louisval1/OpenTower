@@ -1534,6 +1534,8 @@ func _build_toast() -> void:
 	var dismiss := Button.new()
 	dismiss.theme_type_variation = ThemeBuilder.HUD_GOLD_BUTTON
 	dismiss.text = tr("Dismiss")
+	dismiss.custom_minimum_size.y = LayoutMetrics.TOUCH_TARGET_PX
+	dismiss.focus_mode = Control.FOCUS_ALL
 	dismiss.pressed.connect(_dismiss_toast)
 	col.add_child(dismiss)
 	_toast_stack.add_child(_toast)
@@ -2367,6 +2369,8 @@ func _build_finance_ui() -> void:
 	_fin_prev = Button.new()
 	_fin_prev.theme_type_variation = ThemeBuilder.HUD_BUTTON
 	_fin_prev.text = "<"
+	_fin_prev.custom_minimum_size = Vector2(LayoutMetrics.TOUCH_TARGET_PX, LayoutMetrics.TOUCH_TARGET_PX)
+	_fin_prev.focus_mode = Control.FOCUS_ALL
 	_fin_prev.tooltip_text = tr("Earlier quarter")
 	_fin_prev.pressed.connect(_fin_step.bind(-1))
 	nav.add_child(_fin_prev)
@@ -2378,6 +2382,8 @@ func _build_finance_ui() -> void:
 	_fin_next = Button.new()
 	_fin_next.theme_type_variation = ThemeBuilder.HUD_BUTTON
 	_fin_next.text = ">"
+	_fin_next.custom_minimum_size = Vector2(LayoutMetrics.TOUCH_TARGET_PX, LayoutMetrics.TOUCH_TARGET_PX)
+	_fin_next.focus_mode = Control.FOCUS_ALL
 	_fin_next.tooltip_text = tr("Later quarter")
 	_fin_next.pressed.connect(_fin_step.bind(1))
 	nav.add_child(_fin_next)

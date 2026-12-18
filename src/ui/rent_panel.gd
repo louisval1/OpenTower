@@ -28,7 +28,7 @@ func _init() -> void:
 		var b := Button.new()
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_ALL
-		b.custom_minimum_size = Vector2(88.0, 48.0)  # >= 48 px touch target
+		b.custom_minimum_size = Vector2(88.0, LayoutMetrics.TOUCH_TARGET_PX)  # >= 48 px touch target
 		b.pressed.connect(_on_level_pressed.bind(level))
 		row.add_child(b)
 		_buttons[level] = b
