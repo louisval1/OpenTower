@@ -72,8 +72,8 @@ const COST_SHORT := Color("#D9534F")
 const COST_SHORT_ON_DARK := Color("#FF8C86")
 const SELECT := Color("#F2B33D")
 ## Gap between the three top bar zones and inside a zone (design/ui/topbar-buildbar-redesign.md 2.2).
-const TOP_ZONE_GAP := 16
-const TOP_INNER_GAP := 8
+const TOP_ZONE_GAP := 10
+const TOP_INNER_GAP := 6
 const ICON_DIR := "res://assets/ui/icons/"
 const GLOSSY_ICON_DIR := "res://assets/sprites/glossy/ui/"
 ## Facility id -> Glossy build-button name (ui_btn_build_<name>_<state>_64.png). Ids not listed
@@ -705,8 +705,8 @@ func _build_top_bar() -> void:
 	_tier_label = Label.new()
 	_funds_label.clip_text = false  # funds are never truncated; the plate grows instead
 	_funds_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
-	_funds_plate = _stat_plate("Funds", _funds_label, 128.0)
-	_pop_plate = _stat_plate("Population", _pop_label, 84.0)
+	_funds_plate = _stat_plate("Funds", _funds_label, 112.0)
+	_pop_plate = _stat_plate("Population", _pop_label, 72.0)
 	_make_inspectable(_funds_plate, &"funds")
 	_make_inspectable(_pop_plate, &"population")
 	_zone_right.add_child(_funds_plate)
@@ -793,7 +793,7 @@ func _stat_plate(caption: String, value: Label, min_w: float) -> Control:
 	plate.custom_minimum_size = Vector2(min_w, LayoutMetrics.TOP_CONTROL_H)
 	plate.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 8)
+	line.add_theme_constant_override("separation", 6)
 	plate.add_child(line)
 	var cap := Label.new()
 	cap.text = tr(caption).to_upper()
@@ -1912,8 +1912,12 @@ func _set_top_squeeze(level: int) -> void:
 	if pop_cap != null:
 		pop_cap.visible = not (level >= 4 or _compact)
 	if _pop_plate != null:
-		_pop_plate.custom_minimum_size.x = 60.0 if (level >= 4 or _compact) else 84.0
+		_pop_plate.custom_minimum_size.x = 60.0 if (level >= 4 or _compact) else 72.0
 	if not _compact:
+		# Step 4 also drops the Funds caption (value alone, as on the phone bar): it frees ~60 px so the
+		# report buttons keep their words ("Tower", "Finance") at 1280 wide instead of falling to "T"/"F".
+		if _funds_plate != null:
+			(_funds_plate.get_meta("caption") as Control).visible = level < 4
 		_tighten_speed_buttons(level >= 5)
 		if _brand != null:
 			_brand.visible = not _brand_squeezed and not (_touch and _is_portrait())
