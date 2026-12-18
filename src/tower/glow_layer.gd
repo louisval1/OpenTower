@@ -237,6 +237,8 @@ func _residents_asleep(p: TowerModel.Placement, t: float) -> int:
 	if not _residents.is_valid() or not GlowModel.follows_residents(p.def_id):
 		return -1
 	var uids: PackedInt32Array = _residents.call(p) as PackedInt32Array
+	if uids.is_empty() and GlowModel.legacy_when_empty(p.def_id):
+		return -1
 	var asleep := PeopleView.all_asleep_time(uids, t, 1440.0, PeopleView.sleep_setting(_variants, "bed_minute", PeopleView.SLEEP_BED_MIN),
 			PeopleView.sleep_setting(_variants, "wake_minute", PeopleView.SLEEP_WAKE_MIN), PeopleView.sleep_setting(_variants, "offset_minutes", PeopleView.SLEEP_OFFSET_MIN))
 	return 1 if asleep else 0

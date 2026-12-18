@@ -278,6 +278,7 @@ func _finish_summary(summary: Dictionary, s: BalanceSession, strategy: BalanceSt
 	summary["express_top"] = s.express_top
 	summary["sky_note"] = s.sky_note
 	summary["landmark"] = s.landmark_state()
+	summary["events"] = s.event_counts.duplicate()
 	summary["missing_build_ids"] = s.missing_ids
 	var unmet: Array[String] = []
 	for r: Dictionary in (s.sim.tier_progress()["rows"] as Array):

@@ -32,6 +32,11 @@ var express_top: int = -1  ## Top floor of the express lift column, -1 = none.
 var sky_note: String = ""  ## Why a sky/express step the sim refused (first occurrence), "" when none.
 var missing_ids: Dictionary = {}  ## build ids named by a tier row but absent from the catalog.
 
+var event_counts: Dictionary = {"ev_started": 0, "ev_fire": 0, "ev_scare": 0, "ev_power_cut": 0, "ev_pests": 0,
+		"ev_critic": 0, "ev_ended": 0, "ev_lost": 0, "ev_destroyed": 0}  ## Cumulative, filled by the event signals (read only).
+const _EVENT_COLUMN: Dictionary = {"fire": "ev_fire", "security_scare": "ev_scare", "power_cut": "ev_power_cut",
+		"pests": "ev_pests", "critic": "ev_critic"}
+
 var _pending: Array[Dictionary] = []  ## {def_id, floor, uid} rebuild queue from the last settlement
 var _last_peak: Dictionary = {}  ## floor -> max sampled wait (s) of yesterday's peak windows
 var _day_peak: Dictionary = {}
@@ -52,6 +57,8 @@ static func create(p_seed: int, p_cfg: Dictionary) -> BalanceSession:
 	var scfg: SimConfig = SimConfig.load_from_file(str(d["simulation"]))
 	scfg.rng_seed = p_seed
 	s.sim = Simulation.new(s.model, scfg, PrestigeConfig.load_from_file(str(d["prestige"])))
+	s.sim.events.event_started.connect(s._on_event_started)
+	s.sim.events.event_ended.connect(s._on_event_ended)
 	return s
 
 
@@ -897,6 +904,7 @@ func sample_quarter(quarter: int, ledger: Ledger) -> Dictionary:
 	r["landmark_achieved"] = lm["landmark_achieved"]
 	r["sky_lobby_count"] = lm["sky_lobby_count"]
 	r["garden_ok"] = lm["garden_ok"]
+	r.merge(event_counts)
 	rebuilds_q = 0
 	idle_rich_q = 0
 	actions_q = 0
@@ -998,6 +1006,20 @@ func _gate_wait_s(h: Dictionary) -> float:
 		return -1.0
 	var row: PrestigeConfig.Row = sim.prestige.row_for(int(h.get("target_tier", 0)))
 	return row.wait if row != null and row.wait >= 0.0 else -1.0
+
+
+func _on_event_started(rec: EventRecord) -> void:
+	event_counts["ev_started"] = int(event_counts["ev_started"]) + 1
+	var col: String = str(_EVENT_COLUMN.get(rec.type, ""))
+	if col != "":
+		event_counts[col] = int(event_counts[col]) + 1
+
+
+func _on_event_ended(rec: EventRecord) -> void:
+	event_counts["ev_ended"] = int(event_counts["ev_ended"]) + 1
+	if rec.outcome == EventRecord.LOST:
+		event_counts["ev_lost"] = int(event_counts["ev_lost"]) + 1
+	event_counts["ev_destroyed"] = int(event_counts["ev_destroyed"]) + rec.destroyed
 
 
 ## Ids the rebuild rule may touch (set by the runner from the strategy).

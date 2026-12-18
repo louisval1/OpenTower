@@ -39,6 +39,8 @@ const ROLE_SHEET_TOTAL := ROLE_SHEET_STAFF_END + VISITOR_SHEET_COUNT  ## all she
 const CELL_SIZE := Vector2(96.0, 128.0)
 const FEET_Y := 124.0  ## baseline inside a cell; the sheet's 112 px figure equals TowerGrid.PERSON_H at scale 1
 const OVERLAY_SIZE := Vector2(64.0, 48.0)
+const OVERLAY_MIN_SCREEN_PX := 56.0  ## stress overlay is enlarged at low zoom to at least this many screen px wide
+const OVERLAY_MAX_SCALE := 2.5
 const OVERLAY_GAP := 8.0  ## px between the head top and the overlay (AR-006)
 const F_STAND := 0
 const F_SIT := 1
@@ -1339,6 +1341,8 @@ func _draw() -> void:
 				continue
 			var trv := _rows[ro] * float(TowerGrid.CELL_W) + _rows[ro + 1] * float(TowerGrid.FLOOR_H)
 			cell = anim_cell(int(_rows[ro + 4]) as Person.State, act, trv, clock_min, int(_rows[ro + 5]), _lane_of[i] >= lc)
+		if _stand[i] == 2 and cell >= 0:  # strolling between stand spots: walk cycle
+			cell = A_WALK_FIRST + anim_walk_frame(_seat_x[i] * float(TowerGrid.CELL_W), int(_rows[ro + 5]))
 		_cell_of[i] = cell
 		_sheet_of[i] = sidx + (ANIM_KEY_OFFSET if cell >= 0 else 0)
 	_ease_rows(n)
@@ -1383,7 +1387,8 @@ func _draw() -> void:
 			continue
 		var travel := foot.x + _rows[o + 1] * float(TowerGrid.FLOOR_H)
 		var level := stress_level(tint)
-		var frame := cell if cell >= 0 else frame_index(int(_rows[o + 4]) as Person.State, level, travel, seated)
+		var fstate := Person.State.WALKING if _stand[_order[k]] == 2 else int(_rows[o + 4]) as Person.State
+		var frame := cell if cell >= 0 else frame_index(fstate, level, travel, seated)
 		var flip := bool(_facing_left.get(uid, false))
 		if _seat_left[_order[k]] >= 0:
 			flip = _seat_left[_order[k]] == 1  # seated: face the chair's direction, not the last walk direction
@@ -1489,6 +1494,12 @@ func _draw_zzz(at: Vector2) -> void:
 		draw_string(font, pos, "Z", HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0.25, 0.32, 0.6, sin(PI * p)))
 
 
+## Seat lift (px) a figure is drawn with: the chair's lift only while seated; a figure still easing toward its chair
+## walks on the floor (B4: it was drawn lifted, so it looked seated in mid-air between chairs). Pure.
+static func eased_seat_lift(lift: float, easing: bool) -> float:
+	return 0.0 if easing else lift
+
+
 ## Ease pass (People audit fix 1): a USING person's drawn x is the seat anchor or home-life spot, which can be far from
 ## the sim x the trip ends at. Instead of popping there (and back at departure) the drawn x travels at EASE_SPEED_MULT
 ## times walk speed, in the walk pose, toward `_seat_x`. State lives in `_ease_px` only while a figure is displaced from
@@ -1530,6 +1541,7 @@ func _ease_rows(n: int) -> void:
 			continue
 		_seat_x[i] = cur / float(TowerGrid.CELL_W)
 		_seat_left[i] = -1  # face the direction of motion
+		_seat_lift[i] = eased_seat_lift(_seat_lift[i], easing)  # walking: feet on the floor, not hips on the chair height
 		_lane_of[i] = int(_rows[ro + 2]) % lc  # a walker's lane, not the seated layer
 		var sidx := _index_for_uid(uid)
 		if stress_level(int(_rows[ro + 3]) as StressModel.Tint) < 3 and _anim_sheet(sidx) != null:
@@ -1593,6 +1605,13 @@ func _assign_seats(n: int) -> void:
 			continue
 		var pl := _seat_placement(ro)
 		if pl == null:
+			var spl := _stand_placement(ro)
+			if spl != null:  # chairless room (clinic, security, plant, recycling, cinema lobby): stand and stroll between spots
+				var rvs := sim.model.variants
+				var splan := RoomVariants.stand_plan(int(_rows[ro + 5]), sim.clock.time_minutes(), rvs.stand_spots(spl.def_id, spl.variant), rvs.stand_segment_min, rvs.stand_travel_frac)
+				_seat_x[i] = float(spl.cell.x) + float(splan["x"]) / float(TowerGrid.CELL_W)
+				_stand[i] = 2 if bool(splan["moving"]) else 1
+				_seat_left[i] = 1 if bool(splan["faces_left"]) else 0
 			continue
 		var anchors := sim.model.variants.seat_anchors(pl.def_id, pl.variant)
 		var plan := RoomVariants.seat_plan(int(_seat_rank.get(int(_rows[ro + 5]), 0)), pl.uid, pl.cell.x, pl.width, anchors)
@@ -1739,6 +1758,16 @@ static func browse_plan(rank: int, origin_cell_x: int, width_cells: int, spots: 
 	return {"x": x, "faces_left": x > float(origin_cell_x) + float(width_cells) * 0.5}
 
 
+## Placement of a USING row in a chairless room variant that lists stand spots, or null. Presentation only.
+func _stand_placement(ro: int) -> TowerModel.Placement:
+	if int(_rows[ro + 4]) != Person.State.USING or sim.model == null:
+		return null
+	var pl := sim.model.placement_at(Vector2i(floori(_rows[ro]), roundi(_rows[ro + 1])))
+	if pl == null or sim.model.variants.stand_spots(pl.def_id, pl.variant).is_empty():
+		return null
+	return pl
+
+
 ## The anchored placement a row is seated in, or null (not USING, no room, or room without chair anchors).
 func _seat_placement(ro: int) -> TowerModel.Placement:
 	if int(_rows[ro + 4]) != Person.State.USING or sim.model == null:
@@ -1778,6 +1807,14 @@ func _screen_scale() -> float:
 
 ## True when a person is drawn under DOT_MAX_PX tall on screen (zoom is the screen px per world px)
 ## AND the crowd is big (visible_count > DOT_CROWD_MIN). Small crowds keep real sprites at any zoom.
+## Stress overlay size multiplier: 1 at zoom 1 and above, growing as 1/zoom (capped) so the cue stays at least about
+## OVERLAY_MIN_SCREEN_PX wide on screen at the 0.5 tablet zoom (People audit fix 7).
+static func overlay_scale(zoom: float) -> float:
+	if zoom <= 0.0:
+		return OVERLAY_MAX_SCALE
+	return clampf(OVERLAY_MIN_SCREEN_PX / (OVERLAY_SIZE.x * zoom), 1.0, OVERLAY_MAX_SCALE)
+
+
 static func use_dots(zoom: float, visible_count: int) -> bool:
 	return float(TowerGrid.PERSON_H) * zoom < DOT_MAX_PX and visible_count > DOT_CROWD_MIN
 
@@ -1811,11 +1848,12 @@ static func group_order(lanes: PackedInt32Array, sheets: PackedInt32Array, n: in
 
 ## Overlay above the head; its lowest ink sits OVERLAY_GAP px over the head top (transparent art padding is skipped).
 func _draw_overlay(foot: Vector2, head_top: int, level: int) -> void:
+	var osc := overlay_scale(_screen_scale())
 	var ov := _overlay(level)
 	if ov == null:
 		return
-	var top := foot.y - FEET_Y + float(head_top) - OVERLAY_GAP - OVERLAY_SIZE.y + float(_overlay_padding(level, ov))
-	draw_texture_rect(ov, Rect2(foot.x - OVERLAY_SIZE.x * 0.5, top, OVERLAY_SIZE.x, OVERLAY_SIZE.y), false)
+	var top := foot.y - FEET_Y + float(head_top) - OVERLAY_GAP - OVERLAY_SIZE.y * osc + float(_overlay_padding(level, ov)) * osc
+	draw_texture_rect(ov, Rect2(foot.x - OVERLAY_SIZE.x * 0.5 * osc, top, OVERLAY_SIZE.x * osc, OVERLAY_SIZE.y * osc), false)
 
 
 func _overlay_padding(level: int, ov: Texture2D) -> int:

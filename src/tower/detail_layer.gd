@@ -31,6 +31,7 @@ var _camera: CameraRig
 var _time_source: Callable  ## Callable() -> float game minutes
 var _real_source: Callable  ## Callable() -> float real seconds
 var _darkness: Callable  ## Callable() -> float 0..1 night darkness (invalid = always day, neon never lit)
+var _residents: Callable  ## optional Callable(placement) -> PackedInt32Array resident/guest uids (TV standby follows their sleep)
 var _present: Callable  ## Callable(placement) -> int people present in the room
 var _entries: Array[Dictionary] = []  ## per-room cache (placement, rect, lists, cost, parsed colours), rebuilt on model change
 var _st: Dictionary = {}  ## parsed style constants (colours, periods), rebuilt with the entries
@@ -49,7 +50,9 @@ var debug_boxes: bool = false  ## --evidence-details-debug: outline every anchor
 ## `real_source` optional: Callable() -> real seconds (default engine ticks), injected for determinism.
 ## `darkness` optional: Callable() -> night darkness 0..1 (the DayNight sample), gates the neon signs.
 func setup(model: TowerModel, details: RoomDetails, camera: CameraRig, time_source: Callable,
-		present: Callable, real_source: Callable = Callable(), darkness: Callable = Callable()) -> void:
+		present: Callable, real_source: Callable = Callable(), darkness: Callable = Callable(),
+		residents: Callable = Callable()) -> void:
+	_residents = residents
 	_model = model
 	_details = details
 	_camera = camera
@@ -385,12 +388,21 @@ func _draw_candles(p: TowerModel.Placement, origin: Vector2, list: Array, real_s
 			draw_rect(Rect2(c - Vector2(4, 8), Vector2(8, 12)), Color.ORANGE, false, 1.0)
 
 
+## TV standby test: true when every resident/guest of the room is inside the PeopleView sleep window (same helper as the
+## room lights). Without any resident (evidence towers) it falls back to the placement uid's own window.
+static func tv_residents_asleep(uids: PackedInt32Array, placement_uid: int, t: float, bed: float, wake: float, offset: float) -> bool:
+	if uids.is_empty():
+		return PeopleView.is_asleep_time(placement_uid, t, 1440.0, bed, wake, offset)
+	return PeopleView.all_asleep_time(uids, t, 1440.0, bed, wake, offset)
+
+
 ## Living-room TVs (wave 4). On: flickering light content (news, show or film bands, a new programme every few seconds)
 ## and, after dusk, a soft tinted wash around the set. Standby (nobody home, asleep, or off hours): dark glass and a red dot.
 ## Returns true when any TV is on (the layer then redraws at LIVE_HZ for the flicker).
 func _draw_tvs(p: TowerModel.Placement, origin: Vector2, list: Array, t: float, real_s: float, dark: float) -> bool:
 	var present: int = int(_present.call(p)) if _present.is_valid() else 0
-	var asleep: bool = PeopleView.is_asleep_time(p.uid, t, 1440.0, _st["sleep_bed"], _st["sleep_wake"], _st["sleep_offset"])
+	var asleep: bool = tv_residents_asleep(_residents.call(p) as PackedInt32Array if _residents.is_valid() else PackedInt32Array(),
+			p.uid, t, _st["sleep_bed"], _st["sleep_wake"], _st["sleep_offset"])
 	var state: int = RoomDetails.tv_state(p.uid, t, present, asleep, _st["tv_evening"], _st["tv_morning_start"],
 			_st["tv_morning_end"], _st["tv_share"])
 	var any_on: bool = false

@@ -82,3 +82,5 @@ Status stays readable without colour: glow never carries state (art bible: icons
 - Retained screenshots in `production/qa/evidence/` for: dawn (06:30), day (12:00), golden (17:45), dusk (19:15), night (00:00), pre-dawn (05:00) with a mixed tower (office, apartments, snack bar, lobby, stairs).
 - Contrast check: structure at night must keep text-free props readable; wall luminance after tint at least 35% of day luminance.
 - A frame-time capture on the web export at night with 60 rooms visible, compared with day: the delta must be under 0.5 ms on the reference browser.
+
+**Hotel lights follow guests (PR after #188).** Hotel rooms use `sleep_from_residents` with `Simulation.guests_of`: main lights go off exactly when the room's guests are drawn asleep; an empty room falls back to the hash bedtime (`legacy_when_empty`). Suites (hotel_double, hotel_penthouse) use a fixed `#FFE6B8` tint; window glow must read as interior lamp light, never as sunset (art director ruling; masks to be corrected by AR-028).
