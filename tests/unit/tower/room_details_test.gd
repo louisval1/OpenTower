@@ -93,3 +93,43 @@ func test_seat_occupancy_counts() -> void:
 	for s in 5:
 		assert_bool(RoomDetails.seat_occupied(4, s, 5, 0)).is_false()
 		assert_bool(RoomDetails.seat_occupied(4, s, 5, 5)).is_true()
+
+
+func test_steam_wisp_alpha_and_rise_bounded() -> void:
+	for k in 3:
+		for i in 20:
+			var w: Vector3 = RoomDetails.steam_wisp(float(i) * 0.37, 5, 0, k, 3, 3.0, 22.0)
+			assert_float(w.y).is_between(0.0, 22.0)
+			assert_float(w.z).is_between(0.0, 0.56)
+
+
+func test_led_blinks_and_is_deterministic() -> void:
+	var on := 0
+	for i in 400:
+		var t: float = float(i) * 0.05
+		assert_bool(RoomDetails.led_on(t, 3, 0, 1.5)).is_equal(RoomDetails.led_on(t, 3, 0, 1.5))
+		if RoomDetails.led_on(t, 3, 0, 1.5):
+			on += 1
+	assert_int(on).is_between(100, 300)
+
+
+func test_neon_dark_only_and_flickers_at_night() -> void:
+	assert_float(RoomDetails.neon_level(10.0, 4, 0, 0.1, 0.35, 3.0, 0.75)).is_equal(0.0)
+	var lows := 0
+	for i in 600:
+		var lv: float = RoomDetails.neon_level(float(i) * 0.25, 4, 0, 0.9, 0.35, 3.0, 0.75)
+		assert_bool(lv == 1.0 or lv == 0.25).is_true()
+		if lv < 1.0:
+			lows += 1
+	assert_int(lows).is_greater(0)
+	assert_int(lows).is_less(300)
+
+
+func test_wave2_anchors_valid_and_live_flags() -> void:
+	var rd := RoomDetails.load_file()
+	assert_bool(rd.has_live("snack_bar", 0)).is_true()
+	assert_bool(rd.has_live("snack_bar", 2)).is_false()
+	var neon := RoomDetails.from_dict({"boutique": [{"neon": [{"x": 10, "y": 10, "w": 60, "h": 20, "text": "OPEN"}]}]})
+	assert_bool(neon.has_live("boutique", 0)).is_true()
+	assert_array(neon.validate("boutique", 0, 400)).is_empty()
+	assert_array(rd.validate("snack_bar", 0, 800)).is_empty()

@@ -137,7 +137,10 @@ func _ready() -> void:
 	_hud.undo_pressed.connect(_controller.undo)
 	_controller.handle_limit_provider = _hud.right_dock_left_edge
 	_hud.pointer_over_ui_changed.connect(_controller.set_pointer_over_ui)
-	_controller.status_changed.connect(_hud.set_status)
+	_controller.status_changed.connect(_on_controller_status)
+	_hud.inspect_card_closed.connect(func() -> void:
+		if _controller.tool == BuildController.Tool.INSPECT:
+			_controller.handle_escape())  # X on the pop-up clears the selection like Esc
 	_wire_touch_ui()
 	_controller.tool_changed.connect(_hud.set_active)
 	_controller.selection_changed.connect(_on_selection_changed)
@@ -188,7 +191,7 @@ func _ready() -> void:
 			_camera.set_zoom_index(1)
 			_camera.center_on(Vector2(lcx, 0.16 * TowerGrid.FLOOR_H))
 		print("[evidence] lobby run, %d lobby cells" % _count_structure("lobby"))
-	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-anim") and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices") and not args.has("--evidence-wave3") and not args.has("--evidence-details") and not args.has("--evidence-food") and not args.has("--evidence-home"):
+	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-anim") and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices") and not args.has("--evidence-wave3") and not args.has("--evidence-details") and not args.has("--evidence-details-food") and not args.has("--evidence-food") and not args.has("--evidence-home") and not args.has("--evidence-sleep") and not args.has("--evidence-zones"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_fast_forward_to_rush(_evidence_daynight_minute(args))
@@ -507,6 +510,16 @@ func _ready() -> void:
 		_camera.set_zoom_index(2)
 		_camera.center_on(Vector2(float((catalog.start_lobby_x + 9) * TowerGrid.CELL_W), -2.5 * TowerGrid.FLOOR_H))
 		print("[evidence] details, %s, population %d" % [sim.clock.time_text(), sim.population()])
+	elif args.has("--evidence-details-food"):
+		# Wave 2 details (steam, LEDs, neon, clocks) on the food tower; `--evidence-food-right` frames the bistros;
+		# time from --evidence-daynight=HH:MM (default 12:30); zoom 2 (1.0x).
+		_camera.edge_scroll_enabled = false
+		_build_evidence_food_tower()
+		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 750)
+		_detail_layer.debug_boxes = args.has("--evidence-details-debug")
+		_camera.set_zoom_index(2)
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + _evidence_arg_int(args, "--evidence-cx=", 30)) * TowerGrid.CELL_W), -(float(_evidence_arg_int(args, "--evidence-fl=", 3)) + 0.5) * TowerGrid.FLOOR_H))
+		print("[evidence] details-food, %s" % sim.clock.time_text())
 	elif args.has("--evidence-food"):
 		# Food rooms: 4 floors of 3 snack bars + 2 bistros + offices, stairs at the left end, run at lunch (`--evidence-food-right` frames the bistros).
 		_camera.edge_scroll_enabled = false
@@ -523,6 +536,22 @@ func _ready() -> void:
 		_camera.set_zoom_index(1)
 		_camera.center_on(Vector2(float((catalog.start_lobby_x + 20) * TowerGrid.CELL_W), -2.5 * TowerGrid.FLOOR_H))
 		print("[evidence] home, %s, population %d" % [sim.clock.time_text(), sim.population()])
+	elif args.has("--evidence-sleep"):
+		# Night sleep (AR-023): apartments and hotel rooms at 02:00 (or the daynight minute), residents in bed with Zzz bubbles.
+		_camera.edge_scroll_enabled = false
+		_build_evidence_home_tower(["apartment", "hotel_single", "hotel_double", "hotel_single", "hotel_double"])
+		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 120)
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + 20) * TowerGrid.CELL_W), -2.5 * TowerGrid.FLOOR_H))
+		print("[evidence] sleep, %s, population %d" % [sim.clock.time_text(), sim.population()])
+	elif args.has("--evidence-zones"):
+		# Home zones (AR-024): residents at 07:00 run the wake chain at the kitchen, shower, sink and couch spots.
+		_camera.edge_scroll_enabled = false
+		_build_evidence_home_tower()
+		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 420)
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + 20) * TowerGrid.CELL_W), -2.5 * TowerGrid.FLOOR_H))
+		print("[evidence] zones, %s, population %d" % [sim.clock.time_text(), sim.population()])
 	elif args.has("--evidence-skygarden"):
 		# Two Sky Gardens (landmark, floor 50+) on a bare floor-50 slab.
 		_camera.edge_scroll_enabled = false
@@ -847,9 +876,10 @@ func _setup_details() -> void:
 	_detail_layer.setup(model, RoomDetails.load_file(), _camera, func() -> float: return sim.clock.time_minutes(),
 			func(p: TowerModel.Placement) -> int:
 				# Evidence only: --evidence-details fills every seat (population is 0 in the capture tower).
-				return 99 if OS.get_cmdline_user_args().has("--evidence-details") else sim.present_count(p.uid),
+				return 99 if OS.get_cmdline_user_args().has("--evidence-details") or OS.get_cmdline_user_args().has("--evidence-details-food") else sim.present_count(p.uid),
 			# Evidence only: screen content follows game minutes so a 10:10 and a 14:40 capture differ.
-			(func() -> float: return sim.clock.time_minutes() * 1.7) if OS.get_cmdline_user_args().has("--evidence-details") else Callable())
+			(func() -> float: return sim.clock.time_minutes() * 1.7) if OS.get_cmdline_user_args().has("--evidence-details") or OS.get_cmdline_user_args().has("--evidence-details-food") else Callable(),
+			(func() -> float: return _day_night.sample(sim.clock.time_minutes()).darkness) if _day_night != null else Callable())
 
 
 ## Live occupancy for the glow gate: Vector2i(people inside now, 1 if leased). People come from the sim's
@@ -1227,7 +1257,7 @@ func _build_evidence_food_tower() -> void:
 
 
 ## Home-life evidence tower (tier 3 forced): floors 1-4 of apartments with a condo at the end, stairs at the left.
-func _build_evidence_home_tower() -> void:
+func _build_evidence_home_tower(plan: Array[String] = ["apartment", "apartment", "condo", "condo"]) -> void:
 	sim.tier_state.current = 3
 	model.tier = 3
 	var saved_funds := model.funds
@@ -1240,7 +1270,6 @@ func _build_evidence_home_tower() -> void:
 		model.place_many("floor", cells)
 	for f in range(0, 4):
 		model.place("stairs", Vector2i(x_lo + (0 if f % 2 == 0 else 6), f))
-	var plan: Array[String] = ["apartment", "apartment", "condo", "condo"]
 	for f in range(1, 5):
 		var x := x_lo + 12
 		for id in plan:
@@ -1337,14 +1366,17 @@ func _worst_facility() -> TowerModel.Placement:
 	return worst
 
 
-## Shows the facility inspector line after the controller's own status text (which it emits
-## right after selection_changed and would otherwise overwrite it). Deselect keeps the status.
+## Inspect tool: a selected facility opens the top-right pop-up card (Hud.show_inspect_card); deselecting
+## (empty cell, Esc, another tool) closes it.
 func _on_selection_changed(p: TowerModel.Placement) -> void:
-	if p == null:
+	_hud.show_inspect_card(p)
+
+
+## Controller status text goes to the footer, except the per-facility line the pop-up card replaces.
+func _on_controller_status(text: String) -> void:
+	if _controller.tool == BuildController.Tool.INSPECT and _hud.is_inspect_card_open():
 		return
-	var text := _hud.facility_text(p)
-	if text != "":
-		_hud.set_status.call_deferred(text)
+	_hud.set_status(text)
 
 
 func _frame_start() -> void:
