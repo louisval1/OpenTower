@@ -168,3 +168,61 @@ func test_unseated_users_stand_instead_of_sitting() -> void:
 	assert_int(PeopleView.frame_index(Person.State.USING, 3, 0.0, false)).is_equal(PeopleView.F_STAND_SLUMP)
 	for act in [PeopleView.ACT_WORK, PeopleView.ACT_EAT, PeopleView.ACT_REST, PeopleView.ACT_UNKNOWN]:
 		assert_int(PeopleView.anim_cell(Person.State.USING, act, 0.0, 0.0, 3, false)).is_between(PeopleView.A_IDLE_FIRST, PeopleView.A_IDLE_FIRST + 1)
+
+
+## AR-022 wave 2 --------------------------------------------------------------
+
+func _wave2_kinds(uid_count: int, household: bool, has_home2: bool, anchors: PackedFloat32Array = PackedFloat32Array()) -> Dictionary:
+	var frames := {}  ## HomeAct-derived home2 frame -> true
+	for uid in range(1, uid_count + 1):
+		for i in 1500:
+			var p := PeopleView.home_pose(uid, float(i) * 0.5, ORIGIN, WIDTH, true, true, PeopleView.HOME_WALK_PX_PER_MIN,
+					anchors, PackedInt32Array(), household, has_home2)
+			if p["cell_kind"] == PeopleView.HomeKind.HOME2_SHEET:
+				frames[p["frame"]] = true
+	return frames
+
+
+func test_all_wave2_activities_appear_in_a_household_room() -> void:
+	var frames := _wave2_kinds(6, true, true)
+	for act in range(PeopleView.HomeAct.COOK, PeopleView.HomeAct.LAPTOP + 1):
+		assert_bool(frames.has((act - PeopleView.HomeAct.COOK) * PeopleView.HOME2_CELL_STEP) or frames.has((act - PeopleView.HomeAct.COOK) * PeopleView.HOME2_CELL_STEP + 1)).is_true()
+	for f in frames:
+		assert_int(f).is_between(0, 19)
+
+
+func test_hotel_rooms_get_only_the_open_wave2_activities() -> void:
+	var allowed := {}
+	for act in [PeopleView.HomeAct.PHONE, PeopleView.HomeAct.TV, PeopleView.HomeAct.YOGA, PeopleView.HomeAct.WINDOW_GAZE, PeopleView.HomeAct.LAPTOP]:
+		allowed[(act - PeopleView.HomeAct.COOK) * 2] = true
+		allowed[(act - PeopleView.HomeAct.COOK) * 2 + 1] = true
+	var frames := _wave2_kinds(6, false, true)
+	assert_int(frames.size()).is_greater(0)
+	for f in frames:
+		assert_bool(allowed.has(f)).is_true()
+
+
+func test_household_room_ids() -> void:
+	assert_bool(PeopleView.is_household_room("apartment")).is_true()
+	assert_bool(PeopleView.is_household_room("condo")).is_true()
+	assert_bool(PeopleView.is_household_room("hotel_single")).is_false()
+
+
+func test_missing_home2_sheet_falls_back_to_wave1() -> void:
+	assert_int(_wave2_kinds(6, true, false).size()).is_equal(0)
+	for uid in range(1, 5):
+		for k in 300:
+			var act := PeopleView.home_effective_act(uid, k, SIT_ANCHORS, true, false)
+			assert_bool(act < PeopleView.HomeAct.COOK).is_true()
+
+
+func test_tv_and_laptop_never_over_a_seat_anchor() -> void:
+	var checked := 0
+	for uid in range(1, 12):
+		for i in 3000:
+			var p := PeopleView.home_pose(uid, float(i) * 0.37, ORIGIN, WIDTH, true, true, PeopleView.HOME_WALK_PX_PER_MIN, SIT_ANCHORS, SIT_FACINGS, true, true)
+			if p["cell_kind"] == PeopleView.HomeKind.HOME2_SHEET and p["frame"] / 2 in [3, 9]:
+				checked += 1
+				for a in SIT_ANCHORS:
+					assert_float(absf(float(p["x"]) - (ORIGIN + a))).is_greater_equal(PeopleView.HOME_SEAT_CLEAR_PX - 0.01)
+	assert_int(checked).is_greater(0)
