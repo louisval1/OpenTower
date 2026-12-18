@@ -102,6 +102,23 @@
 			[1]
 		]
 	},
+	"sleep": {"bed_minute": 1380, "wake_minute": 390, "offset_minutes": 45, "bed_lift_px": 22, "bed_side_px": 70},
+	"bed_anchors": {
+		"apartment": [100, 800, -1, -1, -1, -1],
+		"condo": [-1, -1, -1, -1],
+		"hotel_single": [55, 210, 128],
+		"hotel_double": [68, 195, 313],
+		"hotel_penthouse": [90, 550],
+		"penthouse_critic": [55, 690, 310]
+	},
+	"bed_facing": {
+		"apartment": [-1, 1, -1, -1, -1, -1],
+		"condo": [-1, -1, -1, -1],
+		"hotel_single": [-1, -1, -1],
+		"hotel_double": [-1, -1, -1],
+		"hotel_penthouse": [-1, -1],
+		"penthouse_critic": [-1, 1, -1]
+	},
 	"variants": {
 		"office": [
 			"env_office_l1p1",

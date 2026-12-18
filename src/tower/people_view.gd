@@ -94,6 +94,20 @@ const HOME_SEAT_CLEAR_PX := 48.0  ## self-seated activities (TV, laptop) keep th
 const HOME_RESIDENTIAL: PackedStringArray = ["apartment", "condo", "hotel_single", "hotel_double", "hotel_penthouse", "penthouse_critic"]
 enum HomeAct { REST_SIT, IDLE, TEA, READ, SWEEP, WATER_PLANTS, STRETCH, WANDER,
 		COOK, DISHES, PHONE, TV, YOGA, LAUNDRY, DUSTING, WINDOW_GAZE, GUITAR, LAPTOP }
+## Night sleep (AR-023): inside a per-resident window (room_variants.json "sleep") residents of a variant with a floor bed lie
+## on it (optional 2-cell sheet, head left), others stand idle; both are pure functions of (uid, game minutes).
+const SLEEP_SUFFIX := "_sleep_sheet_160x64.png"
+const SLEEP_CELL := Vector2(160.0, 64.0)
+const SLEEP_KEY_OFFSET := ROLE_SHEET_TOTAL * 5  ## draw-group key offset of sleepers (not a texture key)
+const SLEEP_BED_MIN := 1380.0  ## defaults, overridden by room_variants.json "sleep": 23:00
+const SLEEP_WAKE_MIN := 390.0  ## 06:30
+const SLEEP_OFFSET_MIN := 45.0  ## per-resident +-offset of bed and wake time
+const SLEEP_LIFT_PX := 22.0  ## mattress top above the floor
+const SLEEP_SIDE_PX := 70.0  ## no sleep sheet: the standing figure waits this far beside the bed
+const SLEEP_BREATH_MSEC := 1500  ## cell 0/1 alternate this often (real time)
+const ZZZ_CYCLE_MSEC := 2000
+const ZZZ_REDRAW_MSEC := 66  ## sleepers on screen: redraw about 15 times a second for the Zzz and breathing
+enum SleepMode { AWAKE, IN_BED, STANDING }  ## STANDING: night but the variant has no floor bed (no lying, no bubble)
 enum HomeKind { OLD_SHEET, ANIM_SHEET, HOME_SHEET, HOME2_SHEET }  ## which sheet `frame` indexes
 const HOME_CELL_TEA := 0
 const HOME_CELL_READ := 2
@@ -142,6 +156,12 @@ var _deskback_sheets: Dictionary = {}  ## sheet index -> desk-back Texture2D (or
 var _home_sheets: Dictionary = {}  ## sheet index -> home Texture2D (or null when absent)
 var _home2_sheets: Dictionary = {}  ## sheet index -> home2 Texture2D (or null when absent)
 var _home_out := PackedFloat64Array()  ## scratch for home_life
+var _sleep_out := PackedFloat64Array()  ## scratch for sleep_life
+var _sleep_sheets: Dictionary = {}  ## sheet index -> sleep Texture2D (or null when absent)
+var _zzz_pts := PackedVector2Array()  ## third pass: Zzz bubble anchor (above the head) per sleeper
+var _zzz_box: StyleBoxFlat  ## the bubble body (built once)
+var _zzz_tail := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])  ## reused tail triangle
+var _sleepers_drawn: bool = false  ## the last draw had sleepers: keep redrawing for breathing and the Zzz
 var _cell_of := PackedInt32Array()  ## scratch: anim cell per row, -1 = old sheet
 var _rows := PackedFloat32Array()  ## reused row buffer for Simulation.people_view_rows
 var _sheets: Dictionary = {}  ## sheet index -> Texture2D (or null when missing)
@@ -198,6 +218,8 @@ func _process(_delta: float) -> void:
 		_last_t = t
 		_redraw_pending = true
 	if _redraw_pending and redraw_due(Time.get_ticks_msec(), _last_redraw_msec, MIN_REDRAW_MSEC):
+		queue_redraw()
+	elif _sleepers_drawn and redraw_due(Time.get_ticks_msec(), _last_redraw_msec, ZZZ_REDRAW_MSEC):
 		queue_redraw()
 
 
@@ -535,6 +557,50 @@ static func home_life(uid: int, game_minutes: float, origin_px: float, width_px:
 			out[2] = A_IDLE_FIRST + flip
 
 
+## Bed time (minute of day) of a uid: `bed` plus a deterministic offset in +-`offset`.
+static func sleep_bed_minute(uid: int, bed: float = SLEEP_BED_MIN, offset: float = SLEEP_OFFSET_MIN) -> float:
+	return bed + (_home_hf(uid, -2, 21) * 2.0 - 1.0) * offset
+
+
+## Wake time (minute of day) of a uid: `wake` plus a deterministic offset in +-`offset`.
+static func sleep_wake_minute(uid: int, wake: float = SLEEP_WAKE_MIN, offset: float = SLEEP_OFFSET_MIN) -> float:
+	return wake + (_home_hf(uid, -2, 22) * 2.0 - 1.0) * offset
+
+
+## True when a uid is inside its night window at `game_minutes` (absolute clock, `minutes_per_day` long days).
+## The window runs from the bed time past midnight to the wake time (both stay inside one day's range).
+static func is_asleep_time(uid: int, game_minutes: float, minutes_per_day: float, bed: float = SLEEP_BED_MIN,
+		wake: float = SLEEP_WAKE_MIN, offset: float = SLEEP_OFFSET_MIN) -> bool:
+	var m := fposmod(game_minutes, minutes_per_day)
+	return m >= sleep_bed_minute(uid, bed, offset) or m < sleep_wake_minute(uid, wake, offset)
+
+
+## Night pose of a home resident. Writes `out` (resized to 2): [x px, flip (1 = head on the right)] and returns the SleepMode.
+## `bed_x` is the bed centre in px from the room's left edge (< 0 = no floor bed). Allocation-free.
+static func sleep_life(uid: int, game_minutes: float, minutes_per_day: float, origin_px: float, width_px: float,
+		bed_x: float, head_dir: int, out: PackedFloat64Array, bed: float = SLEEP_BED_MIN, wake: float = SLEEP_WAKE_MIN,
+		offset: float = SLEEP_OFFSET_MIN) -> int:
+	out.resize(2)
+	if not is_asleep_time(uid, game_minutes, minutes_per_day, bed, wake, offset):
+		return SleepMode.AWAKE
+	out[1] = 1.0 if head_dir > 0 else 0.0
+	if bed_x < 0.0:
+		out[0] = origin_px + width_px * 0.5
+		return SleepMode.STANDING
+	out[0] = origin_px + bed_x
+	return SleepMode.IN_BED
+
+
+## Sleep sheet path for an old sheet path (`..._sheet_96x128.png` -> `..._sleep_sheet_160x64.png`).
+static func sleep_path_for(path: String) -> String:
+	return path.replace("_sheet_96x128.png", SLEEP_SUFFIX)
+
+
+## Breathing cell (0 or 1) of a sleeper at real time `msec`, staggered by uid.
+static func sleep_cell(msec: int, uid: int) -> int:
+	return (msec / SLEEP_BREATH_MSEC + absi(uid)) & 1
+
+
 ## Dictionary form of home_life: {x, cell_kind (HomeKind), frame, flip (bool)}. Convenient for tests; _draw uses home_life.
 static func home_pose(uid: int, game_minutes: float, origin_px: float, width_px: float, residential: bool,
 		has_home_sheet: bool = true, walk_px_per_min: float = HOME_WALK_PX_PER_MIN,
@@ -633,6 +699,13 @@ func _home2_sheet(index: int) -> Texture2D:
 	return _home2_sheets[index] as Texture2D
 
 
+func _sleep_sheet(index: int) -> Texture2D:
+	if not _sleep_sheets.has(index):
+		var path := sleep_path_for(sheet_path_for_index(index))
+		_sleep_sheets[index] = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	return _sleep_sheets[index] as Texture2D
+
+
 func _home_sheet(index: int) -> Texture2D:
 	if not _home_sheets.has(index):
 		var path := home_path_for(sheet_path_for_index(index))
@@ -675,6 +748,7 @@ func _draw() -> void:
 	var n := sim.people_view_rows(cells, _rows)
 	_pend_foot.clear()
 	_pend_info.clear()
+	_zzz_pts.clear()
 	# Order rows far lane first (nearer lanes overlap them), and within a lane group by sheet so same-texture
 	# sprites are drawn consecutively and the canvas batches them. Sheet order inside one lane is only visible
 	# where two figures of the same lane overlap; that order was arbitrary (sim dictionary order) before.
@@ -710,6 +784,14 @@ func _draw() -> void:
 				var huid := int(_rows[ro + 5])
 				var hsheet := _home_sheet(sidx)
 				var h2sheet := _home2_sheet(sidx)
+				var smode := _night_pose(hp, huid, clock_min, sidx)
+				if smode != SleepMode.AWAKE:
+					_seat_x[i] = float(_sleep_out[0]) / float(TowerGrid.CELL_W)
+					_seat_left[i] = int(_sleep_out[1])
+					_lane_of[i] = lc
+					_cell_of[i] = smode
+					_sheet_of[i] = sidx + SLEEP_KEY_OFFSET
+					continue
 				home_life(huid, clock_min, float(hp.cell.x * TowerGrid.CELL_W), float(hp.width * TowerGrid.CELL_W), true,
 						hsheet != null, _home_out, sim.config.walk_speed * float(TowerGrid.CELL_W),
 						sim.model.variants.seat_anchors(hp.def_id, hp.variant), sim.model.variants.seat_facings(hp.def_id, hp.variant),
@@ -725,9 +807,10 @@ func _draw() -> void:
 			cell = anim_cell(int(_rows[ro + 4]) as Person.State, act, trv, clock_min, int(_rows[ro + 5]), _lane_of[i] >= lc)
 		_cell_of[i] = cell
 		_sheet_of[i] = sidx + (ANIM_KEY_OFFSET if cell >= 0 else 0)
-	group_order(_lane_of, _sheet_of, n, lc + 1, ROLE_SHEET_TOTAL * 5, _order, _lane_start)
+	group_order(_lane_of, _sheet_of, n, lc + 1, ROLE_SHEET_TOTAL * 6, _order, _lane_start)
 	var dots := use_dots(_screen_scale(), n)
 	_draw_calls = 0
+	_sleepers_drawn = false
 	for k in n:
 		var o := _order[k] * Simulation.VIEW_ROW_STRIDE
 		var seated := _lane_of[_order[k]] >= lc
@@ -751,6 +834,9 @@ func _draw() -> void:
 			continue
 		var cell := _cell_of[_order[k]]
 		var key := _sheet_of[_order[k]]
+		if key >= SLEEP_KEY_OFFSET:
+			_draw_sleeper(key - SLEEP_KEY_OFFSET, cell, foot, uid, _seat_left[_order[k]], li)
+			continue
 		var home2 := key >= HOME2_KEY_OFFSET
 		var home := not home2 and key >= HOME_KEY_OFFSET
 		var deskback := not home and not home2 and key >= DESKBACK_KEY_OFFSET
@@ -776,6 +862,76 @@ func _draw() -> void:
 	# Second pass: every stress overlay after all sprites, so a nearer figure never hides another's overlay.
 	for j in _pend_foot.size():
 		_draw_overlay(_pend_foot[j], _pend_info[j * 2], _pend_info[j * 2 + 1])
+	# Third pass: Zzz bubbles over everything.
+	for j in _zzz_pts.size():
+		_draw_zzz(_zzz_pts[j])
+
+
+## Night pose of the home resident of placement `hp`: fills `_sleep_out` ([x px, flip]) and returns the SleepMode.
+## Without a sleep sheet a bed sleeper stands beside the bed instead (flip then means nothing). Presentation only.
+func _night_pose(hp: TowerModel.Placement, uid: int, clock_min: float, sidx: int) -> int:
+	var rv: RoomVariants = sim.model.variants
+	var bed_x := rv.bed_anchor(hp.def_id, hp.variant)
+	var head := rv.bed_head_dir(hp.def_id, hp.variant)
+	var origin := float(hp.cell.x * TowerGrid.CELL_W)
+	var width := float(hp.width * TowerGrid.CELL_W)
+	var mode := sleep_life(uid, clock_min, float(sim.config.minutes_per_day), origin, width, bed_x, head, _sleep_out,
+			rv.sleep_value("bed_minute", SLEEP_BED_MIN), rv.sleep_value("wake_minute", SLEEP_WAKE_MIN),
+			rv.sleep_value("offset_minutes", SLEEP_OFFSET_MIN))
+	if mode == SleepMode.IN_BED and _sleep_sheet(sidx) == null:
+		_sleep_out[0] = clampf(_sleep_out[0] - float(head) * rv.sleep_value("bed_side_px", SLEEP_SIDE_PX), origin + 24.0, origin + width - 24.0)
+		_sleep_out[1] = 0.0
+	return mode
+
+
+## Draws one sleeper at `foot` (the bed centre / standing spot). `mode` is the SleepMode: IN_BED shows the lying sheet
+## (or the standing idle cell beside the bed when the sheet is missing) plus the Zzz bubble; STANDING is a plain idle.
+func _draw_sleeper(sidx: int, mode: int, foot: Vector2, uid: int, head_right: int, lane: int) -> void:
+	var lying := _sleep_sheet(sidx) if mode == SleepMode.IN_BED else null
+	if lying != null:
+		var lift := sim.model.variants.sleep_value("bed_lift_px", SLEEP_LIFT_PX)
+		var shade := 1.0 - 0.06 * float(lane)
+		var src := Rect2(SLEEP_CELL.x * float(sleep_cell(Time.get_ticks_msec(), uid)), 0.0, SLEEP_CELL.x, SLEEP_CELL.y)
+		var dst := Rect2(foot.x + SLEEP_CELL.x * 0.5, foot.y - lift - SLEEP_CELL.y, -SLEEP_CELL.x, SLEEP_CELL.y) if head_right == 1 \
+				else Rect2(foot.x - SLEEP_CELL.x * 0.5, foot.y - lift - SLEEP_CELL.y, SLEEP_CELL.x, SLEEP_CELL.y)
+		draw_texture_rect_region(lying, dst, src, Color(shade, shade, shade))
+		_draw_calls += 1
+		_zzz_pts.append(Vector2(foot.x + (SLEEP_CELL.x * 0.3 if head_right == 1 else -SLEEP_CELL.x * 0.3), foot.y - lift - SLEEP_CELL.y - 6.0))
+	else:
+		var tex := _anim_sheet(sidx)
+		if tex == null:
+			_draw_figure(foot, tint_color(StressModel.Tint.CALM), lane)
+		else:
+			_draw_sprite(tex, foot, A_IDLE_FIRST, false, lane)
+		if mode == SleepMode.IN_BED:
+			_zzz_pts.append(Vector2(foot.x, foot.y - float(TowerGrid.PERSON_H) - 6.0))
+	if mode == SleepMode.IN_BED:
+		_sleepers_drawn = true
+
+
+## Speech bubble with three Z glyphs rising and fading in a ZZZ_CYCLE_MSEC loop. `at` is the bubble's tail tip (just above
+## the head). World-space, so it scales with the figure. No allocation: the style box and tail polygon are reused.
+func _draw_zzz(at: Vector2) -> void:
+	if _zzz_box == null:
+		_zzz_box = StyleBoxFlat.new()
+		_zzz_box.bg_color = Color(0.97, 0.97, 0.99, 0.95)
+		_zzz_box.set_corner_radius_all(14)
+		_zzz_box.shadow_color = Color(0.0, 0.0, 0.0, 0.25)
+		_zzz_box.shadow_size = 4
+		_zzz_box.shadow_offset = Vector2(1.0, 2.0)
+	var box := Rect2(at.x - 32.0, at.y - 8.0 - 40.0, 64.0, 40.0)
+	draw_style_box(_zzz_box, box)
+	_zzz_tail[0] = Vector2(at.x - 8.0, box.end.y - 1.0)
+	_zzz_tail[1] = Vector2(at.x + 4.0, box.end.y - 1.0)
+	_zzz_tail[2] = Vector2(at.x, at.y)
+	draw_colored_polygon(_zzz_tail, _zzz_box.bg_color)
+	var font := ThemeBuilder.ui_font()
+	var phase := float(Time.get_ticks_msec() % ZZZ_CYCLE_MSEC) / float(ZZZ_CYCLE_MSEC)
+	for g in 3:
+		var p := fposmod(phase + float(g) / 3.0, 1.0)
+		var size := 14 + g * 4
+		var pos := Vector2(box.position.x + 9.0 + float(g) * 17.0, box.end.y - 9.0 - p * 10.0)
+		draw_string(font, pos, "Z", HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0.25, 0.32, 0.6, sin(PI * p)))
 
 
 ## Seat pass: fills `_seat_x` (drawn x per row) and marks seated rows of anchored rooms with lane `lane_count`

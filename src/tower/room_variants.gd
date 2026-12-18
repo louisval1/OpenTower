@@ -17,6 +17,9 @@ var _anim: Dictionary = {}  ## def id -> {"fps": float, "frames": Array[String]}
 var _sky: Dictionary = {}  ## sky lobby art: tiles, tile_px, endcaps, endcap_px
 var _seats: Dictionary = {}  ## def id -> Array (per variant) of PackedFloat32Array chair centre x in px from the room left
 var _seat_dirs: Dictionary = {}  ## def id -> Array (per variant) of PackedInt32Array, 1 = seat faces right, -1 = left
+var _beds: Dictionary = {}  ## def id -> PackedFloat32Array (per variant) bed centre x in px from the room left; < 0 = no floor bed
+var _bed_dirs: Dictionary = {}  ## def id -> PackedInt32Array (per variant), head side: -1 left, 1 right
+var _sleep: Dictionary = {}  ## night window and bed placement: bed_minute, wake_minute, offset_minutes, bed_lift_px, bed_side_px
 var _lobby_run: Dictionary = {}  ## ground lobby run art: tiles, tile_px, endcaps [left, right], endcap_px, entrance_tile
 
 
@@ -74,6 +77,19 @@ static func from_dict(d: Dictionary) -> RoomVariants:
 				dirs.append(-1 if int(v) < 0 else 1)
 			dirs_per_variant.append(dirs)
 		rv._seat_dirs[str(id)] = dirs_per_variant
+	var ba: Dictionary = d.get("bed_anchors", {}) as Dictionary
+	for id: Variant in ba:
+		var xs := PackedFloat32Array()
+		for v: Variant in ba[id] as Array:
+			xs.append(float(v))
+		rv._beds[str(id)] = xs
+	var bf: Dictionary = d.get("bed_facing", {}) as Dictionary
+	for id: Variant in bf:
+		var dirs := PackedInt32Array()
+		for v: Variant in bf[id] as Array:
+			dirs.append(-1 if int(v) < 0 else 1)
+		rv._bed_dirs[str(id)] = dirs
+	rv._sleep = (d.get("sleep", {}) as Dictionary).duplicate()
 	var sk: Dictionary = d.get("sky_lobby", {}) as Dictionary
 	if not sk.is_empty():
 		var tl: Array[String] = []
@@ -106,6 +122,23 @@ func seat_anchors(def_id: String, variant: int) -> PackedFloat32Array:
 	if variant < 0 or variant >= per_variant.size():
 		return PackedFloat32Array()
 	return per_variant[variant] as PackedFloat32Array
+
+
+## Bed centre x (px from the room's left edge) of a variant, or -1.0 when it has no floor bed (lofts count as none).
+func bed_anchor(def_id: String, variant: int) -> float:
+	var xs: PackedFloat32Array = _beds.get(def_id, PackedFloat32Array()) as PackedFloat32Array
+	return xs[variant] if variant >= 0 and variant < xs.size() else -1.0
+
+
+## Head side of a variant's bed: -1 head on the left, 1 on the right (default -1).
+func bed_head_dir(def_id: String, variant: int) -> int:
+	var ds: PackedInt32Array = _bed_dirs.get(def_id, PackedInt32Array()) as PackedInt32Array
+	return ds[variant] if variant >= 0 and variant < ds.size() else -1
+
+
+## Night-window setting `key` ("bed_minute", "wake_minute", "offset_minutes", "bed_lift_px", "bed_side_px"), or `fallback`.
+func sleep_value(key: String, fallback: float) -> float:
+	return float(_sleep.get(key, fallback))
 
 
 ## Facing (1 right, -1 left) of each chair of a variant, parallel to `seat_anchors`; empty when none are listed.
