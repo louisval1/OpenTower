@@ -122,6 +122,7 @@ var _pest_lost: int = 0  ## Lost nights on infested rooms not yet taken by the p
 var _power_out: bool = false
 var _esc_saved_climb: float = 1.0
 var _closed_set: Dictionary = {}  ## floors closed now (timed closures plus active events); rebuilt every minute
+var inspect_cfg: InspectInfo  ## inspect_names.json; loaded on first use, tests may replace it.
 var complaint_cfg: Complaints  ## complaints.json; loaded on first use, tests may replace it.
 var _persons: Dictionary = {}  ## uid -> Person (insertion order = ascending uid)
 const VIEW_SPAN_UNKNOWN := Vector2i(-(1 << 30), 1 << 30)
@@ -451,6 +452,25 @@ func complaints_for(uid: int) -> Array[String]:
 	var fsim: FacilitySim = _fsim(pl.def_id)
 	return complaint_cfg.kinds_for(fs, fs.reachable, fsim.is_snack_bar(), fsim.is_visit_facility(),
 			fsim.is_hotel(), fsim.has_tenants(), config)
+
+
+## Everything the inspect panel shows about one placement (see InspectInfo.build); {} for an unknown uid.
+## Pure read: consumes no RNG and changes no state beyond the lazy config/reachability caches.
+func inspect_info(uid: int) -> Dictionary:
+	var pl: TowerModel.Placement = _live.get(uid, null) as TowerModel.Placement
+	if pl == null:
+		pl = model.placement(uid)
+	if pl == null:
+		return {}
+	if inspect_cfg == null:
+		inspect_cfg = InspectInfo.load_default()
+	if complaint_cfg == null:
+		complaint_cfg = Complaints.load_default()
+	var fs: FacilityState = facility_state(uid)
+	var def: FacilityDef = model.catalog.get_def(pl.def_id)
+	var fsim: FacilitySim = _fsim(pl.def_id)
+	return inspect_cfg.build(uid, pl.def_id, def.name if def != null else pl.def_id, fsim, fs,
+			complaints_for(uid), complaint_cfg, config, _now, present_count(uid))
 
 
 ## Unhappy content facilities grouped by complaint kind, biggest first. Each row: kind, headline,
@@ -794,6 +814,7 @@ func _run_tenancy(day: int) -> void:
 
 func _move_in(pl: TowerModel.Placement, fs: FacilityState, fsim: FacilitySim) -> void:
 	fs.occupied = true
+	fs.tenant_since_day = _now / config.minutes_per_day
 	fs.move_in_minute = -1
 	fs.vacancy = FacilityState.Vacancy.NONE
 	if fsim.sale_price > 0 and not fs.sold:
@@ -864,6 +885,7 @@ func _vacate(fs: FacilityState, day: int, placement_uid: int = -1) -> void:
 		_remove_person(uid)
 	fs.tenants.clear()
 	fs.occupied = false
+	fs.tenant_since_day = -1
 	fs.vacancy = FacilityState.Vacancy.RELET_WAIT
 	fs.relet_day = day + relet_delay_days(placement_uid)
 	fs.red_streak = 0
@@ -1683,6 +1705,9 @@ func _state_for(pl: TowerModel.Placement) -> FacilityState:
 		fs = FacilityState.new()
 		fs.uid = pl.uid
 		fs.def_id = pl.def_id
+		var fsim: FacilitySim = _fsim(pl.def_id)
+		if not fsim.has_tenants() and not fsim.is_hotel():
+			fs.tenant_since_day = _now / config.minutes_per_day  # no tenancy: "open since" the first day it has state
 		_states[pl.uid] = fs
 		_state_keys_dirty = true
 	return fs
@@ -2299,6 +2324,7 @@ func _run_bookings(day: int) -> void:
 
 func _spawn_guests(pl: TowerModel.Placement, fs: FacilityState, fsim: FacilitySim, day: int) -> void:
 	var mpd: int = config.minutes_per_day
+	fs.tenant_since_day = day
 	for i: int in range(fsim.occupants):
 		var p := Person.new()
 		p.uid = _next_person_uid

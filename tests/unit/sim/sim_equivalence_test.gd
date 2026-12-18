@@ -13,7 +13,8 @@ const DAYS: int = 3
 ## Re-recorded for R5+R6 (occupancy table, scaled gates and grant timing): intended behaviour change.
 ## Re-recorded for two-clock pace R3a (pace block active, 5 s ticks, 20-min day at speed 1, tick departure offsets) merged with the first move-in delay (PR 148): intended.
 ## re-recorded for last_causes counters (complaints)
-const GOLDEN_SIM_HASH: int = 3220290165
+## re-recorded for tenant_since_day (inspect panel): serialized shape only (state key added), no behaviour change
+const GOLDEN_SIM_HASH: int = 1973326901
 const GOLDEN_LIFT_HASH: int = 707104294
 
 

@@ -13,6 +13,7 @@ var occupied: bool = false
 var sold: bool = false  ## Apartments are sold once per placement.
 var vacancy: Vacancy = Vacancy.NOT_CHECKED
 var relet_day: int = 0  ## Earliest day a move-in may happen.
+var tenant_since_day: int = -1  ## Game day the current tenancy (or hotel stay, or the facility itself when it has no tenants) began; -1 unknown (old saves).
 var move_in_minute: int = -1  ## Absolute minute the first tenants arrive (-1 not scheduled: unbuilt-reach or unreachable).
 var red_streak: int = 0
 var grade: Grade = Grade.GREY
@@ -120,6 +121,7 @@ func to_dict() -> Dictionary:
 		var v: Variant = get(k)
 		out[k] = int(v) if k in ["vacancy", "grade", "room"] else v
 	out["move_in_minute"] = move_in_minute
+	out["tenant_since_day"] = tenant_since_day
 	return out
 
 
@@ -154,6 +156,7 @@ func load_dict(d: Dictionary) -> bool:
 	for k: String in _BOOL_KEYS:
 		set(k, bool(d[k]))
 	move_in_minute = int(d["move_in_minute"]) if StateIO.is_num(d.get("move_in_minute", null)) else -1
+	tenant_since_day = int(d["tenant_since_day"]) if StateIO.is_num(d.get("tenant_since_day", null)) else -1
 	vacancy = int(d["vacancy"]) as Vacancy
 	grade = int(d["grade"]) as Grade
 	room = int(d["room"]) as Room
