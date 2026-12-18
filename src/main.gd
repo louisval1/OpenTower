@@ -191,7 +191,7 @@ func _ready() -> void:
 			_camera.set_zoom_index(1)
 			_camera.center_on(Vector2(lcx, 0.16 * TowerGrid.FLOOR_H))
 		print("[evidence] lobby run, %d lobby cells" % _count_structure("lobby"))
-	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-anim") and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices") and not args.has("--evidence-wave3") and not args.has("--evidence-shops") and not args.has("--evidence-details") and not args.has("--evidence-details-food") and not args.has("--evidence-tv") and not args.has("--evidence-food") and not args.has("--evidence-home") and not args.has("--evidence-sleep") and not args.has("--evidence-zones") and not args.has("--evidence-homes") and not args.has("--evidence-tanks") and not args.has("--evidence-tank") and not args.has("--evidence-guests") and not args.has("--evidence-standrooms"):
+	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-anim") and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices") and not args.has("--evidence-wave3") and not args.has("--evidence-shops") and not args.has("--evidence-details") and not args.has("--evidence-details-food") and not args.has("--evidence-tv") and not args.has("--evidence-food") and not args.has("--evidence-home") and not args.has("--evidence-sleep") and not args.has("--evidence-zones") and not args.has("--evidence-homes") and not args.has("--evidence-homedetails") and not args.has("--evidence-shopdetails") and not args.has("--evidence-tanks") and not args.has("--evidence-tank") and not args.has("--evidence-guests") and not args.has("--evidence-standrooms"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_fast_forward_to_rush(_evidence_daynight_minute(args))
@@ -745,6 +745,28 @@ func _ready() -> void:
 		_camera.set_zoom_index(0)
 		_camera.center_on(Vector2(float((catalog.start_lobby_x + 24) * TowerGrid.CELL_W), -3.5 * TowerGrid.FLOOR_H))
 		print("[evidence] homes, %s, population %d" % [sim.clock.time_text(), sim.population()])
+	elif args.has("--evidence-homedetails"):
+		# Wave 6 home details (wall clocks, TVs): floors 1-4, each one apartment plus one condo. `--evidence-page=N` (0-3) picks apartment
+		# variants 4N..4N+3 (13 total) and condo variants (4N+f-1) mod 8; time from --evidence-daynight=HH:MM (default 21:00);
+		# `--evidence-details-debug` draws anchor boxes; `--evidence-zoom=N`, `--evidence-cx=N`, `--evidence-fl=N` frame the shot.
+		_camera.edge_scroll_enabled = false
+		_build_evidence_homedetails_tower(_evidence_arg_int(args, "--evidence-page=", 0))
+		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 1260)
+		_detail_layer.debug_boxes = args.has("--evidence-details-debug")
+		_camera.set_zoom_index(_evidence_arg_int(args, "--evidence-zoom=", 1))
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + _evidence_arg_int(args, "--evidence-cx=", 26)) * TowerGrid.CELL_W), -(float(_evidence_arg_int(args, "--evidence-fl=", 2)) + 0.5) * TowerGrid.FLOOR_H))
+		print("[evidence] homedetails, %s" % sim.clock.time_text())
+	elif args.has("--evidence-shopdetails"):
+		# Wave 6B shop/hotel details: `--evidence-type=<facility id>` (default snack_bar) with `--evidence-page=N` (0-based) showing variants 4N..4N+3
+		# one per floor 1-4, starting at cell 12; time from --evidence-daynight=HH:MM (default 21:00); `--evidence-details-debug` draws anchor boxes;
+		# `--evidence-zoom=N`, `--evidence-cx=N`, `--evidence-fl=N` frame the shot.
+		_camera.edge_scroll_enabled = false
+		_build_evidence_shopdetails_tower(_evidence_arg_str(args, "--evidence-type=", "snack_bar"), _evidence_arg_int(args, "--evidence-page=", 0))
+		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 1260)
+		_detail_layer.debug_boxes = args.has("--evidence-details-debug")
+		_camera.set_zoom_index(_evidence_arg_int(args, "--evidence-zoom=", 1))
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + _evidence_arg_int(args, "--evidence-cx=", 24)) * TowerGrid.CELL_W), -(float(_evidence_arg_int(args, "--evidence-fl=", 2)) + 0.5) * TowerGrid.FLOOR_H))
+		print("[evidence] shopdetails, %s" % sim.clock.time_text())
 	elif args.has("--evidence-standrooms"):
 		# People audit fix 4: chairless rooms (clinic, security post, plant room, recycling plant, cinema) at midday.
 		_camera.edge_scroll_enabled = false
@@ -1039,6 +1061,13 @@ func _on_save_finished(kind: String, result: int) -> void:
 
 
 ## Integer value of a `--evidence-key=N` arg, or `fallback`.
+func _evidence_arg_str(args: PackedStringArray, prefix: String, fallback: String) -> String:
+	for a in args:
+		if a.begins_with(prefix):
+			return a.substr(prefix.length())
+	return fallback
+
+
 func _evidence_arg_int(args: PackedStringArray, prefix: String, fallback: int) -> int:
 	for a in args:
 		if a.begins_with(prefix):
@@ -1104,7 +1133,7 @@ func _setup_details() -> void:
 	_detail_layer.setup(model, RoomDetails.load_file(), _camera, func() -> float: return sim.clock.time_minutes(),
 			func(p: TowerModel.Placement) -> int:
 				# Evidence only: --evidence-details fills every seat (population is 0 in the capture tower).
-				return 99 if OS.get_cmdline_user_args().has("--evidence-details") or OS.get_cmdline_user_args().has("--evidence-details-food") or OS.get_cmdline_user_args().has("--evidence-tv") else sim.present_count(p.uid),
+				return 99 if OS.get_cmdline_user_args().has("--evidence-details") or OS.get_cmdline_user_args().has("--evidence-details-food") or OS.get_cmdline_user_args().has("--evidence-tv") or OS.get_cmdline_user_args().has("--evidence-homedetails") or OS.get_cmdline_user_args().has("--evidence-shopdetails") else sim.present_count(p.uid),
 			# Evidence only: screen content follows game minutes so a 10:10 and a 14:40 capture differ.
 			(func() -> float: return sim.clock.time_minutes() * 1.7) if OS.get_cmdline_user_args().has("--evidence-details") or OS.get_cmdline_user_args().has("--evidence-details-food") else Callable(),
 			(func() -> float: return _day_night.sample(sim.clock.time_minutes()).darkness) if _day_night != null else Callable(),
@@ -1609,6 +1638,55 @@ func _build_evidence_homes_tower() -> void:
 			var ccell := Vector2i(x, f)
 			if model.place("condo", ccell) == TowerModel.Result.OK:
 				model.placement_at(ccell).variant = 3 + f
+	model.funds = saved_funds
+	model.funds_changed.emit(model.funds)
+
+
+func _build_evidence_shopdetails_tower(def_id: String, page: int) -> void:
+	sim.tier_state.current = 3
+	model.tier = 3
+	var saved_funds := model.funds
+	model.funds = saved_funds * 1000
+	var x_lo := catalog.start_lobby_x
+	for f in range(1, 5):
+		var cells: Array[Vector2i] = []
+		for x in range(x_lo, x_lo + 70):
+			cells.append(Vector2i(x, f))
+		model.place_many("floor", cells)
+	for f in range(0, 4):
+		model.place("stairs", Vector2i(x_lo + (0 if f % 2 == 0 else 6), f))
+	for f in range(1, 5):
+		var slot := page * 4 + f - 1
+		var cell := Vector2i(x_lo + 12, f)
+		if model.place(def_id, cell) == TowerModel.Result.OK:
+			model.placement_at(cell).variant = slot
+	model.funds = saved_funds
+	model.funds_changed.emit(model.funds)
+
+
+func _build_evidence_homedetails_tower(page: int) -> void:
+	sim.tier_state.current = 3
+	model.tier = 3
+	var saved_funds := model.funds
+	model.funds = saved_funds * 1000
+	var x_lo := catalog.start_lobby_x
+	for f in range(1, 5):
+		var cells: Array[Vector2i] = []
+		for x in range(x_lo, x_lo + 60):
+			cells.append(Vector2i(x, f))
+		model.place_many("floor", cells)
+	for f in range(0, 4):
+		model.place("stairs", Vector2i(x_lo + (0 if f % 2 == 0 else 6), f))
+	for f in range(1, 5):
+		var slot := page * 4 + f - 1
+		var x := x_lo + 12
+		var acell := Vector2i(x, f)
+		if slot < 13 and model.place("apartment", acell) == TowerModel.Result.OK:
+			model.placement_at(acell).variant = slot
+			x += catalog.get_def("apartment").width
+		var ccell := Vector2i(x, f)
+		if model.place("condo", ccell) == TowerModel.Result.OK:
+			model.placement_at(ccell).variant = slot % 8
 	model.funds = saved_funds
 	model.funds_changed.emit(model.funds)
 

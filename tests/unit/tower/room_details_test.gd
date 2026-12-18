@@ -288,3 +288,32 @@ func test_tank_bubbles_rise_in_range() -> void:
 			var b: Vector2 = RoomDetails.tank_bubble(float(s) * 0.37, 5, 0, k, 4, 3.5)
 			assert_float(b.x).is_between(0.0, 1.0)
 			assert_float(b.y).is_between(0.0, 1.0)
+
+
+# --- Wave 6 group A: homes (apartment, condo) ---
+
+const HOME_FACILITIES := {"apartment": 896, "condo": 512}
+
+
+func test_wave6_home_entries_cover_every_variant_and_stay_in_room() -> void:
+	var rd := RoomDetails.load_file()
+	var variants: Dictionary = (JSON.parse_string(FileAccess.get_file_as_string(VARIANTS_PATH)) as Dictionary)["variants"]
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/data/room_details.json"))
+	for id: String in HOME_FACILITIES:
+		var count: int = (variants[id] as Array).size()
+		assert_int((raw[id] as Array).size()).is_equal(count)  # one entry per art variant (may be empty), none beyond
+		for v in count:
+			assert_array(rd.validate(id, v, int(HOME_FACILITIES[id]))).is_empty()
+			for t: Dictionary in rd.tvs(id, v):
+				assert_int(int(t["y"]) + int(t["h"])).is_less_equal(256)
+
+
+func test_wave6_homes_have_expected_details() -> void:
+	var rd := RoomDetails.load_file()
+	for v in [0, 2, 3, 5, 11]:
+		assert_int(rd.clocks("apartment", v).size()).is_equal(1)
+	for v in [2, 3, 6, 8, 9, 11]:
+		assert_int(rd.tvs("apartment", v).size()).is_equal(1)
+	for v in [0, 1, 3]:
+		assert_int(rd.clocks("condo", v).size()).is_equal(1)
+	assert_int(rd.clocks("condo", 2).size()).is_equal(0)

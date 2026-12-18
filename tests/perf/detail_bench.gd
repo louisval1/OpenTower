@@ -59,6 +59,24 @@ func _init() -> void:
 				tanks.placement_at(Vector2i(tx, f)).variant = int(e[1])
 				tx += cat.get_def(str(e[0])).width
 	await _run("tank + neon tower (20 floors)", tanks)
+	# Wave 6: homes tower, every floor is apartments and condos with clocks and TVs (apartment 0,2,3,5,6,8,9,11; condo 0,1,3).
+	var homes := TowerModel.new(cat)
+	homes.variants = food.variants
+	homes.tier = 3
+	homes.funds = 1_000_000_000
+	for f in range(1, 21):
+		var cells: Array[Vector2i] = []
+		for x in range(x_lo, x_lo + 108):
+			cells.append(Vector2i(x, f))
+		homes.place_many("floor", cells)
+	var home_plan: Array = [["apartment", 2], ["condo", 0], ["apartment", 11], ["condo", 3], ["apartment", 9], ["apartment", 6], ["condo", 1]]
+	for f in range(1, 21):
+		var hx := x_lo + 2
+		for e: Array in home_plan:
+			if homes.place(str(e[0]), Vector2i(hx, f)) == TowerModel.Result.OK:
+				homes.placement_at(Vector2i(hx, f)).variant = int(e[1])
+				hx += cat.get_def(str(e[0])).width
+	await _run("homes tower (20 floors)", homes)
 	quit(0)
 
 
