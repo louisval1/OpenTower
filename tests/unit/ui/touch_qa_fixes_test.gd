@@ -87,16 +87,32 @@ func test_centre_cluster_on_midline_touch_sizes() -> void:
 		var hud: Hud = built[0]
 		await _settle()
 		var vw := hud.get_viewport().get_visible_rect().size.x
-		var r := hud._zone_centre.get_global_rect()
+		await _settle()
+		await get_tree().create_timer(0.2).timeout
+		var r := hud._speed_box.get_global_rect()  # the rendered speed-button cluster, not the whole zone
 		var frac := (r.position.x + r.size.x * 0.5) / vw
-		assert_float(frac).is_between(0.47, 0.53)
+		assert_float(frac).override_failure_message("%s: speed cluster centre at %.3f of width" % [sz, frac]).is_between(0.47, 0.53)
 		(built[1] as Window).queue_free()
 		await get_tree().process_frame
+
+
+func test_empty_status_hidden_in_both_layouts() -> void:
+	for touch in [true, false]:
+		var built := _build(Vector2(1024, 600))
+		var hud: Hud = built[0]
+		hud.set_touch_mode(touch)
+		await _settle()
+		hud.set_status("Nothing here.")
+		assert_bool(hud._status.visible).is_true()
+		hud.set_status("")  # BuildController clears the miss after MISS_STATUS_S
+		assert_bool(hud._status.visible).is_false()
+		assert_str(hud._status.text).is_equal("")
+		(built[1] as Window).queue_free()
 
 
 func test_idle_status_hidden_in_touch_mode() -> void:
 	var built := _build(Vector2(1024, 600))
 	var hud: Hud = built[0]
 	await _settle()
-	hud.set_status("Nothing here")
+	hud.set_status("")
 	assert_bool(hud._status.visible).is_false()

@@ -155,6 +155,8 @@ var _top_row2: HBoxContainer  ## Second top-bar row, shown only in the compact (
 var _top_bar: Control
 var _zone_left: HBoxContainer  ## Top bar zones: menu, brand, help
 var _zone_centre: HBoxContainer  ## date, speeds, lift overlay
+var _pad_l: Control  ## Centre-zone spacers that keep the speed-button cluster (not the whole zone) on the midline
+var _pad_r: Control
 var _zone_right: HBoxContainer  ## funds, population, tier, reports
 var _menu_button: Button
 var _tier_short: bool = false  ## Tier plate shows only the numeral (narrow bar)
@@ -1055,7 +1057,7 @@ func _update_footer() -> void:
 		shown = _catalog.get_def(_active_item)
 	if _endgame_card != null:
 		_endgame_card.show_for(shown.id if shown != null else "", _focus_floor)
-	_status.visible = not _touch or shown != null or is_tray_open()  # touch: no idle status line
+	_status.visible = shown != null or _status_base != ""  # idle: no status line (touch or desktop)
 	if shown == null:
 		_status.text = _status_base
 		_preview_label.text = ""
@@ -1179,6 +1181,15 @@ func bind_simulation(sim: Simulation) -> void:
 	_zone_centre.add_child(speeds)
 	_speed_box = speeds
 	_zone_centre.move_child(speeds, 2)
+	_pad_l = Control.new()
+	_pad_r = Control.new()
+	for pad: Control in [_pad_l, _pad_r]:
+		pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pad.visible = false
+	_zone_centre.add_child(_pad_l)
+	_zone_centre.move_child(_pad_l, 0)
+	_zone_centre.add_child(_pad_r)
+	_clock_label.minimum_size_changed.connect(_center_speed_cluster, CONNECT_DEFERRED)
 	_style_top_controls()
 	_build_toast()
 	_build_tier_ui()
@@ -1744,6 +1755,11 @@ func set_finance_report(on: bool) -> void:
 ## 3 tier plate keeps its numeral and the report buttons become icon discs, 4 population keeps icon and number.
 ## Funds and the four speed keys are never hidden. Everything is restored by the next call.
 func _fit_top_bar() -> void:
+	_fit_top_bar_zones()
+	_center_speed_cluster()
+
+
+func _fit_top_bar_zones() -> void:
 	if _report_button == null or _fin_button == null or not is_inside_tree():
 		return
 	_apply_compact_top_bar(LayoutMetrics.is_compact(get_viewport().get_visible_rect().size, _touch))
@@ -1781,6 +1797,35 @@ func _fit_compact_top_bar(avail: float) -> void:
 		_zone_left.custom_minimum_size.x = 0.0
 		_zone_right.custom_minimum_size.x = 0.0
 	_layout_rail()
+
+
+## Pads the centre zone so the speed-button cluster itself sits on the zone's (and screen's) midline:
+## the date sits left of it and the lift toggle right of it, so the lighter side is padded to match.
+func _center_speed_cluster() -> void:
+	if _pad_l == null or _speed_box == null or not is_instance_valid(_zone_centre):
+		return
+	var sep := float(_zone_centre.get_theme_constant("separation"))
+	var before := 0.0
+	var after := 0.0
+	var seen := false
+	for c in _zone_centre.get_children():
+		if c == _pad_l or c == _pad_r:
+			continue
+		if c == _speed_box:
+			seen = true
+			continue
+		var cc := c as Control
+		if cc == null or not cc.visible:
+			continue
+		var w := cc.get_combined_minimum_size().x + sep
+		if seen:
+			after += w
+		else:
+			before += w
+	_pad_l.custom_minimum_size.x = maxf(0.0, after - before - sep)
+	_pad_r.custom_minimum_size.x = maxf(0.0, before - after - sep)
+	_pad_l.visible = _pad_l.custom_minimum_size.x > 0.0
+	_pad_r.visible = _pad_r.custom_minimum_size.x > 0.0
 
 
 const TOP_SQUEEZE_STEPS := 4

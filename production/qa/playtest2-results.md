@@ -53,3 +53,22 @@ Other observations: bigtower runs at about 130 ms per frame in SwiftShader with 
 - Done 2026-12-18 (native editor build and web screencast, see rows 1b, 1c, 6). Still open: bistro seated diners, queue/wait pose, animation cycle diff, slide motion at touch sizes.
 - Re-run 800x1180 build bar after making the driver recompute tab x after each open.
 - Open questions in plan section 8 (double tap expected state, sign-off owner) remain open.
+
+## After fix (2026-12-18, fresh web export of PR 135 branch, served on 127.0.0.1:8081)
+
+Sizes 1024x600, 800x1280, 1180x820, `--touch`, steps attention, buildbar, topbar. Evidence: `production/qa/evidence/playtest2/after-fix/` (subset kept: 50, 51, 60, 62-tab-work-open, 65-doubletap-0, 70, 71 per size). All judgements are visual, read from the PNGs; no pixel measurement.
+
+Note: in every size, shots taken before the first tap (50, 60, 70) show the desktop layout (1x/3x/10x, FUNDS plate, "Nothing here."); the touch layout (two-row top bar, tall tabs) only appears after the first tap (51, 62, 65). Judged on the touch-layout shots unless stated.
+
+| Item | Result | Notes |
+|---|---|---|
+| Attention icon opens at 800x1280 | NOT VERIFIED | 51 vs 50 shows no visible expansion at any of the three sizes; icon is a bare "0" (count 0), so there may be nothing to show. Needs a state with attention items or a pixel diff of the dock rect. Previous "opens at 1024x600/1180x820" claim is not reproduced either. |
+| Menu button and clock visible at 800x1280 | PASS | Touch layout (51, 62, 65): menu button top-left, "Day 1 08:40", speed buttons, funds, tier plate all present. Pre-touch desktop layout (50, 70) also shows them. Population/tier name not separately checked. |
+| Tab height >= 48 screen px | NOT VERIFIED (borderline) | Touch layout: about 48 px at 800x1280 and about 47-48 px at 1180x820 and 1024x600, by eye from the PNG. Needs a pixel measurement; pre-touch desktop layout at 800x1280 is about 40 px. |
+| No stray "Nothing here." | FAIL | Still shown right of the tabs: after tapping an empty tab/closing the tray at 800x1280 and 1180x820 (65), and in the pre-touch layout at all sizes (50, 70). Not shown with Work open (62). |
+| Centre cluster centred | FAIL | Speed-button cluster centre is right of the midline: about 4.6% at 800x1280, 4.2% at 1024x600, 3.6% at 1180x820 (spec limit 3%). Estimated from the PNGs. |
+| No focus outline after tap | NOT VERIFIED | 65 (1180x820) tab 3 is drawn lighter with a thin light border after the tap and tray close; could be a focus outline or a hover/pressed style. Not distinguishable without a close crop. |
+
+New findings:
+- B-new-1 (proposed S3): touch layout is not applied until the first tap; the first frame at 800x1280/1024x600 shows desktop layout (40 px tabs, "Nothing here."). Suspect touch detection in `src/ui/layout_metrics.gd` / `hud.gd` keyed to the first InputEventScreenTouch rather than the emulated touch capability. May be a driver artifact (Playwright touch emulation). Unconfirmed.
+- Build tree note: `tests/unit/ui/touch_qa_fixes_test.gd.uid` is untracked after the import (not touched by me).
