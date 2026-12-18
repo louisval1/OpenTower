@@ -10,6 +10,15 @@ func _ready() -> void:
 		var mm: MainMenu = load("res://src/ui/menu/main_menu.tscn").instantiate()
 		layer.add_child(mm)
 		print("[evidence] main menu")
+	elif args.has("--options-display"):
+		var store := SettingsStore.new("user://evidence_settings.cfg")
+		var m := OptionsMenu.new()
+		m.setup(store)
+		m.apply_live = false
+		m.free_on_close = false
+		layer.add_child(m)
+		m.show_tab("display")
+		print("[evidence] options display")
 	elif args.has("--options-audio"):
 		var store := SettingsStore.new("user://evidence_settings.cfg")
 		store.set_value("vol_music", 35)

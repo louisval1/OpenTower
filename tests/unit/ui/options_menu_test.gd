@@ -99,7 +99,7 @@ func test_hidden_on_web_rows_are_skipped_only_on_web() -> void:
 	# No window-mode key exists in the schema yet; the rule keys off "hidden_on" in the schema entry.
 	assert_bool(store.keys().has("window_mode")).is_false()
 	assert_bool(m.is_web()).is_true()
-	assert_int(m.rows_for_tab("display").size()).is_equal(2)
+	assert_int(m.rows_for_tab("display").size()).is_equal(3)
 
 
 func test_tab_switch_and_controls_note() -> void:

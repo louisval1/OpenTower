@@ -18,6 +18,7 @@ const MONITOR_COST := 8
 const STEAM_COST := 4  ## per source (3 wisps)
 const LED_COST := 3  ## dot plus halo
 const NEON_COST := 6  ## plate, glow, frame, text
+const CANDLE_COST := 3  ## halo, flame tip
 const LIVE_HZ := 4  ## real-time ticks per second while a live detail (steam, LED, lit neon) is in view
 const STEAM_WISPS := 3
 
@@ -37,6 +38,7 @@ var _hz: int = 0  ## tick rate the last draw needs: 0 none, 1 monitors, LIVE_HZ 
 var _last_redraw_ms: int = -1000000
 var _pending: bool = false
 var commands_last: int = 0  ## draw commands issued by the last _draw (perf evidence, tests)
+var details_enabled: bool = true  ## "Room details" setting; off = hidden, no redraw scheduling, no work in _process
 var debug_boxes: bool = false  ## --evidence-details-debug: outline every anchor
 
 
@@ -58,17 +60,33 @@ func setup(model: TowerModel, details: RoomDetails, camera: CameraRig, time_sour
 	_on_model_changed()
 
 
+## Turns every animated detail on or off live (the "room_details" setting). Off hides the layer and clears its
+## draw commands; on queues one redraw. Same rule on desktop and touch devices.
+func set_details_enabled(on: bool) -> void:
+	if on == details_enabled:
+		return
+	details_enabled = on
+	visible = on
+	_pending = on
+	_shown_minute = -1
+	_shown_tick = -1
+	_hz = 0
+	if not on:
+		commands_last = 0
+	queue_redraw()
+
+
 func _on_model_changed() -> void:
 	_dirty_entries = true
 	_request_redraw()
 
 
 func _request_redraw() -> void:
-	_pending = true
+	_pending = details_enabled
 
 
 func _process(_delta: float) -> void:
-	if _model == null:
+	if _model == null or not details_enabled:
 		return
 	var minute: int = int(floor(float(_time_source.call())))
 	if minute != _shown_minute:
@@ -96,6 +114,7 @@ func _refresh_entries() -> void:
 		var steam_list: Array = _details.steams(p.def_id, p.variant)
 		var led_list: Array = _details.leds(p.def_id, p.variant)
 		var neon_list: Array = _details.neons(p.def_id, p.variant)
+		var candle_list: Array = _details.candles(p.def_id, p.variant)
 		var led_cols: Array[Color] = []
 		for l: Dictionary in led_list:
 			led_cols.append(Color(str(l.get("c", _details.kind_value("led", "on", "#46e06a")))))
@@ -104,11 +123,11 @@ func _refresh_entries() -> void:
 			neon_cols.append(Color(str(n.get("c", _details.kind_value("neon", "color", "#ff4f8b")))))
 		_entries.append({
 			"p": p, "rect": rect, "centre": rect.get_center(),
-			"clocks": clock_list, "ms": ms, "steams": steam_list, "leds": led_list, "neons": neon_list,
+			"clocks": clock_list, "ms": ms, "steams": steam_list, "leds": led_list, "neons": neon_list, "candles": candle_list,
 			"led_cols": led_cols, "neon_cols": neon_cols,
 			"seats": _details.seat_count(p.def_id, p.variant),
 			"cost": clock_list.size() * CLOCK_COST + ms.size() * MONITOR_COST + steam_list.size() * STEAM_COST \
-					+ led_list.size() * LED_COST + neon_list.size() * NEON_COST,
+					+ led_list.size() * LED_COST + neon_list.size() * NEON_COST + candle_list.size() * CANDLE_COST,
 		})
 
 
@@ -124,6 +143,9 @@ func _build_style() -> void:
 		"led_rate": float(_details.kind_value("led", "rate", 1.5)), "led_off": _col("led", "off", "#1d3a26"),
 		"neon_window": float(_details.kind_value("neon", "window_seconds", 3.0)),
 		"neon_burst": float(_details.kind_value("neon", "burst_seconds", 0.75)),
+		"candle_rate": float(_details.kind_value("candle", "rate", 6.0)),
+		"candle_halo": float(_details.kind_value("candle", "halo_px", 8.0)),
+		"candle_col": _col("candle", "color", "#ffb347"), "candle_core": _col("candle", "core", "#fff1c2"),
 		"neon_on": float(_details.kind_value("neon", "on_darkness", 0.35)),
 		"mon_pad": float(_details.kind_value("monitor", "patch_pad", 1)),
 		"mon_cycle": float(_details.kind_value("monitor", "cycle_seconds", 5.0)),
@@ -134,7 +156,8 @@ func _build_style() -> void:
 
 
 func _draw() -> void:
-	if _model == null:
+	if _model == null or not details_enabled:
+		commands_last = 0
 		return
 	_refresh_entries()
 	var vis: Rect2 = _camera.get_visible_world_rect() if _camera != null \
@@ -170,9 +193,10 @@ func _draw() -> void:
 		var steam_list: Array = e["steams"]
 		var led_list: Array = e["leds"]
 		var neon_list: Array = e["neons"]
-		if not (steam_list.is_empty() and led_list.is_empty() and neon_list.is_empty()):
+		var candle_list: Array = e["candles"]
+		if not (steam_list.is_empty() and led_list.is_empty() and neon_list.is_empty() and candle_list.is_empty()):
 			_draw_live(p, origin, e, real_s, dark, neon_on)
-		live = live or not steam_list.is_empty() or not led_list.is_empty() \
+		live = live or not steam_list.is_empty() or not led_list.is_empty() or not candle_list.is_empty() \
 				or (not neon_list.is_empty() and dark >= neon_on)
 		var ms: Array = e["ms"]
 		if ms.is_empty():
@@ -238,6 +262,7 @@ func _draw_live(p: TowerModel.Placement, origin: Vector2, e: Dictionary, real_s:
 			draw_circle(c, 3.5, Color(lc, 0.28))
 		if debug_boxes:
 			draw_rect(Rect2(c - Vector2(3, 3), Vector2(6, 6)), Color.CYAN, false, 1.0)
+	_draw_candles(p, origin, e["candles"], real_s, dark)
 	if neon_list.is_empty():
 		return
 	var window: float = _st["neon_window"]
@@ -259,6 +284,25 @@ func _draw_live(p: TowerModel.Placement, origin: Vector2, e: Dictionary, real_s:
 		var fs: int = maxi(6, int(rect.size.y * 0.55))
 		draw_string(font, Vector2(rect.position.x, rect.position.y + rect.size.y * 0.5 + fs * 0.36), str(n.get("text", "OPEN")),
 				HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, fs, Color(nc.lerp(Color.WHITE, 0.45), level))
+
+
+## Candle flicker over the baked flames: a warm halo that pulses (stronger after dusk) and a small bright flame tip
+## that sways. Translucent, no patch, so the baked candle stays underneath.
+func _draw_candles(p: TowerModel.Placement, origin: Vector2, list: Array, real_s: float, dark: float) -> void:
+	var halo: float = _st["candle_halo"]
+	var col: Color = _st["candle_col"]
+	var core: Color = _st["candle_core"]
+	var rate: float = _st["candle_rate"]
+	var boost: float = 1.0 + dark
+	for i in list.size():
+		var c: Vector2 = origin + Vector2(float(list[i]["x"]), float(list[i]["y"]))
+		var f: Vector3 = RoomDetails.candle_flicker(real_s, p.uid, i, rate)
+		draw_circle(c, halo * (0.7 + 0.3 * f.z), Color(col, 0.10 * f.z * boost))
+		draw_circle(c + Vector2(f.x * 0.5, 0.0), halo * 0.45 * f.z, Color(col, 0.16 * f.z * boost))
+		var tip := Vector2(c.x + f.x * 1.2, c.y - 5.0 * f.y)
+		draw_line(c + Vector2(0.0, 2.0), tip, Color(core, 0.85), 2.0, true)
+		if debug_boxes:
+			draw_rect(Rect2(c - Vector2(4, 8), Vector2(8, 12)), Color.ORANGE, false, 1.0)
 
 
 func _draw_monitor(p: TowerModel.Placement, origin: Vector2, m: Dictionary, index: int, seats: int,

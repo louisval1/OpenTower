@@ -114,6 +114,13 @@
 			"label": "Show FPS",
 			"description": "Show a frames-per-second counter."
 		},
+		"room_details": {
+			"type": "bool",
+			"default": true,
+			"tab": "display",
+			"label": "Room details",
+			"description": "Animated wall clocks, changing screens, steam, status lights and neon signs inside rooms. Turn off to save battery on tablets."
+		},
 		"default_speed_step": {
 			"type": "int",
 			"default": 1,

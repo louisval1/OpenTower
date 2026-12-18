@@ -505,7 +505,10 @@ func _ready() -> void:
 		# Wave 2 details (steam, LEDs, neon, clocks) on the food tower; `--evidence-food-right` frames the bistros;
 		# time from --evidence-daynight=HH:MM (default 12:30); zoom 2 (1.0x).
 		_camera.edge_scroll_enabled = false
-		_build_evidence_food_tower()
+		if args.has("--evidence-rooms"):
+			_build_evidence_rooms_tower()
+		else:
+			_build_evidence_food_tower()
 		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 750)
 		_detail_layer.debug_boxes = args.has("--evidence-details-debug")
 		_camera.set_zoom_index(2)
@@ -871,6 +874,10 @@ func _setup_details() -> void:
 			# Evidence only: screen content follows game minutes so a 10:10 and a 14:40 capture differ.
 			(func() -> float: return sim.clock.time_minutes() * 1.7) if OS.get_cmdline_user_args().has("--evidence-details") or OS.get_cmdline_user_args().has("--evidence-details-food") else Callable(),
 			(func() -> float: return _day_night.sample(sim.clock.time_minutes()).darkness) if _day_night != null else Callable())
+	_detail_layer.set_details_enabled(bool(settings.get_value("room_details")))
+	settings.changed.connect(func(key: String, _v: Variant) -> void:
+		if key == "room_details":
+			_detail_layer.set_details_enabled(bool(settings.get_value("room_details"))))
 
 
 ## Live occupancy for the glow gate: Vector2i(people inside now, 1 if leased). People come from the sim's
@@ -1214,6 +1221,32 @@ func _build_evidence_food_tower() -> void:
 		var x := x_lo + 12
 		for i in plan.size():
 			var id := plan[plan.size() - 1 - i] if f % 2 == 0 else plan[i]
+			if model.place(id, Vector2i(x, f)) == TowerModel.Result.OK:
+				x += catalog.get_def(id).width
+	model.funds = saved_funds
+	model.funds_changed.emit(model.funds)
+
+
+## Wave 3 detail evidence tower (tier 3 forced): floor 1 bistros, floor 2 boutiques and singles, floor 3 doubles and singles.
+func _build_evidence_rooms_tower() -> void:
+	sim.tier_state.current = 3
+	model.tier = 3
+	var saved_funds := model.funds
+	model.funds = saved_funds * 1000
+	var x_lo := catalog.start_lobby_x
+	for f in range(1, 5):
+		var cells: Array[Vector2i] = []
+		for x in range(x_lo, x_lo + 108):
+			cells.append(Vector2i(x, f))
+		model.place_many("floor", cells)
+	for f in range(0, 4):
+		model.place("stairs", Vector2i(x_lo + (0 if f % 2 == 0 else 6), f))
+	var plans: Array = [["bistro", "bistro", "bistro", "bistro"], ["boutique", "boutique", "boutique", "boutique", "hotel_single", "hotel_single", "hotel_single", "hotel_single"],
+			["hotel_double", "hotel_double", "hotel_double", "hotel_double", "hotel_double", "hotel_single", "hotel_single", "hotel_single"],
+			["boutique", "boutique", "boutique", "hotel_double", "hotel_double", "hotel_single", "hotel_single"]]
+	for f in range(1, 5):
+		var x := x_lo + 12
+		for id: String in plans[f - 1]:
 			if model.place(id, Vector2i(x, f)) == TowerModel.Result.OK:
 				x += catalog.get_def(id).width
 	model.funds = saved_funds
