@@ -74,6 +74,20 @@ func record(uid: int, need: String) -> Rec:
 	return (entry["needs"] as Dictionary).get(need, null) as Rec
 
 
+## Evidence and test helper: sets one need's stored state directly (fill_s, streak c, previous-day
+## counters, last_fill and day) so a report can be staged without simulating weeks. Not used by the sim.
+func seed_state(uid: int, kind: String, need: String, fill_s: float, c: int, demanded: int, served: int,
+		unreach: int = 0, last_fill: float = -1.0, day: int = 6) -> void:
+	var r: Rec = _rec(uid, kind, need)
+	r.fill_s = fill_s
+	r.c = c
+	r.last_demanded = demanded
+	r.last_served = served
+	r.last_unreach = unreach
+	r.last_fill = fill_s if last_fill < 0.0 else last_fill
+	r.day = day
+
+
 func kind_of(uid: int) -> String:
 	return String((_recs.get(uid, {}) as Dictionary).get("kind", ""))
 

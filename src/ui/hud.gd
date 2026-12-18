@@ -187,6 +187,12 @@ var _report_label: RichTextLabel
 var _touch_mode_applied: bool = false  ## False until set_touch_mode ran once.
 var _report_last_bbcode: String = ""  ## Last BBCode assigned to _report_label (skip identical re-assigns).
 var _report_text_assigns: int = 0  ## Count of real _report_label.text assignments (test hook).
+var _report_tab: String = "overview"  ## Tower report tab: "overview" or "shortages".
+var _report_tab_buttons: Dictionary = {}  ## tab id -> toggle Button
+var _shortage_scroll: ScrollContainer
+var _shortage_box: VBoxContainer
+var _shortage_last_sig: String = ""  ## Signature of the rows last built (skip identical rebuilds).
+var _shortage_builds: int = 0  ## Count of real Shortages rebuilds (test hook).
 var _banner: PanelContainer
 var _banner_label: Label
 var _toast_stack: VBoxContainer
@@ -226,6 +232,7 @@ func setup(model: TowerModel, catalog: FacilityCatalog) -> void:
 	_model = model
 	_catalog = catalog
 	_theme = ThemeBuilder.build_hud()
+	ShortageStrings.install()  # feed.shortage.<need> lines
 	_build_top_bar()
 	_build_bottom_bar()
 	_build_lift_overlay_ui()
@@ -405,6 +412,8 @@ func set_touch_mode(on: bool) -> void:
 	_apply_touch_hints(on)
 	if _bottom_bar != null:
 		_bottom_bar.custom_minimum_size.y = LayoutMetrics.strip_height(_touch_px, on)
+	for tb: Button in _report_tab_buttons.values():
+		tb.custom_minimum_size.y = maxf(36.0, floor_px)
 	_style_top_controls()
 	_fit_top_bar()
 	_update_footer()
@@ -1700,9 +1709,33 @@ func _build_tier_ui() -> void:
 	rtitle.text = tr("Tower report")
 	rtitle.theme_type_variation = ThemeBuilder.VARIATION_TITLE
 	col.add_child(rtitle)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 4)
+	col.add_child(tabs)
+	for tid: String in ["overview", "shortages"]:
+		var tb := Button.new()
+		tb.theme_type_variation = ThemeBuilder.HUD_BUTTON
+		tb.text = tr("Overview") if tid == "overview" else tr("Shortages")
+		tb.toggle_mode = true
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.custom_minimum_size.y = maxf(36.0, _touch_px if _touch else 0.0)
+		tb.set_pressed_no_signal(tid == _report_tab)
+		tb.pressed.connect(set_report_tab.bind(tid))
+		tabs.add_child(tb)
+		_report_tab_buttons[tid] = tb
 	var rpaper := PanelContainer.new()
 	rpaper.theme_type_variation = ThemeBuilder.HUD_PAPER
 	col.add_child(rpaper)
+	_shortage_scroll = ScrollContainer.new()
+	_shortage_scroll.visible = false
+	_shortage_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_shortage_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	rpaper.add_child(_shortage_scroll)
+	_shortage_box = VBoxContainer.new()
+	_shortage_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_shortage_box.add_theme_constant_override("separation", 8)
+	_shortage_scroll.add_child(_shortage_box)
 	_report_label = RichTextLabel.new()
 	_report_label.theme_type_variation = ThemeBuilder.HUD_PAPER_TEXT
 	_report_label.bbcode_enabled = true
@@ -1753,7 +1786,92 @@ func _on_report_pressed() -> void:
 		window_closed.emit(&"hud.window.tower_report")
 
 
+## Switches the Tower report tab ("overview" or "shortages"); unknown ids are ignored.
+func set_report_tab(tab_id: String) -> void:
+	if not _report_tab_buttons.has(tab_id):
+		return
+	_report_tab = tab_id
+	for id: String in _report_tab_buttons:
+		(_report_tab_buttons[id] as Button).set_pressed_no_signal(id == tab_id)
+	if _report != null and _report.visible and _sim != null:
+		_refresh_report(_sim.tier_progress())
+
+
+## Current Tower report tab id.
+func report_tab() -> String:
+	return _report_tab
+
+
+## Rebuilds the Shortages tab rows from `rows` (Simulation.supply_report()); skips an unchanged list.
+func _refresh_shortages(rows: Array[Dictionary]) -> void:
+	var sig := var_to_str(rows) + ("t" if _touch else "d")
+	if sig == _shortage_last_sig:
+		return
+	_shortage_last_sig = sig
+	_shortage_builds += 1
+	for c: Node in _shortage_box.get_children():
+		_shortage_box.remove_child(c)
+		c.queue_free()
+	var layout: Array[Dictionary] = HudFormat.shortage_layout(rows, _sim.supply_config.report_rows_max if _sim.supply_config != null else 8)
+	if layout.is_empty():
+		var empty := HudFormat.shortage_empty_text()
+		var title := Label.new()
+		title.text = empty[0]
+		title.theme_type_variation = ThemeBuilder.HUD_PAPER_HEAD
+		_shortage_box.add_child(title)
+		var body := Label.new()
+		body.text = empty[1]
+		body.theme_type_variation = ThemeBuilder.HUD_PAPER_LABEL
+		_shortage_box.add_child(body)
+	for item: Dictionary in layout:
+		_shortage_box.add_child(_shortage_row(item["row"] as Dictionary, bool(item["indent"])))
+	var vh: float = get_viewport().get_visible_rect().size.y if is_inside_tree() else 720.0
+	_shortage_scroll.custom_minimum_size = Vector2(340.0, clampf(maxf(layout.size(), 1) * 134.0, 90.0, maxf(vh - 280.0, 160.0)))
+
+
+## One Shortages row: chip + need, amount line, affected and reach, fix hint, trend and since day.
+func _shortage_row(row: Dictionary, indent: bool) -> Control:
+	var wrap := MarginContainer.new()
+	wrap.add_theme_constant_override("margin_left", 22 if indent else 0)
+	wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	wrap.add_child(box)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	head.add_child(ShortageChip.new(int(row.get("severity", 0))))
+	var name_l := Label.new()
+	name_l.text = HudFormat.shortage_need_name(String(row.get("need_id", "")))
+	name_l.theme_type_variation = ThemeBuilder.HUD_PAPER_HEAD_SMALL
+	head.add_child(name_l)
+	box.add_child(head)
+	var lines: Array[String] = [HudFormat.shortage_amount_line(row),
+			"%s. %s" % [HudFormat.shortage_affected_line(row), HudFormat.shortage_reach_line(row)]]
+	var cb: String = HudFormat.shortage_caused_by_line(row)
+	if cb != "":
+		lines.append(cb)
+	var build_id: String = String((row.get("fix", {}) as Dictionary).get("build_id", ""))
+	var def: FacilityDef = _catalog.get_def(build_id) if _catalog != null and build_id != "" else null
+	lines.append(HudFormat.shortage_fix_line(row, tr(def.name) if def != null else ""))
+	var trend: String = String(row.get("trend", "flat"))
+	lines.append("%s %s. %s" % [HudFormat.shortage_trend_mark(trend), HudFormat.shortage_trend_text(trend),
+			HudFormat.shortage_since_text(int(row.get("since_day", 0)))])
+	for l: String in lines:
+		var lab := Label.new()
+		lab.text = l
+		lab.theme_type_variation = ThemeBuilder.HUD_PAPER_LABEL
+		lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lab.custom_minimum_size.x = 280.0
+		lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_child(lab)
+	return wrap
+
+
 func _refresh_report(prog: Dictionary) -> void:
+	_label_visibility()
+	if _report_tab == "shortages":
+		_refresh_shortages(_sim.supply_report())
+		return
 	var t := "[url=tab:population][b]%s[/b][/url]\n" % tr("Population by role")
 	for l: String in HudFormat.population_lines(_sim.last_census()):
 		t += l + "\n"
@@ -1836,6 +1954,12 @@ static func complaints_bbcode(rows: Array[Dictionary], rated: bool, colors: Dict
 	if rows.size() > shown:
 		t += TranslationServer.translate("+%d more") % (rows.size() - shown) + "\n"
 	return t
+
+
+func _label_visibility() -> void:
+	var sh: bool = _report_tab == "shortages"
+	_report_label.visible = not sh
+	_shortage_scroll.visible = sh
 
 
 ## Tower report link clicked: "tab:<id>" (section header) or "row:<id>" (requirement row).

@@ -357,6 +357,23 @@ func _ready() -> void:
 		_evidence_m4_tower(1)
 		_hud.set_tower_report(true)
 		print("[evidence] tower report, %s, quarters settled %d" % [sim.clock.time_text(), sim.ledgers().size()])
+	elif args.has("--evidence-shortages"):
+		# Hotel tower (offices, hotel rooms, service lift) with ONE snack bar, two sim days run, then the
+		# supply fill states seeded directly (staging only) so the Shortages tab shows four rows.
+		_camera.edge_scroll_enabled = false
+		_build_evidence_hotel_tower()
+		var bar_res := model.place("snack_bar", Vector2i(catalog.start_lobby_x + 48, 1))
+		print("[evidence] snack bar place result ", bar_res)
+		sim.sync_with_model()
+		for _m in range(sim.config.minutes_per_day * 2):
+			sim.step_minute()
+		sim.set_speed(0)
+		_evidence_seed_shortages()
+		_hud.reduce_motion = true
+		_hud.set_tower_report(true)
+		_hud.set_report_tab("shortages")
+		var srows := sim.supply_report()
+		print("[evidence] shortages, %s, rows %d, severities %s" % [sim.clock.time_text(), srows.size(), srows.map(func(r: Dictionary) -> int: return int(r["severity"]))])
 	elif args.has("--evidence-finance-report"):
 		_evidence_m4_tower(3)
 		_hud.set_finance_report(true)
@@ -1349,6 +1366,18 @@ func _evidence_m4_tower(quarters: int) -> void:
 	var cx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
 	_camera.set_zoom_index(1)
 	_camera.center_on(Vector2(cx, -3.0 * TowerGrid.FLOOR_H))
+
+
+## Stages the Shortages tab: office lunch Critical, hotel lift trips Short, hotel cleaning Watch (caused by the lift row),
+## apartment-free tower so floors overlap. Direct seeding of stored fill (staging only, no sim rule is bypassed in play).
+func _evidence_seed_shortages() -> void:
+	for p: TowerModel.Placement in model.placements():
+		match p.def_id:
+			"office":
+				sim.supply.seed_state(p.uid, "office", "meals", 0.22, 5, 24, 4, 6, 0.15)
+			"hotel_single", "hotel_double":
+				sim.supply.seed_state(p.uid, "hotel", "lift", 0.52, 4, 10, 5, 0, 0.6)
+				sim.supply.seed_state(p.uid, "hotel", "clean", 0.8, 1, 6, 5, 0, 0.8)
 
 
 ## Tier II tower: floors 1-6, stairs chain, cleaning crew + offices on floor 1, hotel rooms above,

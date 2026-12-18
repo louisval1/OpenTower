@@ -665,3 +665,117 @@ static func event_banner(type: String, speed_to: int, default_speed: int = 1) ->
 ## 0-based quarter index of an absolute game minute (for the Events log "quarter" column).
 static func quarter_of_minute(minute: int, days_per_quarter: int) -> int:
 	return maxi(0, minute) / (1440 * maxi(1, days_per_quarter))
+
+
+# --- Utilities stage B: Shortages tab (rows from Simulation.supply_report()) ----------------------
+# English source strings go through TranslationServer (the same path as Hud.complaints_bbcode); the
+# feed.shortage.<need> keys are registered by ShortageStrings. Wording is placeholder, writer may polish.
+
+const SHORTAGE_NEED_NAMES: Dictionary = {"meals": "Lunch", "lift": "Lift trips", "clean": "Room cleaning"}
+const SHORTAGE_KIND_NAMES: Dictionary = {"office": "Offices", "apartment": "Apartments", "condo": "Condos", "hotel": "Hotel rooms"}
+const SHORTAGE_FIX_NAMES: Dictionary = {"snack_bar": "Snack Bar", "lift": "Lift", "cleaning_crew": "Cleaning Crew"}
+const SHORTAGE_SEVERITY_NAMES: Array[String] = ["OK", "Watch", "Short", "Critical"]
+
+
+## Severity label: OK, Watch, Short or Critical (out-of-range values clamp).
+static func shortage_severity_name(sev: int) -> String:
+	return TranslationServer.translate(SHORTAGE_SEVERITY_NAMES[clampi(sev, 0, 3)])
+
+
+## Need name for a row ("Lunch", "Lift trips", "Room cleaning").
+static func shortage_need_name(need_id: String) -> String:
+	return TranslationServer.translate(SHORTAGE_NEED_NAMES.get(need_id, need_id.capitalize()))
+
+
+## "N wanted, M served, K unmet" (the row's amount.unit is not repeated: the need name carries it).
+static func shortage_amount_line(row: Dictionary) -> String:
+	var a: Dictionary = row.get("amount", {}) as Dictionary
+	return TranslationServer.translate("%d wanted, %d served, %d unmet") % [
+			int(a.get("demand", 0)), int(a.get("capacity", 0)), int(a.get("unmet", 0))]
+
+
+static func _floor_span(floors: Array) -> String:
+	if floors.is_empty():
+		return ""
+	var a: String = TowerGrid.floor_label(int(floors[0]))
+	var b: String = TowerGrid.floor_label(int(floors[floors.size() - 1]))
+	return (TranslationServer.translate("floor %s") % a) if a == b else (TranslationServer.translate("floors %s-%s") % [a, b])
+
+
+## "Offices, floors 1-4" or "Hotel rooms, floor 3".
+static func shortage_affected_line(row: Dictionary) -> String:
+	var af: Dictionary = row.get("affected", {}) as Dictionary
+	var kind: String = String(af.get("kind", row.get("class", "")))
+	var name: String = TranslationServer.translate(SHORTAGE_KIND_NAMES.get(kind, kind.capitalize()))
+	var span: String = _floor_span(af.get("floors", []) as Array)
+	return name if span == "" else "%s, %s" % [name, span]
+
+
+## Reach line: "All in reach" or "N out of reach (floors a-b)".
+static func shortage_reach_line(row: Dictionary) -> String:
+	var n: int = int((row.get("amount", {}) as Dictionary).get("unreach", 0))
+	if n <= 0:
+		return TranslationServer.translate("All in reach")
+	var span: String = _floor_span(row.get("reach_floors", []) as Array)
+	var t: String = TranslationServer.translate("%d out of reach") % n
+	return t if span == "" else "%s (%s)" % [t, span]
+
+
+## "Build: Snack Bar". `build_name` overrides the built-in name table (e.g. the catalog display name).
+static func shortage_fix_line(row: Dictionary, build_name: String = "") -> String:
+	var id: String = String((row.get("fix", {}) as Dictionary).get("build_id", ""))
+	var n: String = build_name if build_name != "" else TranslationServer.translate(SHORTAGE_FIX_NAMES.get(id, id.capitalize()))
+	return TranslationServer.translate("Build: %s") % n
+
+
+## "Getting worse", "Getting better" or "Steady".
+static func shortage_trend_text(trend: String) -> String:
+	match trend:
+		"worse": return TranslationServer.translate("Getting worse")
+		"better": return TranslationServer.translate("Getting better")
+	return TranslationServer.translate("Steady")
+
+
+## Trend arrow glyph in plain ASCII so the font always has it: "^" worse, "v" better, "=" steady.
+static func shortage_trend_mark(trend: String) -> String:
+	return "^" if trend == "worse" else ("v" if trend == "better" else "=")
+
+
+## "Since day 4".
+static func shortage_since_text(day: int) -> String:
+	return TranslationServer.translate("Since day %d") % day
+
+
+## "Caused by: Lift trips" or "" when the row has no root cause above it.
+static func shortage_caused_by_line(row: Dictionary) -> String:
+	var c: String = String(row.get("caused_by", ""))
+	return "" if c == "" else TranslationServer.translate("Caused by: %s") % shortage_need_name(c)
+
+
+## Friendly empty state, [title, body].
+static func shortage_empty_text() -> PackedStringArray:
+	return PackedStringArray([TranslationServer.translate("No shortages"),
+			TranslationServer.translate("Every need is being met.")])
+
+
+## Display order and indent for the Shortages tab: [{row: Dictionary, indent: bool}]. A row with caused_by
+## follows the first row of that need (indented); with no such row above it, it stays top level. Capped at `max_rows`.
+static func shortage_layout(rows: Array, max_rows: int = 8) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var used: Dictionary = {}
+	var need_ids: Dictionary = {}
+	for r: Variant in rows:
+		need_ids[String((r as Dictionary).get("need_id", ""))] = true
+	for i: int in rows.size():
+		var r: Dictionary = rows[i] as Dictionary
+		var cb: String = String(r.get("caused_by", ""))
+		if used.has(i) or (cb != "" and need_ids.has(cb)):
+			continue
+		out.append({"row": r, "indent": false})
+		used[i] = true
+		for j: int in rows.size():
+			var d: Dictionary = rows[j] as Dictionary
+			if not used.has(j) and String(d.get("caused_by", "")) == String(r.get("need_id", "")) and String(r.get("caused_by", "")) == "":
+				out.append({"row": d, "indent": true})
+				used[j] = true
+	return out.slice(0, max_rows)
