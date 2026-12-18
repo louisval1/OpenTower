@@ -18,7 +18,7 @@ const DEFAULT_DONE_HOLD_S: float = 1.2
 ## Registered HUD regions the coach panel keeps clear of (the build bar itself is found separately).
 const BLOCKING_IDS: Array[StringName] = [
 	&"hud.minimap", &"hud.floor_nav", &"hud.dock.left", &"hud.dock.right", &"hud.status", &"hud.toast",
-	&"hud.tools.inspect", &"hud.tools.bulldoze", &"hud.tools.pan", &"hud.tools.undo", &"hud.tools.redo",
+	&"hud.tools.inspect", &"hud.tools.bulldoze", &"hud.tools.pan", &"hud.tools.move", &"hud.tools.undo", &"hud.tools.redo",
 	&"hud.tools.overlays", &"hud.window.tower_report", &"hud.window.finance", &"hud.window.lift_editor",
 ]
 

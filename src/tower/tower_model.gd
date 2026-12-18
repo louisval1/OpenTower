@@ -14,7 +14,7 @@ signal rent_level_changed(uid: int, level: String)  ## A placement's rent level 
 enum Result {
 	OK, UNKNOWN_ITEM, LOCKED, NO_FUNDS, OUT_OF_LOT, WRONG_FLOOR, NO_SUPPORT,
 	NO_FLOOR, OCCUPIED, ALREADY_BUILT, NOTHING_THERE, SUPPORTS_BUILDING,
-	TOO_SHORT, TOO_TALL, INVALID_VALUE, BAD_FLOOR, TOO_NARROW, TOO_MANY,
+	TOO_SHORT, TOO_TALL, INVALID_VALUE, BAD_FLOOR, TOO_NARROW, TOO_MANY, NOT_MOVABLE,
 }
 
 const SKY_LOBBY_ID: String = "sky_lobby"
@@ -112,12 +112,15 @@ static func result_text(r: Result) -> String:
 		Result.BAD_FLOOR: return "Sky lobbies go on floors 15, 30, 45 and so on."
 		Result.TOO_NARROW: return "Sky lobby is too narrow."
 		Result.TOO_MANY: return "The tower already has the most of these it can hold."
+		Result.NOT_MOVABLE: return "This can't be moved."
 	return ""
 
 
 ## Checks whether `def_id` can be placed at `cell` without changing anything. A lift is one fixed
 ## 4x1 segment: touching a lift segment of the same column above or below it merges into one shaft.
-func check_place(def_id: String, cell: Vector2i) -> Result:
+## `ignore_uid` (> 0) treats that placement as absent (its footprint does not block, it does not count toward
+## the hub limit); `check_move` uses it so a facility can slide over its own cells.
+func check_place(def_id: String, cell: Vector2i, ignore_uid: int = 0) -> Result:
 	var def: FacilityDef = catalog.get_def(def_id)
 	if def == null:
 		return Result.UNKNOWN_ITEM
@@ -160,7 +163,12 @@ func check_place(def_id: String, cell: Vector2i) -> Result:
 	if bool(def.sim.get("hub", false)):
 		if cell.y != endgame.hub_top_floor:
 			return Result.WRONG_FLOOR  # the hub's top floor sits directly under the lobby
-		if hub_count() >= endgame.max_hubs:
+		var hubs: int = hub_count()
+		if ignore_uid > 0:
+			var moving: Placement = placement(ignore_uid)
+			if moving != null and moving.def_id == def_id:
+				hubs -= 1
+		if hubs >= endgame.max_hubs:
 			return Result.TOO_MANY
 	if def.is_structure():
 		if _structures.has(cell):
@@ -180,10 +188,64 @@ func check_place(def_id: String, cell: Vector2i) -> Result:
 					return Result.NO_FLOOR
 		for x: int in range(cell.x, cell.x + w):
 			for f: int in range(bottom, bottom + h):
-				if _owner.has(Vector2i(x, f)):
+				var owner_uid: int = _owner.get(Vector2i(x, f), 0)
+				if owner_uid != 0 and owner_uid != ignore_uid:
 					return Result.OCCUPIED
 	if funds < cost:
 		return Result.NO_FUNDS
+	return Result.OK
+
+
+## Why placement `uid` cannot be moved at all: NOTHING_THERE (unknown uid), NOT_MOVABLE (lifts, shafts and
+## defs with `movable: false`), else OK.
+func move_block_reason(uid: int) -> Result:
+	var pl: Placement = placement(uid)
+	if pl == null:
+		return Result.NOTHING_THERE
+	var def: FacilityDef = catalog.get_def(pl.def_id)
+	if def == null or not def.is_movable():
+		return Result.NOT_MOVABLE
+	return Result.OK
+
+
+## Checks moving placement `uid` so its anchor is `to_cell` (same convention as `check_place`: the bottom floor,
+## or the top floor for `below` facilities). A move is free, so funds and tier are not checked; footprint, floor
+## rules and support are, ignoring the placement's own cells. The Sky Garden may only slide on its own floor.
+func check_move(uid: int, to_cell: Vector2i) -> Result:
+	var blocked: Result = move_block_reason(uid)
+	if blocked != Result.OK:
+		return blocked
+	var pl: Placement = placement(uid)
+	var def: FacilityDef = catalog.get_def(pl.def_id)
+	if def.id == "sky_garden" and to_cell.y != pl.cell.y:
+		return Result.WRONG_FLOOR
+	var saved_tier: int = tier
+	tier = maxi(tier, def.tier)  # an owned facility stays movable after a tier change
+	var r: Result = check_place(pl.def_id, to_cell, uid)
+	tier = saved_tier
+	return Result.OK if r == Result.NO_FUNDS else r
+
+
+## Moves placement `uid` to `to_cell` for free (see `check_move`). Keeps uid, variant and config. One undo
+## entry; moving onto its own cell is a no-op that returns OK. Emits `changed` and `funds_changed`.
+func move_placement(uid: int, to_cell: Vector2i) -> Result:
+	var r: Result = check_move(uid, to_cell)
+	if r != Result.OK:
+		return r
+	var pl: Placement = placement(uid)
+	var def: FacilityDef = catalog.get_def(pl.def_id)
+	var new_cell: Vector2i = Vector2i(to_cell.x, footprint_bottom(def, to_cell))
+	if new_cell == pl.cell:
+		return Result.OK
+	var entry: Dictionary = _new_entry()
+	(entry["moved"] as Array).append({"uid": uid, "cell": pl.cell})
+	_remove_placement(pl)
+	pl.cell = new_cell
+	_insert_placement(pl)
+	_undo_stack.append(entry)
+	version += 1
+	changed.emit()
+	funds_changed.emit(funds)
 	return Result.OK
 
 
@@ -625,7 +687,8 @@ func _new_entry() -> Dictionary:
 	var structs: Array[Vector2i] = []
 	var uids: Array[int] = []
 	var converted: Array[Vector2i] = []
-	return {"structs": structs, "uids": uids, "spent": 0, "before": [], "converted": converted}
+	return {"structs": structs, "uids": uids, "spent": 0, "before": [], "converted": converted,
+			"moved": []}
 
 
 func _apply_place(def_id: String, cell: Vector2i, entry: Dictionary) -> void:
@@ -782,6 +845,12 @@ func _apply_shaft_segment(def: FacilityDef, cell: Vector2i, entry: Dictionary) -
 
 ## Undoes one entry: drops what it created, restores what it changed, refunds what it spent.
 func _revert_entry(entry: Dictionary) -> void:
+	for mv: Dictionary in entry.get("moved", []) as Array:
+		var moved_pl: Placement = _placements.get(int(mv["uid"]), null) as Placement
+		if moved_pl != null:
+			_remove_placement(moved_pl)
+			moved_pl.cell = mv["cell"] as Vector2i
+			_insert_placement(moved_pl)
 	for uid: int in entry["uids"]:
 		var p: Placement = _placements.get(uid, null) as Placement
 		if p != null:
