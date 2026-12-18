@@ -285,6 +285,34 @@ func ensure_slab(f: int, x0: int, w: int) -> bool:
 	return true
 
 
+## Transit Hub (tier IV, `floors: below`, anchored at its top floor `endgame.hub_top_floor`): slabs for the hub's
+## floors, a stairs flight from that top floor up to the lobby (`hub_stairs_x`), then the hub at `hub_x`. Idempotent:
+## slabs and stairs that already stand are kept, so a refused or unaffordable step is retried on a later call.
+## False when none placed yet (locked, unaffordable, refused) or when a hub already stands.
+func place_hub() -> bool:
+	var def: FacilityDef = model.catalog.get_def("transit_hub")
+	if def == null or count("transit_hub") > 0:
+		return false
+	var top: int = model.endgame.hub_top_floor
+	var x0: int = int(cfg.get("hub_x", 6))
+	var sx: int = int(cfg.get("hub_stairs_x", 0))
+	if model.check_place("transit_hub", Vector2i(x0, top)) == TowerModel.Result.LOCKED:
+		return false
+	var stairs: FacilityDef = model.catalog.get_def("stairs")
+	# Cost estimate with a x2 margin for the basement price slope; the hub itself is checked by `place`.
+	var est: int = 2 * (def.cost + stairs.cost + (def.width + stairs.width) * def.floors_tall * model.catalog.get_def("floor").cost)
+	if not _afford(est):
+		return false
+	for f: int in range(top, top - def.floors_tall, -1):
+		if not ensure_slab(f, x0, def.width):
+			return false
+	if not ensure_slab(top, sx, stairs.width):
+		return false
+	if model.placement_at(Vector2i(sx, top)) == null and not place("stairs", Vector2i(sx, top)):
+		return false
+	return place("transit_hub", Vector2i(x0, top))
+
+
 ## Starts the next floor: lifts first when it is above the stairs, then slab, then the stairs flight.
 func advance_floor() -> bool:
 	var f: int = working_floor + 1
@@ -845,6 +873,7 @@ func sample_quarter(quarter: int, ledger: Ledger) -> Dictionary:
 	r["critic_room_state"] = cs
 	r["critic_good"] = sim.events.critic_good
 	r["dirty_count"] = sim.dirty_count()
+	r["gate_wait_s"] = _gate_wait_s(h)
 	rebuilds_q = 0
 	idle_rich_q = 0
 	actions_q = 0
@@ -853,6 +882,15 @@ func sample_quarter(quarter: int, ledger: Ledger) -> Dictionary:
 	return r
 
 var _rebuildable: Array[String] = []
+
+
+## Wait threshold (game s) the last tier check compared the measured peak wait against: the wait gate of the row
+## it targeted (`history.target_tier`), -1 when there is no check yet or the row has no wait gate. Observation only.
+func _gate_wait_s(h: Dictionary) -> float:
+	if h.is_empty():
+		return -1.0
+	var row: PrestigeConfig.Row = sim.prestige.row_for(int(h.get("target_tier", 0)))
+	return row.wait if row != null and row.wait >= 0.0 else -1.0
 
 
 ## Ids the rebuild rule may touch (set by the runner from the strategy).

@@ -9,7 +9,8 @@ func test_columns_start_with_spec_fields_and_end_with_bot_counters_then_critic_c
 	assert_str(cols[0]).is_equal("q")
 	assert_bool(cols.has("size_gate")).is_true()
 	assert_bool(cols.has("lift_wait_max_s")).is_true()
-	assert_str(cols[cols.size() - 1]).is_equal("dirty_count")
+	assert_str(cols[cols.size() - 1]).is_equal("gate_wait_s")
+	assert_int(cols.find("gate_wait_s")).is_equal(cols.find("dirty_count") + 1)
 	assert_int(cols.find("critic_floor")).is_equal(cols.find("actions") + 1)
 
 

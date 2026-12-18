@@ -7,10 +7,19 @@ extends StrategyOffice
 ## come from S1. Condos are never rebuilt (re-let sale is $0), like S2 apartments.
 
 const CONDO: String = "condo"
+const HOTEL: String = "hotel_double"
+const HUB: String = "transit_hub"
+
+var _converted_today: int = 0
 
 
 func id() -> String:
 	return "S4"
+
+
+func act(s: BalanceSession) -> void:
+	_converted_today = 0
+	super.act(s)
 
 
 func _step(s: BalanceSession) -> bool:
@@ -27,7 +36,7 @@ func _step(s: BalanceSession) -> bool:
 	var kind: String = pick_room(s)
 	var x: int = s.find_slot(kind, s.working_floor)
 	if x < 0:
-		kind = _other(kind)
+		kind = _other(s, kind)
 		x = s.find_slot(kind, s.working_floor)
 	if x >= 0 and _condo_ok(s, kind):
 		return s.place(kind, Vector2i(x, s.working_floor))
@@ -37,6 +46,8 @@ func _step(s: BalanceSession) -> bool:
 	if s.place_anywhere(pick_room(s)):
 		return true
 	if s.working_floor >= s.h_max():
+		if _convert_office(s):
+			return true
 		s.note_idle_if_rich()
 		return false
 	return s.advance_floor()
@@ -47,16 +58,75 @@ func _step(s: BalanceSession) -> bool:
 func pick_room(s: BalanceSession) -> String:
 	if not _condos_open(s):
 		return OFFICE
+	if tier_v_mode(s):
+		return _v_kind(s)
 	if BalanceRules.want_resident(_residents(s), _workers(s), resident_target(s)):
 		return CONDO
 	return OFFICE
+
+
+## True from tier IV (`mixed_v.from_tier`): the tower is steered to the tier V mix gate (no role above 0.50).
+func tier_v_mode(s: BalanceSession) -> bool:
+	return s.sim.tier() >= int((s.cfg["mixed_v"] as Dictionary)["from_tier"])
+
+
+## Room for tier V mode: office, condo or hotel_double by `BalanceRules.tier_v_pick`.
+func _v_kind(s: BalanceSession) -> String:
+	var pick: String = BalanceRules.tier_v_pick(_workers(s), _residents(s), _guests(s), s.count(HOTEL),
+			s.cfg["mixed_v"] as Dictionary)
+	match pick:
+		"hotel":
+			return HOTEL
+		"condo":
+			return CONDO
+	return OFFICE
+
+
+## Guests booked tonight in the last census (0 before the first one).
+func _guests(s: BalanceSession) -> int:
+	return int(s.sim.last_census().get("guest", 0))
+
+
+## Tower full and offices over the mix trigger: bulldoze the top-most office and put the picked room on its floor.
+## At most `convert_per_day` a day. True when a room was placed.
+func _convert_office(s: BalanceSession) -> bool:
+	if not tier_v_mode(s):
+		return false
+	var v: Dictionary = s.cfg["mixed_v"] as Dictionary
+	if _converted_today >= int(v["convert_per_day"]) \
+			or not BalanceRules.office_over(_workers(s), _residents(s), _guests(s), float(v["convert_trigger"])):
+		return false
+	var kind: String = _v_kind(s)
+	if kind == OFFICE:
+		kind = HOTEL
+	var cost: int = s.model.catalog.get_def(kind).cost
+	if not BalanceRules.can_afford(s.model.funds, cost, s.reserve_cash()):
+		return false
+	var best: TowerModel.Placement = null
+	for p: TowerModel.Placement in s.model.placements():
+		if p.def_id == OFFICE and (best == null or p.cell.y > best.cell.y):
+			best = p
+	if best == null or s.model.bulldoze(best.cell) != TowerModel.Result.OK:
+		return false
+	_converted_today += 1
+	var x: int = s.find_slot(kind, best.cell.y)
+	return x >= 0 and s.place(kind, Vector2i(x, best.cell.y))
+
+
+## The Transit Hub goes underground with its own stairs (`BalanceSession.place_hub`); other ids as the office bot.
+func _place_build_id(s: BalanceSession, id: String) -> bool:
+	if id == HUB:
+		return s.place_hub()
+	return super._place_build_id(s, id)
 
 
 func resident_target(s: BalanceSession) -> float:
 	return float(s.cfg.get("mixed_resident_target", 0.45))
 
 
-func _other(kind: String) -> String:
+func _other(s: BalanceSession, kind: String) -> String:
+	if tier_v_mode(s):
+		return HOTEL if kind == CONDO else CONDO  # tier V mode never falls back to an office
 	return OFFICE if kind == CONDO else CONDO
 
 
