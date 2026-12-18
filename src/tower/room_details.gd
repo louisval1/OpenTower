@@ -121,37 +121,37 @@ func facility_ids() -> Array[String]:
 
 
 ## Validation problems against a room width in px (empty array = valid). `width_px` is the room width
-## for the variant; anchors must lie inside it and inside the 256 px height.
-func validate(def_id: String, variant: int, width_px: int) -> Array[String]:
+## for the variant; anchors must lie inside it and inside `height_px` (256 for ordinary rooms; cinema, sky garden and transit hub are taller).
+func validate(def_id: String, variant: int, width_px: int, height_px: int = ROOM_H_PX) -> Array[String]:
 	var errs: Array[String] = []
 	for c: Dictionary in clocks(def_id, variant):
 		var r: float = float(c.get("r", 0))
-		if r <= 0 or float(c["x"]) - r < 0 or float(c["x"]) + r > width_px or float(c["y"]) - r < 0 or float(c["y"]) + r > ROOM_H_PX:
+		if r <= 0 or float(c["x"]) - r < 0 or float(c["x"]) + r > width_px or float(c["y"]) - r < 0 or float(c["y"]) + r > height_px:
 			errs.append("%s[%d] clock out of range" % [def_id, variant])
 	for m: Dictionary in monitors(def_id, variant):
 		if float(m["w"]) <= 0 or float(m["h"]) <= 0 or float(m["x"]) < 0 or float(m["y"]) < 0 \
-				or float(m["x"]) + float(m["w"]) > width_px or float(m["y"]) + float(m["h"]) > ROOM_H_PX:
+				or float(m["x"]) + float(m["w"]) > width_px or float(m["y"]) + float(m["h"]) > height_px:
 			errs.append("%s[%d] monitor out of range" % [def_id, variant])
 	for st: Dictionary in steams(def_id, variant):
-		if float(st["x"]) < 0 or float(st["x"]) > width_px or float(st["y"]) < 0 or float(st["y"]) > ROOM_H_PX:
+		if float(st["x"]) < 0 or float(st["x"]) > width_px or float(st["y"]) < 0 or float(st["y"]) > height_px:
 			errs.append("%s[%d] steam out of range" % [def_id, variant])
 	for l: Dictionary in leds(def_id, variant):
-		if float(l["x"]) < 0 or float(l["x"]) > width_px or float(l["y"]) < 0 or float(l["y"]) > ROOM_H_PX:
+		if float(l["x"]) < 0 or float(l["x"]) > width_px or float(l["y"]) < 0 or float(l["y"]) > height_px:
 			errs.append("%s[%d] led out of range" % [def_id, variant])
 	for n: Dictionary in neons(def_id, variant):
 		if float(n["w"]) <= 0 or float(n["h"]) <= 0 or float(n["x"]) < 0 or float(n["y"]) < 0 \
-				or float(n["x"]) + float(n["w"]) > width_px or float(n["y"]) + float(n["h"]) > ROOM_H_PX:
+				or float(n["x"]) + float(n["w"]) > width_px or float(n["y"]) + float(n["h"]) > height_px:
 			errs.append("%s[%d] neon out of range" % [def_id, variant])
 	for cd: Dictionary in candles(def_id, variant):
-		if float(cd["x"]) < 0 or float(cd["x"]) > width_px or float(cd["y"]) < 0 or float(cd["y"]) > ROOM_H_PX:
+		if float(cd["x"]) < 0 or float(cd["x"]) > width_px or float(cd["y"]) < 0 or float(cd["y"]) > height_px:
 			errs.append("%s[%d] candle out of range" % [def_id, variant])
 	for tv: Dictionary in tvs(def_id, variant):
 		if float(tv["w"]) <= 0 or float(tv["h"]) <= 0 or float(tv["x"]) < 0 or float(tv["y"]) < 0 \
-				or float(tv["x"]) + float(tv["w"]) > width_px or float(tv["y"]) + float(tv["h"]) > ROOM_H_PX:
+				or float(tv["x"]) + float(tv["w"]) > width_px or float(tv["y"]) + float(tv["h"]) > height_px:
 			errs.append("%s[%d] tv out of range" % [def_id, variant])
 	for tk: Dictionary in tanks(def_id, variant):
 		if float(tk["w"]) <= 0 or float(tk["h"]) <= 0 or float(tk["x"]) < 0 or float(tk["y"]) < 0 \
-				or float(tk["x"]) + float(tk["w"]) > width_px or float(tk["y"]) + float(tk["h"]) > ROOM_H_PX:
+				or float(tk["x"]) + float(tk["w"]) > width_px or float(tk["y"]) + float(tk["h"]) > height_px:
 			errs.append("%s[%d] tank out of range" % [def_id, variant])
 	return errs
 

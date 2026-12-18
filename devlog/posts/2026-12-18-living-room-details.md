@@ -2,7 +2,7 @@
 title: Clocks that tell the time, screens that do things
 date: 2026-12-18 16:00
 tags: art, offices, polish
-summary: Office wall clocks now show the in-game time, computer screens switch between a spreadsheet, a browser, a chat and a screensaver, a second round adds coffee steam, blinking lights and cafe clocks, a third adds restaurant candles, hotel and shop clocks, and a switch to turn it all off, a fourth turns on the TVs in apartment living rooms, a fifth adds fish tanks and flickering neon signs, and a sixth spreads clocks, TVs and candles to most homes, snack bars, bistros and the penthouse.
+summary: Office wall clocks now show the in-game time, computer screens switch between a spreadsheet, a browser, a chat and a screensaver, a second round adds coffee steam, blinking lights and cafe clocks, a third adds restaurant candles, hotel and shop clocks, and a switch to turn it all off, a fourth turns on the TVs in apartment living rooms, a fifth adds fish tanks and flickering neon signs, a sixth spreads clocks, TVs and candles to most homes, snack bars, bistros and the penthouse, and a seventh puts working clocks in the service rooms.
 cover: room-details-A.jpg
 ---
 Tsuda loved seeing the office workers type at their desks, so we kept going in that direction: small
@@ -131,3 +131,22 @@ where it does not belong.
 
 **What might come next.** The service rooms: the cinema, the clinic, the security office and the transit rooms.
 As always, nothing here is promised yet, and the *Room details* switch in Options turns all of it off.
+
+## Update: clocks in the service rooms
+
+A seventh round reaches the rooms that keep the tower running.
+
+**Working clocks almost everywhere.** The wall clocks in the cinema, the clinic, the event hall, the security post,
+the cleaning crew's room, the plant room, the car park, the recycling plant and the critic's penthouse now follow
+the game clock, like the ones in the offices, shops and homes. With this round, nearly every kind of room in the
+tower has at least one small detail that moves.
+
+**Does it slow the game down?** A little, and we want to be straight about how much. We put a ceiling on the work:
+no matter how big the tower gets, the game draws at most 400 of these little details at a time. On a desktop
+computer in our test setup, a redraw takes about 0.3 to 0.5 milliseconds on average, and up to about 1.5
+milliseconds in the busiest views, zoomed out over a crowded tower. These details redraw four times a second. On a
+tablet we estimate 5 to 12 milliseconds per redraw, but we still have not measured that on a real tablet. If the
+game feels slow, the *Room details* switch under Options, Display turns all of it off.
+
+**No picture this time.** Our test screenshot of these rooms has debugging outlines drawn around each clock, and we
+would rather show you nothing than a picture full of boxes. A clean one will come with a later post.
