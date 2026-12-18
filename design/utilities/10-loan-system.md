@@ -1,187 +1,167 @@
-# Utilities 10: The Opening Loan (start funds, repayment, credit, "losing the building")
+# Utilities 10: Tier Loans (start loan, repay to advance, credit, "losing the building")
 
-Status: DRAFT for Tsuda (economy-designer, 2026-12-18). Design only, nothing is built. Reads: README, 03 (sections 1, 8, 9 D8/D9), 00 (headings), 09 (stage plan), GDD s5 and s9, `assets/data/facilities.json` rules, m6-events (funds floor), run-014 and the run-012 rates that 03 quotes. Every number is a tunable in a new `assets/data/loan.json`. **No number is bot-tested.** Run-013/014 `quarters.csv` are not in the repo, so the worked example uses 03's estimated rates (confidence: medium to low).
+Status: DRAFT rev 2 for Tsuda (economy-designer, 2026-12-18). Design only, nothing built. Supersedes rev 1 (one 1M loan, 29-quarter schedule, no gate). All numbers are tunables in `assets/data/loan.json`.
 
-Tsuda's idea: "you start the game with a bank loan that allows you to set up the utilities and other things. This loan needs to be paid back or you risk losing your building."
+**WARNING: no number here is bot-tested; tier pacing needs the balance re-run.** Repay-to-advance moves every award quarter. Quarters below are estimates from 03's rates (run-013/014 `quarters.csv` are not in the repo; confidence medium to low). Do not use them as pacing targets until R7 is re-run.
 
-Time unit: a **quarter is 2 sim days**. A "rate per quarter" is a game-time rate, not an annual one. All schedules below are in quarters (q0 is the opening quarter, as in run-014).
+Time: a **quarter is 2 sim days**; q0 is the opening quarter.
 
-## 1. Recommendation in one paragraph
+## 1. Decision and recommendation
 
-Open every standard game with **1,000,000 own cash plus a 1,000,000 bank loan = 2,000,000 liquid**. That honours GDD s9 and Tsuda's quoted 2M, keeps the data file's 1M as the "own money" half, and makes the loan the explanation for why the player can afford the utilities. Interest-only for 4 quarters, then equal principal over 25 quarters at 1.0 % per quarter on the balance. Missing a bill walks a calm ladder (late notice, bank review, recovery plan, foreclosure) that cannot reach foreclosure in the first 8 quarters and never fires twice for one disaster. Credit rating rises with prestige tier and sets the price and size of later top-ups. Debt service is a new Finance line outside the 12 % running-cost cap.
+Tsuda (2026-12-18), option A: **a loan per tier, repay to advance.**
+1. The **tier I loan is mandatory** at start and must be **fully repaid before the tier II award**.
+2. From tier II on, a loan is the player's **optional choice, never forced**. Each tier award offers a new, larger, per-tier-limit loan to those who want it.
+3. A player who took a tier loan must **fully repay it before the next tier award**. No loan, no gate.
+4. One loan at a time, one draw per tier.
 
-## 2. The one resolved start-funds model (for the balance re-run)
+Recommended start: **1,400,000 own cash + 600,000 tier I loan = 2,000,000 liquid** (matches GDD s9). The loan can be cleared from cash in one action, so the gate costs build budget (1.4M left, above the old 1M baseline), not a stall. Schedule: three equal principal payments (200,000) at close of q1, q2, q3 plus 1 % interest on the balance, **prepayable from q1**; total interest 12,000. Debt service is a Finance line outside the 12 % cost cap.
 
-| Item | Value | Why |
-|---|---|---|
-| `start_cash` | 1,000,000 | The sim baselines (run-011 to 014) were measured here. |
-| `start_loan` | 1,000,000 | Brings opening liquidity to the GDD's 2,000,000. |
-| Liquid at q0 | 2,000,000 | One number for 03's D9: the re-run baseline is **2M liquid with the standard loan paid by the bot**. |
-| Starter core | Stays free (03 D8 option A) | It is the tutorial for drawing lines; at 2M the 17k to 35k branch spend is under 2 %. Plant upkeep waiver while tier I stays. The loan card's first line reads "Opening package: starter core and first floors". |
-| `facilities.json` | `start_funds` is replaced by `start_cash` and `start_loan` | One edit; the code reads both. |
+## 2. Start-funds model
 
-Consequences to state plainly. (1) Old award quarters (II q1, III q4, IV q14, V q18, Landmark q19) were made at 1M and no debt. A 2M start moves them earlier (core-loops C-1: about 2 quarters of pacing), and debt service pulls them later; the net is unknown until the re-run. (2) The R7 baseline in 09 must be taken **with the loan on**. Run a second baseline with the loan off (`loan_enabled` false) so a regression can be told apart from a loan effect. (3) Debt service is excluded from `util_share_pct` and from the 12 % cap in README "Economy and costs", and is reported on its own line.
-
-## 3. The loan terms
-
-| Tunable | Standard | Notes |
-|---|---|---|
-| `principal` | 1,000,000 | Equals `start_loan`. |
-| `rate_q` | 1.0 % per quarter of the balance | Fixed for the life of a loan or tranche; never floats, so it cannot spiral. |
-| `interest_only_q` | 4 | Bills in q1 to q4 are interest only (10,000 each). Matches m6 `grace_quarters` 4. |
-| `amort_q` | 25 | Bills q5 to q29: principal 40,000 plus interest on the balance. |
-| First bill | Close of q1 | q0 is bill-free: the bot and the player spend the opening cash first. |
-| Bill timing | Quarter close, auto-debited | No "pay now" button needed; the player may add one (section 5). |
-| Total interest if paid on schedule | 170,000 (17 % of principal) | 40,000 interest-only plus 1 % x (25 x 1,000,000 - 40,000 x 300) = 130,000. |
-| Origination fee | 0 | Fees only on top-up and refinance (section 5). |
-
-Peak bill is 50,000 (q5: 40,000 + 10,000), falling by 400 each quarter. Landmark in run-014 is q19, so a successful player still owes about 500,000 at the end (balance after q19 bill: 1,000,000 - 15 x 40,000 = 400,000). **Winning does not require payoff**; the end screen shows net worth (funds minus debt).
-
-## 4. Credit rating (simple model)
-
-One score, 0 to 100, shown as a letter. Starts at 55 (B).
-
-| Grade | Score | Rate adjustment on new or refinanced money | Top-up size multiplier |
-|---|---|---|---|
-| A | 80 to 100 | -0.3 points | 1.0 |
-| B | 55 to 79 | 0 | 0.8 |
-| C | 30 to 54 | +0.3 | 0.5 |
-| D | 0 to 29 | +0.6 | 0 (no new credit) |
-
-| Event | Score change |
+| Item | Value |
 |---|---|
-| Bill paid in full and on time | +1 |
-| Prestige tier award (II, III, IV, V) | +8 each |
-| Prepay at least 10 % of the original principal in one action | +2 |
-| Loan fully repaid | set to at least 90 |
-| First missed bill | -12 |
-| Each further consecutive missed bill | -8 |
-| Rooms sold or bulldozed by the bank | -10 per recovery step |
-| Cured bill after a miss (full payment of arrears) | +4 |
+| `start_cash` / `start_loan` | 1,400,000 / 600,000 (replaces `start_funds` in `facilities.json`) |
+| Liquid at q0 | 2,000,000: the one baseline for 03 D9 |
+| Starter core | Free (03 D8 A); loan card line 1 reads "Opening package: starter core and first floors" |
 
-The rating never changes the rate of the existing loan. It changes only top-ups, refinance and the size of the limit. That is the anti-spiral rule: being in trouble cannot make the current bill larger.
+Consequences: old award quarters (II q1, III q4, IV q14, V q18, Landmark q19) were set at 1M and no debt; they are void. **II at q1 is impossible** with a loan to clear first (earliest bill close is q1, prepay opens q1, award fires at the next close): the sensible tier II target is **about q2** (range q2 to q3), to be set by the re-run. R7 runs four configs: loan off, loan on with no optional loans, with half, with max. Debt service is excluded from `util_share_pct` and the 12 % cap.
 
-Prestige link: a tier award is the bank's trust in a bigger building. The credit **limit** (max outstanding principal) is `limit = tier_limit[tier] x grade_multiplier`, with `tier_limit` I 1,000,000, II 1,200,000, III 1,600,000, IV 2,400,000, V 3,200,000 (about 1.5x the tier grant scale; tunable). Top-up room is `max(0, limit - balance)`.
+## 3. Loan sizes and terms per tier
 
-## 5. Early repayment, top-up, refinance
-
-- **Prepay**: any time, in steps of 10,000 (or "pay all"). No penalty. Default effect: the **term shortens** and the bill stays the same (the player sees "debt free in N quarters"). A toggle "lower my bill" re-amortises instead.
-- **Top-up**: needs rating B or better, no arrears, and top-up room. Fee 1 % of the amount added. The new total balance gets the rate for the current grade; term resets to a chosen 8 to 32 quarters (default 25), with no new interest-only period. Max 1 top-up per 4 quarters.
-- **Refinance** (no new money): allowed when today's rate is at least 0.2 points below the loan's rate. Fee 0.5 % of the balance. Lets a tier-V A-rated player cut their rate.
-- **Payment holiday** (once per 8 quarters, needs no arrears): skip one principal payment; interest is paid, 1 % of the skipped principal is added as a fee. It is the voluntary version of the restructure in section 6 and teaches the safe way out.
-- **Decision card** (top-up offer): appears when funds fall below one average construction quarter (about 300,000 at tiers II to III per 03) and top-up room is at least 100,000. "The bank offers up to X at Y % per quarter. Your next bill would be Z." Buttons: Take it, Choose an amount, Not now. A calm card, never an auto-pause; dismissing is not an answer and re-offers after 2 quarters at most once.
-
-## 6. "Losing your building": the warning ladder
-
-Bills are charged **only from funds above zero**. The loan never pushes funds negative and never uses the m6 `funds_floor` -50,000, which stays an event-only rule (guard 6 in m6). If funds are short, the bank takes what is there and the rest becomes **arrears**.
-
-| Step | Trigger | What happens | Player tools |
-|---|---|---|---|
-| 0 Current | Bill paid | Nothing | |
-| 1 Late notice | 1 bill short | Late fee 2 % of the shortfall (cap 10,000), no interest on arrears, rating -12. A toast and a loan card banner: "Payment short by X. The bank will try again next quarter." | Pay now, prepay, sell a room |
-| 2 Bank review | 2 consecutive short | Rating -8. Top-ups blocked. **Hardship bill**: bills drop to interest only until cured. One free **restructure** card: +8 quarters of term, 1 % fee. | Restructure, sell rooms, pay arrears |
-| 3 Recovery plan | 3 consecutive short | A 2-quarter countdown notice with a **picker**: the player chooses which rooms to sell to the bank (refund 50 % per `refund_ratio`, applied to arrears). If the countdown ends with arrears left, the bank sells for them (below). | Choose rooms, pay arrears, restructure if unused |
-| 4 Foreclosure | 5 consecutive short, or arrears over 25 % of principal after step 3 ends | Game over: "The bank has taken the tower." Quarter-start autosave kept; offer Retry from last good quarter, or Continue as sandbox (no loan, no score). | |
-
-**Bank sale rules (step 3):** sells the lowest-value rooms first, ranked by `build_cost x refund_ratio`, vacant before occupied. Never sells the lobby, lifts, stairs, shafts, plants, or the last room of any tier gate requirement (Security Post, Clinic, Transit Hub and so on). Max 10 % of rooms per sale step and stops as soon as arrears are cleared. Each sold room shows as a demolition with a log line. The player can undo nothing, but sees the full list a quarter ahead in the picker.
-
-**Cure:** each fully paid bill moves the ladder down one step. Rating recovery per section 4. Arrears cleared fully resets the ladder to 0.
-
-**Fairness and anti-death-spiral rules**
-1. Opening protection: for the first 8 quarters (`protect_q`), the ladder stops at step 2. Foreclosure and bank sales cannot occur.
-2. Disaster relief: if a major event (fire, power cut, critic scare per m6) ended in the last quarter, the next shortfall does not advance the ladder (it still takes the fee-free partial payment).
-3. No interest on arrears; late fee is flat and capped.
-4. Hardship bill (interest only) from step 2 means the bill can only shrink under stress.
-5. A tier gate fail never triggers the ladder; only unpaid bills do.
-6. Bank sales never remove rentable floors that hold residents unless nothing else is left (population margin at Landmark is 8 %, 03 s1).
-7. Foreclosure needs the player to have ignored three notices over at least 5 quarters, about 10 sim days; it is never one bad moment.
-
-## 7. Difficulty presets, tutorial, sandbox
-
-| Preset | Loan | `rate_q` | `interest_only_q` | `protect_q` | Worst outcome |
+| Loan | Offered | Max principal (before grade) | Term | Rate per quarter | Forced |
 |---|---|---|---|---|---|
-| Relaxed | 1,000,000 | 0.6 % | 8 | 12 | Step 3 sale only; no game over (step 4 becomes "Bank takes over management": rating D, no new credit) |
-| Standard | 1,000,000 | 1.0 % | 4 | 8 | Foreclosure as above |
-| Tough | 1,200,000 | 1.3 % | 2 | 4 | Foreclosure at 4 consecutive short |
+| Tier I | Game start | 600,000 fixed | 3 q, equal principal | 1.0 % | **Yes** |
+| Tier II | At tier II award | 800,000 | 4 to 12 q (default 6) | 1.0 % + grade adj. | No |
+| Tier III | At tier III award | 1,200,000 | 4 to 12 q (default 8) | same | No |
+| Tier IV | At tier IV award | 1,800,000 | 4 to 16 q (default 8) | same | No |
+| Tier V | At tier V award | 2,400,000 | 4 to 16 q (default 8) | same | No |
 
-Own cash is 1,000,000 in all three. **Tutorial**: no loan and no bills; `tutorial.json` funds are unchanged. After the tutorial the loan card is introduced by one coaching step ("The bank lent you 1,000,000 to start; here is the schedule"). **Sandbox**: unlimited funds, `loan_enabled` false, with an option to switch the loan on.
+Optional loans: amount = `tier_limit x grade_multiplier` (section 5), in steps of 50,000; fixed rate, equal principal, no interest-only period, no fee; bills from the next quarter close. The offer lasts until the next award; declining is free. Rates never float, so a loan cannot spiral.
 
-## 8. Interaction with funds floor and events
+**The player must see before drawing:** "Debt free in N quarters. Tier [next] is locked until then." The gate checks only that the balance is 0, not that the schedule is on time; prepaying unlocks it at once. With old gaps (II to III 3 q, IV to V 4 q) a long term can delay an award; that is the price of the loan and the term is the player's pace dial.
 
-- Events keep guard 6: an event charge never takes funds below -50,000. Bills never take funds below 0. So only an event can bring funds under 0, and then the next bill takes nothing (funds not above zero) and counts as short, unless disaster relief applies.
-- Event losses, rebates and the contractor fee are unchanged; none touches the loan.
-- A bill at 10x speed is charged at the same quarter-close tick as at 1x; same `state_hash` (determinism test, section 12).
+## 4. How the tier gate shows
 
-## 9. UI and Finance report
+- The tier checklist gets a **"Loan: repaid"** requirement (shown when a loan exists; tier I from q0). States: grey "No loan", amber with a **progress bar** (repaid / original principal) and "N q at current bill", green "Repaid".
+- It blocks like any requirement; the next-tier summary names it ("Blocked by: Loan"). A **Pay off now** button opens the prepay card prefilled, showing "Funds after: X".
+- When only the loan is left: one calm toast, "Tier II is ready; only the loan remains. Pay off 412,000 to advance." Never auto-pause.
+- Loan card (top bar, Finance tab): balance, rate, next bill, grade, ladder colour (green, amber, orange; red only at step 3), Prepay, Draw. Forecast of the next 8 bills; "Debt service is N % of last quarter's operating margin" (under 25 % neutral, to 40 % amber, above orange). Finance report: "Debt service: interest" and "Late fees" as lines; "Principal repaid" below the line. Calm-warning rules of 04 apply.
 
-- **Loan card** (top bar button, Finance tab header): balance, rate per quarter, next bill and date, rating letter, ladder step as a calm colour (green, amber, orange; not red until step 3), "Prepay", "Top up".
-- **Repayment forecast**: next 8 bills as bars, plus one line "Debt service is N % of last quarter's operating margin". Under 25 % is neutral, 25 to 40 % amber, above 40 % orange with the reason text.
-- **Finance report** gains lines: "Debt service: interest", "Late fees", and below the line "Principal repaid" (a cash flow, not an expense). The category total in README stays "running costs"; debt lines are separate.
-- Banner and cards follow 04's calm-warning rules: never auto-pause, touch and mouse the same, accessible text alongside colour.
-- The Shortage Report is not used: unpaid bills are not a need of a room.
+## 5. Credit rating and limits
 
-## 10. Worked example: the first 8 quarters (run-014 mixed economy, estimates)
+Score 0 to 100, starts 55 (B). Grades: A 80+ (rate -0.3 pts, offer x1.0); B 55 to 79 (0, x0.8); C 30 to 54 (+0.3, x0.5); D under 30 (+0.6, no offer).
 
-Population is interpolated through run-014's awards (II q1 at pop 60+, III q4 at 250+); recurring margin is 650 per person per quarter before construction (03 s1, run-012 rates). These are **illustrative**, not bot output.
+| Event | Change |
+|---|---|
+| Bill paid on time | +1 |
+| Tier award | +8 |
+| Loan cleared | +4 |
+| Cleared 2+ quarters early (not in the draw quarter) | +3 |
+| First missed bill / each further consecutive | -12 / -8 |
+| Rooms sold by the bank (per step) | -10 |
+| Cured bill after a miss | +4 |
 
-| q | Est. pop | Est. margin | Bill (interest + principal) | Balance after | Bill / margin | Rating |
-|---|---|---|---|---|---|---|
-| 0 | 40 | 26,000 | none | 1,000,000 | n/a | 55 B |
-| 1 | 90 | 58,000 | 10,000 + 0 | 1,000,000 | 17 % | 64 (+1, +8 tier II) |
-| 2 | 150 | 98,000 | 10,000 + 0 | 1,000,000 | 10 % | 65 |
-| 3 | 210 | 137,000 | 10,000 + 0 | 1,000,000 | 7 % | 66 |
-| 4 | 270 | 176,000 | 10,000 + 0 | 1,000,000 | 6 % | 75 (+1, +8 tier III) |
-| 5 | 330 | 215,000 | 10,000 + 40,000 | 960,000 | 23 % | 76 |
-| 6 | 400 | 260,000 | 9,600 + 40,000 | 920,000 | 19 % | 77 |
-| 7 | 470 | 306,000 | 9,200 + 40,000 | 880,000 | 16 % | 78, A at about q9 |
+Rating never changes a loan already drawn (anti-spiral); it changes only the size and price of later offers. The tier I loan ignores grade. The gate means the player holds zero debt at each award, so a punctual player reaches A by about the tier III award (est.).
 
-Reading it: the first bills (7 to 17 % of margin) are lighter than a utilities build-out. The pinch is q5 (23 %), exactly when 03 says construction is 230k to 410k per quarter and tier III (400,000 grant) is in. The player is protected by 2M liquid, not by the bill. A stress case: a player who sits on 60 people at q5 (margin 39,000) pays 50,000 and goes short only if funds are also near zero, which at 2M liquid means they spent everything; the ladder then gives step 1 at q5, step 2 at q6, and the earliest bank sale at q8 (opening protection ends). A tier II grant of 150,000 (paid the quarter after the award) clears a first shortfall in one step.
+## 6. Early repayment incentives
 
-## 11. Edge cases
+- Prepay any time from q1, steps of 10,000 or "pay all", no penalty. Default shortens the term; toggle "lower my bill" re-amortises.
+- **Gate incentive (core):** paying off unlocks the next tier sooner; the checklist says "Pay off now: tier II N quarters sooner".
+- **Early-bird rebate:** a loan cleared 2+ quarters early refunds 25 % of its interest paid (`early_rebate_pct`); tier I cleared by close of q1 refunds all (max 6,000). Rating +3.
+- Payment holiday (optional loans, once per 8 q, no arrears): skip one principal payment, 1 % fee; does not open the gate.
 
-- **Existing saves** (no loan): load as `loan: none`, classic mode, no bills. A one-time optional card offers a loan at the current tier limit; declining is permanent.
-- **Prepay and bill in the same quarter**: prepay applies first, the bill is recomputed.
-- **Prepay more than balance**: capped; "pay all" ends the loan; rating rule applies.
-- **Top-up while in arrears or ladder step 1+**: refused with a reason.
-- **Funds exactly equal to the bill**: paid in full, funds 0, not short.
-- **Rooms with people sold by the bank**: people are rehomed or leave as with a bulldoze today; stress event flagged, excluded from Content as with m6.
-- **Everything the bank may sell is exhausted**: ladder stays at step 3 and foreclosure may fire only on its normal trigger.
-- **Tier award after step 1**: ladder does not reset; the award rating bonus still applies.
-- **Landmark reached with debt**: win is not blocked; end screen shows debt and net worth.
-- **Loan_enabled false mid-game** (sandbox switch): outstanding balance is waived and logged.
-- **Rounding**: bills round to whole units; the last bill takes the remainder.
+## 7. Foreclosure ladder with the gate
 
-## 12. Acceptance criteria (gdUnit4, `tests/unit/sim/`)
+Bills are charged **only from funds above zero**, never into the m6 -50,000 event floor. A shortfall becomes **arrears**.
 
-1. Standard schedule: total interest 170,000, final balance 0 after 29 bills, bill sequence matches section 3 (the q5 to q7 rows of section 10).
-2. A bill never takes funds below 0; the m6 event floor of -50,000 is unaffected (existing tests still pass).
-3. Ladder: 1, 2, 3, 5 short bills reach steps 1, 2, 3, 4 in order; a paid bill moves one step down.
-4. Before `protect_q`, no state past step 2 can be reached (property test over random fund curves).
-5. A bank sale never removes lobby, lifts, stairs, shafts, plants or the last tier-gate room; stops once arrears are cleared; at most 10 % per step.
-6. Rating arithmetic matches section 4 for a scripted history; rate adjustment applies only to new or refinanced money.
-7. Prepay with "shorten" and "lower bill" modes give the stated results; top-up respects limit, grade multiplier and cooldown.
-8. Disaster relief: a shortfall right after a major event does not advance the ladder.
-9. Same `state_hash` at 1x and 10x with the same seed, with the loan on.
-10. Tutorial and sandbox: no bills; Relaxed has no game over.
-11. UI: retained screenshots of the loan card, forecast, top-up decision card and each warning step in `production/qa/evidence/`.
-12. Balance gate: R7 with the loan on and off, 3 seeds, both preset Standard: no `negative_funds`, no foreclosure, award quarters within +1 of the loan-off baseline.
+| Step | Trigger | Effect | Tools |
+|---|---|---|---|
+| 0 | Bill paid | Nothing | |
+| 1 Late notice | 1 short | Fee 2 % of shortfall (cap 10,000), rating -12, banner; checklist line "Loan: arrears X" | Pay, prepay, sell a room |
+| 2 Bank review | 2 short | Rating -8, no offers, **hardship bill** (interest only), one free restructure (+4 q term, tier I +3 q, 1 % fee) | Restructure, sell, pay |
+| 3 Recovery plan | 3 short | 2-quarter notice with a **room picker**: choose rooms to sell (50 % refund) against arrears; unresolved, the bank sells | Pick rooms, restructure |
+| 4 Foreclosure | 5 short, or arrears over 25 % of principal after step 3 | Game over: Retry from last quarter autosave or Continue as sandbox | |
 
-## 13. Build stage placement (relative to 09)
+**Gate rules:**
+1. Ladder trouble never lifts the gate. Restructure and hardship bills extend the debt, so they delay the award; the next-tier summary says "clear arrears first".
+2. A blocked gate never advances the ladder, only unpaid **bills** do. A player who meets bills but will not pay the balance is safe.
+3. **Rescue:** from step 2 the picker offers "Sell to clear the loan" (refunds apply to arrears, then balance). A tier I loan that no funds plus sellable value can clear is **written off at q12** (rating D, a hardship log line), so no save is locked out of tier II.
+4. Protection: `protect_q` 8 (ladder stops at step 2, no bank sale or foreclosure); optional loans get `draw_protect_q` 3.
+5. Disaster relief: a shortfall the quarter after a major m6 event does not advance the ladder.
+6. No interest on arrears; fee flat and capped; bills only shrink under stress.
+7. **Bank sale:** lowest `build_cost x refund_ratio` first, vacant before occupied; never lobby, lifts, stairs, shafts, plants or the last room of a tier-gate requirement; at most 10 % of rooms per step; occupied rentable floors last. Cure: each paid bill moves one step down; clearing arrears resets to 0.
 
-- **Stage L1, "start model and bills"** (S to M): `loan.json`, start_cash and start_loan, quarter-close bill, ladder steps 0 to 2, rating, loan card, Finance lines, bot pays bills. It **lands with Stage A** (before the R7 baseline), because it changes opening funds and therefore every award quarter. Without L1 the baseline is taken against the wrong start.
-- **Stage L2, "credit and consequences"** (M): top-up and refinance cards, payment holiday, bank sale picker, foreclosure, presets. It lands after Stage E and before Stage G, so late-game cash (tier IV 1.2M grant, shop build waves) is tested with real credit. It can be cut without breaking L1.
-- Stage D (power and water lines) keeps its gate at both start funds; with the loan model only the 2M liquid case is run, plus the 1M no-loan control.
+## 8. Offer card
 
-## 14. Open choices [D] (recommended first)
+At a tier award, after the award toast: "Tier II reached. The bank offers up to 640,000 at 1.0 % per quarter. Debt free in N quarters; tier III is locked until then." Buttons: **Take it** (amount and term), **Not now**. Never auto-pause; one re-offer after 2 quarters, then the Finance tab keeps a Draw button until the next award.
 
-**D1 Start model.** A 1M cash plus 1M loan = 2M liquid (**recommended**: matches GDD and Tsuda, one baseline); B 500k cash plus 500k loan = 1M liquid (keeps old award quarters, but re-opens the 1M cash-pressure problem in 03 s1); C 2M cash, no loan (no debt story).
-**D2 Starter core.** A stays free (**recommended**); B free but shown as financed in the opening package, still no cost; C player buys it (needs the loan, risks the tutorial).
-**D3 Can the player lose?** A foreclosure with Retry and sandbox continue, only after 8 protected quarters (**recommended**, matches "risk losing your building"); B no game over ever, bank sales only; C foreclosure from q1.
-**D4 Interest model.** A fixed rate, equal principal (**recommended**, bills only shrink); B annuity (flat bill, harder to read); C floating with rating (spiral risk, not recommended).
-**D5 Prepay default.** A shorten term (**recommended**); B lower bill.
-**D6 Credit limit by tier.** A as section 4 (**recommended**); B flat 1M cap forever (loan is only an opening mechanic).
-**D7 Win with debt.** A allowed (**recommended**); B must be debt free for the Landmark (adds a strong sink and a hard gate: not recommended without a re-run).
-**D8 Debt service in the 12 % cost cap.** A excluded, own line (**recommended**); B included (the cap would be breached at q5).
-**D9 Presets.** Standard only in v1, Relaxed and Tough later (**recommended**), or all three at ship.
+## 9. Worked example: tier I and II (estimates)
 
-Hand-offs: systems-designer (ladder state machine, bank sale ranking), UX (loan card, cards), QA (property tests), producer (README pointer, stage order), analytics-engineer (quarters.csv gets `loan_balance`, `debt_service`, `ladder_step`, `credit_score`, `arrears`).
+Start 1.4M cash + 600k loan; margin 650 per person per quarter (03 s1); population from run-014.
+
+| q | Event | Est. margin | Bill | Balance | Note |
+|---|---|---|---|---|---|
+| 0 | Build core, utilities, first floors | 26,000 | none | 600,000 | Loan blocks II; rating 55 B |
+| 1 | Close: bill 200,000 + 6,000, player prepays the remaining 400,000 | 58,000 | 206,000 | 0 | Rating 59; early-bird rebate 6,000 if cleared at this close |
+| 2 | **Tier II award** (est. q2, was q1) | 98,000 | none | 0 | Rating 67; offer 640,000 (800,000 x 0.8) |
+| 2 | Optional: take 400,000 for 6 q | | | 400,000 | Tier III locked |
+| 3 to 7 | Bills 66,667 + about 4,000 falling | 137,000 to 306,000 | ~70,000 | 0 at q8 | III cannot fire before q8 |
+| | No-loan path | | | | III at the old pace (about q4 est.) |
+
+Reading: the tier I loan costs at most 12,000 and moves II from q1 to about q2. The optional II loan buys 400k of build funds when construction runs 230k to 410k per quarter (03) at the cost of delaying III by up to about 4 quarters; the re-run must say whether that trade is worth taking. Tier I bill (206k) against margin (58k) shows it is meant to be paid from cash. Stress: a player who spends all 2M in q0 is short at q1: step 1 at q1, step 2 at q2, step 3 at q3, no sale before q9; hardship, restructure and rescue apply and tier II waits.
+
+## 10. Balance-bot changes
+
+1. `loan_policy`: `repay_asap` (default: clear tier I at q1 after queueing checklist-critical spend), `schedule_only`, `hold_for_gate` (pay only when the loan is the last unmet requirement).
+2. `take_optional_loans`: never, half, max; all three in R7.
+3. Gate-aware: reads the Loan line; if it blocks, prepays when funds minus a reserve (one average construction quarter, about 300k per 03) allow, else logs `gate_wait_loan`.
+4. `quarters.csv` adds `loan_balance`, `debt_service`, `ladder_step`, `credit_score`, `arrears`, `loan_tier`, `loan_gate_blocked`.
+5. R7 gate: no `negative_funds`, no foreclosure, 3 seeds, Standard. The old "within +1 of baseline" rule is replaced: loan-on award quarters become the new targets and II q1, III q4, IV q14, V q18, Landmark q19 are retired. Escalate to Tsuda if any award moves more than +3 quarters.
+6. Soft-lock canary: log when the loan blocks a tier for over 6 quarters.
+
+## 11. Presets, tutorial, sandbox, saves
+
+Relaxed: tier I loan 400,000 (cash 1.6M), 0.6 %, `protect_q` 12, no game over (step 4 = bank takes management, rating D). Standard: as above. Tough: 800,000 (cash 1.2M), 1.3 %, `protect_q` 4, foreclosure at 4 short. Tutorial: no loan, no gate; a coaching step afterwards explains the Loan line. Sandbox: no loan, no gate, optional toggle. Existing saves load as `loan: none` (no gate); a one-time card offers a loan at the current tier limit, declining is permanent.
+
+## 12. Edge cases
+
+- Prepay and bill in one quarter: prepay first, bill recomputed; over-balance capped. Funds equal to the bill: paid, not short.
+- Loan cleared at the same close the other requirements are met: loan first, then checklist; the award fires that close.
+- Draw and clear in one quarter: allowed, no fee, no rating gain.
+- Landmark is a tier award: a tier V loan must be cleared first (reverses rev 1 D7 A); end screen shows net worth.
+- Only an event can take funds below 0 (floor -50,000); the next bill is then short unless disaster relief applies.
+- Bills at 10x speed charge at the same close tick: same `state_hash`. `loan_enabled` false mid-game waives the balance and the gate.
+
+## 13. Acceptance criteria (gdUnit4, `tests/unit/sim/`)
+
+1. Tier I: 200,000 principal at q1, q2, q3, total interest 12,000, balance 0 after 3 bills.
+2. Gate: with the loan open and all else met, the award does not fire; clearing it fires at the same close; no-loan runs have no loan requirement.
+3. Optional loans: capped by `tier_limit x grade_multiplier`, term 4 to 12 (16 at IV and V), one draw per tier, next tier blocked until balance 0.
+4. A bill never takes funds below 0; m6 floor tests still pass.
+5. Ladder: 1, 2, 3, 5 short bills reach steps 1 to 4, a paid bill steps down, nothing past step 2 before `protect_q`, a blocked gate never advances it.
+6. Restructure and hardship keep the gate closed; "Sell to clear the loan" opens it; q12 write-off opens it.
+7. Bank sale never removes protected rooms; at most 10 % per step.
+8. Rating and rebate arithmetic match sections 5 and 6; rate adjustment applies to new draws only.
+9. Same `state_hash` at 1x and 10x with the loan on.
+10. UI: retained screenshots in `production/qa/evidence/` of the checklist Loan line (three states), offer card, loan card and each ladder step.
+11. Balance gate per section 10, item 5.
+
+## 14. Build stage placement (relative to 09)
+
+- **L1** (S to M): `loan.json`, start model, tier I loan, quarter-close bill, gate line, rating, loan card, Finance lines, bot loan policy. Lands with Stage A, before the R7 baseline.
+- **L2** (M): optional tier loans and offer card, restructure, bank picker, foreclosure, presets, write-off. After Stage E, before G; cuttable without breaking L1.
+- README, 03 and 09 do not currently cite loan terms, so no edits were made there; producer adds a pointer when L1 lands.
+
+## 15. Open choices [D] (recommended first)
+
+**D1 Tier I loan.** A 600k, cash 1.4M (**recommended**: II about q2); B 1,000,000 (rev 1; not repayable from income before about q4, II slips later); C 400k (nearly decorative).
+**D2 Tier I schedule.** A 3 equal quarters, prepayable (**recommended**); B interest-only then lump sum; C annuity.
+**D3 Optional limits.** A 800k / 1.2M / 1.8M / 2.4M (**recommended**); B flat 1M; C scaled to tier grants (needs 03).
+**D4 Landmark gate.** A same rule, debt-free Landmark (**recommended**); B exempt.
+**D5 Losing.** A foreclosure after 8 protected quarters (**recommended**); B sales only, no game over; C from q1.
+**D6 Early-bird rebate.** A as section 6 (**recommended**); B none; C larger.
+**D7 Tier I write-off at q12.** A yes (**recommended**); B no.
+**D8 Debt service in the 12 % cap.** A excluded (**recommended**); B included.
+**D9 Presets.** Standard only in v1 (**recommended**), or all three.
+
+Hand-offs: systems-designer (ladder and gate state machine), UX (checklist line, cards), QA (property tests), producer (stage order), analytics-engineer (columns, re-run).
