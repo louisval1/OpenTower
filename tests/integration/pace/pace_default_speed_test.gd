@@ -144,9 +144,9 @@ func test_shipped_pace_numbers_are_the_design_values() -> void:
 	assert_int(_w.sim.config.default_speed).is_equal(4)
 	assert_float(_w.sim.config.real_seconds_per_day).is_equal(1200.0)
 	assert_float(mpr).is_equal_approx(4.8, 0.000001)
-	assert_float(_w.sim.config.walk_speed * mpr).is_equal_approx(18.75, 0.001)
-	assert_float(lc.floor_s() / g).is_equal_approx(1.0 / 6.0, 0.0001)
-	assert_float(lc.door_s() / g).is_equal_approx(0.2666667, 0.0001)
+	assert_float(_w.sim.config.walk_speed * mpr).is_equal_approx(12.5, 0.001)
+	assert_float(lc.floor_s() / g).is_equal_approx(0.25, 0.0001)
+	assert_float(lc.door_s() / g).is_equal_approx(0.4, 0.0001)
 
 
 func test_arrived_walker_does_not_keep_walking_in_place() -> void:

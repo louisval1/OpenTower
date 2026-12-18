@@ -14,7 +14,7 @@ const PRESTIGE_PATH: String = "res://assets/data/prestige_tiers.json"
 const QUARTERS: int = 10  ## through the tier III award; 14 quarters would take ~2 min
 const STAGE1_Q: int = 3
 const STAGE2_Q: int = 7
-const STAGE1_TOP: int = 7  ## R7: stage 1 stays under the tier III size gate (250) so only stage 2 lifts it
+const STAGE1_TOP: int = 7  ## stage 1 (116 people) now meets the tier III size gate (80); stage 2 is what lifts it via the security_post build gate
 const TOP: int = 29
 const LOT: int = 120
 const SHAFT_XS: Array[int] = [24, 48, 72, 96]
@@ -34,7 +34,7 @@ const APARTMENT_FLOOR: int = 21
 const SERVICE_FLOOR: int = 22
 const HOTEL_FLOORS: Array[int] = [26, 27]
 const TIER2_BAND: Vector2i = Vector2i(3, 6)
-const TIER3_BAND: Vector2i = Vector2i(6, 10)  ## R7: measured 8 (stage 2 at q7 + 2 holds, gate 250), +-2 as before
+const TIER3_BAND: Vector2i = Vector2i(6, 10)  ## measured 7 (stage 2 at q7; hold counter 3), band unchanged
 
 var _model: TowerModel
 var _sim: Simulation
@@ -178,11 +178,15 @@ func test_tier2_and_tier3_are_awarded_in_band_with_hold() -> void:
 	assert_int(q2).is_between(TIER2_BAND.x, TIER2_BAND.y)
 	assert_int(q2).is_equal(4)  # frozen award quarter
 	assert_int(q3).is_between(TIER3_BAND.x, TIER3_BAND.y)
-	assert_int(q3).is_equal(8)  # frozen award quarter (measured R7)
+	assert_int(q3).is_equal(7)  # frozen award quarter (was 8 at gate 250 / wait 1725 not yet set; f=1.5 gates III 80: stage 1 already meets size, the security_post build in stage 2 at q7 is what gates the award)
 	assert_int(_sim.tier()).is_equal(3)
 	assert_array(awards).is_equal([2, 3] as Array[int])  # each fires once
-	for h: Dictionary in _sim.tier_state.history.filter(func(h: Dictionary) -> bool: return h.awarded):
-		assert_int(int(h.hold_count)).is_equal(2)
+	var awarded_rows: Array = _sim.tier_state.history.filter(func(h: Dictionary) -> bool: return h.awarded)
+	var frozen_holds: Array[int] = [2, 3]  # II: 2 (was 2); III: 3 (was 2): its numeric gates are met from q5, the build gate only at q7
+	for i: int in range(awarded_rows.size()):
+		var h: Dictionary = awarded_rows[i]
+		assert_int(int(h.hold_count)).is_equal(frozen_holds[i])
+		assert_int(int(h.hold_count)).is_greater_equal(_sim.prestige.hold_quarters)
 		assert_float(float(h.size)).is_greater_equal(float(gate2.size))
 		assert_float(float(h.content)).is_greater_equal(float(gate2.content))
 	var row3: Dictionary = _sim.tier_state.history.filter(func(h: Dictionary) -> bool: return h.awarded)[1]
