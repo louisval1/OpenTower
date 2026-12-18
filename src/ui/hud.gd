@@ -332,7 +332,7 @@ func set_status(text: String) -> void:
 func set_active(tool: int, def_id: String) -> void:
 	_active_tool = tool
 	_active_item = def_id if tool == BuildController.Tool.PLACE else ""
-	if tool == BuildController.Tool.PLACE or tool == BuildController.Tool.BULLDOZE:
+	if tool == BuildController.Tool.PLACE or tool == BuildController.Tool.BULLDOZE or tool == BuildController.Tool.MOVE:
 		_fold_attention()  # building: the problem feed must not cover the tower (fold only, never re-expands)
 	if _active_item != "":
 		var def := _catalog.get_def(_active_item)
@@ -882,7 +882,8 @@ func _build_bottom_bar() -> void:
 	rail.add_child(tools)
 	_add_tool(tools, "Inspect", BuildController.Tool.INSPECT)
 	_add_tool(tools, "Bulldoze", BuildController.Tool.BULLDOZE)
-	_add_tool(tools, "Move", BuildController.Tool.PAN)
+	_add_tool(tools, "Move", BuildController.Tool.MOVE, "Move a placed room")
+	_add_tool(tools, "Pan", BuildController.Tool.PAN)
 	_undo_button = Button.new()
 	_undo_button.theme_type_variation = ThemeBuilder.HUD_BUTTON
 	_undo_button.icon = _icon("undo")
@@ -903,9 +904,9 @@ func _build_bottom_bar() -> void:
 	scroll.add_child(_item_row)
 
 
-func _add_tool(parent: Control, label: String, tool: int) -> void:
+func _add_tool(parent: Control, label: String, tool: int, tooltip: String = "") -> void:
 	var b := Button.new()
-	b.tooltip_text = tr(label)
+	b.tooltip_text = tr(tooltip if tooltip != "" else label)
 	b.theme_type_variation = ThemeBuilder.HUD_BUTTON
 	b.icon = _icon(label.to_lower())
 	b.add_theme_constant_override("icon_max_width", TOOL_ICON_PX)
@@ -2228,6 +2229,7 @@ func _tool_target_id(tool: int) -> StringName:
 		BuildController.Tool.INSPECT: return &"hud.tools.inspect"
 		BuildController.Tool.BULLDOZE: return &"hud.tools.bulldoze"
 		BuildController.Tool.PAN: return &"hud.tools.pan"
+		BuildController.Tool.MOVE: return &"hud.tools.move"
 	return &""
 
 
@@ -2321,6 +2323,7 @@ func _target_controls(id: StringName) -> Array[Control]:
 			"hud.tools.inspect": c = _tool_buttons.get(BuildController.Tool.INSPECT) as Control
 			"hud.tools.bulldoze": c = _tool_buttons.get(BuildController.Tool.BULLDOZE) as Control
 			"hud.tools.pan": c = _tool_buttons.get(BuildController.Tool.PAN) as Control
+			"hud.tools.move": c = _tool_buttons.get(BuildController.Tool.MOVE) as Control
 			"hud.tools.overlays", "hud.lift.button": c = _lift_button
 			"hud.tools.undo": c = _undo_button
 			"hud.window.tower_report": c = _report

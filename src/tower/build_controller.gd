@@ -7,7 +7,8 @@ extends Node
 ## place on click, centred horizontally on the cursor. Right click or Esc cancels an
 ## active drag; with no drag active it returns to the inspect tool.
 
-enum Tool { INSPECT, PLACE, BULLDOZE, PAN }
+## MOVE (appended, = 4): click a facility to pick it up, click a free spot to put it down for free.
+enum Tool { INSPECT, PLACE, BULLDOZE, PAN, MOVE }
 
 signal tool_changed(tool: int, def_id: String)
 signal status_changed(text: String)
@@ -24,6 +25,14 @@ signal build_denied(result: int)
 signal placement_committed(def_id: String, cell: Vector2i, floor: int)
 ## A build attempt was refused; `reason` is the player-facing text (TowerModel.result_text).
 signal placement_rejected(def_id: String, reason: String)
+
+## MOVE tool: a facility was picked up (uid of the carried placement).
+signal move_picked_up(uid: int)
+## MOVE tool: the carried facility was put down. `from_cell` / `to_cell` are the placement's stored cells
+## (bottom-left) before and after.
+signal moved(uid: int, from_cell: Vector2i, to_cell: Vector2i)
+## MOVE tool: carrying was abandoned (Esc, right click, tool change, or the placement vanished).
+signal move_cancelled(uid: int)
 
 ## The hovered floor changed (feeds the HUD: `below` items are offered only on basement floors, spec m7 11 B1).
 signal hover_floor_changed(floor: int)
@@ -61,6 +70,7 @@ var _last_mouse: Vector2 = Vector2(-1.0, -1.0)
 var _last_cam_pos: Vector2 = Vector2.INF
 var _last_zoom: Vector2 = Vector2.ZERO
 var _selected: TowerModel.Placement
+var _move_uid: int = 0  ## Placement carried by the MOVE tool, 0 when none.
 ## Quick build (spec section 3): on touch, build on release without Confirm. Mouse is always quick.
 var quick_build: bool = false
 ## Screen px the ghost floats above a finger that is dragging a facility (data: touch_input.json ghost_offset_px).
@@ -114,6 +124,7 @@ func _touch() -> bool:
 
 
 func select_tool(t: int, id: String = "") -> void:
+	_cancel_move()
 	if t == Tool.PLACE and (catalog == null or catalog.get_def(id) == null):
 		t = Tool.INSPECT
 		id = ""
@@ -131,6 +142,8 @@ func select_tool(t: int, id: String = "") -> void:
 			status_changed.emit("Bulldoze: tap or drag along a floor." if _touch() else "Bulldoze: click or drag along a floor.")
 		Tool.PAN:
 			status_changed.emit("Drag to pan the view.")
+		Tool.MOVE:
+			status_changed.emit("Move: tap a facility to pick it up." if _touch() else "Move: click a facility to pick it up.")
 		_:
 			status_changed.emit("Inspect: tap a facility." if _touch() else "Inspect: click a facility.")
 	_refresh_preview()
@@ -183,6 +196,8 @@ func confirm() -> bool:
 	elif tool == Tool.BULLDOZE:
 		_apply_bulldoze(_pending_cells)
 		applied = true
+	elif tool == Tool.MOVE and _move_uid != 0:
+		applied = _try_move()
 	if applied:
 		_clear_pending()
 	_refresh_preview()
@@ -221,6 +236,12 @@ func pending_info() -> Dictionary:
 			info["cost"] = def.cost
 			info["valid"] = r == TowerModel.Result.OK
 			info["reason"] = "" if r == TowerModel.Result.OK else TowerModel.result_text(r)
+	elif tool == Tool.MOVE and _move_uid != 0:
+		var mr := model.check_move(_move_uid, _move_cell())
+		info["count"] = 1 if mr == TowerModel.Result.OK else 0
+		info["cost"] = 0  # moving is free
+		info["valid"] = mr == TowerModel.Result.OK
+		info["reason"] = "" if mr == TowerModel.Result.OK else TowerModel.result_text(mr)
 	elif tool == Tool.BULLDOZE:
 		var n := 0
 		var refund := 0
@@ -318,7 +339,7 @@ func _touch_paints() -> bool:
 		return true
 	if tool == Tool.PLACE:
 		return catalog != null and catalog.get_def(def_id) != null
-	return false
+	return tool == Tool.MOVE and _move_uid != 0  # a finger drags the carried ghost
 
 
 func _sync_touch_mode() -> void:
@@ -392,12 +413,13 @@ func _on_touch_tap(pos: Vector2) -> void:
 func _wants_pending() -> bool:
 	if camera == null or not camera.input_mode.is_touch() or quick_build:
 		return false
-	return tool == Tool.BULLDOZE or (tool == Tool.PLACE and catalog.get_def(def_id) != null)
+	return tool == Tool.BULLDOZE or (tool == Tool.PLACE and catalog.get_def(def_id) != null) \
+			or (tool == Tool.MOVE and _move_uid != 0)
 
 
 ## Position whose cell the ghost occupies: floated `ghost_offset_px` above the finger for facilities.
 func _touch_ghost_pos(screen_pos: Vector2) -> Vector2:
-	var def := catalog.get_def(def_id) if tool == Tool.PLACE else null
+	var def := _ghost_def()
 	if def != null and not def.is_structure():
 		return screen_pos - Vector2(0.0, ghost_offset_px)
 	return screen_pos
@@ -424,7 +446,7 @@ func _on_touch_drag_started(start: Vector2) -> void:
 		_handle_grab = (edges[0] if h == RunHandles.Handle.LEFT else edges[1]) - start
 		return
 	_finger_ghosting = false
-	var def := catalog.get_def(def_id) if tool == Tool.PLACE else null
+	var def := _ghost_def()
 	if tool == Tool.BULLDOZE or (def != null and def.is_structure()):
 		_set_pending(false)  # a new run replaces the pending one
 		_touch_world_pos(start)
@@ -489,6 +511,11 @@ func _left_pressed(screen_pos: Vector2) -> void:
 			_panning = true
 		Tool.INSPECT:
 			_inspect(_hover)
+		Tool.MOVE:
+			if _move_uid == 0:
+				_pick_up_at(_hover)
+			else:
+				_try_move()
 		Tool.PLACE:
 			var def := catalog.get_def(def_id)
 			if def.is_structure():
@@ -525,6 +552,91 @@ func _finish_drag() -> void:
 	elif tool == Tool.BULLDOZE:
 		_apply_bulldoze(cells)
 	_refresh_preview()
+
+
+## Definition of the facility whose ghost follows the pointer: the placed item, or the carried one (MOVE).
+func _ghost_def() -> FacilityDef:
+	if tool == Tool.PLACE:
+		return catalog.get_def(def_id)
+	if tool == Tool.MOVE and _move_uid != 0:
+		var p := model.placement(_move_uid)
+		return catalog.get_def(p.def_id) if p != null else null
+	return null
+
+
+## True while the MOVE tool carries a facility.
+func is_moving() -> bool:
+	return _move_uid != 0
+
+
+## Uid of the carried placement (0 when none).
+func moving_uid() -> int:
+	return _move_uid
+
+
+## Anchor cell (check_place convention) the carried facility would be put on, centred on the hover like a build.
+func _move_cell() -> Vector2i:
+	var p := model.placement(_move_uid)
+	var def := catalog.get_def(p.def_id) if p != null else null
+	if def == null:
+		return _hover
+	return _facility_cell(def, _hover)
+
+
+## MOVE tool: picks up the movable facility covering `cell`. Returns true when something is now carried.
+func _pick_up_at(cell: Vector2i) -> bool:
+	var p := model.placement_at(cell)
+	if p == null:
+		status_changed.emit("Nothing to move here.")
+		return false
+	var r := model.move_block_reason(p.uid)
+	if r != TowerModel.Result.OK:
+		build_denied.emit(r)
+		placement_rejected.emit(p.def_id, TowerModel.result_text(r))
+		status_changed.emit(TowerModel.result_text(r))
+		return false
+	_move_uid = p.uid
+	_sync_touch_mode()
+	status_changed.emit("Moving %s. %s" % [catalog.get_def(p.def_id).name,
+			"Tap a spot, then Confirm." if _wants_pending() else "Click a spot to put it down, right click to cancel."])
+	move_picked_up.emit(p.uid)
+	_refresh_preview(true)
+	return true
+
+
+## MOVE tool: puts the carried facility down at the hovered spot. A refusal keeps it carried.
+func _try_move() -> bool:
+	var p := model.placement(_move_uid)
+	if p == null:
+		_cancel_move()
+		return false
+	var uid := _move_uid
+	var from_cell := p.cell
+	var def := catalog.get_def(p.def_id)
+	var r := model.move_placement(uid, _move_cell())
+	if r != TowerModel.Result.OK:
+		build_denied.emit(r)
+		placement_rejected.emit(def.id, TowerModel.result_text(r))
+		status_changed.emit(TowerModel.result_text(r))
+		return false
+	_move_uid = 0
+	_sync_touch_mode()
+	status_changed.emit("Moved %s." % def.name)
+	moved.emit(uid, from_cell, model.placement(uid).cell)
+	_refresh_preview()
+	return true
+
+
+## Drops the carried facility without moving it (no-op when nothing is carried).
+func _cancel_move() -> void:
+	if _move_uid == 0:
+		return
+	var uid := _move_uid
+	_move_uid = 0
+	if _pending:
+		_set_pending(false)
+	_sync_touch_mode()
+	move_cancelled.emit(uid)
 
 
 ## True for drag-sized sky lobby runs (placed all-or-nothing via `TowerModel.place_sky_run`).
@@ -689,6 +801,11 @@ func esc_would_consume() -> bool:
 ## Esc step: cancel pending placement > cancel drag > back to INSPECT tool > clear selection.
 ## Returns true if it consumed the press (so the pause menu must not open).
 func handle_escape() -> bool:
+	if _move_uid != 0:  # carrying: Esc puts the facility back and keeps the MOVE tool
+		_cancel_move()
+		status_changed.emit("Cancelled.")
+		_refresh_preview()
+		return true
 	if _pending and not _dragging:
 		_clear_pending()
 		_refresh_preview()
@@ -719,6 +836,8 @@ func _cancel_drag() -> void:
 
 
 func _on_model_changed() -> void:
+	if _move_uid != 0 and model.placement(_move_uid) == null:
+		_cancel_move()  # the carried facility was destroyed or removed
 	# Selection may refer to a removed placement.
 	if _selected != null and model.placement_at(_selected.cell) != _selected:
 		_set_selected(null)
@@ -755,7 +874,18 @@ func _refresh_preview(report: bool = false) -> void:
 		view.clear_preview()
 		return
 	var rects: Array[Dictionary] = []
-	if tool == Tool.PLACE:
+	if tool == Tool.MOVE and _move_uid != 0:
+		var mp := model.placement(_move_uid)
+		var mdef := catalog.get_def(mp.def_id) if mp != null else null
+		if mdef != null:
+			var mc := _facility_cell(mdef, _hover)
+			var mr := model.check_move(_move_uid, mc)
+			rects.append({"cell": Vector2i(mc.x, EndgameUi.ghost_bottom(mdef, mc.y)), "size": Vector2i(mdef.width, mdef.floors_tall),
+				"valid": mr == TowerModel.Result.OK,
+				"label": mdef.name if mr == TowerModel.Result.OK else "%s - %s" % [mdef.name, TowerModel.result_text(mr)]})
+			if report:
+				status_changed.emit(mdef.name + (": ok" if mr == TowerModel.Result.OK else ": " + TowerModel.result_text(mr)))
+	elif tool == Tool.PLACE:
 		var def := catalog.get_def(def_id)
 		if def.is_structure():
 			var cells: Array[Vector2i] = [_hover]
