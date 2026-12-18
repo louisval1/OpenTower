@@ -464,7 +464,7 @@ func _draw_facility_sprites(p: TowerModel.Placement) -> bool:
 	if glossy != null and model.variants.is_whole_footprint(p.def_id):
 		# One image over the whole multi-floor footprint (cinema, escalator); escalator treads animate.
 		if p.def_id == "escalator":
-			var step := _abs_sprite(model.variants.anim_frame_path(p.def_id, _anim_frame))
+			var step := _abs_sprite(model.variants.anim_frame_path(p.def_id, _anim_frame, p.variant))
 			if step != null:
 				glossy = step
 		var top := TowerGrid.cell_to_world(Vector2i(p.cell.x, p.cell.y + p.floors_tall - 1)).round()
