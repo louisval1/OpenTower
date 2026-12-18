@@ -138,7 +138,7 @@ evening `down_peak`, others `normal` **[D]**.
 ## 4. Formulas
 
 ### FL1 Planning estimates (static, so route caches stay valid)
-`t_stop = 2*door_s + depart_wait_s`; `RT = 2*H*floor_s + 2*(S-1)*t_stop`; `W_est = RT / (2*N)`;
+`t_stop = 2*door_s + depart_wait_s`; `RT = 2*H*floor_s + 2*K*t_stop` with `K = min(S-1, 1 + wait_stop_frac*(S-2))` expected stops per one-way trip (`wait_stop_frac` optional, default 1 = every stop; shipping data 0.22, tuned so the estimate is 1.05-1.35x the measured lunch wait, measured 1.5-6 stops per 14-stop leg); `W_est = RT / (2*N)`;
 `R_est(a,b) = |a-b|*floor_s + n_mid(a,b) * t_stop * stop_prob`.
 
 | Symbol | Type | Range | Description |

@@ -16,8 +16,8 @@ const DAYS: int = 3
 ## re-recorded for last_causes counters (complaints)
 ## Re-recorded for move_in_check_minutes 5 -> 1 (QA-PLAYTEST4 BUG-A, first move-in within 10..30 min): intended.
 ## re-recorded for tenant_since_day (inspect panel): serialized shape only (state key added), no behaviour change
-const GOLDEN_SIM_HASH: int = 1749988787
-const GOLDEN_LIFT_HASH: int = 1612001941
+const GOLDEN_SIM_HASH: int = 578927929
+const GOLDEN_LIFT_HASH: int = 2544360618
 
 
 func _run() -> Array[int]:
