@@ -159,7 +159,7 @@ static func top_bar_height(touch: bool) -> float:
 
 ## Funds plate minimum width; the value label never ellipsizes, so the plate also grows with the text.
 static func funds_plate_w(compact: bool) -> float:
-	return 120.0 if compact else 128.0
+	return 104.0 if compact else 112.0
 
 
 ## Top of the floor ruler: below the top bar (`top_bar_bottom`), never above `RULER_MIN_TOP`.
