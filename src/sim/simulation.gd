@@ -880,14 +880,58 @@ func supply_report() -> Array[Dictionary]:
 		var fs: FacilityState = _states[uid] as FacilityState
 		if pl != null:
 			info[uid] = {"floor": pl.cell.y, "people": fs.tenants.size()}
-	return supply.build_report(info, supply_meals_active())
+	var rows: Array[Dictionary] = supply.build_report(info, supply_meals_active())
+	rows.append_array(_utility_report_rows())
+	return rows
+
+
+## Derived Shortage Report rows for power and water (ADR-0001 utilities): one per utility with rooms that are
+## SHED, NONE or DEAD. Empty while utilities.enforce is off or in the grandfather window. Deterministic (uid order).
+## Severity from the share of affected rooms: 0 none, 1 under 10%, 2 under 30%, 3 above. Not pinned to the feed.
+func _utility_report_rows() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if utilities == null or not utilities.cfg.enforce or _now / config.minutes_per_day <= grandfather_until_day:
+		return out
+	var uids: Array = _live.keys()
+	uids.sort()
+	for util: String in ["power", "water"]:
+		var drawing: int = 0
+		var hit: int = 0
+		var people: int = 0
+		var floors: Array = []
+		for uid: int in uids:
+			if not utilities.draws(uid, util):
+				continue
+			drawing += 1
+			var st: int = utilities.state(uid, util)
+			if st != UtilityService.SHED and st != UtilityService.NONE and st != UtilityService.DEAD:
+				continue
+			hit += 1
+			var fs: FacilityState = _states.get(uid, null) as FacilityState
+			if fs != null:
+				people += fs.tenants.size()
+			var fl: int = (_live[uid] as TowerModel.Placement).cell.y
+			if not floors.has(fl):
+				floors.append(fl)
+		if hit == 0:
+			continue
+		floors.sort()
+		var share: float = float(hit) / float(drawing)
+		var sev: int = 1 if share < 0.1 else (2 if share < 0.3 else 3)
+		out.append({"need_id": util, "class": "rooms", "severity": sev,
+				"affected": {"kind": "rooms", "facilities": hit, "people": people, "floors": floors},
+				"amount": {"demand": drawing, "capacity": drawing - hit, "unmet": hit, "unreach": 0, "unit": "rooms"},
+				"reach_floors": [], "root_cause": util, "caused_by": "", "since_day": 0, "trend": "flat",
+				"fix": {"build_id": "power_station" if util == "power" else "water_pumphouse", "hint_floors": floors},
+				"_sort": 0.0})
+	return out
 
 
 ## A severity-3 row pins one feed line (once per row, cleared when the row recovers). No RNG.
 func _supply_feed_pins() -> void:
 	var live_keys: Dictionary = {}
 	for row: Dictionary in supply_report():
-		if int(row["severity"]) < 3:
+		if int(row["severity"]) < 3 or row["class"] == "rooms":
 			continue
 		var key: String = "supply:%s:%s" % [row["need_id"], row["class"]]
 		live_keys[key] = true
