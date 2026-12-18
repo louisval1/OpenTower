@@ -9,7 +9,7 @@ const OFFICE_W_PX := 576
 func test_loader_covers_all_office_variants() -> void:
 	var rd := RoomDetails.load_file()
 	var variants: Array = (JSON.parse_string(FileAccess.get_file_as_string(VARIANTS_PATH)) as Dictionary)["variants"]["office"]
-	assert_int(variants.size()).is_equal(8)
+	assert_int(variants.size()).is_equal(14)
 	for v in variants.size():
 		assert_bool(rd.has_details("office", v)).is_true()
 		assert_int(rd.clocks("office", v).size()).is_equal(1)
@@ -19,7 +19,7 @@ func test_loader_covers_all_office_variants() -> void:
 func test_anchors_inside_room_and_seats_exist() -> void:
 	var rd := RoomDetails.load_file()
 	var seats: Array = (JSON.parse_string(FileAccess.get_file_as_string(VARIANTS_PATH)) as Dictionary)["seat_anchors"]["office"]
-	for v in 8:
+	for v in 14:
 		assert_array(rd.validate("office", v, OFFICE_W_PX)).is_empty()
 		for m: Dictionary in rd.monitors("office", v):
 			assert_int(int(m["seat"])).is_less((seats[v] as Array).size())
@@ -27,7 +27,7 @@ func test_anchors_inside_room_and_seats_exist() -> void:
 
 func test_missing_entries_mean_no_details() -> void:
 	var rd := RoomDetails.load_file()
-	assert_bool(rd.has_details("office", 8)).is_false()
+	assert_bool(rd.has_details("office", 14)).is_false()
 	assert_bool(rd.has_details("office", -1)).is_false()
 	assert_bool(rd.has_details("bistro", 0)).is_false()
 	assert_array(rd.clocks("bistro", 0)).is_empty()
