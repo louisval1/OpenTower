@@ -1,6 +1,7 @@
 # AR-023: Glossy 3D people sleeping in bed (lying pose)
 
-- **Status**: in progress 2026-12-18 (playtest: residents must sleep at night, not do chores)
+- **Status**: delivered 2026-12-18
+- **Batch 2 delivered 2026-12-18**: 12 variants and both luggage guests complete all 26 sheets. Verified 112 px length, bottom alignment and 2–3 px peak blanket rise. See `production/qa/evidence/sleep_batch2_check.png` at 1x and 3x. Var09 hair inferred from the visible fringe.
 - **Pilot approved 2026-12-18**: `char_body1_cw1` unchanged. Both frames checked on the studio bed at 1x and 3x.
 - **Batch 1 delivered 2026-12-18**: 11 new sheets complete bodies 1–4 in cw1–3. All 12 checked on grey at 1x and 3x in `production/qa/evidence/sleep_batch1_check.png`. Hair under hats inferred for bodies 2 and 4. Remaining cast pending.
 - **Style**: Glossy 3D-Rendered, same characters, lighting and scale as the existing people sheets (64 px/m, a standing person is about 112 px tall).
