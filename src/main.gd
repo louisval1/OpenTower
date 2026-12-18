@@ -759,6 +759,7 @@ func _ready() -> void:
 	elif args.has("--evidence-shopdetails"):
 		# Wave 6B shop/hotel details: `--evidence-type=<facility id>` (default snack_bar) with `--evidence-page=N` (0-based) showing variants 4N..4N+3
 		# one per floor 1-4, starting at cell 12; time from --evidence-daynight=HH:MM (default 21:00); `--evidence-details-debug` draws anchor boxes;
+		# `--evidence-variant=N` instead places only variant N on floor 1 (for tall rooms: cinema, sky garden, transit hub);
 		# `--evidence-zoom=N`, `--evidence-cx=N`, `--evidence-fl=N` frame the shot.
 		_camera.edge_scroll_enabled = false
 		_build_evidence_shopdetails_tower(_evidence_arg_str(args, "--evidence-type=", "snack_bar"), _evidence_arg_int(args, "--evidence-page=", 0))
@@ -1648,15 +1649,17 @@ func _build_evidence_shopdetails_tower(def_id: String, page: int) -> void:
 	var saved_funds := model.funds
 	model.funds = saved_funds * 1000
 	var x_lo := catalog.start_lobby_x
-	for f in range(1, 5):
+	var only_variant: int = _evidence_arg_int(OS.get_cmdline_user_args(), "--evidence-variant=", -1)
+	var top: int = 8 if only_variant >= 0 else 4
+	for f in range(1, top + 1):
 		var cells: Array[Vector2i] = []
 		for x in range(x_lo, x_lo + 70):
 			cells.append(Vector2i(x, f))
 		model.place_many("floor", cells)
-	for f in range(0, 4):
+	for f in range(0, top):
 		model.place("stairs", Vector2i(x_lo + (0 if f % 2 == 0 else 6), f))
-	for f in range(1, 5):
-		var slot := page * 4 + f - 1
+	for f in range(1, top + 1 if only_variant < 0 else 2):
+		var slot := page * 4 + f - 1 if only_variant < 0 else only_variant
 		var cell := Vector2i(x_lo + 12, f)
 		if model.place(def_id, cell) == TowerModel.Result.OK:
 			model.placement_at(cell).variant = slot

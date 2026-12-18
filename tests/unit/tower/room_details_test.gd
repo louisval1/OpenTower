@@ -29,8 +29,8 @@ func test_missing_entries_mean_no_details() -> void:
 	var rd := RoomDetails.load_file()
 	assert_bool(rd.has_details("office", 15)).is_false()
 	assert_bool(rd.has_details("office", -1)).is_false()
-	assert_bool(rd.has_details("cinema", 0)).is_false()
-	assert_array(rd.clocks("cinema", 0)).is_empty()
+	assert_bool(rd.has_details("no_such_room", 0)).is_false()
+	assert_array(rd.clocks("no_such_room", 0)).is_empty()
 	assert_array(RoomDetails.load_file("res://nope.json").facility_ids()).is_empty()
 
 
