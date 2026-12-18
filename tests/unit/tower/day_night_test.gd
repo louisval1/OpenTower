@@ -87,6 +87,14 @@ func test_quantize_helpers() -> void:
 	assert_float(DayNight.quantize_minute(12.0 * 60.0 + 4.9, 5)).is_equal(720.0)
 
 
+func test_shipped_sky_step_is_one_game_minute_so_sky_trails_clock_by_at_most_a_minute() -> void:
+	var dn := DayNight.load_from_file("res://assets/data/day_night.json")
+	assert_int(dn.sky_minute_step).is_equal(1)
+	var t := 23.0 * 60.0 + 0.97
+	assert_float(t - DayNight.quantize_minute(t, dn.sky_minute_step)).is_less(1.0)
+	assert_float(dn.sample(23.0 * 60.0).darkness).is_equal(1.0)
+
+
 func test_between_keys_smoothstep_midpoint_is_halfway() -> void:
 	var dn := DayNight.from_dict({
 		"keyframes": [
