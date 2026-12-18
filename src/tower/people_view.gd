@@ -176,6 +176,7 @@ var _home2_sheets: Dictionary = {}  ## sheet index -> home2 Texture2D (or null w
 var _bath_sheets: Dictionary = {}  ## sheet index -> bath Texture2D (or null when absent)
 var _rhythm := PackedFloat32Array()  ## scratch [minutes per day, bed, wake, offset] for the zone rhythm
 var _home_out := PackedFloat64Array()  ## scratch for home_life
+var _sleep_lift: Dictionary = {}  ## uid -> mattress lift px of the bed the resident sleeps in (room_variants.json "bed_lift")
 var _sleep_out := PackedFloat64Array()  ## scratch for sleep_life
 var _sleep_sheets: Dictionary = {}  ## sheet index -> sleep Texture2D (or null when absent)
 var _zzz_pts := PackedVector2Array()  ## third pass: Zzz bubble anchor (above the head) per sleeper
@@ -1137,11 +1138,12 @@ func _night_pose(hp: TowerModel.Placement, uid: int, clock_min: float, sidx: int
 	var mode := sleep_life(uid, clock_min, float(sim.config.minutes_per_day), origin, width, bed_x, head, _sleep_out,
 			rv.sleep_value("bed_minute", SLEEP_BED_MIN), rv.sleep_value("wake_minute", SLEEP_WAKE_MIN),
 			rv.sleep_value("offset_minutes", SLEEP_OFFSET_MIN))
+	_sleep_lift[uid] = rv.bed_lift(hp.def_id, hp.variant, SLEEP_LIFT_PX)
 	if mode == SleepMode.IN_BED and _sleep_sheet(sidx) == null:
 		_sleep_out[0] = clampf(_sleep_out[0] - float(head) * rv.sleep_value("bed_side_px", SLEEP_SIDE_PX), origin + 24.0, origin + width - 24.0)
 		_sleep_out[1] = 0.0
 	elif mode == SleepMode.IN_BED:
-		_sleep_out[0] = clampf(_sleep_out[0], origin + SLEEP_CELL.x * 0.5, origin + width - SLEEP_CELL.x * 0.5)  ## the lying sprite stays inside its room
+		_sleep_out[0] = clampf(_sleep_out[0], origin + SLEEP_CELL.x * 0.3, origin + width - SLEEP_CELL.x * 0.3)  ## the lying sprite stays inside its room
 	return mode
 
 
@@ -1150,7 +1152,7 @@ func _night_pose(hp: TowerModel.Placement, uid: int, clock_min: float, sidx: int
 func _draw_sleeper(sidx: int, mode: int, foot: Vector2, uid: int, head_right: int, lane: int) -> void:
 	var lying := _sleep_sheet(sidx) if mode == SleepMode.IN_BED else null
 	if lying != null:
-		var lift := sim.model.variants.sleep_value("bed_lift_px", SLEEP_LIFT_PX)
+		var lift := float(_sleep_lift.get(uid, sim.model.variants.sleep_value("bed_lift_px", SLEEP_LIFT_PX)))
 		var shade := 1.0 - 0.06 * float(lane)
 		var src := Rect2(SLEEP_CELL.x * float(sleep_cell(Time.get_ticks_msec(), uid)), 0.0, SLEEP_CELL.x, SLEEP_CELL.y)
 		var top := foot.y - lift - SLEEP_CELL.y
