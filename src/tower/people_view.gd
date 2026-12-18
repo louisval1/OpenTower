@@ -265,10 +265,14 @@ static func walk_phase(travel_px: float) -> int:
 
 ## Sheet cell for a person: sitting while USING (a stay inside a room), walking cycle while WALKING or
 ## CLIMBING, otherwise standing; the slump cells are used at stress level 3 and 4.
-static func frame_index(state: Person.State, stress: int, travel_px: float) -> int:
+## `seated` is true only when the person is on a seat anchor of the room (RoomVariants.seat_anchors); a USING person
+## who is not standing at one stands instead of sitting in mid-air.
+static func frame_index(state: Person.State, stress: int, travel_px: float, seated: bool = true) -> int:
 	var slump := stress >= 3
 	match state:
 		Person.State.USING:
+			if not seated:
+				return F_STAND_SLUMP if slump else F_STAND
 			return F_SIT_SLUMP if slump else F_SIT
 		Person.State.WALKING, Person.State.CLIMBING:
 			return F_WALK_FIRST + walk_phase(travel_px)
@@ -288,7 +292,9 @@ static func anim_flip(clock_minutes: float, uid: int) -> int:
 
 ## Cell of the AR-018 anim sheet for a person, or -1 when the old sheet must be used (USING with unknown/rest activity).
 ## WALKING/CLIMBING walk by distance; QUEUING/LIFT_WAIT wait (10-11); USING work (12-13) or eat (14-15); else idle (8-9).
-static func anim_cell(state: Person.State, activity: int, travel_px: float, clock_minutes: float, uid: int) -> int:
+## Work/eat/rest cells are seated poses: `seated` false (no seat anchor under the person) gives standing idle (8-9) instead.
+static func anim_cell(state: Person.State, activity: int, travel_px: float, clock_minutes: float, uid: int,
+		seated: bool = true) -> int:
 	var flip := anim_flip(clock_minutes, uid)
 	match state:
 		Person.State.WALKING, Person.State.CLIMBING:
@@ -296,6 +302,8 @@ static func anim_cell(state: Person.State, activity: int, travel_px: float, cloc
 		Person.State.QUEUING, Person.State.LIFT_WAIT:
 			return A_WAIT_FIRST + flip
 		Person.State.USING:
+			if not seated:
+				return A_IDLE_FIRST + flip
 			if activity == ACT_WORK:
 				return A_WORK_FIRST + flip
 			if activity == ACT_EAT:
@@ -353,14 +361,30 @@ static func home_segment_act(uid: int, k: int) -> int:
 	return HomeAct.IDLE + mini(int((r - HOME_REST_WEIGHT) / (1.0 - HOME_REST_WEIGHT) * float(kinds)), kinds - 1)
 
 
-## Spot (x px) where segment k's activity happens. `lo`/`span` bound the allowed x range.
-static func _home_spot(uid: int, k: int, lo: float, span: float) -> float:
+## Activity of segment k once seats are known: a REST_SIT in a room with no seat anchor is a standing IDLE instead.
+static func home_effective_act(uid: int, k: int, anchors: PackedFloat32Array) -> int:
+	var act := home_segment_act(uid, k)
+	return HomeAct.IDLE if act == HomeAct.REST_SIT and anchors.is_empty() else act
+
+
+## Index into `anchors` of the seat used by the REST_SIT segment k of a uid.
+static func home_seat_index(uid: int, k: int, anchor_count: int) -> int:
+	return mini(int(_home_hf(uid, k, 6) * float(anchor_count)), anchor_count - 1) if anchor_count > 0 else 0
+
+
+## Spot (x px) where segment k's activity happens. `lo`/`span` bound the allowed x range; a REST_SIT spot is exactly
+## its seat anchor (`origin` + anchor px), so the person walks to the furniture and sits on it.
+static func _home_spot(uid: int, k: int, lo: float, span: float, origin: float = 0.0,
+		anchors: PackedFloat32Array = PackedFloat32Array()) -> float:
+	if not anchors.is_empty() and home_segment_act(uid, k) == HomeAct.REST_SIT:
+		return origin + anchors[home_seat_index(uid, k, anchors.size())]
 	return lo + _home_hf(uid, k, 3) * span
 
 
 ## Spot where segment k ends: its activity spot, or for WANDER a second spot at least a quarter of the span away.
-static func _home_end_spot(uid: int, k: int, lo: float, span: float) -> float:
-	var p := _home_spot(uid, k, lo, span)
+static func _home_end_spot(uid: int, k: int, lo: float, span: float, origin: float = 0.0,
+		anchors: PackedFloat32Array = PackedFloat32Array()) -> float:
+	var p := _home_spot(uid, k, lo, span, origin, anchors)
 	if home_segment_act(uid, k) != HomeAct.WANDER:
 		return p
 	var e := lo + _home_hf(uid, k, 4) * span
@@ -371,14 +395,17 @@ static func _home_end_spot(uid: int, k: int, lo: float, span: float) -> float:
 
 ## Writes the home-life pose of a resident into `out` (PackedFloat64Array, resized to 4):
 ## [x px, HomeKind, frame in that kind's sheet, flip (1 = faces left)]. Pure and allocation-free; `has_home_sheet` false
-## replaces the five home activities with anim idle cells 8-9. Not residential: centred sit frame (today's look).
+## replaces the five home activities with anim idle cells 8-9. Not residential: centred standing idle.
+## `anchors`/`facings` are the variant's seat anchors (px from the room's left edge) and facings (1 right, -1 left):
+## the seated pose is drawn only at an anchor; with no anchors a REST_SIT segment is a standing idle instead.
 static func home_life(uid: int, game_minutes: float, origin_px: float, width_px: float, residential: bool,
-		has_home_sheet: bool, out: PackedFloat64Array, walk_px_per_min: float = HOME_WALK_PX_PER_MIN) -> void:
+		has_home_sheet: bool, out: PackedFloat64Array, walk_px_per_min: float = HOME_WALK_PX_PER_MIN,
+		anchors: PackedFloat32Array = PackedFloat32Array(), facings: PackedInt32Array = PackedInt32Array()) -> void:
 	out.resize(4)
 	if not residential:
 		out[0] = origin_px + width_px * 0.5
-		out[1] = HomeKind.OLD_SHEET
-		out[2] = F_SIT
+		out[1] = HomeKind.ANIM_SHEET
+		out[2] = A_IDLE_FIRST + anim_flip(game_minutes, uid)
 		out[3] = 0.0
 		return
 	var margin := minf(HOME_MARGIN_PX, width_px * 0.3)
@@ -391,10 +418,10 @@ static func home_life(uid: int, game_minutes: float, origin_px: float, width_px:
 	var t0 := home_segment_start(uid, k)
 	var u := game_minutes - t0
 	var seg_len := home_segment_start(uid, k + 1) - t0
-	var act := home_segment_act(uid, k)
-	var a := _home_end_spot(uid, k - 1, lo, span)
-	var b := _home_spot(uid, k, lo, span)
-	var c := _home_end_spot(uid, k, lo, span)
+	var act := home_effective_act(uid, k, anchors)
+	var a := _home_end_spot(uid, k - 1, lo, span, origin_px, anchors)
+	var b := _home_spot(uid, k, lo, span, origin_px, anchors)
+	var c := _home_end_spot(uid, k, lo, span, origin_px, anchors)
 	var x := b
 	var left := b < a
 	var walking := false
@@ -425,6 +452,9 @@ static func home_life(uid: int, game_minutes: float, origin_px: float, width_px:
 		HomeAct.REST_SIT:
 			out[1] = HomeKind.OLD_SHEET
 			out[2] = F_SIT
+			var si := home_seat_index(uid, k, anchors.size())
+			if RoomVariants.has_seat_facing(facings, si):
+				out[3] = 1.0 if RoomVariants.seat_faces_left(facings, si) else 0.0
 		HomeAct.TEA, HomeAct.READ, HomeAct.WATER_PLANTS, HomeAct.STRETCH, HomeAct.SWEEP:
 			if has_home_sheet:
 				out[1] = HomeKind.HOME_SHEET
@@ -449,9 +479,10 @@ static func home_life(uid: int, game_minutes: float, origin_px: float, width_px:
 
 ## Dictionary form of home_life: {x, cell_kind (HomeKind), frame, flip (bool)}. Convenient for tests; _draw uses home_life.
 static func home_pose(uid: int, game_minutes: float, origin_px: float, width_px: float, residential: bool,
-		has_home_sheet: bool = true, walk_px_per_min: float = HOME_WALK_PX_PER_MIN) -> Dictionary:
+		has_home_sheet: bool = true, walk_px_per_min: float = HOME_WALK_PX_PER_MIN,
+		anchors: PackedFloat32Array = PackedFloat32Array(), facings: PackedInt32Array = PackedInt32Array()) -> Dictionary:
 	var out := PackedFloat64Array()
-	home_life(uid, game_minutes, origin_px, width_px, residential, has_home_sheet, out, walk_px_per_min)
+	home_life(uid, game_minutes, origin_px, width_px, residential, has_home_sheet, out, walk_px_per_min, anchors, facings)
 	return {"x": out[0], "cell_kind": int(out[1]), "frame": int(out[2]), "flip": out[3] > 0.5}
 
 
@@ -609,7 +640,8 @@ func _draw() -> void:
 				var huid := int(_rows[ro + 5])
 				var hsheet := _home_sheet(sidx)
 				home_life(huid, clock_min, float(hp.cell.x * TowerGrid.CELL_W), float(hp.width * TowerGrid.CELL_W), true,
-						hsheet != null, _home_out, sim.config.walk_speed * float(TowerGrid.CELL_W))
+						hsheet != null, _home_out, sim.config.walk_speed * float(TowerGrid.CELL_W),
+						sim.model.variants.seat_anchors(hp.def_id, hp.variant), sim.model.variants.seat_facings(hp.def_id, hp.variant))
 				_seat_x[i] = float(_home_out[0]) / float(TowerGrid.CELL_W)
 				_seat_left[i] = int(_home_out[3])
 				_lane_of[i] = lc
@@ -618,7 +650,7 @@ func _draw() -> void:
 				_sheet_of[i] = sidx + (0 if hkind == HomeKind.OLD_SHEET else (ANIM_KEY_OFFSET if hkind == HomeKind.ANIM_SHEET else HOME_KEY_OFFSET))
 				continue
 			var trv := _rows[ro] * float(TowerGrid.CELL_W) + _rows[ro + 1] * float(TowerGrid.FLOOR_H)
-			cell = anim_cell(int(_rows[ro + 4]) as Person.State, act, trv, clock_min, int(_rows[ro + 5]))
+			cell = anim_cell(int(_rows[ro + 4]) as Person.State, act, trv, clock_min, int(_rows[ro + 5]), _lane_of[i] >= lc)
 		_cell_of[i] = cell
 		_sheet_of[i] = sidx + (ANIM_KEY_OFFSET if cell >= 0 else 0)
 	group_order(_lane_of, _sheet_of, n, lc + 1, ROLE_SHEET_TOTAL * 4, _order, _lane_start)
@@ -654,7 +686,7 @@ func _draw() -> void:
 			continue
 		var travel := foot.x + _rows[o + 1] * float(TowerGrid.FLOOR_H)
 		var level := stress_level(tint)
-		var frame := cell if cell >= 0 else frame_index(int(_rows[o + 4]) as Person.State, level, travel)
+		var frame := cell if cell >= 0 else frame_index(int(_rows[o + 4]) as Person.State, level, travel, seated)
 		var flip := bool(_facing_left.get(uid, false))
 		if _seat_left[_order[k]] >= 0:
 			flip = _seat_left[_order[k]] == 1  # seated: face the chair's direction, not the last walk direction
