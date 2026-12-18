@@ -75,6 +75,63 @@ func state(uid: int, utility: String) -> int:
 	return int((_states.get(uid, {}) as Dictionary).get(utility, NONE))
 
 
+## Port sockets of a room for `utility` (design/utilities/12 s2), for the Utility view: {"cells": Array[Vector2i] every
+## port cell (tap_reach included), "lit": Array[Vector2i] ports with a branch or riser cell on them, "state": int}.
+## Empty cells for an unknown or shaft/plant room.
+func ports(uid: int, utility: String) -> Dictionary:
+	var out: Dictionary = {"cells": [] as Array[Vector2i], "lit": [] as Array[Vector2i], "state": state(uid, utility)}
+	for p: TowerModel.Placement in _model.placements_cached():
+		if p.uid != uid:
+			continue
+		var foot: Array = []
+		for x: int in range(p.cell.x, p.cell.x + p.width):
+			for f: int in range(p.cell.y, p.cell.y + p.floors_tall):
+				foot.append(Vector2i(x, f))
+		var cells: Array[Vector2i] = UtilitySolver.port_cells(foot, cfg.tap_reach)
+		out["cells"] = cells
+		var lit: Array[Vector2i] = []
+		for c: Vector2i in cells:
+			if _model.lines.has_cell(utility, LineNetwork.BRANCH, c) or _model.lines.has_cell(utility, LineNetwork.RISER, c):
+				lit.append(c)
+		out["lit"] = lit
+		break
+	return out
+
+
+## Port cells of a room for the Utility view (shorthand for ports(uid, "power")["cells"]; ports are utility independent).
+func ports_of(uid: int) -> Array[Vector2i]:
+	return ports(uid, "power")["cells"]
+
+
+## Open ends for the Utility view's end caps: branch cells of `utility` with at most one branch/riser neighbour (a line
+## end) that sit on no room port and inside no plant or shaft footprint (they own their cells). Sorted by floor, x.
+func open_ends(utility: String) -> Array[Vector2i]:
+	var port_set: Dictionary = {}
+	var foot_set: Dictionary = {}
+	for p: TowerModel.Placement in _model.placements_cached():
+		var foot: Array = []
+		for x: int in range(p.cell.x, p.cell.x + p.width):
+			for f: int in range(p.cell.y, p.cell.y + p.floors_tall):
+				foot.append(Vector2i(x, f))
+				if not cfg.loads.has(p.def_id):
+					foot_set[Vector2i(x, f)] = true
+		if cfg.loads.has(p.def_id):
+			for c: Vector2i in UtilitySolver.port_cells(foot, cfg.tap_reach):
+				port_set[c] = true
+	var out: Array[Vector2i] = []
+	for c: Vector2i in _model.lines.cells(utility, LineNetwork.BRANCH):
+		if port_set.has(c) or foot_set.has(c):
+			continue
+		var n: int = 0
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			if _model.lines.has_cell(utility, LineNetwork.BRANCH, c + d) or _model.lines.has_cell(utility, LineNetwork.RISER, c + d):
+				n += 1
+		if n <= 1:
+			out.append(c)
+	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+	return out
+
+
 ## True when the room draws `utility` (it has a load and was in the last solve).
 func draws(uid: int, utility: String) -> bool:
 	return (_required.get(uid, {}) as Dictionary).has(utility)

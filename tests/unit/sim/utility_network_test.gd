@@ -94,7 +94,7 @@ func test_two_floor_room_uses_shortest_entry() -> void:
 func test_erase_turns_room_none() -> void:
 	var rooms: Array = [_room(1, Vector2i(2, 0), 5)]
 	assert_int(_state(_run(_simple(rooms)), 1)).is_equal(SERVED)
-	var res: Dictionary = _run(_simple(rooms, [Vector2i(0, 0), Vector2i(1, 0)]))
+	var res: Dictionary = _run(_simple(rooms, [Vector2i(0, 0)]))
 	assert_int(_state(res, 1)).is_equal(NONE)
 	assert_bool(res["rooms"][1]["conduit"]).is_false()
 
@@ -156,7 +156,7 @@ func test_unconnected_versus_shed() -> void:
 
 
 func test_small_room_still_admitted_after_a_shed() -> void:
-	var rooms: Array = [_room(1, Vector2i(1, 0), 50), _room(2, Vector2i(2, 0), 20), _room(3, Vector2i(3, 0), 10)]
+	var rooms: Array = [_room(1, Vector2i(3, 0), 50), _room(2, Vector2i(4, 0), 20), _room(3, Vector2i(5, 0), 10)]
 	var res: Dictionary = _run(_simple(rooms))  ## 50 ok, 20 would make 70 > 60, 10 fits
 	assert_int(_state(res, 2)).is_equal(SHED)
 	assert_int(_state(res, 3)).is_equal(SERVED)
