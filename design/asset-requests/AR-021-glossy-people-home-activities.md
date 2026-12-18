@@ -1,6 +1,7 @@
 # AR-021: Glossy 3D people at home: tea, reading, cleaning, plants, stretching
 
-- **Status:** in progress (pilot and batch 1 approved, batch 2 delivered)
+- **Status:** delivered (pilot and batches 1 and 2 approved)
+- **Batch 3:** char_guest_luggage1 and char_guest_luggage2 delivered without luggage. All 24 cells measure 112 px at baseline 124 with clear edges. Slight face and clothing shading differences from movement sheets. Sweep stance shifted left for broom clearance. See `production/qa/evidence/home_batch3_check.png`.
 - **Batch 2:** char_var01–12 delivered. All 144 cells have clear edges and baseline 124. Heights match movement sheets (107 px for var01, 119 for var02, 112 otherwise). Slight face and proportion differences, sweep stance shifted left for clearance. See `production/qa/evidence/home_batch2_check.png`.
 - **Batch 1:** Bodies 1–4 cw1–3 including unchanged pilot. All 144 cells measure 112 px at baseline 124 with clear edges. See `production/qa/evidence/home_batch1_check.png`. Generated recolours show minor face, pose and prop variation, especially body 1. Sweep stance shifted left for clearance.
 - **Pilot:** char_body1_cw1 sheet and production/qa/evidence/home_pilot_body1_cw1.png delivered. All 12 cells measure 112 px at baseline 124. Generated likeness varies slightly from the approved sheets. Sweep stance shifts left for broom clearance.
