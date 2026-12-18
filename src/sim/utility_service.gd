@@ -26,6 +26,7 @@ var _states: Dictionary = {}  ## uid -> {utility: state}
 var _required: Dictionary = {}  ## uid -> {utility: true} for utilities the room draws
 var _digest: String = ""
 var _edges: Dictionary = {}  ## utility -> solver edges (overlay)
+var _plants: Dictionary = {}  ## plant uid -> {utility, load, capacity, live} from the last solve (inspector)
 
 
 func _init(model: TowerModel, config: UtilityConfig = null) -> void:
@@ -60,6 +61,7 @@ func update(tier: int) -> bool:
 		_states = {}
 		_required = {}
 		_edges = {}
+		_plants = {}
 		_digest = ""
 		return false
 	var res: Dictionary = UtilitySolver.solve(input, cfg)
@@ -95,6 +97,11 @@ func is_served(uid: int) -> bool:
 		if s != OK and s != STRAINED:
 			return false
 	return true
+
+
+## Last-solve usage of a plant: {utility, load, capacity, live}, or {} when the uid is not a solved plant.
+func plant_usage(uid: int) -> Dictionary:
+	return (_plants.get(uid, {}) as Dictionary).duplicate()
 
 
 ## Edge utilisation per utility from the last solve (overlay).
@@ -159,11 +166,17 @@ func _apply(res: Dictionary) -> void:
 	_states = {}
 	_required = {}
 	_edges = {}
+	_plants = {}
 	_digest = String(res["digest"])
 	var utils: Dictionary = res["utilities"] as Dictionary
 	for u: Variant in utils:
 		var block: Dictionary = utils[u] as Dictionary
 		_edges[u] = block.get("edges", {})
+		var pl: Dictionary = block.get("plants", {}) as Dictionary
+		for puid: Variant in pl:
+			var pd: Dictionary = pl[puid] as Dictionary
+			_plants[int(puid)] = {"utility": String(u), "load": int(pd.get("load", 0)),
+					"capacity": int(pd.get("capacity", 0)), "live": bool(pd.get("live", true))}
 		var rooms: Dictionary = block["rooms"] as Dictionary
 		for uid: Variant in rooms:
 			var r: Dictionary = rooms[uid] as Dictionary

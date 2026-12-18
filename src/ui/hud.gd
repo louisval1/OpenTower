@@ -237,6 +237,7 @@ func setup(model: TowerModel, catalog: FacilityCatalog) -> void:
 	_catalog = catalog
 	_theme = ThemeBuilder.build_hud()
 	ShortageStrings.install()  # feed.shortage.<need> lines
+	UtilityTagStrings.install()  # utility room tags and inspector rows
 	_build_top_bar()
 	_build_bottom_bar()
 	_build_lift_overlay_ui()
@@ -1352,6 +1353,7 @@ func facility_info(p: TowerModel.Placement) -> Dictionary:
 		info["upkeep"] = fsim.upkeep_per_quarter
 	if fsim.rent_per_quarter > 0 and _model.rent_level_applies(p.uid):
 		info["income"] = roundi(float(fsim.rent_per_quarter) * _sim.rent_income(p.uid))
+	_add_utility_info(info, p, def)
 	if fs == null:
 		return info
 	info["grade"] = HudFormat.grade_name(fs.grade)
@@ -1377,6 +1379,20 @@ func facility_info(p: TowerModel.Placement) -> Dictionary:
 		elif fs.status_text(_sim.clock.minute) != "":
 			info["problem"] = fs.status_text(_sim.clock.minute)
 	return info
+
+
+## Adds the Power/Water rows of a room that draws them, or the load line of a plant, to `info` (04-ux s3.2).
+## Only when utilities.enforce is on or the Lines overlay is armed, so enforce=false towers are unchanged.
+func _add_utility_info(info: Dictionary, p: TowerModel.Placement, def: FacilityDef) -> void:
+	var svc: UtilityService = _sim.utilities
+	if not UtilityTags.should_show(svc.cfg.enforce, _active_tool == BuildController.Tool.LINES):
+		return
+	for u: String in svc.cfg.utilities:
+		if svc.draws(p.uid, u):
+			info["util_" + u] = str(UtilityTags.room_row(svc.state(p.uid, u), u)["value"])
+	var use: Dictionary = svc.plant_usage(p.uid)
+	if not use.is_empty():
+		info["plant_load"] = UtilityTags.plant_text(tr(def.name), int(use["load"]), int(use["capacity"]))
 
 
 func _process(_delta: float) -> void:

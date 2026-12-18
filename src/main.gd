@@ -141,6 +141,7 @@ func _ready() -> void:
 	lines_overlay.name = "LinesOverlay"
 	_view.add_child(lines_overlay)  # utility lines of the chosen utility, only while the Lines tool is armed
 	lines_overlay.setup(model, _controller, _camera)
+	lines_overlay.bind_simulation(sim)  # room service tags (04-ux s3.2)
 	_controller.handle_limit_provider = _hud.right_dock_left_edge
 	_hud.pointer_over_ui_changed.connect(_controller.set_pointer_over_ui)
 	_controller.status_changed.connect(_on_controller_status)
@@ -261,6 +262,38 @@ func _ready() -> void:
 			float(catalog.start_lobby_width * TowerGrid.CELL_W) + 192.0 * TowerGrid.LEGACY_SCALE, float(14 * TowerGrid.FLOOR_H)))
 		_controller.stage_lines_stroke("power", Vector2i(shaft_x, 4), Vector2i(shaft_x + 7, 4), Vector2(120.0, 3.0))
 		print("[evidence] lines, shaft x %d, power cells %d" % [shaft_x, model.lines.cell_count("power", LineNetwork.RISER) + model.lines.cell_count("power", LineNetwork.BRANCH)])
+	elif args.has("--evidence-lines-tags"):
+		# LINES tool with the overlay on: starter core auto-connects the rooms left of the shaft; the power plant is
+		# one load short (one room Overloaded) and the rooms right of the shaft stay unconnected (04-ux s3.2).
+		_camera.edge_scroll_enabled = false
+		var gcfg: UtilityConfig = model.lines.config
+		gcfg.enforce = true
+		gcfg.starter_core = true
+		StarterCore.apply(model, gcfg)
+		_build_evidence_tower()
+		var gshaft_x := catalog.start_lobby_x + 20
+		for pl: TowerModel.Placement in model.placements():
+			if pl.def_id == "utility_shaft":
+				gshaft_x = pl.cell.x
+		sim.utilities.update(sim.tier())
+		var plant_used := 0
+		for pl: TowerModel.Placement in model.placements():
+			if pl.def_id == "power_station":
+				plant_used = int(sim.utilities.plant_usage(pl.uid).get("load", 0))
+		catalog.get_def("power_station").sim["plant_cap"] = maxi(1, plant_used - 1)  # one room short: one is shed
+		sim.utilities.invalidate()
+		sim.utilities.update(sim.tier())
+		_camera.frame_rect(Rect2(
+			float(gshaft_x * TowerGrid.CELL_W) - 100.0 * TowerGrid.LEGACY_SCALE, float(-6 * TowerGrid.FLOOR_H),
+			360.0 * TowerGrid.LEGACY_SCALE, float(6 * TowerGrid.FLOOR_H)))
+		_controller.select_tool(BuildController.Tool.LINES)
+		_controller.set_lines_utility("power")
+		var counts := {}
+		for pl: TowerModel.Placement in model.placements():
+			if sim.utilities.draws(pl.uid, "power"):
+				var gst: int = sim.utilities.state(pl.uid, "power")
+				counts[gst] = int(counts.get(gst, 0)) + 1
+		print("[evidence] lines-tags, power state counts (0 none, 3 shed, 5 ok): ", counts)
 	elif args.has("--evidence-lines-touch"):
 		# LINES tool on touch: starter core, a painted power branch left as a pending ghost, Confirm bar visible.
 		_camera.edge_scroll_enabled = false
