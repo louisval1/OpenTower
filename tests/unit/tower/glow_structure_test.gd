@@ -12,7 +12,7 @@ func test_runs_group_by_floor_and_kind() -> void:
 		cells[Vector2i(x, 0)] = "lobby"
 	for x in [10, 11, 12, 14]:
 		cells[Vector2i(x, 5)] = "sky_lobby"
-	cells[Vector2i(3, 2)] = "floor"  # no glow rule
+	cells[Vector2i(3, 2)] = "slab_unknown"  # no glow rule
 	var runs := GlowLayer.structure_runs(cells)
 	assert_int(runs.size()).is_equal(3)
 	assert_str(runs[0]["kind"]).is_equal("lobby")
@@ -55,3 +55,14 @@ func test_sky_lobby_matches_sky_segments_and_variant() -> void:
 func test_lit_at_night_always() -> void:
 	assert_float(GlowModel.glow_level(0, Vector2i(0, 0), "lobby", 1, 1260, 1.0)).is_greater(0.5)
 	assert_float(GlowModel.glow_level(0, Vector2i(0, 5), "sky_lobby", 1, 720, 0.0)).is_equal(0.0)
+
+
+func test_empty_floor_run_uses_floor_tile_mask() -> void:
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/data/room_variants.json")) as Dictionary
+	var v := RoomVariants.from_dict(d)
+	var runs := GlowLayer.structure_runs({Vector2i(0, 3): "floor", Vector2i(1, 3): "floor"})
+	assert_int(runs.size()).is_equal(1)
+	var segs := GlowLayer.structure_mask_segments(v, "floor", 0, 2, 3)
+	assert_int(segs.size()).is_greater(0)
+	assert_str(str(segs[0]["path"])).ends_with("_glow.png")
+	assert_str(str(segs[0]["path"])).contains("emptyfloor")

@@ -405,8 +405,8 @@ static func structure_mask_segments(variants: RoomVariants, kind: String, xa: in
 			var k: String = str(seg["kind"])
 			var src: String = variants.lobby_run_endcap_path(k == "endcap_r") if k != "tile" else variants.lobby_run_tile_path(int(seg["tile"]))
 			out.append({"path": src.get_basename() + "_glow.png", "x": int(seg["x"]), "n": int(seg["n"]), "mirror": false, "src_x": 0})
-	elif kind == "lobby":
-		var info: Dictionary = variants.tile_info("lobby")
+	elif kind == "lobby" or kind == "floor":
+		var info: Dictionary = variants.tile_info(kind)
 		var tile_cells: int = int(info.get("width_px", 0)) / TowerGrid.CELL_W
 		if info.is_empty() or tile_cells <= 0:
 			return out
