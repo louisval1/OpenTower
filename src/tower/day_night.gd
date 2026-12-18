@@ -46,7 +46,7 @@ class Sample extends RefCounted:
 
 var minutes_per_day: int = 1440
 var darkness_steps: int = 32
-var sky_minute_step: int = 5
+var sky_minute_step: int = 1
 var _keys: Array[Keyframe] = []
 var _bodies: Dictionary = {}
 var _skyline: Dictionary = {}
@@ -75,7 +75,7 @@ static func from_dict(d: Dictionary) -> DayNight:
 	dn._bodies = d.get("bodies", {}) as Dictionary
 	dn._skyline = d.get("skyline", {}) as Dictionary
 	dn._stars = d.get("stars", {}) as Dictionary
-	dn.sky_minute_step = maxi(1, int((d.get("redraw", {}) as Dictionary).get("sky_minute_step", 5)))
+	dn.sky_minute_step = maxi(1, int((d.get("redraw", {}) as Dictionary).get("sky_minute_step", 1)))
 	for raw: Variant in d.get("keyframes", []) as Array:
 		if not (raw is Dictionary):
 			continue

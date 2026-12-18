@@ -72,8 +72,8 @@ const COST_SHORT := Color("#D9534F")
 const COST_SHORT_ON_DARK := Color("#FF8C86")
 const SELECT := Color("#F2B33D")
 ## Gap between the three top bar zones and inside a zone (design/ui/topbar-buildbar-redesign.md 2.2).
-const TOP_ZONE_GAP := 16
-const TOP_INNER_GAP := 8
+const TOP_ZONE_GAP := 10
+const TOP_INNER_GAP := 6
 const ICON_DIR := "res://assets/ui/icons/"
 const GLOSSY_ICON_DIR := "res://assets/sprites/glossy/ui/"
 ## Facility id -> Glossy build-button name (ui_btn_build_<name>_<state>_64.png). Ids not listed
@@ -331,8 +331,10 @@ func set_status(text: String) -> void:
 ## Highlights the active tool and item (and switches to the item's tab).
 func set_active(tool: int, def_id: String) -> void:
 	_active_tool = tool
+	if tool != BuildController.Tool.INSPECT:
+		hide_inspect_card()  # another tool: the pop-up goes away
 	_active_item = def_id if tool == BuildController.Tool.PLACE else ""
-	if tool == BuildController.Tool.PLACE or tool == BuildController.Tool.BULLDOZE:
+	if tool == BuildController.Tool.PLACE or tool == BuildController.Tool.BULLDOZE or tool == BuildController.Tool.MOVE:
 		_fold_attention()  # building: the problem feed must not cover the tower (fold only, never re-expands)
 	if _active_item != "":
 		var def := _catalog.get_def(_active_item)
@@ -453,6 +455,7 @@ func show_cell_card(cell: Vector2i) -> void:
 func close_card() -> void:
 	if _inspector != null:
 		_inspector.close()  # emits closed -> _on_inspector_closed
+	hide_inspect_card()
 
 
 func _build_touch_ui() -> void:
@@ -705,8 +708,8 @@ func _build_top_bar() -> void:
 	_tier_label = Label.new()
 	_funds_label.clip_text = false  # funds are never truncated; the plate grows instead
 	_funds_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
-	_funds_plate = _stat_plate("Funds", _funds_label, 128.0)
-	_pop_plate = _stat_plate("Population", _pop_label, 84.0)
+	_funds_plate = _stat_plate("Funds", _funds_label, 112.0)
+	_pop_plate = _stat_plate("Population", _pop_label, 72.0)
 	_make_inspectable(_funds_plate, &"funds")
 	_make_inspectable(_pop_plate, &"population")
 	_zone_right.add_child(_funds_plate)
@@ -793,7 +796,7 @@ func _stat_plate(caption: String, value: Label, min_w: float) -> Control:
 	plate.custom_minimum_size = Vector2(min_w, LayoutMetrics.TOP_CONTROL_H)
 	plate.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 8)
+	line.add_theme_constant_override("separation", 6)
 	plate.add_child(line)
 	var cap := Label.new()
 	cap.text = tr(caption).to_upper()
@@ -882,7 +885,8 @@ func _build_bottom_bar() -> void:
 	rail.add_child(tools)
 	_add_tool(tools, "Inspect", BuildController.Tool.INSPECT)
 	_add_tool(tools, "Bulldoze", BuildController.Tool.BULLDOZE)
-	_add_tool(tools, "Move", BuildController.Tool.PAN)
+	_add_tool(tools, "Move", BuildController.Tool.MOVE, "Move a placed room")
+	_add_tool(tools, "Pan", BuildController.Tool.PAN)
 	_undo_button = Button.new()
 	_undo_button.theme_type_variation = ThemeBuilder.HUD_BUTTON
 	_undo_button.icon = _icon("undo")
@@ -903,9 +907,9 @@ func _build_bottom_bar() -> void:
 	scroll.add_child(_item_row)
 
 
-func _add_tool(parent: Control, label: String, tool: int) -> void:
+func _add_tool(parent: Control, label: String, tool: int, tooltip: String = "") -> void:
 	var b := Button.new()
-	b.tooltip_text = tr(label)
+	b.tooltip_text = tr(tooltip if tooltip != "" else label)
 	b.theme_type_variation = ThemeBuilder.HUD_BUTTON
 	b.icon = _icon(label.to_lower())
 	b.add_theme_constant_override("icon_max_width", TOOL_ICON_PX)
@@ -1034,6 +1038,7 @@ func _refresh_numbers() -> void:
 		return
 	_funds_label.text = HudFormat.money(_model.funds)
 	_pop_label.text = "%d" % _model.population()
+	_refit_if_stats_changed()
 	if _sim == null:
 		_tier_label.text = _tier_text(_model.tier)
 	_undo_button.disabled = not _model.can_undo()
@@ -1306,6 +1311,7 @@ func _refresh_sim() -> void:
 	_pop_label.text = "%d" % _sim.population()
 	var prog: Dictionary = _sim.tier_progress()
 	_tier_label.text = _tier_text(_sim.tier())
+	_refit_if_stats_changed()
 	_tier_label.tooltip_text = tr(HudFormat.tier_tooltip(prog))
 	_tier_label.mouse_filter = Control.MOUSE_FILTER_STOP
 	_tier_bar.value = HudFormat.tier_meter_fraction(prog)
@@ -1720,6 +1726,8 @@ func _on_report_pressed() -> void:
 		close_tray()  # a window never shares the screen with the open tray (spec 3.6)
 		set_finance_report(false)  # the two windows share one spot
 		_refresh_report(_sim.tier_progress())
+	if _report.visible:
+		_close_card_under_window.call_deferred()
 	tower_report_toggled.emit(_report.visible)
 	if was_open and not _report.visible:
 		window_closed.emit(&"hud.window.tower_report")
@@ -1744,6 +1752,7 @@ func _refresh_report(prog: Dictionary) -> void:
 				PAPER_STATUS_COLORS.get(String(r["status"]), "#2E2A24"), line]
 	if int(prog["next_tier"]) > 0:
 		t += "%s\n" % tr(HudFormat.tier_tooltip(prog))
+	t += _complaints_bbcode()
 	if _sim.tier() >= 4:
 		t += "\n[b]%s[/b]\n" % tr("Landmark")
 		t += LandmarkUi.report_bbcode(LandmarkUi.rows_for(_sim), PAPER_STATUS_COLORS["green"], PAPER_STATUS_COLORS["red"])
@@ -1753,6 +1762,57 @@ func _refresh_report(prog: Dictionary) -> void:
 	_report_label.text = t
 
 
+const REPORT_COMPLAINT_ROWS: int = 5  ## Complaint kinds listed in the Tower report before "+N more".
+
+
+## "Why tenants are unhappy" section of the Tower report (heading included), from the live sim.
+func _complaints_bbcode() -> String:
+	return Hud.complaints_bbcode(_sim.content_complaints(), _any_room_rated(), PAPER_STATUS_COLORS)
+
+
+## True when at least one facility has been rated (any grade but grey).
+func _any_room_rated() -> bool:
+	for p: TowerModel.Placement in _model.placements():
+		var fs: FacilityState = _sim.facility_state(p.uid)
+		if fs != null and fs.grade != FacilityState.Grade.GREY:
+			return true
+	return false
+
+
+## Pure: report section for `rows` (Simulation.content_complaints()). Top REPORT_COMPLAINT_ROWS kinds,
+## two lines each: severity marker (!, !!, !!!) + headline (a [url=cx:<first uid>] link) + "N rooms
+## (floors a-b)", then "Wants: <hint>"; "+N more" for the rest. `rated` says whether any room is rated:
+## without complaints the section reads "Tenants are content." (rated) or "No rooms rated yet.".
+static func complaints_bbcode(rows: Array[Dictionary], rated: bool, colors: Dictionary) -> String:
+	var t := "\n[b]%s[/b]\n" % TranslationServer.translate("Why tenants are unhappy")
+	if rows.is_empty():
+		return t + TranslationServer.translate("Tenants are content." if rated else "No rooms rated yet.") + "\n"
+	var shown: int = mini(rows.size(), REPORT_COMPLAINT_ROWS)
+	for i: int in range(shown):
+		var r: Dictionary = rows[i]
+		var sev: int = clampi(int(r.get("severity", 1)), 1, 3)
+		var col: String = String(colors.get("red" if sev >= 3 else "amber", "#2E2A24"))
+		var uids: Array = r.get("uids", []) as Array
+		var floors: Array = r.get("floors", []) as Array
+		var n: int = int(r.get("count", uids.size()))
+		var where := ""
+		if not floors.is_empty():
+			var a: String = TowerGrid.floor_label(int(floors[0]))
+			var b: String = TowerGrid.floor_label(int(floors[floors.size() - 1]))
+			where = (TranslationServer.translate("floor %s") % a) if a == b else (TranslationServer.translate("floors %s-%s") % [a, b])
+		var count_text: String = TranslationServer.translate("1 room")
+		if n != 1:
+			count_text = TranslationServer.translate("%d rooms") % n
+		var head := "%s %s" % ["!".repeat(sev), String(r.get("headline", ""))]
+		if uids.size() > 0:
+			head = "[url=cx:%d]%s[/url]" % [int(uids[0]), head]
+		t += "[color=%s]%s  %s%s[/color]\n" % [col, head, count_text, (" (%s)" % where) if where != "" else ""]
+		t += "[color=%s]%s[/color]\n" % [col, TranslationServer.translate("Wants: %s") % String(r.get("what_they_want", ""))]
+	if rows.size() > shown:
+		t += TranslationServer.translate("+%d more") % (rows.size() - shown) + "\n"
+	return t
+
+
 ## Tower report link clicked: "tab:<id>" (section header) or "row:<id>" (requirement row).
 func _on_report_meta(meta: Variant) -> void:
 	var m := String(meta)
@@ -1760,6 +1820,8 @@ func _on_report_meta(meta: Variant) -> void:
 		tower_report_tab.emit(StringName(m.substr(4)))
 	elif m.begins_with("row:"):
 		requirement_row_inspected.emit(StringName(m.substr(4)))
+	elif m.begins_with("cx:"):
+		focus_facility(int(m.substr(3)))
 
 
 func _on_tier_changed(new_tier: int, grant: int) -> void:
@@ -1795,6 +1857,8 @@ func set_finance_report(on: bool) -> void:
 		set_tower_report(false)
 		_fin_index = -1
 		_refresh_finance()
+	if on:
+		_close_card_under_window.call_deferred()
 	finance_report_toggled.emit(on)
 
 
@@ -1805,6 +1869,33 @@ func set_finance_report(on: bool) -> void:
 func _fit_top_bar() -> void:
 	_fit_top_bar_zones()
 	_center_speed_cluster()
+	# Midline padding is a nicety: never let it push the row past the viewport.
+	if _pad_l != null and _top_row != null and is_inside_tree() and _top_row.get_combined_minimum_size().x > get_viewport().get_visible_rect().size.x - TOP_BAR_PAD:
+		_pad_l.visible = false
+		_pad_r.visible = false
+
+
+## Funds, population or tier text widened or narrowed the stat plates: re-run the top bar fit (deferred, once per
+## frame) so a growing late-game funds value collapses low-priority items instead of pushing the plates off screen.
+func _refit_if_stats_changed() -> void:
+	if _funds_label == null or _pop_label == null or _tier_label == null:
+		return
+	var sig := "%s|%s|%s" % [_funds_label.text, _pop_label.text, _tier_label.text]
+	if sig == _stats_sig:
+		return
+	_stats_sig = sig
+	if is_inside_tree() and not _refit_queued:
+		_refit_queued = true
+		_refit_top_bar_now.call_deferred()
+
+
+func _refit_top_bar_now() -> void:
+	_refit_queued = false
+	_fit_top_bar()
+
+
+var _stats_sig: String = ""
+var _refit_queued: bool = false
 
 
 func _fit_top_bar_zones() -> void:
@@ -1912,8 +2003,12 @@ func _set_top_squeeze(level: int) -> void:
 	if pop_cap != null:
 		pop_cap.visible = not (level >= 4 or _compact)
 	if _pop_plate != null:
-		_pop_plate.custom_minimum_size.x = 60.0 if (level >= 4 or _compact) else 84.0
+		_pop_plate.custom_minimum_size.x = 60.0 if (level >= 4 or _compact) else 72.0
 	if not _compact:
+		# Step 4 also drops the Funds caption (value alone, as on the phone bar): it frees ~60 px so the
+		# report buttons keep their words ("Tower", "Finance") at 1280 wide instead of falling to "T"/"F".
+		if _funds_plate != null:
+			(_funds_plate.get_meta("caption") as Control).visible = level < 4
 		_tighten_speed_buttons(level >= 5)
 		if _brand != null:
 			_brand.visible = not _brand_squeezed and not (_touch and _is_portrait())
@@ -2224,6 +2319,7 @@ func _tool_target_id(tool: int) -> StringName:
 		BuildController.Tool.INSPECT: return &"hud.tools.inspect"
 		BuildController.Tool.BULLDOZE: return &"hud.tools.bulldoze"
 		BuildController.Tool.PAN: return &"hud.tools.pan"
+		BuildController.Tool.MOVE: return &"hud.tools.move"
 	return &""
 
 
@@ -2317,6 +2413,7 @@ func _target_controls(id: StringName) -> Array[Control]:
 			"hud.tools.inspect": c = _tool_buttons.get(BuildController.Tool.INSPECT) as Control
 			"hud.tools.bulldoze": c = _tool_buttons.get(BuildController.Tool.BULLDOZE) as Control
 			"hud.tools.pan": c = _tool_buttons.get(BuildController.Tool.PAN) as Control
+			"hud.tools.move": c = _tool_buttons.get(BuildController.Tool.MOVE) as Control
 			"hud.tools.overlays", "hud.lift.button": c = _lift_button
 			"hud.tools.undo": c = _undo_button
 			"hud.window.tower_report": c = _report
@@ -2472,6 +2569,7 @@ func attach_rent_panel() -> RentPanel:
 		_inspector.closed.connect(_on_inspector_closed)
 		add_child(_inspector)
 		_inspector.embed_rent_panel(_rent_panel)
+		_build_inspect_card()
 		register_target(&"hud.inspector", _inspector)
 		facility_selected.connect(_rent_panel.show_for)
 		facility_selected.connect(_on_facility_selected)
@@ -2565,6 +2663,8 @@ func _end_inspector_view() -> void:
 
 
 func _on_facility_selected(uid: int) -> void:
+	if uid >= 0:
+		hide_inspect_card()  # the full panel replaces the pop-up, never both
 	if uid != _view_uid:
 		_end_inspector_view()
 	_inspected_uid = uid
@@ -2589,6 +2689,7 @@ func _on_inspector_closed() -> void:
 
 
 func _refresh_inspector() -> void:
+	_refresh_inspect_card()
 	if _inspector == null or _inspected_uid < 0:
 		return
 	var p := _model.placement(_inspected_uid)
@@ -2628,6 +2729,137 @@ func _layout_inspector() -> void:
 			_inspector.desired_height(), _touch, TOOL_RAIL_W + LayoutMetrics.GAP, _ruler_reserve())
 	_inspector.position = r.position
 	_inspector.size = r.size
+
+
+# --- Inspect pop-up card (top right) --------------------------------------------------------------
+
+## Emitted when the player closes the pop-up with its X (Main clears the controller selection).
+signal inspect_card_closed
+
+var _card: InspectCard
+var _card_uid: int = -1
+var _card_hovered: bool = false
+
+
+func _build_inspect_card() -> void:
+	_card = InspectCard.new()
+	_card.theme = _theme
+	_card.mouse_entered.connect(func() -> void:
+		if not _card_hovered:
+			_card_hovered = true
+			_pointer_entered())
+	_card.mouse_exited.connect(_card_pointer_left)
+	_card.closed.connect(func() -> void:
+		_card_uid = -1
+		_card_pointer_left()  # a hidden panel never fires mouse_exited
+		inspect_card_closed.emit())
+	_card.details_requested.connect(func() -> void:
+		var p := _model.placement(_card_uid)
+		if p != null:
+			hide_inspect_card()
+			show_inspector_at(p.cell))
+	add_child(_card)
+	register_target(&"hud.inspect_card", _card)
+	get_viewport().size_changed.connect(_layout_inspect_card)
+	if _bottom_bar != null:
+		_bottom_bar.resized.connect(_layout_inspect_card)
+
+
+func _card_pointer_left() -> void:
+	if _card_hovered:
+		_card_hovered = false
+		_pointer_exited()
+
+
+## The pop-up card, or null before attach_rent_panel().
+func get_inspect_card() -> InspectCard:
+	return _card
+
+
+## Shows the pop-up for a placement (null closes it). Connect BuildController.selection_changed to this.
+func show_inspect_card(p: TowerModel.Placement) -> void:
+	if _card == null:
+		return
+	if p == null:
+		hide_inspect_card()
+		return
+	if _inspector != null and _inspector.visible:
+		_inspector.close()
+	_card_uid = p.uid
+	_card.set_target_px(_touch_px)
+	_refresh_inspect_card()
+	_layout_inspect_card()
+	_close_windows_under_card()
+
+
+## Hides the pop-up without telling Main (selection already changed or another tool took over).
+func hide_inspect_card() -> void:
+	if _card == null or not _card.visible:
+		return
+	_card.visible = false
+	_card_uid = -1
+	_card_pointer_left()
+
+
+## True while the pop-up is showing.
+func is_inspect_card_open() -> bool:
+	return _card != null and _card.visible
+
+
+## Brings facility `uid` into view and shows its pop-up (Tower report complaint links).
+func focus_facility(uid: int) -> void:
+	var p := _model.placement(uid) if _model != null else null
+	if p == null:
+		return
+	problem_jump_requested.emit(p.cell.y, p.cell.x)
+	show_inspect_card(p)
+
+
+func _refresh_inspect_card() -> void:
+	if _card == null or _card_uid < 0 or _sim == null:
+		return
+	var p := _model.placement(_card_uid)
+	if p == null:
+		hide_inspect_card()
+		return
+	var facts := facility_info(p)
+	_card.show_info(InspectCard.view_model(_sim.inspect_info(_card_uid),
+			{"location": str(facts.get("location", "")), "rows": FacilityInspector.rows_for(facts)}))
+
+
+func _layout_inspect_card() -> void:
+	if _card == null or not _card.visible or not is_inside_tree():
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var top_y := maxf(_top_bar_height(), LayoutMetrics.TOP_BAR_MIN)
+	var reserve := _bottom_bar.size.y if _bottom_bar != null and _bottom_bar.visible else 0.0
+	var r := InspectCard.card_rect(vp, LayoutMetrics.display_insets(), top_y, reserve,
+			_card.desired_height(), _ruler_reserve())
+	_card.position = r.position
+	_card.size = r.size
+
+
+## The pop-up and a centred report window never overlap: when they would, the window closes.
+func _close_windows_under_card() -> void:
+	if _card == null or not _card.visible:
+		return
+	var rect := Rect2(_card.position, _card.size)
+	for w: Control in [_report, _fin]:
+		if w != null and w.visible and Rect2(w.global_position, w.size).intersects(rect):
+			if w == _report:
+				set_tower_report(false)
+			else:
+				set_finance_report(false)
+
+
+## After a report window opened: drop the pop-up if the two would overlap (deferred so the window has its size).
+func _close_card_under_window() -> void:
+	if _card == null or not _card.visible:
+		return
+	for w: Control in [_report, _fin]:
+		if w != null and w.visible and Rect2(w.global_position, w.size).intersects(Rect2(_card.position, _card.size)):
+			_card.close()
+			return
 
 
 # --- Milestone 6: problem feed, event orders, Events log, auto-slow banner --------------------------

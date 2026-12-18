@@ -94,11 +94,34 @@ const HOME_KEY_OFFSET := ROLE_SHEET_TOTAL * 3  ## draw-group key offset of home 
 const HOME2_SUFFIX := "_home2_sheet_96x128.png"
 const HOME2_KEY_OFFSET := ROLE_SHEET_TOTAL * 4  ## draw-group key offset of home2 sheets
 const HOME2_CELL_STEP := 2
+## AR-025 bathroom sheet: optional 8 cells, 2 per activity in HomeAct order SHOWER..FACE. Missing -> idle at the same zone spot.
+const BATH_SUFFIX := "_bath_sheet_96x128.png"
+const BATH_KEY_OFFSET := ROLE_SHEET_TOTAL * 6  ## draw-group key offset of bath sheets
+const BATH_CELL_STEP := 2
 const HOME_SEAT_CLEAR_PX := 48.0  ## self-seated activities (TV, laptop) keep this far from every seat anchor
 const HOME_RESIDENTIAL: PackedStringArray = ["apartment", "condo", "hotel_single", "hotel_double", "hotel_penthouse", "penthouse_critic"]
 enum HomeAct { REST_SIT, IDLE, TEA, READ, SWEEP, WATER_PLANTS, STRETCH, WANDER,
-		COOK, DISHES, PHONE, TV, YOGA, LAUNDRY, DUSTING, WINDOW_GAZE, GUITAR, LAPTOP }
-enum HomeKind { OLD_SHEET, ANIM_SHEET, HOME_SHEET, HOME2_SHEET }  ## which sheet `frame` indexes
+		COOK, DISHES, PHONE, TV, YOGA, LAUNDRY, DUSTING, WINDOW_GAZE, GUITAR, LAPTOP,
+		SHOWER, TOWEL, TEETH, FACE }  ## SHOWER..FACE (AR-025 bath sheet) are only ever chosen by the zone rhythm, never by the random routine
+## AR-024 home zones: `zones` = RoomVariants.zone_pack [kitchen, shower, sink] px (-1 absent); `rhythm` = [minutes per day,
+## bed minute, wake minute, offset] (the sleep window). Morning chain after waking, evening chain before bed (absent zones skipped).
+const MORNING_CHAIN: Array[int] = [HomeAct.SHOWER, HomeAct.TOWEL, HomeAct.TEETH, HomeAct.FACE, HomeAct.COOK]
+const EVENING_CHAIN: Array[int] = [HomeAct.COOK, HomeAct.TV, HomeAct.READ, HomeAct.DISHES, HomeAct.TEETH]
+## Night sleep (AR-023): inside a per-resident window (room_variants.json "sleep") residents of a variant with a floor bed lie
+## on it (optional 2-cell sheet, head left), others stand idle; both are pure functions of (uid, game minutes).
+const SLEEP_SUFFIX := "_sleep_sheet_160x64.png"
+const SLEEP_CELL := Vector2(160.0, 64.0)
+const SLEEP_KEY_OFFSET := ROLE_SHEET_TOTAL * 5  ## draw-group key offset of sleepers (not a texture key)
+const SLEEP_BED_MIN := 1380.0  ## defaults, overridden by room_variants.json "sleep": 23:00
+const SLEEP_WAKE_MIN := 390.0  ## 06:30
+const SLEEP_OFFSET_MIN := 45.0  ## per-resident +-offset of bed and wake time
+const SLEEP_LIFT_PX := 58.0  ## mattress top above the floor
+const SLEEP_SIDE_PX := 70.0  ## no sleep sheet: the standing figure waits this far beside the bed
+const SLEEP_BREATH_MSEC := 1500  ## cell 0/1 alternate this often (real time)
+const ZZZ_CYCLE_MSEC := 2000
+const ZZZ_REDRAW_MSEC := 66  ## sleepers on screen: redraw about 15 times a second for the Zzz and breathing
+enum SleepMode { AWAKE, IN_BED, STANDING }  ## STANDING: night but the variant has no floor bed (no lying, no bubble)
+enum HomeKind { OLD_SHEET, ANIM_SHEET, HOME_SHEET, HOME2_SHEET, BATH_SHEET }  ## which sheet `frame` indexes
 const HOME_CELL_TEA := 0
 const HOME_CELL_READ := 2
 const HOME_CELL_SWEEP := 4
@@ -124,6 +147,8 @@ const DOT_MAX_PX := 32.0  ## below this on-screen height a person is drawn as a 
 const QUEUE_SPACING_PX := 14.0
 const QUEUE_START_PX := 40.0
 const QUEUE_ROWS := 2
+const CLERK_OFFSET_CELLS := 1.5  ## a shop clerk stands this far (cells) in from the room's left edge
+const CLERK_SPACING_CELLS := 1.5  ## ...and each further clerk of the same room one step to the right
 const QUEUE_MAX_PER_ROW := 12
 const QUEUE_EDGE_MARGIN_PX := 16.0
 const EASE_SPEED_MULT := 2.0  ## seat/home easing runs this many times walk speed so it also catches a walker leaving the seat
@@ -148,7 +173,15 @@ var _anim_sheets: Dictionary = {}  ## sheet index -> anim Texture2D (or null whe
 var _deskback_sheets: Dictionary = {}  ## sheet index -> desk-back Texture2D (or null when absent)
 var _home_sheets: Dictionary = {}  ## sheet index -> home Texture2D (or null when absent)
 var _home2_sheets: Dictionary = {}  ## sheet index -> home2 Texture2D (or null when absent)
+var _bath_sheets: Dictionary = {}  ## sheet index -> bath Texture2D (or null when absent)
+var _rhythm := PackedFloat32Array()  ## scratch [minutes per day, bed, wake, offset] for the zone rhythm
 var _home_out := PackedFloat64Array()  ## scratch for home_life
+var _sleep_out := PackedFloat64Array()  ## scratch for sleep_life
+var _sleep_sheets: Dictionary = {}  ## sheet index -> sleep Texture2D (or null when absent)
+var _zzz_pts := PackedVector2Array()  ## third pass: Zzz bubble anchor (above the head) per sleeper
+var _zzz_box: StyleBoxFlat  ## the bubble body (built once)
+var _zzz_tail := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])  ## reused tail triangle
+var _sleepers_drawn: bool = false  ## the last draw had sleepers: keep redrawing for breathing and the Zzz
 var _cell_of := PackedInt32Array()  ## scratch: anim cell per row, -1 = old sheet
 var _rows := PackedFloat32Array()  ## reused row buffer for Simulation.people_view_rows
 var _sheets: Dictionary = {}  ## sheet index -> Texture2D (or null when missing)
@@ -164,6 +197,7 @@ var _seat_x := PackedFloat32Array()  ## scratch: drawn x per row (seat anchor fo
 var _seat_keys := PackedInt64Array()  ## scratch: (placement uid << 32 | person uid) of seated rows, sorted per draw
 var _seat_left := PackedInt32Array()  ## scratch: per row 1 = seat faces left, 0 = seat faces right, -1 = no seat facing (use movement)
 var _stand := PackedByteArray()  ## scratch: per row 1 = overflow person standing in an anchored room (no chair left)
+var _clerk_rank: Dictionary = {}  ## scratch: room uid -> clerks placed so far this draw
 var _seat_rank: Dictionary = {}  ## scratch: person uid -> rank among seated people of its room (cleared per draw)
 var _sheet_of := PackedInt32Array()  ## scratch: sheet index per row (reused)
 var _q_off: Dictionary = {}  ## uid -> drawn queue offset from the door (px, signed toward the queue side); only LIFT_WAIT people
@@ -208,6 +242,8 @@ func _process(_delta: float) -> void:
 		_last_t = t
 		_redraw_pending = true
 	if _redraw_pending and redraw_due(Time.get_ticks_msec(), _last_redraw_msec, MIN_REDRAW_MSEC):
+		queue_redraw()
+	elif _sleepers_drawn and redraw_due(Time.get_ticks_msec(), _last_redraw_msec, ZZZ_REDRAW_MSEC):
 		queue_redraw()
 
 
@@ -259,6 +295,8 @@ static func sheet_index(uid: int) -> int:
 static func sheet_index_for(role: String, uid: int) -> int:
 	if role == "visitor":
 		return VISITOR_SHEET_FIRST + absi(uid) % VISITOR_SHEET_COUNT
+	if role == "clerk":
+		role = "staff"  # art gap: shop clerks reuse the cleaner sheets until a clerk sheet exists
 	if not ROLE_SHEETS.has(role):
 		return sheet_index(uid)
 	return ROLE_SHEET_FIRST + (ROLE_SHEETS.keys().find(role) * 2) + absi(uid) % 2
@@ -390,6 +428,10 @@ static func home_path_for(path: String) -> String:
 
 
 ## Home2 sheet path for an old sheet path (`..._sheet_96x128.png` -> `..._home2_sheet_96x128.png`).
+static func bath_path_for(path: String) -> String:
+	return path.replace("_sheet_96x128.png", BATH_SUFFIX)
+
+
 static func home2_path_for(path: String) -> String:
 	return path.replace("_sheet_96x128.png", HOME2_SUFFIX)
 
@@ -447,7 +489,7 @@ static func home_segment_act(uid: int, k: int) -> int:
 	var r := _home_hf(uid, k, 2)
 	if r < HOME_REST_WEIGHT:
 		return HomeAct.REST_SIT
-	var kinds := HomeAct.size() - 1
+	var kinds := int(HomeAct.LAPTOP)
 	return HomeAct.IDLE + mini(int((r - HOME_REST_WEIGHT) / (1.0 - HOME_REST_WEIGHT) * float(kinds)), kinds - 1)
 
 
@@ -465,6 +507,102 @@ static func home_effective_act(uid: int, k: int, anchors: PackedFloat32Array, ho
 			return [HomeAct.TEA, HomeAct.READ, HomeAct.STRETCH][mini(int(_home_hf(uid, k, 7) * 3.0), 2)]
 		return HomeAct.TEA + mini(int(_home_hf(uid, k, 7) * 5.0), 4)
 	return act
+
+
+## True when the zones `zones` (RoomVariants.zone_pack) supply what `act` needs (couch = `has_couch`).
+static func zone_has(act: int, zones: PackedFloat32Array, has_couch: bool) -> bool:
+	match act:
+		HomeAct.COOK, HomeAct.DISHES:
+			return zones[0] >= 0.0
+		HomeAct.SHOWER:
+			return zones[1] >= 0.0
+		HomeAct.TOWEL:
+			return zones[1] >= 0.0 and zones[2] >= 0.0
+		HomeAct.TEETH, HomeAct.FACE:
+			return zones[2] >= 0.0
+		HomeAct.REST_SIT, HomeAct.TV, HomeAct.READ, HomeAct.LAPTOP, HomeAct.PHONE:
+			return has_couch
+	return true
+
+
+## Index of the first schedule segment of a uid that starts at or after game minute `t`. O(1): the estimate is off by <= 2.
+static func _home_first_segment_at(uid: int, t: float) -> int:
+	var k := floori((t - _home_hf(uid, -1, 0) * home_segment_mean_min) / home_segment_mean_min) + 1
+	while home_segment_start(uid, k - 1) >= t:
+		k -= 1
+	while home_segment_start(uid, k) < t:
+		k += 1
+	return k
+
+
+## Rhythm act (morning chain after waking, evening chain before bed) of segment k, or -1 when k is in neither chain.
+## Chain steps whose zone is absent are skipped, so the chain stays gap-free. Pure; no allocation.
+static func home_rhythm_act(uid: int, k: int, zones: PackedFloat32Array, rhythm: PackedFloat32Array, has_couch: bool) -> int:
+	if zones.is_empty() or rhythm.size() < 4:
+		return -1
+	var s := home_segment_start(uid, k)
+	var day := floorf(s / rhythm[0]) * rhythm[0]
+	var w := day + sleep_wake_minute(uid, rhythm[2], rhythm[3])
+	if s >= w:
+		var slot := k - _home_first_segment_at(uid, w)
+		if slot < MORNING_CHAIN.size():
+			for act in MORNING_CHAIN:
+				if zone_has(act, zones, has_couch):
+					if slot == 0:
+						return act
+					slot -= 1
+	var b := day + sleep_bed_minute(uid, rhythm[1], rhythm[3])
+	if s < b:
+		var back := _home_first_segment_at(uid, b) - k - 1  # 0 = the segment right before bed
+		if back >= 0 and back < EVENING_CHAIN.size():
+			for i in range(EVENING_CHAIN.size() - 1, -1, -1):
+				var act: int = EVENING_CHAIN[i]
+				if zone_has(act, zones, has_couch):
+					if back == 0:
+						return act
+					back -= 1
+	return -1
+
+
+## Zone-aware activity of segment k: the rhythm act, else the random routine with absent-zone activities swapped for a
+## wave-1 one (TEA..STRETCH). A rhythm act may need a sheet the caller lacks; home_life then draws an idle at its spot.
+static func home_zone_act(uid: int, k: int, anchors: PackedFloat32Array, household: bool, has_home2: bool,
+		zones: PackedFloat32Array, rhythm: PackedFloat32Array) -> int:
+	var ra := home_rhythm_act(uid, k, zones, rhythm, not anchors.is_empty())
+	if ra >= 0:
+		return ra
+	var act := home_effective_act(uid, k, anchors, household, has_home2)
+	if act >= HomeAct.COOK and act <= HomeAct.LAPTOP and not zone_has(act, zones, not anchors.is_empty()):
+		return HomeAct.TEA + mini(int(_home_hf(uid, k, 7) * 5.0), 4)
+	return act
+
+
+## Spot of a zone-aware segment: the zone x for zone activities, a couch seat for couch ones, else free space.
+static func _home_zone_spot(uid: int, k: int, act: int, lo: float, span: float, origin: float,
+		anchors: PackedFloat32Array, zones: PackedFloat32Array) -> float:
+	match act:
+		HomeAct.COOK, HomeAct.DISHES:
+			return origin + zones[0]
+		HomeAct.SHOWER:
+			return origin + zones[1]
+		HomeAct.TOWEL, HomeAct.TEETH, HomeAct.FACE:
+			return origin + zones[2]
+		HomeAct.REST_SIT, HomeAct.TV, HomeAct.READ, HomeAct.LAPTOP, HomeAct.PHONE:
+			if not anchors.is_empty():
+				return origin + anchors[home_seat_index(uid, k, anchors.size())]
+	return lo + _home_hf(uid, k, 3) * span
+
+
+## Spot where zone-aware segment k ends (WANDER: a second spot at least a quarter of the span away).
+static func _home_zone_end_spot(uid: int, k: int, act: int, lo: float, span: float, origin: float,
+		anchors: PackedFloat32Array, zones: PackedFloat32Array) -> float:
+	var p := _home_zone_spot(uid, k, act, lo, span, origin, anchors, zones)
+	if act != HomeAct.WANDER:
+		return p
+	var e := lo + _home_hf(uid, k, 4) * span
+	if absf(e - p) < span * 0.25:
+		e = p + span * 0.25 if p - lo < span * 0.5 else p - span * 0.25
+	return e
 
 
 ## Index into `anchors` of the seat used by the REST_SIT segment k of a uid.
@@ -511,7 +649,8 @@ static func _home_end_spot(uid: int, k: int, lo: float, span: float, origin: flo
 static func home_life(uid: int, game_minutes: float, origin_px: float, width_px: float, residential: bool,
 		has_home_sheet: bool, out: PackedFloat64Array, walk_px_per_min: float = HOME_WALK_PX_PER_MIN,
 		anchors: PackedFloat32Array = PackedFloat32Array(), facings: PackedInt32Array = PackedInt32Array(),
-		household: bool = true, has_home2: bool = false) -> void:
+		household: bool = true, has_home2: bool = false, zones: PackedFloat32Array = PackedFloat32Array(),
+		rhythm: PackedFloat32Array = PackedFloat32Array(), has_bath: bool = false) -> void:
 	out.resize(4)
 	if not residential:
 		out[0] = origin_px + width_px * 0.5
@@ -529,10 +668,20 @@ static func home_life(uid: int, game_minutes: float, origin_px: float, width_px:
 	var t0 := home_segment_start(uid, k)
 	var u := game_minutes - t0
 	var seg_len := home_segment_start(uid, k + 1) - t0
-	var act := home_effective_act(uid, k, anchors, household, has_home2)
-	var a := _home_end_spot(uid, k - 1, lo, span, origin_px, anchors)
-	var b := _home_spot(uid, k, lo, span, origin_px, anchors)
-	var c := _home_end_spot(uid, k, lo, span, origin_px, anchors)
+	var act := 0
+	var a := 0.0
+	var b := 0.0
+	var c := 0.0
+	if zones.is_empty():
+		act = home_effective_act(uid, k, anchors, household, has_home2)
+		a = _home_end_spot(uid, k - 1, lo, span, origin_px, anchors)
+		b = _home_spot(uid, k, lo, span, origin_px, anchors)
+		c = _home_end_spot(uid, k, lo, span, origin_px, anchors)
+	else:
+		act = home_zone_act(uid, k, anchors, household, has_home2, zones, rhythm)
+		a = _home_zone_end_spot(uid, k - 1, home_zone_act(uid, k - 1, anchors, household, has_home2, zones, rhythm), lo, span, origin_px, anchors, zones)
+		b = _home_zone_spot(uid, k, act, lo, span, origin_px, anchors, zones)
+		c = _home_zone_end_spot(uid, k, act, lo, span, origin_px, anchors, zones)
 	var x := b
 	var left := b < a
 	var walking := false
@@ -560,6 +709,13 @@ static func home_life(uid: int, game_minutes: float, origin_px: float, width_px:
 		out[2] = A_WALK_FIRST + anim_walk_frame(x, uid)
 		return
 	match act:
+		HomeAct.SHOWER, HomeAct.TOWEL, HomeAct.TEETH, HomeAct.FACE:
+			if has_bath:
+				out[1] = HomeKind.BATH_SHEET
+				out[2] = (act - HomeAct.SHOWER) * BATH_CELL_STEP + flip
+			else:
+				out[1] = HomeKind.ANIM_SHEET
+				out[2] = A_IDLE_FIRST + flip
 		HomeAct.REST_SIT:
 			out[1] = HomeKind.OLD_SHEET
 			out[2] = F_SIT
@@ -585,21 +741,70 @@ static func home_life(uid: int, game_minutes: float, origin_px: float, width_px:
 				out[2] = A_IDLE_FIRST + flip
 		HomeAct.COOK, HomeAct.DISHES, HomeAct.PHONE, HomeAct.TV, HomeAct.YOGA, HomeAct.LAUNDRY, HomeAct.DUSTING,\
 		HomeAct.WINDOW_GAZE, HomeAct.GUITAR, HomeAct.LAPTOP:
-			out[1] = HomeKind.HOME2_SHEET  # effective act is only ever here when has_home2
-			out[2] = (act - HomeAct.COOK) * HOME2_CELL_STEP + flip
+			if has_home2:
+				out[1] = HomeKind.HOME2_SHEET
+				out[2] = (act - HomeAct.COOK) * HOME2_CELL_STEP + flip
+			else:  # only a rhythm act can get here without the sheet: idle at its zone spot
+				out[1] = HomeKind.ANIM_SHEET
+				out[2] = A_IDLE_FIRST + flip
 		_:
 			out[1] = HomeKind.ANIM_SHEET
 			out[2] = A_IDLE_FIRST + flip
+
+
+## Bed time (minute of day) of a uid: `bed` plus a deterministic offset in +-`offset`.
+static func sleep_bed_minute(uid: int, bed: float = SLEEP_BED_MIN, offset: float = SLEEP_OFFSET_MIN) -> float:
+	return bed + (_home_hf(uid, -2, 21) * 2.0 - 1.0) * offset
+
+
+## Wake time (minute of day) of a uid: `wake` plus a deterministic offset in +-`offset`.
+static func sleep_wake_minute(uid: int, wake: float = SLEEP_WAKE_MIN, offset: float = SLEEP_OFFSET_MIN) -> float:
+	return wake + (_home_hf(uid, -2, 22) * 2.0 - 1.0) * offset
+
+
+## True when a uid is inside its night window at `game_minutes` (absolute clock, `minutes_per_day` long days).
+## The window runs from the bed time past midnight to the wake time (both stay inside one day's range).
+static func is_asleep_time(uid: int, game_minutes: float, minutes_per_day: float, bed: float = SLEEP_BED_MIN,
+		wake: float = SLEEP_WAKE_MIN, offset: float = SLEEP_OFFSET_MIN) -> bool:
+	var m := fposmod(game_minutes, minutes_per_day)
+	return m >= sleep_bed_minute(uid, bed, offset) or m < sleep_wake_minute(uid, wake, offset)
+
+
+## Night pose of a home resident. Writes `out` (resized to 2): [x px, flip (1 = head on the right)] and returns the SleepMode.
+## `bed_x` is the bed centre in px from the room's left edge (< 0 = no floor bed). Allocation-free.
+static func sleep_life(uid: int, game_minutes: float, minutes_per_day: float, origin_px: float, width_px: float,
+		bed_x: float, head_dir: int, out: PackedFloat64Array, bed: float = SLEEP_BED_MIN, wake: float = SLEEP_WAKE_MIN,
+		offset: float = SLEEP_OFFSET_MIN) -> int:
+	out.resize(2)
+	if not is_asleep_time(uid, game_minutes, minutes_per_day, bed, wake, offset):
+		return SleepMode.AWAKE
+	out[1] = 1.0 if head_dir > 0 else 0.0
+	if bed_x < 0.0:
+		out[0] = origin_px + width_px * 0.5
+		return SleepMode.STANDING
+	out[0] = origin_px + bed_x
+	return SleepMode.IN_BED
+
+
+## Sleep sheet path for an old sheet path (`..._sheet_96x128.png` -> `..._sleep_sheet_160x64.png`).
+static func sleep_path_for(path: String) -> String:
+	return path.replace("_sheet_96x128.png", SLEEP_SUFFIX)
+
+
+## Breathing cell (0 or 1) of a sleeper at real time `msec`, staggered by uid.
+static func sleep_cell(msec: int, uid: int) -> int:
+	return (msec / SLEEP_BREATH_MSEC + absi(uid)) & 1
 
 
 ## Dictionary form of home_life: {x, cell_kind (HomeKind), frame, flip (bool)}. Convenient for tests; _draw uses home_life.
 static func home_pose(uid: int, game_minutes: float, origin_px: float, width_px: float, residential: bool,
 		has_home_sheet: bool = true, walk_px_per_min: float = HOME_WALK_PX_PER_MIN,
 		anchors: PackedFloat32Array = PackedFloat32Array(), facings: PackedInt32Array = PackedInt32Array(),
-		household: bool = true, has_home2: bool = false) -> Dictionary:
+		household: bool = true, has_home2: bool = false, zones: PackedFloat32Array = PackedFloat32Array(),
+		rhythm: PackedFloat32Array = PackedFloat32Array(), has_bath: bool = false) -> Dictionary:
 	var out := PackedFloat64Array()
 	home_life(uid, game_minutes, origin_px, width_px, residential, has_home_sheet, out, walk_px_per_min, anchors, facings,
-			household, has_home2)
+			household, has_home2, zones, rhythm, has_bath)
 	return {"x": out[0], "cell_kind": int(out[1]), "frame": int(out[2]), "flip": out[3] > 0.5}
 
 
@@ -691,11 +896,25 @@ func _deskback_sheet(index: int) -> Texture2D:
 	return _deskback_sheets[index] as Texture2D
 
 
+func _bath_sheet(index: int) -> Texture2D:
+	if not _bath_sheets.has(index):
+		var path := bath_path_for(sheet_path_for_index(index))
+		_bath_sheets[index] = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	return _bath_sheets[index] as Texture2D
+
+
 func _home2_sheet(index: int) -> Texture2D:
 	if not _home2_sheets.has(index):
 		var path := home2_path_for(sheet_path_for_index(index))
 		_home2_sheets[index] = load(path) as Texture2D if ResourceLoader.exists(path) else null
 	return _home2_sheets[index] as Texture2D
+
+
+func _sleep_sheet(index: int) -> Texture2D:
+	if not _sleep_sheets.has(index):
+		var path := sleep_path_for(sheet_path_for_index(index))
+		_sleep_sheets[index] = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	return _sleep_sheets[index] as Texture2D
 
 
 func _home_sheet(index: int) -> Texture2D:
@@ -742,6 +961,7 @@ func _draw() -> void:
 	var n := sim.people_view_rows(cells, _rows)
 	_pend_foot.clear()
 	_pend_info.clear()
+	_zzz_pts.clear()
 	# Order rows far lane first (nearer lanes overlap them), and within a lane group by sheet so same-texture
 	# sprites are drawn consecutively and the canvas batches them. Sheet order inside one lane is only visible
 	# where two figures of the same lane overlap; that order was arbitrary (sim dictionary order) before.
@@ -777,25 +997,36 @@ func _draw() -> void:
 				var huid := int(_rows[ro + 5])
 				var hsheet := _home_sheet(sidx)
 				var h2sheet := _home2_sheet(sidx)
+				var bsheet := _bath_sheet(sidx)
+				var smode := _night_pose(hp, huid, clock_min, sidx)
+				if smode != SleepMode.AWAKE:
+					_seat_x[i] = float(_sleep_out[0]) / float(TowerGrid.CELL_W)
+					_seat_left[i] = int(_sleep_out[1])
+					_lane_of[i] = lc
+					_cell_of[i] = smode
+					_sheet_of[i] = sidx + SLEEP_KEY_OFFSET
+					continue
 				home_life(huid, clock_min, float(hp.cell.x * TowerGrid.CELL_W), float(hp.width * TowerGrid.CELL_W), true,
 						hsheet != null, _home_out, sim.config.walk_speed * float(TowerGrid.CELL_W),
-						sim.model.variants.seat_anchors(hp.def_id, hp.variant), sim.model.variants.seat_facings(hp.def_id, hp.variant),
-						is_household_room(hp.def_id), h2sheet != null)
+						sim.model.variants.zone_couch(hp.def_id, hp.variant), sim.model.variants.zone_couch_facing(hp.def_id, hp.variant),
+						is_household_room(hp.def_id), h2sheet != null, sim.model.variants.zone_pack(hp.def_id, hp.variant),
+						_rhythm_for(sim.model.variants), bsheet != null)
 				_seat_x[i] = float(_home_out[0]) / float(TowerGrid.CELL_W)
 				_seat_left[i] = int(_home_out[3])
 				_lane_of[i] = lc
 				var hkind := int(_home_out[1])
 				_cell_of[i] = int(_home_out[2]) if hkind != HomeKind.OLD_SHEET else -1
-				_sheet_of[i] = sidx + (0 if hkind == HomeKind.OLD_SHEET else (ANIM_KEY_OFFSET if hkind == HomeKind.ANIM_SHEET else (HOME2_KEY_OFFSET if hkind == HomeKind.HOME2_SHEET else HOME_KEY_OFFSET)))
+				_sheet_of[i] = sidx + (0 if hkind == HomeKind.OLD_SHEET else (ANIM_KEY_OFFSET if hkind == HomeKind.ANIM_SHEET else (HOME2_KEY_OFFSET if hkind == HomeKind.HOME2_SHEET else (BATH_KEY_OFFSET if hkind == HomeKind.BATH_SHEET else HOME_KEY_OFFSET))))
 				continue
 			var trv := _rows[ro] * float(TowerGrid.CELL_W) + _rows[ro + 1] * float(TowerGrid.FLOOR_H)
 			cell = anim_cell(int(_rows[ro + 4]) as Person.State, act, trv, clock_min, int(_rows[ro + 5]), _lane_of[i] >= lc)
 		_cell_of[i] = cell
 		_sheet_of[i] = sidx + (ANIM_KEY_OFFSET if cell >= 0 else 0)
 	_ease_rows(n)
-	group_order(_lane_of, _sheet_of, n, lc + 1, ROLE_SHEET_TOTAL * 5, _order, _lane_start)
+	group_order(_lane_of, _sheet_of, n, lc + 1, ROLE_SHEET_TOTAL * 7, _order, _lane_start)
 	var dots := use_dots(_screen_scale(), n)
 	_draw_calls = 0
+	_sleepers_drawn = false
 	for k in n:
 		var o := _order[k] * Simulation.VIEW_ROW_STRIDE
 		var seated := _lane_of[_order[k]] >= lc
@@ -819,11 +1050,15 @@ func _draw() -> void:
 			continue
 		var cell := _cell_of[_order[k]]
 		var key := _sheet_of[_order[k]]
-		var home2 := key >= HOME2_KEY_OFFSET
-		var home := not home2 and key >= HOME_KEY_OFFSET
-		var deskback := not home and not home2 and key >= DESKBACK_KEY_OFFSET
-		var sidx := key - (HOME2_KEY_OFFSET if home2 else (HOME_KEY_OFFSET if home else (DESKBACK_KEY_OFFSET if deskback else (ANIM_KEY_OFFSET if cell >= 0 else 0))))
-		var tex := _home2_sheet(sidx) if home2 else _home_sheet(sidx) if home else (_deskback_sheet(sidx) if deskback else (_anim_sheet(sidx) if cell >= 0 else _sheet(sidx)))
+		if key >= SLEEP_KEY_OFFSET and key < BATH_KEY_OFFSET:
+			_draw_sleeper(key - SLEEP_KEY_OFFSET, cell, foot, uid, _seat_left[_order[k]], li)
+			continue
+		var bath := key >= BATH_KEY_OFFSET
+		var home2 := not bath and key >= HOME2_KEY_OFFSET
+		var home := not home2 and not bath and key >= HOME_KEY_OFFSET
+		var deskback := not home and not home2 and not bath and key >= DESKBACK_KEY_OFFSET
+		var sidx := key - (BATH_KEY_OFFSET if bath else (HOME2_KEY_OFFSET if home2 else (HOME_KEY_OFFSET if home else (DESKBACK_KEY_OFFSET if deskback else (ANIM_KEY_OFFSET if cell >= 0 else 0)))))
+		var tex := _bath_sheet(sidx) if bath else _home2_sheet(sidx) if home2 else _home_sheet(sidx) if home else (_deskback_sheet(sidx) if deskback else (_anim_sheet(sidx) if cell >= 0 else _sheet(sidx)))
 		if tex == null:
 			_draw_figure(foot, tint_color(tint), li)
 			continue
@@ -844,6 +1079,92 @@ func _draw() -> void:
 	# Second pass: every stress overlay after all sprites, so a nearer figure never hides another's overlay.
 	for j in _pend_foot.size():
 		_draw_overlay(_pend_foot[j], _pend_info[j * 2], _pend_info[j * 2 + 1])
+	# Third pass: Zzz bubbles over everything.
+	for j in _zzz_pts.size():
+		_draw_zzz(_zzz_pts[j])
+
+
+## Zone rhythm scratch [minutes per day, bed minute, wake minute, offset] from the sleep settings (no allocation after the first call).
+func _rhythm_for(rv: RoomVariants) -> PackedFloat32Array:
+	_rhythm.resize(4)
+	_rhythm[0] = float(sim.config.minutes_per_day)
+	_rhythm[1] = rv.sleep_value("bed_minute", SLEEP_BED_MIN)
+	_rhythm[2] = rv.sleep_value("wake_minute", SLEEP_WAKE_MIN)
+	_rhythm[3] = rv.sleep_value("offset_minutes", SLEEP_OFFSET_MIN)
+	return _rhythm
+
+
+## Night pose of the home resident of placement `hp`: fills `_sleep_out` ([x px, flip]) and returns the SleepMode.
+## Without a sleep sheet a bed sleeper stands beside the bed instead (flip then means nothing). Presentation only.
+func _night_pose(hp: TowerModel.Placement, uid: int, clock_min: float, sidx: int) -> int:
+	var rv: RoomVariants = sim.model.variants
+	var bed_x := rv.bed_anchor(hp.def_id, hp.variant)
+	var head := rv.bed_head_dir(hp.def_id, hp.variant)
+	var origin := float(hp.cell.x * TowerGrid.CELL_W)
+	var width := float(hp.width * TowerGrid.CELL_W)
+	var mode := sleep_life(uid, clock_min, float(sim.config.minutes_per_day), origin, width, bed_x, head, _sleep_out,
+			rv.sleep_value("bed_minute", SLEEP_BED_MIN), rv.sleep_value("wake_minute", SLEEP_WAKE_MIN),
+			rv.sleep_value("offset_minutes", SLEEP_OFFSET_MIN))
+	if mode == SleepMode.IN_BED and _sleep_sheet(sidx) == null:
+		_sleep_out[0] = clampf(_sleep_out[0] - float(head) * rv.sleep_value("bed_side_px", SLEEP_SIDE_PX), origin + 24.0, origin + width - 24.0)
+		_sleep_out[1] = 0.0
+	elif mode == SleepMode.IN_BED:
+		_sleep_out[0] = clampf(_sleep_out[0], origin + SLEEP_CELL.x * 0.5, origin + width - SLEEP_CELL.x * 0.5)  ## the lying sprite stays inside its room
+	return mode
+
+
+## Draws one sleeper at `foot` (the bed centre / standing spot). `mode` is the SleepMode: IN_BED shows the lying sheet
+## (or the standing idle cell beside the bed when the sheet is missing) plus the Zzz bubble; STANDING is a plain idle.
+func _draw_sleeper(sidx: int, mode: int, foot: Vector2, uid: int, head_right: int, lane: int) -> void:
+	var lying := _sleep_sheet(sidx) if mode == SleepMode.IN_BED else null
+	if lying != null:
+		var lift := sim.model.variants.sleep_value("bed_lift_px", SLEEP_LIFT_PX)
+		var shade := 1.0 - 0.06 * float(lane)
+		var src := Rect2(SLEEP_CELL.x * float(sleep_cell(Time.get_ticks_msec(), uid)), 0.0, SLEEP_CELL.x, SLEEP_CELL.y)
+		var top := foot.y - lift - SLEEP_CELL.y
+		if head_right == 1:
+			draw_set_transform(Vector2(foot.x, 0.0), 0.0, Vector2(-1.0, 1.0))  ## mirror about the bed centre
+			draw_texture_rect_region(lying, Rect2(-SLEEP_CELL.x * 0.5, top, SLEEP_CELL.x, SLEEP_CELL.y), src, Color(shade, shade, shade))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			draw_texture_rect_region(lying, Rect2(foot.x - SLEEP_CELL.x * 0.5, top, SLEEP_CELL.x, SLEEP_CELL.y), src, Color(shade, shade, shade))
+		_draw_calls += 1
+		_zzz_pts.append(Vector2(foot.x + (SLEEP_CELL.x * 0.3 if head_right == 1 else -SLEEP_CELL.x * 0.3), foot.y - lift - SLEEP_CELL.y - 6.0))
+	else:
+		var tex := _anim_sheet(sidx)
+		if tex == null:
+			_draw_figure(foot, tint_color(StressModel.Tint.CALM), lane)
+		else:
+			_draw_sprite(tex, foot, A_IDLE_FIRST, false, lane)
+		if mode == SleepMode.IN_BED:
+			_zzz_pts.append(Vector2(foot.x, foot.y - float(TowerGrid.PERSON_H) - 6.0))
+	if mode == SleepMode.IN_BED:
+		_sleepers_drawn = true
+
+
+## Speech bubble with three Z glyphs rising and fading in a ZZZ_CYCLE_MSEC loop. `at` is the bubble's tail tip (just above
+## the head). World-space, so it scales with the figure. No allocation: the style box and tail polygon are reused.
+func _draw_zzz(at: Vector2) -> void:
+	if _zzz_box == null:
+		_zzz_box = StyleBoxFlat.new()
+		_zzz_box.bg_color = Color(0.97, 0.97, 0.99, 0.95)
+		_zzz_box.set_corner_radius_all(14)
+		_zzz_box.shadow_color = Color(0.0, 0.0, 0.0, 0.25)
+		_zzz_box.shadow_size = 4
+		_zzz_box.shadow_offset = Vector2(1.0, 2.0)
+	var box := Rect2(at.x - 32.0, at.y - 8.0 - 40.0, 64.0, 40.0)
+	draw_style_box(_zzz_box, box)
+	_zzz_tail[0] = Vector2(at.x - 8.0, box.end.y - 1.0)
+	_zzz_tail[1] = Vector2(at.x + 4.0, box.end.y - 1.0)
+	_zzz_tail[2] = Vector2(at.x, at.y)
+	draw_colored_polygon(_zzz_tail, _zzz_box.bg_color)
+	var font := ThemeBuilder.ui_font()
+	var phase := float(Time.get_ticks_msec() % ZZZ_CYCLE_MSEC) / float(ZZZ_CYCLE_MSEC)
+	for g in 3:
+		var p := fposmod(phase + float(g) / 3.0, 1.0)
+		var size := 14 + g * 4
+		var pos := Vector2(box.position.x + 9.0 + float(g) * 17.0, box.end.y - 9.0 - p * 10.0)
+		draw_string(font, pos, "Z", HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0.25, 0.32, 0.6, sin(PI * p)))
 
 
 ## Ease pass (People audit fix 1): a USING person's drawn x is the seat anchor or home-life spot, which can be far from
@@ -910,11 +1231,11 @@ func _assign_seats(n: int) -> void:
 		_seat_left[i] = -1
 		_stand[i] = 0
 		_seat_x[i] = _rows[i * stride]
+		if _clerk_placement(i * stride) != null:
+			continue  # clerks stand at the counter end, never take a customer chair
 		var pl := _seat_placement(i * stride)
 		if pl != null:
 			_seat_keys.append((pl.uid << 32) | int(_rows[i * stride + 5]))
-	if _seat_keys.is_empty():
-		return
 	_seat_keys.sort()
 	var prev := -1
 	var rank := 0
@@ -924,8 +1245,17 @@ func _assign_seats(n: int) -> void:
 		prev = pu
 		_seat_rank[key & 0xFFFFFFFF] = rank
 	var lc := sim.config.lane_count
+	_clerk_rank.clear()
 	for i in n:
 		var ro := i * stride
+		var cpl := _clerk_placement(ro)
+		if cpl != null:  # shop clerk: stands near the room's left edge, one slot per clerk, facing into the room
+			var cr := int(_clerk_rank.get(cpl.uid, 0))
+			_clerk_rank[cpl.uid] = cr + 1
+			_seat_x[i] = float(cpl.cell.x) + CLERK_OFFSET_CELLS + float(cr) * CLERK_SPACING_CELLS
+			_stand[i] = 1
+			_seat_left[i] = 0
+			continue  # _lane_of stays -1: resolved to the row lane, so the clerk is drawn standing (not seated)
 		var pl := _seat_placement(ro)
 		if pl == null:
 			continue
@@ -1032,6 +1362,16 @@ static func queue_lane(slot: int, slots: int, lane_count: int) -> int:
 ## Moves `cur` toward `target` by at most `max_step` px (smooth, never overshoots).
 static func queue_step(cur: float, target: float, max_step: float) -> float:
 	return move_toward(cur, target, maxf(max_step, 0.0))
+
+
+## The room a USING row's person works in as a shop clerk, or null (not a clerk, not USING, no room). Presentation only.
+func _clerk_placement(ro: int) -> TowerModel.Placement:
+	if int(_rows[ro + 4]) != Person.State.USING or sim.model == null:
+		return null
+	var pr := sim.person(int(_rows[ro + 5]))
+	if pr == null or pr.role != "clerk":
+		return null
+	return sim.model.placement_at(Vector2i(floori(_rows[ro]), roundi(_rows[ro + 1])))
 
 
 ## The anchored placement a row is seated in, or null (not USING, no room, or room without chair anchors).

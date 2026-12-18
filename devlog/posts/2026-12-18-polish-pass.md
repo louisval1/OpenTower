@@ -32,7 +32,7 @@ covers what got fixed and what is still open.
 ![The top bar on a 1024 by 600 tablet](polish-topbar-tablet-1024x600.jpg "Real build screenshot: the top bar at tablet size, with its tier meter")
 
 - **Tablet top bar.** On small screens the report buttons had shrunk to a bare "T" and "F", and the
-  tier meter looked like an empty pill. The tier meter now stays visible and thicker; the report buttons still fall back to "T" and "F" at 1280 virtual width, which is a known gap.
+  tier meter looked like an empty pill. The tier meter now stays visible and thicker; the report buttons now keep "Tower" and "Finance" at 1280 virtual width (a follow-up fixed the earlier "T" and "F" fallback).
 - **Reports.** Requirement lines used text markers such as "[OK]" and "[NO]". They are now shaped
   jewel markers, so you do not have to rely on colour alone.
 - **Toasts.** The pop-up messages are clearer about what kind of message they are.

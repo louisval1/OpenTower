@@ -1,0 +1,19 @@
+{
+  "min_share": 0.25,
+  "min_points": 3.0,
+  "min_turned_ratio": 0.15,
+  "kinds": {
+    "no_route": {"severity": 3, "headline": "No route from the lobby", "want": "Connect it to the lobby with stairs, an escalator or a lift"},
+    "failed_trips": {"severity": 3, "headline": "Tenants cannot reach where they are going", "want": "Link the floors they travel between with stairs or a lift"},
+    "long_waits": {"severity": 2, "headline": "Long waits", "want": "Add a lift car or an express lift"},
+    "crowding": {"severity": 2, "headline": "Crowded corridors and stairs", "want": "Add a second route or a wider connection"},
+    "long_trips": {"severity": 2, "headline": "Journeys take too long", "want": "Add an express lift or a sky lobby, or move them closer to the lobby"},
+    "turned_away": {"severity": 2, "headline": "Guests turned away: no free seats", "want": "Build more snack bars or restaurants nearby"},
+    "visits_lost": {"severity": 2, "headline": "Visitors could not get in", "want": "Check the route from the street and add capacity"},
+    "visits_gave_up": {"severity": 2, "headline": "Visitors gave up on the way", "want": "Shorten the trip from the lobby and ease queues"},
+    "failed_checkin": {"severity": 2, "headline": "Hotel guests could not check in", "want": "Make sure rooms are reachable and cleaned in time"},
+    "dirty_unservable": {"severity": 2, "headline": "Dirty rooms the cleaners cannot reach", "want": "Give the cleaning crew a route to the room"},
+    "vacant_unreached": {"severity": 1, "headline": "Nobody has moved in yet", "want": "Keep the route open and give tenants time to arrive"},
+    "general": {"severity": 1, "headline": "Tenants are unhappy", "want": "Check the stress shown for this facility"}
+  }
+}

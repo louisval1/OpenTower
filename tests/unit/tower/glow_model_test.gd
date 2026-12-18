@@ -211,3 +211,43 @@ func test_placeholder_mask_is_black_with_warm_light() -> void:
 	assert_int(img.get_width()).is_equal(576)
 	assert_bool(img.get_pixel(2, 2).is_equal_approx(Color(0, 0, 0, 1))).is_true()
 	assert_bool(img.get_pixel(72, 45).is_equal_approx(Color("#E0A860"))).is_true()  # first window pane
+
+
+func test_office_lit_by_day_with_worker_dark_when_empty() -> void:
+	for uid in 50:
+		var lit := GlowModel.glow_level(uid, C, "office", 2, 720, 0.0)  # 12:00
+		assert_float(lit).is_equal_approx(0.55, 0.0001)
+		assert_float(GlowModel.glow_level(uid, C, "office", 0, 720, 0.0)).is_equal(0.0)
+		if GlowModel.hash01(4, uid, C) >= 0.18:  # no desk lamp / cleaner light
+			assert_float(GlowModel.glow_level(uid, C, "office", 0, 180, 1.0)).is_equal(0.0)  # 03:00 empty
+
+
+func test_office_day_level_blends_into_night() -> void:
+	var th := GlowModel.threshold(3, C, "office")
+	var mid := GlowModel.glow_level(3, C, "office", 1, 1000, th + 0.1)
+	assert_float(mid).is_between(0.55, 1.0)
+
+
+func test_homes_dark_by_day_lit_when_home_at_dusk() -> void:
+	for id in ["apartment", "hotel_single", "hotel_penthouse"]:
+		for uid in 50:
+			assert_float(GlowModel.glow_level(uid, C, id, 1, 720, 0.0)).is_equal(0.0)  # 12:00 home, lights off
+			assert_float(GlowModel.glow_level(uid, C, id, 0, 1230, 1.0)).is_equal(0.0)  # away, 20:30
+	for uid in 50:
+		if not GlowModel.is_asleep(GlowModel.hash01(3, uid, C), 1230):
+			assert_float(GlowModel.glow_level(uid, C, "apartment", 1, 1230, 1.0)).is_equal(1.0)
+
+
+func test_apartment_wake_window_lit_while_dark_then_off() -> void:
+	for uid in 50:
+		var wake := int(330.0 + 60.0 * GlowModel.hash01(3, uid, C)) + 1
+		assert_float(GlowModel.glow_level(uid, C, "apartment", 1, wake, 1.0)).is_equal(1.0)  # still dark
+		assert_float(GlowModel.glow_level(uid, C, "apartment", 1, wake + 120, 0.0)).is_equal(0.0)  # day came
+
+
+func test_staffed_workplaces_light_by_day_lobby_mild() -> void:
+	for id in ["snack_bar", "bistro", "boutique", "cleaning_crew", "clinic", "event_hall", "cinema"]:
+		assert_float(GlowModel.glow_level(1, C, id, 1, 720, 0.0)).is_greater(0.0)
+		assert_float(GlowModel.glow_level(1, C, id, 0, 720, 0.0, true, 1.0e9)).is_equal(0.0)
+	assert_float(GlowModel.glow_level(1, C, "lobby", 0, 720, 0.0)).is_equal_approx(0.25, 0.0001)
+	assert_float(GlowModel.glow_level(1, C, "stairs", 0, 720, 0.0)).is_equal(0.0)
