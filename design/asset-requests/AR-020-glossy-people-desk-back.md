@@ -1,6 +1,7 @@
 # AR-020: Glossy 3D people seated at desks, seen from behind (facing the monitors)
 
-- **Status:** delivered (batches 1 and 2, pilot approved)
+- **Status:** delivered (batches 1–3, pilot approved)
+- **Batch 3:** See `production/qa/evidence/deskback_batch3_check.png` in row order char_staff_cleaner1, char_staff_cleaner2, char_guest_luggage1, char_guest_luggage2. All 16 frames measure 94 px with wheels ending at y=124. Apron ties are visible and luggage is out of view. Typing shifts are subtle, especially for the guests. Cleaner 2 reaches with little visible head tilt.
 - **Batch 2:** Delivered char_var01 through char_var12. All 48 frames measure 94 px with wheels ending at y=124. See `production/qa/evidence/deskback_batch2_check.png` in numerical order across each row. Chair proportions vary slightly between characters. Typing is especially subtle on char_var05, who keeps the cup in hand.
 - **Batch 1:** Bodies 1–4 in cw1–3, including the resized pilot. All 48 frames are 94 px tall with wheels ending at y=124. See `production/qa/evidence/deskback_batch1_check.png` (body rows, colourway columns). Generated recolours have slight shading and silhouette variations. The pilot preview below shows the original scale.
 - **Pilot:** Delivered the char_body1_cw1 sheet and office preview with 3× insets. Wheels end at y=124. The head stays fixed during the reading reach. At room y=224 the occupied wheels sit about 39 px below the empty ones.
