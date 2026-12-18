@@ -58,6 +58,26 @@ func monitors(def_id: String, variant: int) -> Array:
 	return entry(def_id, variant).get("monitor", [])
 
 
+## Steam source anchors: Array of {x, y} (px, where wisps leave the machine; they rise from there).
+func steams(def_id: String, variant: int) -> Array:
+	return entry(def_id, variant).get("steam", [])
+
+
+## Status LED anchors: Array of {x, y, c} (centre px, `c` optional colour "#rrggbb", `rate` optional blinks/s).
+func leds(def_id: String, variant: int) -> Array:
+	return entry(def_id, variant).get("led", [])
+
+
+## Neon sign anchors: Array of {x, y, w, h, text, c} (rect px, label, optional colour). Lit only after dusk.
+func neons(def_id: String, variant: int) -> Array:
+	return entry(def_id, variant).get("neon", [])
+
+
+## True when a variant has anything that animates in real time (steam, LED, neon), not just clocks and monitors.
+func has_live(def_id: String, variant: int) -> bool:
+	return not (steams(def_id, variant).is_empty() and leds(def_id, variant).is_empty() and neons(def_id, variant).is_empty())
+
+
 ## Number of seats a variant's monitors refer to (highest seat index + 1).
 func seat_count(def_id: String, variant: int) -> int:
 	var n := 0
@@ -95,6 +115,16 @@ func validate(def_id: String, variant: int, width_px: int) -> Array[String]:
 		if float(m["w"]) <= 0 or float(m["h"]) <= 0 or float(m["x"]) < 0 or float(m["y"]) < 0 \
 				or float(m["x"]) + float(m["w"]) > width_px or float(m["y"]) + float(m["h"]) > ROOM_H_PX:
 			errs.append("%s[%d] monitor out of range" % [def_id, variant])
+	for st: Dictionary in steams(def_id, variant):
+		if float(st["x"]) < 0 or float(st["x"]) > width_px or float(st["y"]) < 0 or float(st["y"]) > ROOM_H_PX:
+			errs.append("%s[%d] steam out of range" % [def_id, variant])
+	for l: Dictionary in leds(def_id, variant):
+		if float(l["x"]) < 0 or float(l["x"]) > width_px or float(l["y"]) < 0 or float(l["y"]) > ROOM_H_PX:
+			errs.append("%s[%d] led out of range" % [def_id, variant])
+	for n: Dictionary in neons(def_id, variant):
+		if float(n["w"]) <= 0 or float(n["h"]) <= 0 or float(n["x"]) < 0 or float(n["y"]) < 0 \
+				or float(n["x"]) + float(n["w"]) > width_px or float(n["y"]) + float(n["h"]) > ROOM_H_PX:
+			errs.append("%s[%d] neon out of range" % [def_id, variant])
 	return errs
 
 
@@ -137,3 +167,39 @@ static func screen_mode(phase: int, real_seconds: float, cycle_seconds: float, o
 static func stagger_seconds(uid: int, seat: int, index: int, cycle_seconds: float) -> int:
 	var h: int = (uid * 2654435 + seat * 40503 + index * 9973) >> 3
 	return posmod(h, maxi(1, int(cycle_seconds)))
+
+
+## Steam wisp state for wisp `k` of `count` at real time `real_s` (cycle `period` seconds): Vector3(x sway px,
+## rise px, alpha 0..1). Phase 0 starts at the source with alpha 0, fades in, then out at `rise_px`.
+static func steam_wisp(real_s: float, uid: int, index: int, k: int, count: int, period: float, rise_px: float) -> Vector3:
+	var ph: float = fposmod(real_s / maxf(0.25, period) + float(k) / float(maxi(1, count)) + float((uid * 7 + index * 3) % 10) * 0.1, 1.0)
+	var sway: float = sin(ph * TAU * 1.5 + float(k) * 2.1) * 2.5 * ph
+	return Vector3(sway, ph * rise_px, sin(ph * PI) * 0.55)
+
+
+## LED state at `real_s`: true = lit. `rate` blinks per second; a stable per-LED offset desyncs neighbours.
+## Duty is 50%, with an occasional double flash (every 4th beat) so it reads as activity, not a metronome.
+static func led_on(real_s: float, uid: int, index: int, rate: float) -> bool:
+	var t: float = real_s * maxf(0.1, rate) + float((uid * 5 + index * 3) % 8) * 0.125
+	var beat: int = int(floor(t))
+	var f: float = t - float(beat)
+	if posmod(beat, 4) == 3:
+		return f < 0.25 or (f >= 0.5 and f < 0.75)
+	return f < 0.5
+
+
+## Neon brightness 0..1. 0 while `darkness` < `on_darkness` (daytime: unlit). After dusk it is 1 with an irregular
+## flicker: in each `window` seconds a short burst (first `burst` seconds) drops to 0.25 on a hash of the
+## quarter-second step, in about 1 window in 3. Deterministic for a given (real_s, uid, index).
+static func neon_level(real_s: float, uid: int, index: int, darkness: float, on_darkness: float, window: float, burst: float) -> float:
+	if darkness < on_darkness:
+		return 0.0
+	var w: float = maxf(0.5, window)
+	var shifted: float = real_s + float((uid * 3 + index * 5) % 7)
+	var win: int = int(floor(shifted / w))
+	var into: float = shifted - float(win) * w
+	var h: int = ((win * 73856093) ^ (uid * 19349663) ^ (index * 83492791)) >> 3
+	if posmod(h, 3) != 0 or into >= burst:
+		return 1.0
+	var step: int = int(floor(into * 4.0))
+	return 0.25 if posmod((h >> 5) + step, 2) == 0 else 1.0
