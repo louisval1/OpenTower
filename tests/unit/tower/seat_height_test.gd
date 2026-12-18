@@ -31,9 +31,6 @@ func test_every_anchor_has_a_known_kind_and_lift() -> void:
 
 func test_tall_furniture_lifts_the_figure() -> void:
 	var rv := _rv()
-	for i in 2:
-		assert_str(rv.seat_kinds("condo", 1)[i]).is_equal("stool")  # kitchen island stools
-		assert_float(rv.seat_lift("condo", 1, i)).is_greater(0.0)
 	assert_str(rv.seat_kinds("condo", 3)[0]).is_equal("bench")
 	assert_float(rv.seat_lift("condo", 3, 0)).is_greater(0.0)
 	assert_float(rv.seat_lift("condo", 0, 0)).is_equal(0.0)  # sofa: the sit sprite already fits

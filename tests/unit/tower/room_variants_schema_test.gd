@@ -160,3 +160,90 @@ func test_escalator_alt_variants_have_own_step_frames() -> void:
 			assert_str(path).contains("alt%d_step_0%d" % [v, f + 1])
 			assert_bool(FileAccess.file_exists(path)).is_true()
 	assert_str(rv.anim_frame_path("escalator", 0, 0)).contains("env_escalator_step_01")
+
+
+const SHOP_IDS: Array[String] = ["boutique", "snack_bar", "bistro"]
+const WAVE3_SHOPS: Dictionary = {"boutique": 768, "snack_bar": 768, "bistro": 1280}
+
+
+func _width_for(base: String) -> float:
+	var days: Array[String] = _day_files(base)
+	return _width_of(days[0]) if not days.is_empty() else MAX_SEAT_X
+
+
+func test_shop_staff_and_browse_keys_match_variants_and_stay_inside_sprite() -> void:
+	var problems: Array[String] = []
+	var variants: Dictionary = _data.get("variants", {}) as Dictionary
+	for key: String in ["staff_anchors", "staff_facing", "browse_spots"]:
+		var table: Dictionary = _data.get(key, {}) as Dictionary
+		for id: String in SHOP_IDS:
+			var names: Array = variants[id] as Array
+			if not table.has(id) or (table[id] as Array).size() != names.size():
+				problems.append("%s %s: needs one list per variant" % [key, id])
+				continue
+			for i: int in names.size():
+				var lst: Array = (table[id] as Array)[i] as Array
+				var limit: float = _width_for(str(names[i]))
+				for x: Variant in lst:
+					if key == "staff_facing":
+						if int(x) != 1 and int(x) != -1:
+							problems.append("%s %s[%d]: %s not 1 or -1" % [key, id, i, x])
+					elif float(x) < 0.0 or float(x) > limit:
+						problems.append("%s %s[%d]: %s outside width %d" % [key, id, i, x, int(limit)])
+	for id: String in SHOP_IDS:
+		var names2: Array = variants[id] as Array
+		for i: int in names2.size():
+			var sa: Array = ((_data["staff_anchors"] as Dictionary)[id] as Array)[i] as Array
+			var sf: Array = ((_data["staff_facing"] as Dictionary)[id] as Array)[i] as Array
+			if sa.size() != sf.size():
+				problems.append("staff %s[%d]: %d anchors, %d facings" % [id, i, sa.size(), sf.size()])
+	assert_array(problems).is_empty()
+
+
+func test_shop_seat_lists_cover_every_variant_with_matching_facings() -> void:
+	var problems: Array[String] = []
+	var variants: Dictionary = _data.get("variants", {}) as Dictionary
+	for id: String in SHOP_IDS:
+		var n: int = (variants[id] as Array).size()
+		var seats: Array = (_data["seat_anchors"] as Dictionary)[id] as Array
+		var facing: Array = (_data["seat_facing"] as Dictionary)[id] as Array
+		var kinds: Array = (_data["seat_kind"] as Dictionary)[id] as Array
+		if seats.size() != n or facing.size() != n or kinds.size() != n:
+			problems.append("%s: seat lists %d/%d/%d for %d variants" % [id, seats.size(), facing.size(), kinds.size(), n])
+			continue
+		for i: int in n:
+			if (facing[i] as Array).size() != (seats[i] as Array).size() or (kinds[i] as Array).size() != (seats[i] as Array).size():
+				problems.append("%s[%d]: facing/kind length differs from anchors" % [id, i])
+	assert_array(problems).is_empty()
+
+
+func test_wave3_shop_variants_are_appended_with_day_and_glow_and_no_dirty_twin() -> void:
+	var variants: Dictionary = _data.get("variants", {}) as Dictionary
+	var expect: Dictionary = {
+		"boutique": ["env_boutique_l3p4", "env_boutique_l3p5", "env_boutique_l3p6", "env_boutique_l3p7"],
+		"snack_bar": ["env_snackbar_l3p1", "env_snackbar_l3p2", "env_snackbar_l3p3", "env_snackbar_l3p4"],
+		"bistro": ["env_bistro_l3p4", "env_bistro_l3p5", "env_bistro_l3p6", "env_bistro_l3p7"]}
+	for id: String in expect:
+		var names: Array = variants[id] as Array
+		var w: int = int(WAVE3_SHOPS[id])
+		var base_count: int = names.size() - 4
+		for k: int in 4:
+			assert_str(str(names[base_count + k])).is_equal((expect[id] as Array)[k])
+			assert_bool(_files.has("%s_%d.png" % [names[base_count + k], w])).is_true()
+			assert_bool(_files.has("%s_%d_glow.png" % [names[base_count + k], w])).is_true()
+		assert_bool((_data.get("dirty_infix", {}) as Dictionary).has(id)).is_false()
+	assert_int((variants["boutique"] as Array).size()).is_equal(7)
+	assert_int((variants["snack_bar"] as Array).size()).is_equal(8)
+	assert_int((variants["bistro"] as Array).size()).is_equal(7)
+
+
+func test_loader_staff_and_browse_accessors() -> void:
+	var rv: RoomVariants = RoomVariants.load_from_file(DATA_PATH)
+	assert_array(rv.staff_anchors("boutique", 3)).is_equal(PackedFloat32Array([140.0]))
+	assert_array(rv.staff_facings("bistro", 4)).is_equal(PackedInt32Array([-1, 1]))
+	assert_array(rv.browse_spots("snack_bar", 5)).is_equal(PackedFloat32Array([55.0, 151.0, 252.0, 374.0, 565.0, 646.0, 727.0]))
+	assert_int(rv.staff_anchors("snack_bar", 0).size()).is_equal(0)
+	assert_int(rv.staff_anchors("office", 0).size()).is_equal(0)
+	assert_int(rv.staff_facings("boutique", 99).size()).is_equal(0)
+	assert_int(rv.browse_spots("nope", 0).size()).is_equal(0)
+	assert_int(rv.browse_spots("bistro", -1).size()).is_equal(0)
