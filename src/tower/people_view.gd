@@ -64,9 +64,13 @@ const A_EAT_FIRST := 14
 ## outer-foot spread at the contact poses is 44-60 px with ~14 px feet, so one step is about 38-40 px and a full
 ## two-step cycle about 80 px; at the real-time pace (about 80 px per real second at 1x) that is about one cycle
 ## per second, so the planted foot does not slide.
-const ANIM_WALK_CYCLE_PX := 80.0
+const ANIM_WALK_CYCLE_PX_DEFAULT := 80.0
+## Live cadence (People audit fix 2), set by apply_cadence from simulation.json "cadence" + "pace". Defaults are the legacy 1x values.
+static var anim_walk_cycle_px: float = ANIM_WALK_CYCLE_PX_DEFAULT
+static var anim_flip_minutes: float = 0.4
+static var home_segment_mean_min: float = 3.5
+static var home_segment_jitter_min: float = 1.5
 ## Standing/seated two-frame loops flip once per this many game minutes.
-const ANIM_FLIP_MINUTES := 0.4
 ## View-row activity codes (optional field index 6 when Simulation.VIEW_ROW_STRIDE > 6).
 const ACT_UNKNOWN := 0
 const ACT_WORK := 1
@@ -101,13 +105,13 @@ const HOME_CELL_SWEEP := 4
 const HOME_SWEEP_FRAMES := 4
 const HOME_CELL_WATER := 8
 const HOME_CELL_STRETCH := 10
-const HOME_SEGMENT_MEAN_MIN := 3.5  ## segment k starts at k * mean + jitter, jitter in +-0.75 => every segment lasts 2-5 game minutes
-const HOME_SEGMENT_JITTER_MIN := 1.5
+const HOME_SEGMENT_MEAN_MIN_DEFAULT := 3.5  ## segment k starts at k * mean + jitter, jitter in +-0.75 => every segment lasts 2-5 game minutes
+const HOME_SEGMENT_JITTER_MIN_DEFAULT := 1.5
 const HOME_REST_WEIGHT := 0.15  ## share of segments spent in the old-sheet sit frame; the other 7 kinds split the rest evenly
 const HOME_MARGIN_PX := 40.0  ## spots stay this far inside the room's left/right edge (capped at 30% of a very narrow room)
 ## Walk speed = the sim's: simulation.json movement.walk_speed (75 cells per game minute, "1.25 m/s, real time") * CELL_W.
 ## One game minute is 60 real seconds at 1x (86400 s per 1440 min), so that is 75 * 64 / 60 = 80 px per real second,
-## the pace ANIM_WALK_CYCLE_PX was measured for, so planted feet do not slide. Callers with a SimConfig pass its value.
+## the pace anim_walk_cycle_px was measured for, so planted feet do not slide. Callers with a SimConfig pass its value.
 const HOME_WALK_PX_PER_MIN := 75.0 * 64.0
 ## Stress tint that maps to AR-006 "stress 3" (slump + overlay 3) and "stress 4" (overlay 4).
 const STRESS3_TINT := StressModel.Tint.UNEASY
@@ -120,8 +124,13 @@ const DOT_MAX_PX := 32.0  ## below this on-screen height a person is drawn as a 
 const QUEUE_SPACING_PX := 14.0
 const QUEUE_START_PX := 40.0
 const QUEUE_ROWS := 2
+const CLERK_OFFSET_CELLS := 1.5  ## a shop clerk stands this far (cells) in from the room's left edge
+const CLERK_SPACING_CELLS := 1.5  ## ...and each further clerk of the same room one step to the right
 const QUEUE_MAX_PER_ROW := 12
 const QUEUE_EDGE_MARGIN_PX := 16.0
+const EASE_SPEED_MULT := 2.0  ## seat/home easing runs this many times walk speed so it also catches a walker leaving the seat
+const EASE_EPS_PX := 0.5  ## drawn-vs-target gap below which a figure counts as settled
+const WALK_PHASE_SALT := 40503  ## per-uid walk-cycle phase hash multiplier (People audit fix 6)
 const QUEUE_JUMP_MIN := 5.0  ## a clock jump larger than this (game minutes) or backwards snaps people to their slots
 const STRESS4_TINT := StressModel.Tint.ANGRY
 
@@ -158,10 +167,13 @@ var _seat_keys := PackedInt64Array()  ## scratch: (placement uid << 32 | person 
 var _seat_lift := PackedFloat32Array()  ## scratch: per row px the seated figure is drawn above floor depth (stool/bench seat height)
 var _seat_left := PackedInt32Array()  ## scratch: per row 1 = seat faces left, 0 = seat faces right, -1 = no seat facing (use movement)
 var _stand := PackedByteArray()  ## scratch: per row 1 = overflow person standing in an anchored room (no chair left)
+var _clerk_rank: Dictionary = {}  ## scratch: room uid -> clerks placed so far this draw
 var _seat_rank: Dictionary = {}  ## scratch: person uid -> rank among seated people of its room (cleared per draw)
 var _sheet_of := PackedInt32Array()  ## scratch: sheet index per row (reused)
 var _q_off: Dictionary = {}  ## uid -> drawn queue offset from the door (px, signed toward the queue side); only LIFT_WAIT people
 var _lane_q := PackedInt32Array()  ## scratch: per row queue lane (>= 0) or -1
+var _ease_px: Dictionary = {}  ## uid -> drawn x (px) of a USING person displaced from its sim x (seat or home spot); see _ease_rows
+var _e_t: float = -1.0  ## clock minutes at the last ease update
 var _q_t: float = -1.0  ## clock minutes at the last queue update
 var _q_scratch: Dictionary = {}  ## scratch: group key -> Array of [t0, uid, row index]
 var _draw_calls: int = 0  ## sprite/dot draws issued by the last _draw (debug counter)
@@ -181,6 +193,7 @@ var camera: CameraRig:
 
 ## Binds the simulation to draw.
 func setup(p_sim: Simulation, p_camera: CameraRig) -> void:
+	apply_cadence(p_sim.config)
 	sim = p_sim
 	camera = p_camera
 	sim.person_spawned.connect(_on_people_changed)
@@ -250,6 +263,8 @@ static func sheet_index(uid: int) -> int:
 static func sheet_index_for(role: String, uid: int) -> int:
 	if role == "visitor":
 		return VISITOR_SHEET_FIRST + absi(uid) % VISITOR_SHEET_COUNT
+	if role == "clerk":
+		role = "staff"  # art gap: shop clerks reuse the cleaner sheets until a clerk sheet exists
 	if not ROLE_SHEETS.has(role):
 		return sheet_index(uid)
 	return ROLE_SHEET_FIRST + (ROLE_SHEETS.keys().find(role) * 2) + absi(uid) % 2
@@ -302,15 +317,40 @@ static func frame_index(state: Person.State, stress: int, travel_px: float, seat
 	return F_STAND_SLUMP if slump else F_STAND
 
 
+## Derive the animation cadence from the config (data-driven, People audit fix 2). With an active pace block the
+## displayed walk speed is walk_cells_per_s * CELL_W px per screen second; one leg cycle spans that speed divided by
+## "cadence".walk_cycles_per_s, so legs run at a natural rate however fast the figure travels. Flip and home-segment
+## times are screen seconds at the default speed, converted to game minutes with pace_g. No cadence block or no pace:
+## the legacy constants (tuned for real-time 1x) stay.
+static func apply_cadence(cfg: SimConfig) -> void:
+	anim_walk_cycle_px = ANIM_WALK_CYCLE_PX_DEFAULT
+	anim_flip_minutes = 0.4
+	home_segment_mean_min = HOME_SEGMENT_MEAN_MIN_DEFAULT
+	home_segment_jitter_min = HOME_SEGMENT_JITTER_MIN_DEFAULT
+	if cfg == null or cfg.cadence.is_empty() or not cfg.pace_active or cfg.pace_g <= 0.0:
+		return
+	var c: Dictionary = cfg.cadence
+	var game_min_per_s := cfg.pace_g / 60.0
+	var px_per_s := cfg.walk_speed * float(TowerGrid.CELL_W) * game_min_per_s
+	var cps := float(c.get("walk_cycles_per_s", 0.0))
+	if cps > 0.0:
+		anim_walk_cycle_px = maxf(px_per_s / cps, ANIM_WALK_CYCLE_PX_DEFAULT)
+	if float(c.get("flip_s", 0.0)) > 0.0:
+		anim_flip_minutes = float(c["flip_s"]) * game_min_per_s
+	if float(c.get("home_segment_s", 0.0)) > 0.0:
+		home_segment_mean_min = float(c["home_segment_s"]) * game_min_per_s
+		home_segment_jitter_min = minf(float(c.get("home_jitter_s", 0.0)) * game_min_per_s, home_segment_mean_min * 0.8)
+
+
 ## Walk frame (0..7) of the AR-018 sheet from travelled distance in world px.
-static func anim_walk_frame(travel_px: float) -> int:
-	return int(floorf(fposmod(travel_px, ANIM_WALK_CYCLE_PX) / ANIM_WALK_CYCLE_PX * float(A_WALK_FRAMES))) % A_WALK_FRAMES
+static func anim_walk_frame(travel_px: float, uid: int = 0) -> int:
+	return int(floorf(fposmod(travel_px + walk_phase_offset_px(uid), anim_walk_cycle_px) / anim_walk_cycle_px * float(A_WALK_FRAMES))) % A_WALK_FRAMES
 
 
 ## 0 or 1: the slow two-frame alternation at `clock_minutes` (game clock, frozen when paused), offset per uid.
 static func anim_flip(clock_minutes: float, uid: int) -> int:
 	var offset := ((absi(uid) * 2654435761) >> 16) & 1
-	return (int(floorf(clock_minutes / ANIM_FLIP_MINUTES)) + offset) & 1
+	return (int(floorf(clock_minutes / anim_flip_minutes)) + offset) & 1
 
 
 ## Cell of the AR-018 anim sheet for a person, or -1 when the old sheet must be used (USING with unknown/rest activity).
@@ -321,7 +361,7 @@ static func anim_cell(state: Person.State, activity: int, travel_px: float, cloc
 	var flip := anim_flip(clock_minutes, uid)
 	match state:
 		Person.State.WALKING, Person.State.CLIMBING:
-			return A_WALK_FIRST + anim_walk_frame(travel_px)
+			return A_WALK_FIRST + anim_walk_frame(travel_px, uid)
 		Person.State.QUEUING, Person.State.LIFT_WAIT:
 			return A_WAIT_FIRST + flip
 		Person.State.USING:
@@ -338,7 +378,7 @@ static func anim_cell(state: Person.State, activity: int, travel_px: float, cloc
 ## Cell (0..3) of the desk-back sheet: typing (0-1, alternating with anim_flip) most of the time, a thinking pair
 ## (2-3) for about 1 interval in 4. Deterministic from uid and game clock.
 static func deskback_cell(uid: int, game_minutes: float) -> int:
-	var interval := int(floorf(game_minutes / (ANIM_FLIP_MINUTES * float(DESKBACK_INTERVAL_FLIPS))))
+	var interval := int(floorf(game_minutes / (anim_flip_minutes * float(DESKBACK_INTERVAL_FLIPS))))
 	var h := (absi(uid) * 2654435761 + interval * 2246822519) & 0xFFFFFFFF
 	h = ((h ^ (h >> 15)) * 2246822519) & 0xFFFFFFFF
 	var thinking := ((h >> 13) & 3) == 0
@@ -370,6 +410,24 @@ static func home_act_needs_household(act: int) -> bool:
 	return act == HomeAct.COOK or act == HomeAct.DISHES or act == HomeAct.LAUNDRY or act == HomeAct.DUSTING or act == HomeAct.GUITAR
 
 
+## True for roles that never get the home-life schedule (People audit fix 3): cleaners and guards are at work in a
+## room, the critic is an inspector, not a resident. Hotel guests keep it (minus chores, see home_effective_act).
+static func role_skips_home_life(role: String) -> bool:
+	return role == "staff" or role == "guard" or role == "critic"
+
+
+## True for roles that never take a room's seat anchors: cleaners and guards are standing at work, not sitting on the
+## guest's chair.
+static func role_skips_seats(role: String) -> bool:
+	return role == "staff" or role == "guard"
+
+
+## Per-uid offset (px) added to the walk-cycle distance so two people at the same x are not in the same frame.
+static func walk_phase_offset_px(uid: int) -> float:
+	var h := ((absi(uid) * WALK_PHASE_SALT) ^ (absi(uid) >> 3)) & 0xFFFF
+	return float(h % 1024) / 1024.0 * anim_walk_cycle_px
+
+
 ## True for the facility ids whose residents get the home-life schedule.
 static func is_home_room(def_id: String) -> bool:
 	return HOME_RESIDENTIAL.has(def_id)
@@ -386,8 +444,8 @@ static func _home_hf(uid: int, k: int, salt: int) -> float:
 
 ## Start (game minutes) of schedule segment k of a uid. Strictly increasing in k; segments last 2-5 minutes.
 static func home_segment_start(uid: int, k: int) -> float:
-	var phase := _home_hf(uid, -1, 0) * HOME_SEGMENT_MEAN_MIN
-	return phase + float(k) * HOME_SEGMENT_MEAN_MIN + (_home_hf(uid, k, 1) - 0.5) * HOME_SEGMENT_JITTER_MIN
+	var phase := _home_hf(uid, -1, 0) * home_segment_mean_min
+	return phase + float(k) * home_segment_mean_min + (_home_hf(uid, k, 1) - 0.5) * home_segment_jitter_min
 
 
 ## Activity (HomeAct) of schedule segment k of a uid.
@@ -406,7 +464,11 @@ static func home_effective_act(uid: int, k: int, anchors: PackedFloat32Array, ho
 	var act := home_segment_act(uid, k)
 	if act == HomeAct.REST_SIT and anchors.is_empty():
 		return HomeAct.IDLE
+	if not household and (act == HomeAct.SWEEP or act == HomeAct.WATER_PLANTS):
+		return [HomeAct.TEA, HomeAct.READ, HomeAct.STRETCH][mini(int(_home_hf(uid, k, 7) * 3.0), 2)]  # a hotel guest does not do the room's chores
 	if act >= HomeAct.COOK and (not has_home2 or (home_act_needs_household(act) and not household)):
+		if not household:  # same no-chores rule for the fallback pick (SWEEP/WATER_PLANTS sit inside TEA..STRETCH)
+			return [HomeAct.TEA, HomeAct.READ, HomeAct.STRETCH][mini(int(_home_hf(uid, k, 7) * 3.0), 2)]
 		return HomeAct.TEA + mini(int(_home_hf(uid, k, 7) * 5.0), 4)
 	return act
 
@@ -467,8 +529,8 @@ static func home_life(uid: int, game_minutes: float, origin_px: float, width_px:
 	var margin := minf(HOME_MARGIN_PX, width_px * 0.3)
 	var lo := origin_px + margin
 	var span := width_px - 2.0 * margin
-	var phase := _home_hf(uid, -1, 0) * HOME_SEGMENT_MEAN_MIN
-	var k := floori((game_minutes - phase) / HOME_SEGMENT_MEAN_MIN) + 1
+	var phase := _home_hf(uid, -1, 0) * home_segment_mean_min
+	var k := floori((game_minutes - phase) / home_segment_mean_min) + 1
 	while k > -0x7FFFFFFF and home_segment_start(uid, k) > game_minutes:
 		k -= 1
 	var t0 := home_segment_start(uid, k)
@@ -502,7 +564,7 @@ static func home_life(uid: int, game_minutes: float, origin_px: float, width_px:
 	var flip := anim_flip(game_minutes, uid)
 	if walking:
 		out[1] = HomeKind.ANIM_SHEET
-		out[2] = A_WALK_FIRST + anim_walk_frame(x)
+		out[2] = A_WALK_FIRST + anim_walk_frame(x, uid)
 		return
 	match act:
 		HomeAct.REST_SIT:
@@ -525,7 +587,7 @@ static func home_life(uid: int, game_minutes: float, origin_px: float, width_px:
 					HomeAct.STRETCH:
 						out[2] = HOME_CELL_STRETCH + flip
 					_:
-						out[2] = HOME_CELL_SWEEP + (floori(game_minutes / ANIM_FLIP_MINUTES) + absi(uid)) % HOME_SWEEP_FRAMES
+						out[2] = HOME_CELL_SWEEP + (floori(game_minutes / anim_flip_minutes) + absi(uid)) % HOME_SWEEP_FRAMES
 			else:
 				out[1] = HomeKind.ANIM_SHEET
 				out[2] = A_IDLE_FIRST + flip
@@ -595,6 +657,14 @@ func _head_top(index: int, tex: Texture2D, frame: int) -> int:
 	return (_head_tops[index] as PackedInt32Array)[frame]
 
 
+## Role string of a uid (cached; "" when the person is gone).
+func _role_for(uid: int) -> String:
+	if not _role_of.has(uid):
+		var pr: Person = sim.person(uid)
+		_role_of[uid] = pr.role if pr != null else ""
+	return _role_of[uid] as String
+
+
 ## Sheet index to draw for a uid: its role sheet when that file loads, else the pool sheet.
 func _index_for_uid(uid: int) -> int:
 	if debug_force_sheet >= 0:
@@ -646,6 +716,8 @@ func _home_sheet(index: int) -> Texture2D:
 ## Placement of a row living at home (USING, rest activity, residential room), or null. Presentation only.
 func _home_placement(ro: int, act: int) -> TowerModel.Placement:
 	if act != ACT_REST or int(_rows[ro + 4]) != Person.State.USING or sim.model == null:
+		return null
+	if role_skips_home_life(_role_for(int(_rows[ro + 5]))):
 		return null
 	var pl := sim.model.placement_at(Vector2i(floori(_rows[ro]), roundi(_rows[ro + 1])))
 	if pl == null or not is_home_room(pl.def_id):
@@ -732,6 +804,7 @@ func _draw() -> void:
 			cell = anim_cell(int(_rows[ro + 4]) as Person.State, act, trv, clock_min, int(_rows[ro + 5]), _lane_of[i] >= lc)
 		_cell_of[i] = cell
 		_sheet_of[i] = sidx + (ANIM_KEY_OFFSET if cell >= 0 else 0)
+	_ease_rows(n)
 	group_order(_lane_of, _sheet_of, n, lc + 1, ROLE_SHEET_TOTAL * 5, _order, _lane_start)
 	var dots := use_dots(_screen_scale(), n)
 	_draw_calls = 0
@@ -747,7 +820,7 @@ func _draw() -> void:
 			continue
 		var tint := int(_rows[o + 3]) as StressModel.Tint
 		var uid := int(_rows[o + 5])
-		var x := _rows[o]
+		var x := _seat_x[_order[k]]  # drawn x (equals the sim x for walkers), so eased figures face their motion
 		if _last_x.has(uid) and _lane_q[_order[k]] < 0:
 			var dx: float = x - float(_last_x[uid])
 			if absf(dx) > 0.0001:
@@ -786,6 +859,58 @@ func _draw() -> void:
 		_draw_overlay(_pend_foot[j], _pend_info[j * 2], _pend_info[j * 2 + 1])
 
 
+## Ease pass (People audit fix 1): a USING person's drawn x is the seat anchor or home-life spot, which can be far from
+## the sim x the trip ends at. Instead of popping there (and back at departure) the drawn x travels at EASE_SPEED_MULT
+## times walk speed, in the walk pose, toward `_seat_x`. State lives in `_ease_px` only while a figure is displaced from
+## its sim x. A figure first seen already seated (camera pan, load) starts as far along as its stay has lasted.
+## Runs after the seat, queue and home passes; queue rows have their own easing. Presentation only.
+func _ease_rows(n: int) -> void:
+	var stride := Simulation.VIEW_ROW_STRIDE
+	var t := sim.clock.time_minutes()
+	var dt := t - _e_t if _e_t >= 0.0 else QUEUE_JUMP_MIN + 1.0
+	var snap := dt < 0.0 or dt > QUEUE_JUMP_MIN
+	_e_t = t
+	var px_per_min := sim.config.walk_speed * float(TowerGrid.CELL_W) * EASE_SPEED_MULT
+	var step_px := px_per_min * maxf(dt, 0.0)
+	var keep: Dictionary = {}
+	var lc := sim.config.lane_count
+	for i in n:
+		if _lane_q[i] >= 0:
+			continue
+		var ro := i * stride
+		var uid := int(_rows[ro + 5])
+		var true_px := float(_rows[ro]) * float(TowerGrid.CELL_W)
+		var target := float(_seat_x[i]) * float(TowerGrid.CELL_W)
+		var known := _ease_px.has(uid)
+		if not known and (int(_rows[ro + 4]) != Person.State.USING or absf(target - true_px) < EASE_EPS_PX):
+			continue
+		var cur: float
+		if known:
+			cur = target if snap else move_toward(float(_ease_px[uid]), target, step_px)
+		else:
+			var elapsed_px := INF
+			var pr := sim.person(uid)
+			if not snap and pr != null and pr.trip != null:
+				elapsed_px = maxf(t - pr.trip.segment_at(t).t0, 0.0) * px_per_min
+			cur = move_toward(true_px, target, elapsed_px)
+		var easing := absf(cur - target) >= EASE_EPS_PX
+		if easing or absf(cur - true_px) >= EASE_EPS_PX:
+			keep[uid] = cur
+		if not easing:
+			continue
+		_seat_x[i] = cur / float(TowerGrid.CELL_W)
+		_seat_left[i] = -1  # face the direction of motion
+		_lane_of[i] = int(_rows[ro + 2]) % lc  # a walker's lane, not the seated layer
+		var sidx := _index_for_uid(uid)
+		if stress_level(int(_rows[ro + 3]) as StressModel.Tint) < 3 and _anim_sheet(sidx) != null:
+			_cell_of[i] = A_WALK_FIRST + anim_walk_frame(cur + float(_rows[ro + 1]) * float(TowerGrid.FLOOR_H), uid)
+			_sheet_of[i] = sidx + ANIM_KEY_OFFSET
+		else:
+			_cell_of[i] = -1
+			_sheet_of[i] = sidx
+	_ease_px = keep
+
+
 ## Seat pass: fills `_seat_x` (drawn x per row) and marks seated rows of anchored rooms with lane `lane_count`
 ## (other rows get -1 in `_lane_of`, resolved by the caller). People of one room are ranked by uid so up to
 ## n of them take distinct chairs (RoomVariants.seat_index). Presentation only; reuses scratch buffers.
@@ -799,11 +924,11 @@ func _assign_seats(n: int) -> void:
 		_seat_lift[i] = 0.0
 		_stand[i] = 0
 		_seat_x[i] = _rows[i * stride]
+		if _clerk_placement(i * stride) != null:
+			continue  # clerks stand at the counter end, never take a customer chair
 		var pl := _seat_placement(i * stride)
 		if pl != null:
 			_seat_keys.append((pl.uid << 32) | int(_rows[i * stride + 5]))
-	if _seat_keys.is_empty():
-		return
 	_seat_keys.sort()
 	var prev := -1
 	var rank := 0
@@ -813,8 +938,17 @@ func _assign_seats(n: int) -> void:
 		prev = pu
 		_seat_rank[key & 0xFFFFFFFF] = rank
 	var lc := sim.config.lane_count
+	_clerk_rank.clear()
 	for i in n:
 		var ro := i * stride
+		var cpl := _clerk_placement(ro)
+		if cpl != null:  # shop clerk: stands near the room's left edge, one slot per clerk, facing into the room
+			var cr := int(_clerk_rank.get(cpl.uid, 0))
+			_clerk_rank[cpl.uid] = cr + 1
+			_seat_x[i] = float(cpl.cell.x) + CLERK_OFFSET_CELLS + float(cr) * CLERK_SPACING_CELLS
+			_stand[i] = 1
+			_seat_left[i] = 0
+			continue  # _lane_of stays -1: resolved to the row lane, so the clerk is drawn standing (not seated)
 		var pl := _seat_placement(ro)
 		if pl == null:
 			continue
@@ -924,9 +1058,21 @@ static func queue_step(cur: float, target: float, max_step: float) -> float:
 	return move_toward(cur, target, maxf(max_step, 0.0))
 
 
+## The room a USING row's person works in as a shop clerk, or null (not a clerk, not USING, no room). Presentation only.
+func _clerk_placement(ro: int) -> TowerModel.Placement:
+	if int(_rows[ro + 4]) != Person.State.USING or sim.model == null:
+		return null
+	var pr := sim.person(int(_rows[ro + 5]))
+	if pr == null or pr.role != "clerk":
+		return null
+	return sim.model.placement_at(Vector2i(floori(_rows[ro]), roundi(_rows[ro + 1])))
+
+
 ## The anchored placement a row is seated in, or null (not USING, no room, or room without chair anchors).
 func _seat_placement(ro: int) -> TowerModel.Placement:
 	if int(_rows[ro + 4]) != Person.State.USING or sim.model == null:
+		return null
+	if role_skips_seats(_role_for(int(_rows[ro + 5]))):
 		return null
 	var pl := sim.model.placement_at(Vector2i(floori(_rows[ro]), roundi(_rows[ro + 1])))
 	if pl == null or sim.model.variants.seat_anchors(pl.def_id, pl.variant).is_empty():

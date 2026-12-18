@@ -118,3 +118,50 @@ func test_recycling_plant_halves_growth_in_ledger() -> void:
 	var raw: float = float(_quarter_upkeep(false)) / 1.19
 	var expected: int = roundi(raw * 1.114) + 3000
 	assert_int(_quarter_upkeep(true)).is_between(expected - 3, expected + 3)
+
+
+## Visitors are drawn inside the shop during their dwell (not OFFSITE), at the shop's floor/x, and gone after.
+func test_visitor_is_drawn_inside_shop_during_dwell() -> void:
+	var m: TowerModel = VisitFixtures.make_model()
+	var sim: Simulation = VisitFixtures.make_sim(m)
+	var uid: int = _bar_uid(m)
+	var seen_dwell: bool = false
+	var seen_in_room: bool = false
+	for minute: int in range(600, 1439):
+		SimFixtures.run_to(sim, 1, minute)
+		for p: Person in sim._persons.values():
+			if p.role != "visitor" or p.guest_phase != 2 or p.trip != null:
+				continue
+			seen_dwell = true
+			var v: PersonView = sim.person_view(p.uid)
+			if v.state == Person.State.USING and v.facility_uid == uid and v.floor_index == 1:
+				seen_in_room = true
+		if seen_in_room:
+			break
+	assert_bool(seen_dwell).is_true()
+	assert_bool(seen_in_room).is_true()
+	var rows := PackedFloat32Array()
+	assert_int(sim.people_view_rows(Rect2(0, 0, 200, 5), rows)).is_greater(0)
+	SimFixtures.run_to(sim, 1, 1439)
+	assert_int(HotelFixtures.count_role(sim, "visitor")).is_equal(0)
+	assert_int(sim.people_views().size()).is_equal(0)
+
+
+func test_dwelling_visitors_drawn_are_capped_at_visit_seats() -> void:
+	var m: TowerModel = VisitFixtures.make_model()
+	var sim: Simulation = VisitFixtures.make_sim(m)
+	SimFixtures.run_to(sim, 1, 1)
+	var fs: FacilityState = sim.facility_state(_bar_uid(m))
+	var cap: int = sim._fsim(fs.def_id).visit_seats
+	for i: int in range(cap + 5):
+		var p := Person.new()
+		p.uid = 9000 + i
+		p.role = "visitor"
+		p.home_uid = fs.uid
+		p.home_floor = 1
+		p.home_x = 25.0
+		p.guest_phase = 2
+		sim._persons[p.uid] = p
+	sim._floor_index_dirty = true
+	var rows := PackedFloat32Array()
+	assert_int(sim.people_view_rows(Rect2(0, 0, 200, 5), rows)).is_equal(cap)

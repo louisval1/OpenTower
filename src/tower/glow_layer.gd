@@ -8,7 +8,9 @@ extends Node2D
 ## else a procedural placeholder (built once per size). Real masks swap in with no code change.
 ## Redraws only when a level steps (1/32) or a target flips; fades over FADE_MINUTES of game time.
 
-const FADE_MINUTES := 15.0
+## Short on purpose: a game day is 5 real minutes, so 6 game minutes is about 1.3 real seconds at x1 (smooth, not
+## instant) and 0.3 s at x4. The old 15 made windows trail the clock by 3 s at x1.
+const FADE_MINUTES := 6.0
 const LEVEL_STEPS := 32.0
 const ALPHA_SCALE := 0.6
 const MIN_LEVEL := 0.02
@@ -35,6 +37,12 @@ var _run_levels: Dictionary = {}  ## run key Vector3i(xa, f, kind index) -> floa
 var _run_drawn: Dictionary = {}  ## run key -> int quantised step last drawn
 var _dark_t: float = -1.0  ## time of the cached darkness sample (same for every placement at one time)
 var _dark: float = 0.0  ## cached `_day_night.sample(_dark_t).darkness`
+var _bloom_cfg: Dictionary = GlowBloom.DEFAULT_CONFIG.duplicate()
+var _bloom_tex: Dictionary = {}  ## mask path / "ph:WxH" + pad -> ImageTexture (small bloom image)
+var _bloom_bytes: int = 0  ## total bytes of the cached bloom textures
+var _bloom_node: Node2D  ## child drawn with linear filtering (additive, so order vs the crisp masks is irrelevant)
+var _bloom_items: Array = []  ## [texture, dst Rect2, src Rect2 (size 0 = whole), Color]
+var _drawn_dark: int = -1  ## quantised darkness at the last draw
 var _last_inside: bool = false  ## Set by _target: someone is inside the placement just evaluated.
 
 
@@ -49,10 +57,55 @@ func setup(model: TowerModel, day_night: DayNight, camera: CameraRig, time_sourc
 	var mat := CanvasItemMaterial.new()
 	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	material = mat
+	_load_bloom_config("res://assets/data/day_night.json")
+	_bloom_node = Node2D.new()
+	_bloom_node.name = "Bloom"
+	_bloom_node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var bmat := CanvasItemMaterial.new()
+	bmat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_bloom_node.material = bmat
+	_bloom_node.draw.connect(_draw_bloom_items)
+	add_child(_bloom_node)
 	if camera != null:
 		camera.moved.connect(queue_redraw)
 	model.changed.connect(_on_model_changed)
 	snap()
+
+
+func _load_bloom_config(path: String) -> void:
+	if not FileAccess.file_exists(path):
+		return
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if parsed is Dictionary:
+		_bloom_cfg = GlowBloom.config_from(parsed as Dictionary)
+
+
+## Total bytes held by the cached bloom textures (RGBA8).
+func bloom_bytes() -> int:
+	return _bloom_bytes
+
+
+func _draw_bloom_items() -> void:
+	for it: Array in _bloom_items:
+		if (it[2] as Rect2).size == Vector2.ZERO:
+			_bloom_node.draw_texture_rect(it[0] as Texture2D, it[1] as Rect2, false, it[3] as Color)
+		else:
+			_bloom_node.draw_texture_rect_region(it[0] as Texture2D, it[1] as Rect2, it[2] as Rect2, it[3] as Color)
+
+
+## Cached bloom texture for a mask texture (built once). `key` identifies the mask.
+func _bloom_for(key: String, tex: Texture2D, pad: int) -> Texture2D:
+	var k := "%s|%d" % [key, pad]
+	if not _bloom_tex.has(k):
+		var bt: ImageTexture = null
+		var img: Image = tex.get_image() if tex != null else null
+		if img != null and not img.is_empty():
+			var im: Image = GlowBloom.build(img, int(_bloom_cfg["divisor"]), int(_bloom_cfg["blur_passes"]),
+					int(_bloom_cfg["radius"]), pad, float(_bloom_cfg["gain"]))
+			bt = ImageTexture.create_from_image(im)
+			_bloom_bytes += im.get_width() * im.get_height() * 4
+		_bloom_tex[k] = bt
+	return _bloom_tex[k]
 
 
 func _on_model_changed() -> void:
@@ -132,6 +185,8 @@ func _process(_delta: float) -> void:
 		_run_levels[r["key"]] = cur_r
 		if _quant(cur_r) != int(_run_drawn.get(r["key"], -1)):
 			changed = true
+	if not changed and _drawn_dark >= 0 and roundi(_darkness_at(t) * LEVEL_STEPS) != _drawn_dark:
+		changed = true  # darkness step moved: bloom strength follows it
 	if changed:
 		queue_redraw()
 
@@ -179,6 +234,10 @@ func _draw() -> void:
 	var vis: Rect2 = _camera.get_visible_world_rect() if _camera != null \
 			else get_viewport().get_canvas_transform().affine_inverse() * get_viewport_rect()
 	_drawn.clear()
+	_bloom_items.clear()
+	var dq: int = roundi(_darkness_at(_last_time) * LEVEL_STEPS)
+	_drawn_dark = dq
+	var dark: float = float(dq) / LEVEL_STEPS
 	for p: TowerModel.Placement in _model.placements():
 		if not GlowModel.has_glow(p.def_id):
 			continue
@@ -194,6 +253,7 @@ func _draw() -> void:
 		var c := GlowModel.tint(p.uid, p.cell, p.def_id)
 		c.a = level * ALPHA_SCALE
 		_draw_mask(p, rect, c)
+		_queue_room_bloom(p, rect, c, level, dark)
 	_refresh_runs()
 	_run_drawn.clear()
 	for r: Dictionary in _runs:
@@ -222,6 +282,48 @@ func _draw() -> void:
 				draw_texture_rect(tex, Rect2(dst.position, Vector2(-dst.size.x, dst.size.y)), false, rc)
 			else:
 				draw_texture_rect_region(tex, dst, Rect2(int(seg["src_x"]), 0, n * TowerGrid.CELL_W, TowerGrid.FLOOR_H), rc)
+			_queue_run_bloom(str(seg["path"]), tex, seg, dst, rl, dark, rc)
+	_flush_bloom()
+
+
+## Hands the finished bloom items to the child node (one redraw per quantised change, like the masks).
+func _flush_bloom() -> void:
+	if _bloom_node != null:
+		_bloom_node.queue_redraw()
+
+
+func _queue_room_bloom(p: TowerModel.Placement, rect: Rect2, c: Color, level: float, dark: float) -> void:
+	var w_px: int = p.width * TowerGrid.CELL_W
+	var key: String = mask_path(_variants, p.def_id, p.variant, w_px)
+	var tex: Texture2D = _real_mask(p, w_px)
+	if tex == null:
+		key = "ph:%dx%d" % [w_px, int(rect.size.y)]
+		tex = _placeholder(w_px, int(rect.size.y))
+	var pad: int = GlowBloom.pad_for(int(_bloom_cfg["blur_passes"]), int(_bloom_cfg["radius"]))
+	var bt := _bloom_for(key, tex, pad)
+	if bt == null:
+		return
+	var grow: float = float(pad * int(_bloom_cfg["divisor"]))
+	var big := rect.grow(grow)
+	var sc: float = float(_bloom_cfg["scale"])
+	var ctr := big.get_center()
+	big = Rect2(ctr - big.size * sc * 0.5, big.size * sc)
+	var bc := Color(c.r, c.g, c.b, GlowBloom.halo_alpha(level, dark, float(_bloom_cfg["strength"]), float(_bloom_cfg["night_floor"])))
+	_bloom_items.append([bt, big, Rect2(), bc])
+
+
+func _queue_run_bloom(path: String, tex: Texture2D, seg: Dictionary, dst: Rect2, level: float, dark: float, c: Color) -> void:
+	var bt := _bloom_for(path, tex, 0)  # no pad: tiles join seamlessly
+	if bt == null:
+		return
+	var bc := Color(c.r, c.g, c.b, GlowBloom.halo_alpha(level, dark, float(_bloom_cfg["strength"]), float(_bloom_cfg["night_floor"])))
+	var div: float = float(_bloom_cfg["divisor"])
+	var n: int = int(seg["n"])
+	var src := Rect2(float(int(seg["src_x"])) / div, 0.0, float(n * TowerGrid.CELL_W) / div, float(TowerGrid.FLOOR_H) / div)
+	if bool(seg["mirror"]):
+		_bloom_items.append([bt, Rect2(dst.position, Vector2(-dst.size.x, dst.size.y)), src, bc])
+	else:
+		_bloom_items.append([bt, dst, src, bc])
 
 
 func _load_mask(path: String) -> Texture2D:

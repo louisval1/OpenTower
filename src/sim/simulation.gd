@@ -125,12 +125,14 @@ var _closed_set: Dictionary = {}  ## floors closed now (timed closures plus acti
 var _persons: Dictionary = {}  ## uid -> Person (insertion order = ascending uid)
 const VIEW_SPAN_UNKNOWN := Vector2i(-(1 << 30), 1 << 30)
 var _moving: Dictionary = {}  ## uid -> Vector2i(min floor, max floor) of the trip, for people with a trip (view index)
+var _dwell_drawn: Dictionary = {}  ## uid -> true for visitors dwelling in a visit shop that are drawn (first visit_seats per shop; rebuilt with the floor index)
 var _home_by_floor: Dictionary = {}  ## home floor -> Array of uids (view index, rebuilt when dirty)
 var _floor_index_dirty: bool = true
 var _states: Dictionary = {}  ## placement uid -> FacilityState
 var _reach_planned: bool = false  ## _reach holds the answers for _reach_version
 var _state_keys: Array[int] = []  ## sorted keys of _states (cache for the cleaner dispatch)
 var _state_keys_dirty: bool = true
+var _clerk_n: int = 0  ## clerks in _persons (not residents of the census or population)
 var _staff: Array[Person] = []  ## staff people in uid order (cache for the cleaner dispatch)
 var _staff_key: Vector2i = Vector2i(-1, -1)  ## (_persons.size(), _next_person_uid) the cache was built for
 var _live: Dictionary = {}  ## placement uid -> TowerModel.Placement
@@ -370,6 +372,7 @@ func _run_minute_work() -> void:
 	_process_events(_now)
 	if _in_shift(mod):
 		_dispatch_cleaners(float(_now))
+	_run_clerks(day, mod)
 	minute_ticked.emit(_now)
 
 
@@ -398,7 +401,7 @@ func sync_with_model() -> void:
 			_remove_person(uid)
 		elif person.trip != null and not _trip_valid(person.trip, float(_now)):
 			_abort_trip(person, float(_now))
-	model.set_population(_persons.size())
+	model.set_population(population())
 
 
 func set_speed(value: int) -> bool:
@@ -414,7 +417,7 @@ func speed() -> int:
 
 ## Live person count.
 func population() -> int:
-	return _persons.size()
+	return _persons.size() - _clerk_n  # shop clerks are scenery: not population, census or tier input
 
 
 ## Person uids in ascending order.
@@ -544,8 +547,17 @@ func _ensure_floor_index() -> void:
 	_floor_index_dirty = false
 	_home_by_floor.clear()
 	_moving.clear()
+	_dwell_drawn.clear()
+	var seated: Dictionary = {}  # shop uid -> drawn count
 	for uid: int in _persons:
 		var p: Person = _persons[uid] as Person
+		if _is_dwelling_visitor(p):
+			var fs: FacilityState = facility_state(p.home_uid)
+			var cap: int = _fsim(fs.def_id).visit_seats if fs != null else 0
+			var n: int = int(seated.get(p.home_uid, 0))
+			if n < cap:
+				seated[p.home_uid] = n + 1
+				_dwell_drawn[uid] = true
 		if p.trip != null:
 			_moving[uid] = _trip_span(p.trip)
 		if not _home_by_floor.has(p.home_floor):
@@ -560,7 +572,7 @@ func _append_view_row(p: Person, t: float, rect_cells: Rect2, out: PackedFloat32
 	var state: int
 	var fac_uid: int = 0
 	if p.trip == null:
-		if p.loc != Person.Loc.HOME:
+		if p.loc != Person.Loc.HOME and not _is_dwelling_drawn(p):
 			return 0
 		fac_uid = p.home_uid
 		x = p.home_x
@@ -592,6 +604,20 @@ func _append_view_row(p: Person, t: float, rect_cells: Rect2, out: PackedFloat32
 			activity = config.activity_for(pl.def_id)
 	out.append(float(activity))
 	return 1
+
+
+## True for a visitor inside a visit shop for its dwell (guest_phase 2, no trip). Spec: visitors are visible
+## while inside (seated/standing at the room's seat anchors through the USING pose), capped at visit_seats.
+func _is_dwelling_visitor(p: Person) -> bool:
+	return p.role == "visitor" and p.guest_phase == 2 and p.trip == null
+
+
+## Dwelling visitor that is among the first visit_seats of its shop (the rest are not drawn).
+func _is_dwelling_drawn(p: Person) -> bool:
+	if not _is_dwelling_visitor(p):
+		return false
+	_ensure_floor_index()
+	return _dwell_drawn.has(p.uid)
 
 
 ## Snapshot of one person, or null.
@@ -710,7 +736,7 @@ func _run_first_move_ins() -> void:
 			still.pop_back()
 	_pending_first = still
 	if moved:
-		model.set_population(_persons.size())
+		model.set_population(population())
 
 
 func _run_tenancy(day: int) -> void:
@@ -730,7 +756,7 @@ func _run_tenancy(day: int) -> void:
 			continue
 		_move_in(pl, fs, fsim)
 	_apply_rent_start_stress()
-	model.set_population(_persons.size())
+	model.set_population(population())
 
 
 func _move_in(pl: TowerModel.Placement, fs: FacilityState, fsim: FacilitySim) -> void:
@@ -809,7 +835,7 @@ func _vacate(fs: FacilityState, day: int, placement_uid: int = -1) -> void:
 	fs.relet_day = day + relet_delay_days(placement_uid)
 	fs.red_streak = 0
 	fs.grade = FacilityState.Grade.GREY
-	model.set_population(_persons.size())
+	model.set_population(population())
 
 
 func _settle_quarter(day: int) -> void:
@@ -1495,6 +1521,8 @@ func _on_phase_end(p: Person, ev: Ev) -> void:
 		_critic_done(p, ev.failed, ev.minutes)
 	elif p.role == "staff":
 		_staff_done(p, ev.failed, float(_now))
+	elif p.role == "clerk":
+		_clerk_done(p, ev.failed)
 
 
 func _on_served(p: Person, ev: Ev) -> void:
@@ -1513,6 +1541,8 @@ func _on_served(p: Person, ev: Ev) -> void:
 
 func _apply_trip_stress(p: Person, fs: FacilityState, wait: float, trip_min: float,
 		crowd_c: float, failed: bool, lift_wait: float = 0.0, ride_stress: float = 0.0) -> void:
+	if p.role == "clerk":
+		return  # clerks carry no stress and add nothing to their shop's trip statistics
 	p.stress = stress.clamp_stress(p.stress + stress.trip_stress(wait - lift_wait, trip_min, crowd_c,
 			failed, lift_wait, ride_stress))
 	p.day_peak = maxf(p.day_peak, p.stress)
@@ -1564,6 +1594,8 @@ func _abort_trip(p: Person, t: float) -> void:
 		_critic_done(p, true, 0.0)
 	elif p.role == "staff":
 		_staff_done(p, true, t)
+	elif p.role == "clerk":
+		_clerk_done(p, true)
 
 
 func _remove_person(uid: int) -> void:
@@ -1583,6 +1615,8 @@ func _remove_person(uid: int) -> void:
 				jf.room = FacilityState.Room.DIRTY
 	if p.role == "visitor":
 		_visitor_count -= 1
+	if p.role == "clerk":
+		_clerk_n -= 1
 	_persons.erase(uid)
 	_floor_index_dirty = true
 	_moving.erase(uid)
@@ -1677,7 +1711,7 @@ func _view_of(p: Person, t: float) -> PersonView:
 		v.state = Person.State.OFFSITE
 		return v
 	if p.trip == null:
-		if p.loc == Person.Loc.HOME:
+		if p.loc == Person.Loc.HOME or _is_dwelling_drawn(p):
 			v.state = Person.State.USING
 			v.x = p.home_x
 			v.floor_index = p.home_floor
@@ -1783,7 +1817,7 @@ func _start_run(p: Person, route: RoutePlanner.Route, t0: float, complete: bool,
 	run.dest_floor = route.end_floor
 	run.dest_x = route.end_x
 	run.est_total = maxf(route.minutes, 0.001)
-	run.staff = p.role == "staff"
+	run.staff = p.role == "staff" or p.role == "clerk"
 	p.run = run
 	if go:
 		_run_legs(p, run, t0)
@@ -2172,7 +2206,7 @@ func spawn_critic(penthouse_uid: int) -> int:
 	_floor_index_dirty = true
 	person_spawned.emit(p.uid)
 	_street_trip(p, float(_now), true)
-	model.set_population(_persons.size())
+	model.set_population(population())
 	return p.uid
 
 
@@ -2180,7 +2214,7 @@ func spawn_critic(penthouse_uid: int) -> int:
 func remove_critic(uid: int) -> void:
 	if person(uid) != null:
 		_remove_person(uid)
-		model.set_population(_persons.size())
+		model.set_population(population())
 
 
 ## The critic's trip ended (or failed): tells the active critic event, which scores the visit.
@@ -2235,7 +2269,7 @@ func _run_bookings(day: int) -> void:
 		fs.booked_nights += 1
 		fs.room = FacilityState.Room.BOOKED
 		_spawn_guests(pl, fs, fsim, day)
-	model.set_population(_persons.size())
+	model.set_population(population())
 
 
 func _spawn_guests(pl: TowerModel.Placement, fs: FacilityState, fsim: FacilitySim, day: int) -> void:
@@ -2310,7 +2344,91 @@ func _guest_leave(p: Person, fs: FacilityState) -> void:
 		fs.samples += 1
 		fs.peak_sum += p.day_peak
 	_remove_person(p.uid)
-	model.set_population(_persons.size())
+	model.set_population(population())
+
+
+# --- shop clerks (owner request: nobody works in the shops) -----------------------------------
+
+## Minute work: for every staffed facility (`sim.staff` > 0) clerks walk in from the street during the padded
+## open stints and walk back out when a stint ends (a gap over `clerk_leave_gap_min` ends it). They use the
+## staff graph, are drawn through the normal trip / USING path and are excluded from population and census.
+func _run_clerks(day: int, mod: int) -> void:
+	var weekend: bool = config.is_weekend(day)
+	var have: Dictionary = {}
+	if _clerk_n > 0:
+		for uid: int in _persons:
+			var c: Person = _persons[uid] as Person
+			if c.role == "clerk":
+				var list: Array = have.get(c.home_uid, [])
+				list.append(c)
+				have[c.home_uid] = list
+	for puid: int in _sorted_keys(_live):
+		var pl: TowerModel.Placement = _live[puid] as TowerModel.Placement
+		var fsim: FacilitySim = _fsim(pl.def_id)
+		if fsim.staff <= 0:
+			continue
+		var mine: Array = have.get(puid, [])
+		if fsim.clerk_present(weekend, mod, config.clerk_lead_min, config.clerk_tail_min, config.clerk_leave_gap_min):
+			for _i: int in range(fsim.staff - mine.size()):
+				_spawn_clerk(pl, float(_now))
+		else:
+			for c2: Person in mine:
+				if c2.trip == null and c2.job_phase == 0:
+					_clerk_leave(c2, float(_now))
+
+
+func _spawn_clerk(pl: TowerModel.Placement, t: float) -> void:
+	var route: RoutePlanner.Route = planner.plan(RoutePlanner.STREET, 0.0, pl.cell.y, RoutePlanner.anchor_x(pl), true)
+	if not route.ok:
+		return
+	var p := Person.new()
+	p.uid = _next_person_uid
+	_next_person_uid += 1
+	p.role = "clerk"
+	p.home_uid = pl.uid
+	p.home_floor = pl.cell.y
+	p.home_x = RoutePlanner.anchor_x(pl)
+	p.lane = p.uid % config.lane_count
+	p.loc = Person.Loc.OFFSITE
+	p.job_phase = 1  # walking in
+	p.rest_since = t
+	_persons[p.uid] = p
+	_clerk_n += 1
+	_floor_index_dirty = true
+	person_spawned.emit(p.uid)
+	_clerk_trip(p, with_street_leg(route, true), t, true)
+
+
+func _clerk_leave(p: Person, t: float) -> void:
+	var route: RoutePlanner.Route = planner.plan(p.home_floor, p.home_x, RoutePlanner.STREET, 0.0, true)
+	if not route.ok:
+		_remove_person(p.uid)
+		return
+	p.job_phase = 3  # walking out
+	_clerk_trip(p, with_street_leg(route, false), t, false)
+
+
+## Like `_staff_trip` but with no per-trip stats (`_begin_event`): a clerk is not a tenant.
+func _clerk_trip(p: Person, route: RoutePlanner.Route, t: float, end_home: bool) -> void:
+	var trip := Person.Trip.new()
+	p.trip = trip
+	_moving[p.uid] = VIEW_SPAN_UNKNOWN
+	p.trip_id += 1
+	if route.lift_legs > 0:
+		_start_run(p, route, t, true, end_home)
+		return
+	var ph: Phase = _walk_route(trip, route, t)
+	if trip.segs.is_empty():
+		trip.add(Person.State.WALKING, t, t, route.start_floor, route.start_x, route.end_x)
+	_emit_phase(p, ph, t, ph.t_end, true, end_home)
+
+
+## A clerk trip ended. Arrived: stands at the room (loc HOME, drawn as USING). Left or failed: gone.
+func _clerk_done(p: Person, failed: bool) -> void:
+	if failed or p.job_phase == 3:
+		_remove_person(p.uid)
+		return
+	p.job_phase = 0
 
 
 func _shift_start() -> void:
@@ -2446,10 +2564,16 @@ func _staff_done(p: Person, failed: bool, t: float) -> void:
 		return
 	# phase 1 (to the room) or 2 (cleaning, aborted)
 	if failed or job_fs == null or (p.job_phase == 1 and job_fs.room != FacilityState.Room.DIRTY):
+		var aborted_in_room: bool = p.job_phase == 2  # standing in the room: at_floor/at_x are the room anchor
 		if job_fs != null:
 			job_fs.cleaner_uid = 0
 			if job_fs.room == FacilityState.Room.CLEANING:
 				job_fs.room = FacilityState.Room.DIRTY
+		if aborted_in_room:
+			# People audit fix 1: walk home from the room instead of teleporting (teleport only when no route).
+			p.job = 0
+			_staff_go_home(p, t)
+			return
 		_staff_teleport_home(p)
 		return
 	var pl: TowerModel.Placement = _live.get(p.job, null) as TowerModel.Placement
@@ -2577,7 +2701,7 @@ func _on_visit_arrive(ev: Ev) -> void:
 	_street_trip(p, float(_now), true)
 	if p.trip == null:
 		_visitor_done(p, true)
-	model.set_population(_persons.size())
+	model.set_population(population())
 
 
 ## A visitor trip ended. Phase 1 (to the facility): dwell on success; phase 3 (back): leave.
@@ -2592,7 +2716,8 @@ func _visitor_done(p: Person, failed: bool) -> void:
 				fs.visits_gave_up += 1
 		else:
 			p.guest_phase = 2
-			p.loc = Person.Loc.OFFSITE  # inside the facility: not drawn
+			p.loc = Person.Loc.OFFSITE  # inside the facility; drawn via _is_dwelling_visitor, not loc
+			_floor_index_dirty = true
 			var ev := Ev.new()
 			ev.person_uid = p.uid
 			ev.label = "visit_end"
@@ -2620,6 +2745,7 @@ func _visit_end(p: Person, t: float) -> void:
 		_park_acc -= float(whole)
 	p.stress = stress.clamp_stress(p.stress - fsim.relief)
 	p.guest_phase = 3
+	_floor_index_dirty = true
 	_street_trip(p, t, false)
 	if p.trip == null:
 		_visitor_done(p, true)
@@ -2630,7 +2756,7 @@ func _visitor_leave(p: Person, fs: FacilityState) -> void:
 		fs.samples += 1
 		fs.peak_sum += p.day_peak
 	_remove_person(p.uid)
-	model.set_population(_persons.size())
+	model.set_population(population())
 
 
 # --- neighbours and rent levels (spec m5 3.8, 3.9) --------------------------------------
@@ -2999,7 +3125,7 @@ func _ev_from_dict(d: Variant) -> Ev:
 	for k: String in ["failed", "complete", "end_home"]:
 		if not StateIO.has_bool(dd, k):
 			return null
-	if int(dd["kind"]) < 0 or int(dd["kind"]) > int(EvKind.CLEANED):
+	if int(dd["kind"]) < 0 or int(dd["kind"]) > int(EvKind.VISIT_ARRIVE):
 		return null
 	var ev := Ev.new()
 	ev.kind = int(dd["kind"]) as EvKind
@@ -3187,11 +3313,15 @@ func _people_load_dict(d: Dictionary) -> bool:
 		return false
 	_persons = new_persons
 	_staff_key = Vector2i(-1, -1)
+	_clerk_n = 0
+	for cp: Person in new_persons.values():
+		if cp.role == "clerk":
+			_clerk_n += 1
 	_floor_index_dirty = true
 	_queue = new_queue
 	_next_person_uid = int(d["next_person_uid"])
 	crowd = new_crowd
-	model.set_population(_persons.size())
+	model.set_population(population())
 	return true
 
 

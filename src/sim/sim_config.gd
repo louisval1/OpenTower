@@ -57,6 +57,9 @@ var relet_days: int = 0
 # schedules
 var rng_seed: int = 0
 var tenant_check_minute: int = 0  ## Minute of day of the daily re-let check (RELET_WAIT facilities).
+var clerk_lead_min: int = 15  ## Shop clerks arrive this many minutes before opening ("staff" section)
+var clerk_tail_min: int = 15  ## ...and leave this many minutes after closing
+var clerk_leave_gap_min: int = 60  ## A gap between open windows longer than this sends the clerks out and back
 var move_in_min_minutes: int = 0  ## First tenants arrive this many game minutes after a facility is built or reachable...
 var move_in_max_minutes: int = 0  ## ...up to this many (inclusive); per-facility deterministic jitter.
 var move_in_check_minutes: int = 1  ## Pending (never occupied) facilities are checked every this many game minutes.
@@ -118,6 +121,8 @@ var default_speed: int = 1
 var pace_active: bool = false
 ## G: game seconds per real second at the default speed (1 on today's data, 288 after the R3 flip).
 var pace_g: float = 1.0
+## Optional "cadence" block (People audit fix 2): animation rates in screen seconds at the default speed; empty = legacy constants.
+var cadence: Dictionary = {}
 var _schedules: Dictionary = {}  ## role -> {"weekday": Array[ScheduleEntry], "weekend": Array[ScheduleEntry]}
 var _problems: Array[String] = []
 
@@ -179,6 +184,7 @@ static func from_dict(d: Dictionary) -> SimConfig:
 				c._problems.append("missing key '%s.%s'" % [section, key])
 	var t: Dictionary = _sec(d, "time")
 	var pace: Dictionary = _sec(d, "pace")
+	c.cadence = _sec(d, "cadence").duplicate()
 	c.default_speed = maxi(1, int(t.get("default_speed", 1)))
 	c.pace_active = not pace.is_empty() and bool(pace.get("active", true))
 	c.pace_g = game_seconds_per_real_second(float(t.get("real_seconds_per_day", 0.0)),
@@ -291,6 +297,10 @@ static func from_dict(d: Dictionary) -> SimConfig:
 	c.growth_free_pop = float(ug.get("growth_free_pop", c.growth_free_pop))
 	c.plant_pop = float(ug.get("plant_pop", c.plant_pop))
 	c.recycling_cut_max = float(ug.get("recycling_cut_max", c.recycling_cut_max))
+	var stf: Dictionary = _sec(d, "staff")
+	c.clerk_lead_min = int(stf.get("clerk_lead_min", c.clerk_lead_min))
+	c.clerk_tail_min = int(stf.get("clerk_tail_min", c.clerk_tail_min))
+	c.clerk_leave_gap_min = int(stf.get("clerk_leave_gap_min", c.clerk_leave_gap_min))
 	var cl: Dictionary = _sec(d, "cleaning")
 	c.shift_from = int(cl.get("shift_from", c.shift_from))
 	c.shift_to = int(cl.get("shift_to", c.shift_to))

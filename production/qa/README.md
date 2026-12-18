@@ -55,3 +55,5 @@ The cloud browser has no WebGL, so the Web build cannot be screenshotted there.
 - `evidence/glossy-express-lift.png`: Tier III sky tower, express shaft (lobby and floor 30 sky lobby stops) with a waiting-crowd silhouette at the stop (`-- --evidence-express`, optional `--evidence-minute=N --evidence-zoom=N --evidence-floor=N`, 2026-12-17).
 - `evidence/glossy-visitors.png`: visitor figure walking in the sky-lobby bistro at 13:23 (`-- --evidence-visitors`, same optional args, 2026-12-17).
 - `evidence/glossy-escalator-anim.png`: escalator at 1.0x, frames 57 and 59 side by side, treads differ (`--fixed-fps 6 ... -- --evidence-escalator`; the tread clock follows the movie frame counter, 2026-12-17).
+- `evidence/visit-shops-dwelling-cloud-capture.png`: visitors drawn inside the bistro and boutiques during their dwell (`-- --evidence-visit-shops`, 2026-12-18).
+- `evidence/shop-staff-cloud-capture.png`: snack bar, bistro and boutique on floor 1 at Day 0 12:10 with a clerk inside each (`-- --evidence-shop-staff`, 2026-12-18).

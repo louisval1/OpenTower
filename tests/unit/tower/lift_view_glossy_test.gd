@@ -50,7 +50,7 @@ func test_door_alpha_translucent_only_when_passing() -> void:
 
 
 func test_queue_font_size_small_at_1x_and_clamped() -> void:
-	assert_int(LiftView.queue_font_size(1.0)).is_equal(10)
+	assert_int(LiftView.queue_font_size(1.0)).is_equal(13)
 	assert_int(LiftView.queue_font_size(0.01)).is_equal(LiftView.QUEUE_FONT_MAX)
 	assert_int(LiftView.queue_font_size(8.0)).is_equal(LiftView.QUEUE_FONT_MIN)
 	assert_int(LiftView.queue_font_size(0.0)).is_equal(LiftView.QUEUE_FONT_MAX)

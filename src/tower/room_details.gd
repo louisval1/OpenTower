@@ -1,0 +1,205 @@
+class_name RoomDetails
+extends RefCounted
+## Anchors for animated room details (wall clocks, monitors) plus the pure math the DetailLayer draws with.
+## Implements design/quick-specs/room-detail-animation.md sections 3 and 4.
+##
+## Data: assets/data/room_details.json, keyed by facility id then variant index (same order as
+## room_variants.json `variants`), pixels from the room's top-left. A missing id or variant means no details.
+
+const PATH := "res://assets/data/room_details.json"
+const ROOM_H_PX := 256
+
+## Monitor content modes, cycled in this order.
+enum Screen { OFF, SPREADSHEET, BROWSER, CHAT, SCREENSAVER }
+const CONTENT_MODES := 4  ## spreadsheet, browser, chat, screensaver
+
+var _data: Dictionary = {}
+
+
+## Loads the JSON at `path`. A missing or malformed file gives an empty set (no details).
+static func load_file(path: String = PATH) -> RoomDetails:
+	var rd := RoomDetails.new()
+	if not FileAccess.file_exists(path):
+		return rd
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if parsed is Dictionary:
+		rd._data = parsed
+	return rd
+
+
+## Builds from an already parsed dictionary (tests).
+static func from_dict(d: Dictionary) -> RoomDetails:
+	var rd := RoomDetails.new()
+	rd._data = d
+	return rd
+
+
+## Variant entry dictionary for a facility and variant ({} when none).
+func entry(def_id: String, variant: int) -> Dictionary:
+	var arr: Variant = _data.get(def_id, null)
+	if not (arr is Array) or variant < 0 or variant >= (arr as Array).size():
+		return {}
+	var e: Variant = (arr as Array)[variant]
+	return e if e is Dictionary else {}
+
+
+## True when any facility variant has details.
+func has_details(def_id: String, variant: int) -> bool:
+	return not entry(def_id, variant).is_empty()
+
+
+## Clock anchors: Array of {x, y, r} (centre and radius, px).
+func clocks(def_id: String, variant: int) -> Array:
+	return entry(def_id, variant).get("clock", [])
+
+
+## Monitor anchors: Array of {x, y, w, h, seat} (screen rect px, seat index).
+func monitors(def_id: String, variant: int) -> Array:
+	return entry(def_id, variant).get("monitor", [])
+
+
+## Steam source anchors: Array of {x, y} (px, where wisps leave the machine; they rise from there).
+func steams(def_id: String, variant: int) -> Array:
+	return entry(def_id, variant).get("steam", [])
+
+
+## Status LED anchors: Array of {x, y, c} (centre px, `c` optional colour "#rrggbb", `rate` optional blinks/s).
+func leds(def_id: String, variant: int) -> Array:
+	return entry(def_id, variant).get("led", [])
+
+
+## Neon sign anchors: Array of {x, y, w, h, text, c} (rect px, label, optional colour). Lit only after dusk.
+func neons(def_id: String, variant: int) -> Array:
+	return entry(def_id, variant).get("neon", [])
+
+
+## True when a variant has anything that animates in real time (steam, LED, neon), not just clocks and monitors.
+func has_live(def_id: String, variant: int) -> bool:
+	return not (steams(def_id, variant).is_empty() and leds(def_id, variant).is_empty() and neons(def_id, variant).is_empty())
+
+
+## Number of seats a variant's monitors refer to (highest seat index + 1).
+func seat_count(def_id: String, variant: int) -> int:
+	var n := 0
+	for m: Dictionary in monitors(def_id, variant):
+		n = maxi(n, int(m.get("seat", 0)) + 1)
+	return n
+
+
+## Tunables for a detail kind ("clock", "monitor"); `fallback` when absent.
+func kind_value(kind: String, key: String, fallback: Variant) -> Variant:
+	var k: Variant = _data.get("kinds", {})
+	if k is Dictionary and (k as Dictionary).get(kind, null) is Dictionary:
+		return ((k as Dictionary)[kind] as Dictionary).get(key, fallback)
+	return fallback
+
+
+## Facility ids that have at least one entry (everything but "kinds" and "_comment").
+func facility_ids() -> Array[String]:
+	var out: Array[String] = []
+	for k: String in _data.keys():
+		if _data[k] is Array:
+			out.append(k)
+	return out
+
+
+## Validation problems against a room width in px (empty array = valid). `width_px` is the room width
+## for the variant; anchors must lie inside it and inside the 256 px height.
+func validate(def_id: String, variant: int, width_px: int) -> Array[String]:
+	var errs: Array[String] = []
+	for c: Dictionary in clocks(def_id, variant):
+		var r: float = float(c.get("r", 0))
+		if r <= 0 or float(c["x"]) - r < 0 or float(c["x"]) + r > width_px or float(c["y"]) - r < 0 or float(c["y"]) + r > ROOM_H_PX:
+			errs.append("%s[%d] clock out of range" % [def_id, variant])
+	for m: Dictionary in monitors(def_id, variant):
+		if float(m["w"]) <= 0 or float(m["h"]) <= 0 or float(m["x"]) < 0 or float(m["y"]) < 0 \
+				or float(m["x"]) + float(m["w"]) > width_px or float(m["y"]) + float(m["h"]) > ROOM_H_PX:
+			errs.append("%s[%d] monitor out of range" % [def_id, variant])
+	for st: Dictionary in steams(def_id, variant):
+		if float(st["x"]) < 0 or float(st["x"]) > width_px or float(st["y"]) < 0 or float(st["y"]) > ROOM_H_PX:
+			errs.append("%s[%d] steam out of range" % [def_id, variant])
+	for l: Dictionary in leds(def_id, variant):
+		if float(l["x"]) < 0 or float(l["x"]) > width_px or float(l["y"]) < 0 or float(l["y"]) > ROOM_H_PX:
+			errs.append("%s[%d] led out of range" % [def_id, variant])
+	for n: Dictionary in neons(def_id, variant):
+		if float(n["w"]) <= 0 or float(n["h"]) <= 0 or float(n["x"]) < 0 or float(n["y"]) < 0 \
+				or float(n["x"]) + float(n["w"]) > width_px or float(n["y"]) + float(n["h"]) > ROOM_H_PX:
+			errs.append("%s[%d] neon out of range" % [def_id, variant])
+	return errs
+
+
+## Clock hand angles in radians, clockwise from 12 o'clock, for `minutes` of game time (any float, wraps by itself).
+## Returns Vector2(hour_angle, minute_angle). Example: 03:00 -> (PI / 2, 0).
+static func hand_angles(minutes: float) -> Vector2:
+	var m: float = fposmod(minutes, 1440.0)
+	return Vector2(fposmod(m, 720.0) / 720.0 * TAU, fposmod(m, 60.0) / 60.0 * TAU)
+
+
+## Screen-space unit direction for a clock angle (0 = up, clockwise).
+static func hand_dir(angle: float) -> Vector2:
+	return Vector2(sin(angle), -cos(angle))
+
+
+## Stable per-monitor phase in 0..CONTENT_MODES-1 so neighbouring screens differ.
+static func seat_phase(uid: int, seat: int, index: int) -> int:
+	var h: int = (uid * 73856093) ^ (seat * 19349663) ^ (index * 83492791)
+	return posmod(h >> 4, CONTENT_MODES)
+
+
+## Rank order of seat `seat` among `seats` for a room: seat i is occupied when its rank is below the present count.
+static func seat_occupied(uid: int, seat: int, seats: int, present: int) -> bool:
+	if seats <= 0:
+		return false
+	return posmod(seat + uid, seats) < present
+
+
+## What a monitor shows. `real_seconds` is real time; the content advances every `cycle_seconds`.
+## OFF when nobody sits at the seat or `minute_of_day` is outside [work_start, work_end).
+static func screen_mode(phase: int, real_seconds: float, cycle_seconds: float, occupied: bool,
+		minute_of_day: int, work_start: int, work_end: int) -> int:
+	if not occupied or minute_of_day < work_start or minute_of_day >= work_end:
+		return Screen.OFF
+	var step: int = int(floor(real_seconds / maxf(0.25, cycle_seconds)))
+	return 1 + posmod(step + phase, CONTENT_MODES)
+
+
+## Whole-second stagger (0..cycle-1) so screens in one room do not all change on the same second.
+static func stagger_seconds(uid: int, seat: int, index: int, cycle_seconds: float) -> int:
+	var h: int = (uid * 2654435 + seat * 40503 + index * 9973) >> 3
+	return posmod(h, maxi(1, int(cycle_seconds)))
+
+
+## Steam wisp state for wisp `k` of `count` at real time `real_s` (cycle `period` seconds): Vector3(x sway px,
+## rise px, alpha 0..1). Phase 0 starts at the source with alpha 0, fades in, then out at `rise_px`.
+static func steam_wisp(real_s: float, uid: int, index: int, k: int, count: int, period: float, rise_px: float) -> Vector3:
+	var ph: float = fposmod(real_s / maxf(0.25, period) + float(k) / float(maxi(1, count)) + float((uid * 7 + index * 3) % 10) * 0.1, 1.0)
+	var sway: float = sin(ph * TAU * 1.5 + float(k) * 2.1) * 2.5 * ph
+	return Vector3(sway, ph * rise_px, sin(ph * PI) * 0.55)
+
+
+## LED state at `real_s`: true = lit. `rate` blinks per second; a stable per-LED offset desyncs neighbours.
+## Duty is 50%, with an occasional double flash (every 4th beat) so it reads as activity, not a metronome.
+static func led_on(real_s: float, uid: int, index: int, rate: float) -> bool:
+	var t: float = real_s * maxf(0.1, rate) + float((uid * 5 + index * 3) % 8) * 0.125
+	var beat: int = int(floor(t))
+	var f: float = t - float(beat)
+	if posmod(beat, 4) == 3:
+		return f < 0.25 or (f >= 0.5 and f < 0.75)
+	return f < 0.5
+
+
+## Neon brightness 0..1. 0 while `darkness` < `on_darkness` (daytime: unlit). After dusk it is 1 with an irregular
+## flicker: in each `window` seconds a short burst (first `burst` seconds) drops to 0.25 on a hash of the
+## quarter-second step, in about 1 window in 3. Deterministic for a given (real_s, uid, index).
+static func neon_level(real_s: float, uid: int, index: int, darkness: float, on_darkness: float, window: float, burst: float) -> float:
+	if darkness < on_darkness:
+		return 0.0
+	var w: float = maxf(0.5, window)
+	var shifted: float = real_s + float((uid * 3 + index * 5) % 7)
+	var win: int = int(floor(shifted / w))
+	var into: float = shifted - float(win) * w
+	var h: int = ((win * 73856093) ^ (uid * 19349663) ^ (index * 83492791)) >> 3
+	if posmod(h, 3) != 0 or into >= burst:
+		return 1.0
+	var step: int = int(floor(into * 4.0))
+	return 0.25 if posmod((h >> 5) + step, 2) == 0 else 1.0

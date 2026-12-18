@@ -18,6 +18,9 @@ var min_floor: int = NO_MIN_FLOOR  ## lowest floor a facility may be anchored on
 var floors: String = "any"  ## "ground", "above" or "any"
 var color: Color = Color.GRAY
 var staff_only: bool = false  ## kind "shaft": only role "staff" may ride (service lift)
+## Data switch (facilities.json "movable"): false pins the facility in place. Lifts, shafts and structures are never
+## movable whatever this says (see `is_movable`).
+var movable: bool = true
 var sim: Dictionary = {}  ## optional per-facility simulation numbers (see FacilitySim)
 
 
@@ -37,6 +40,7 @@ static func from_dict(d: Dictionary) -> FacilityDef:
 	def.floors = str(d.get("floors", "any"))
 	def.min_floor = int(d.get("min_floor", NO_MIN_FLOOR))
 	def.staff_only = bool(d.get("staff_only", false))
+	def.movable = bool(d.get("movable", true))
 	def.color = Color.from_string(str(d.get("color", "#808080")), Color.GRAY)
 	var sim_value: Variant = d.get("sim", {})
 	if sim_value is Dictionary:
@@ -52,3 +56,8 @@ func is_structure() -> bool:
 ## True for variable-height shafts (lifts).
 func is_shaft() -> bool:
 	return kind == "shaft"
+
+
+## True when a placed copy may be picked up and moved: a facility with `movable` on that is not a shaft or structure.
+func is_movable() -> bool:
+	return movable and kind == "facility"

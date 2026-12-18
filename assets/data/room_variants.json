@@ -8,7 +8,7 @@
 			[88, 185, 277, 365, 455],
 			[487],
 			[118],
-			[245, 374, 504],
+			[62, 133, 245, 374, 504],
 			[64, 152, 245, 334, 430, 515]
 		],
 		"snack_bar": [
@@ -264,6 +264,11 @@
 		"transit_hub": [
 			"env_transithub_l4p1",
 			"env_transithub_l4p2"
+		],
+		"floor": [
+			"env_emptyfloor_t1",
+			"env_emptyfloor_t2",
+			"env_emptyfloor_t3"
 		]
 	},
 	"size_suffix": {

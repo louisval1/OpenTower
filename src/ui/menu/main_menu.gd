@@ -161,7 +161,7 @@ func _build_buttons() -> void:
 			"primary":
 				b.theme_type_variation = ThemeBuilder.VARIATION_PRIMARY
 			"danger":
-				b.theme_type_variation = ThemeBuilder.VARIATION_DANGER
+				b.theme_type_variation = ThemeBuilder.VARIATION_SECONDARY
 		b.position = Vector2(0, i * BUTTON_STEP)
 		b.size = Vector2(BUTTON_W, BUTTON_H)
 		b.custom_minimum_size = b.size

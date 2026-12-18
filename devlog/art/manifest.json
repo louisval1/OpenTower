@@ -576,6 +576,42 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-body1-cw1-deskback-sheet-96x128",
+  "title": "Char body1 cw1 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body1_cw1_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:52:44-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body1-cw1-home2-sheet-96x128",
+  "title": "Char body1 cw1 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body1_cw1_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body1-cw1-home-sheet-96x128",
+  "title": "Char body1 cw1 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body1_cw1_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-body1-cw1-sheet-96x128",
   "title": "Char body1 cw1 96x128",
   "category": "Sprites",
@@ -597,6 +633,42 @@
   "small": false,
   "added": "2026-12-17T16:53:50-05:00",
   "w": 1536,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body1-cw2-deskback-sheet-96x128",
+  "title": "Char body1 cw2 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body1_cw2_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body1-cw2-home2-sheet-96x128",
+  "title": "Char body1 cw2 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body1_cw2_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body1-cw2-home-sheet-96x128",
+  "title": "Char body1 cw2 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body1_cw2_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
   "h": 128
  },
  {
@@ -624,6 +696,42 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-body1-cw3-deskback-sheet-96x128",
+  "title": "Char body1 cw3 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body1_cw3_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body1-cw3-home2-sheet-96x128",
+  "title": "Char body1 cw3 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body1_cw3_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body1-cw3-home-sheet-96x128",
+  "title": "Char body1 cw3 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body1_cw3_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-body1-cw3-sheet-96x128",
   "title": "Char body1 cw3 96x128",
   "category": "Sprites",
@@ -645,6 +753,42 @@
   "small": false,
   "added": "2026-12-17T16:53:50-05:00",
   "w": 1536,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body2-cw1-deskback-sheet-96x128",
+  "title": "Char body2 cw1 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body2_cw1_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body2-cw1-home2-sheet-96x128",
+  "title": "Char body2 cw1 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body2_cw1_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body2-cw1-home-sheet-96x128",
+  "title": "Char body2 cw1 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body2_cw1_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
   "h": 128
  },
  {
@@ -672,6 +816,42 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-body2-cw2-deskback-sheet-96x128",
+  "title": "Char body2 cw2 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body2_cw2_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body2-cw2-home2-sheet-96x128",
+  "title": "Char body2 cw2 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body2_cw2_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body2-cw2-home-sheet-96x128",
+  "title": "Char body2 cw2 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body2_cw2_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-body2-cw2-sheet-96x128",
   "title": "Char body2 cw2 96x128",
   "category": "Sprites",
@@ -693,6 +873,42 @@
   "small": false,
   "added": "2026-12-17T16:53:50-05:00",
   "w": 1536,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body2-cw3-deskback-sheet-96x128",
+  "title": "Char body2 cw3 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body2_cw3_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body2-cw3-home2-sheet-96x128",
+  "title": "Char body2 cw3 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body2_cw3_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body2-cw3-home-sheet-96x128",
+  "title": "Char body2 cw3 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body2_cw3_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
   "h": 128
  },
  {
@@ -720,6 +936,42 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-body3-cw1-deskback-sheet-96x128",
+  "title": "Char body3 cw1 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body3_cw1_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body3-cw1-home2-sheet-96x128",
+  "title": "Char body3 cw1 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body3_cw1_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body3-cw1-home-sheet-96x128",
+  "title": "Char body3 cw1 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body3_cw1_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-body3-cw1-sheet-96x128",
   "title": "Char body3 cw1 96x128",
   "category": "Sprites",
@@ -741,6 +993,42 @@
   "small": false,
   "added": "2026-12-17T16:53:50-05:00",
   "w": 1536,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body3-cw2-deskback-sheet-96x128",
+  "title": "Char body3 cw2 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body3_cw2_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body3-cw2-home2-sheet-96x128",
+  "title": "Char body3 cw2 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body3_cw2_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body3-cw2-home-sheet-96x128",
+  "title": "Char body3 cw2 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body3_cw2_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
   "h": 128
  },
  {
@@ -768,6 +1056,42 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-body3-cw3-deskback-sheet-96x128",
+  "title": "Char body3 cw3 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body3_cw3_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body3-cw3-home2-sheet-96x128",
+  "title": "Char body3 cw3 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body3_cw3_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body3-cw3-home-sheet-96x128",
+  "title": "Char body3 cw3 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body3_cw3_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-body3-cw3-sheet-96x128",
   "title": "Char body3 cw3 96x128",
   "category": "Sprites",
@@ -789,6 +1113,42 @@
   "small": false,
   "added": "2026-12-17T16:53:50-05:00",
   "w": 1536,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body4-cw1-deskback-sheet-96x128",
+  "title": "Char body4 cw1 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body4_cw1_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body4-cw1-home2-sheet-96x128",
+  "title": "Char body4 cw1 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body4_cw1_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body4-cw1-home-sheet-96x128",
+  "title": "Char body4 cw1 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body4_cw1_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
   "h": 128
  },
  {
@@ -816,6 +1176,42 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-body4-cw2-deskback-sheet-96x128",
+  "title": "Char body4 cw2 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body4_cw2_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body4-cw2-home2-sheet-96x128",
+  "title": "Char body4 cw2 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body4_cw2_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body4-cw2-home-sheet-96x128",
+  "title": "Char body4 cw2 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body4_cw2_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-body4-cw2-sheet-96x128",
   "title": "Char body4 cw2 96x128",
   "category": "Sprites",
@@ -837,6 +1233,42 @@
   "small": false,
   "added": "2026-12-17T16:53:50-05:00",
   "w": 1536,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body4-cw3-deskback-sheet-96x128",
+  "title": "Char body4 cw3 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body4_cw3_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body4-cw3-home2-sheet-96x128",
+  "title": "Char body4 cw3 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body4_cw3_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-body4-cw3-home-sheet-96x128",
+  "title": "Char body4 cw3 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_body4_cw3_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
   "h": 128
  },
  {
@@ -936,6 +1368,42 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-guest-luggage1-deskback-sheet-96x128",
+  "title": "Char guest luggage1 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_guest_luggage1_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-guest-luggage1-home2-sheet-96x128",
+  "title": "Char guest luggage1 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_guest_luggage1_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-guest-luggage1-home-sheet-96x128",
+  "title": "Char guest luggage1 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_guest_luggage1_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-guest-luggage1-sheet-96x128",
   "title": "Char guest luggage1 96x128",
   "category": "Sprites",
@@ -957,6 +1425,42 @@
   "small": false,
   "added": "2026-12-17T16:53:50-05:00",
   "w": 1536,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-guest-luggage2-deskback-sheet-96x128",
+  "title": "Char guest luggage2 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_guest_luggage2_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-guest-luggage2-home2-sheet-96x128",
+  "title": "Char guest luggage2 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_guest_luggage2_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-guest-luggage2-home-sheet-96x128",
+  "title": "Char guest luggage2 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_guest_luggage2_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
   "h": 128
  },
  {
@@ -1008,6 +1512,18 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-staff-cleaner1-deskback-sheet-96x128",
+  "title": "Char staff cleaner1 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_staff_cleaner1_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-staff-cleaner1-sheet-96x128",
   "title": "Char staff cleaner1 96x128",
   "category": "Sprites",
@@ -1029,6 +1545,18 @@
   "small": false,
   "added": "2026-12-17T16:53:50-05:00",
   "w": 1536,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-staff-cleaner2-deskback-sheet-96x128",
+  "title": "Char staff cleaner2 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_staff_cleaner2_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
   "h": 128
  },
  {
@@ -1080,6 +1608,42 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-var01-deskback-sheet-96x128",
+  "title": "Char var01 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var01_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var01-home2-sheet-96x128",
+  "title": "Char var01 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var01_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var01-home-sheet-96x128",
+  "title": "Char var01 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var01_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-var01-sheet-96x128",
   "title": "Char var01 96x128",
   "category": "Sprites",
@@ -1101,6 +1665,42 @@
   "small": false,
   "added": "2026-12-17T16:53:50-05:00",
   "w": 1536,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var02-deskback-sheet-96x128",
+  "title": "Char var02 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var02_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var02-home2-sheet-96x128",
+  "title": "Char var02 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var02_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var02-home-sheet-96x128",
+  "title": "Char var02 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var02_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
   "h": 128
  },
  {
@@ -1128,6 +1728,42 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-var03-deskback-sheet-96x128",
+  "title": "Char var03 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var03_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var03-home2-sheet-96x128",
+  "title": "Char var03 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var03_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var03-home-sheet-96x128",
+  "title": "Char var03 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var03_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-var03-sheet-96x128",
   "title": "Char var03 96x128",
   "category": "Sprites",
@@ -1149,6 +1785,42 @@
   "small": false,
   "added": "2026-12-17T16:53:50-05:00",
   "w": 1536,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var04-deskback-sheet-96x128",
+  "title": "Char var04 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var04_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var04-home2-sheet-96x128",
+  "title": "Char var04 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var04_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var04-home-sheet-96x128",
+  "title": "Char var04 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var04_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
   "h": 128
  },
  {
@@ -1176,6 +1848,42 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-var05-deskback-sheet-96x128",
+  "title": "Char var05 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var05_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var05-home2-sheet-96x128",
+  "title": "Char var05 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var05_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var05-home-sheet-96x128",
+  "title": "Char var05 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var05_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-var05-sheet-96x128",
   "title": "Char var05 96x128",
   "category": "Sprites",
@@ -1197,6 +1905,42 @@
   "small": false,
   "added": "2026-12-17T16:53:50-05:00",
   "w": 1536,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var06-deskback-sheet-96x128",
+  "title": "Char var06 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var06_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var06-home2-sheet-96x128",
+  "title": "Char var06 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var06_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var06-home-sheet-96x128",
+  "title": "Char var06 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var06_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
   "h": 128
  },
  {
@@ -1224,6 +1968,42 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-var07-deskback-sheet-96x128",
+  "title": "Char var07 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var07_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var07-home2-sheet-96x128",
+  "title": "Char var07 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var07_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var07-home-sheet-96x128",
+  "title": "Char var07 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var07_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-var07-sheet-96x128",
   "title": "Char var07 96x128",
   "category": "Sprites",
@@ -1245,6 +2025,42 @@
   "small": false,
   "added": "2026-12-17T16:53:50-05:00",
   "w": 1536,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var08-deskback-sheet-96x128",
+  "title": "Char var08 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var08_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var08-home2-sheet-96x128",
+  "title": "Char var08 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var08_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var08-home-sheet-96x128",
+  "title": "Char var08 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var08_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
   "h": 128
  },
  {
@@ -1272,6 +2088,42 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-var09-deskback-sheet-96x128",
+  "title": "Char var09 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var09_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var09-home2-sheet-96x128",
+  "title": "Char var09 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var09_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var09-home-sheet-96x128",
+  "title": "Char var09 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var09_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-var09-sheet-96x128",
   "title": "Char var09 96x128",
   "category": "Sprites",
@@ -1293,6 +2145,42 @@
   "small": false,
   "added": "2026-12-17T16:53:50-05:00",
   "w": 1536,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var10-deskback-sheet-96x128",
+  "title": "Char var10 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var10_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var10-home2-sheet-96x128",
+  "title": "Char var10 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var10_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var10-home-sheet-96x128",
+  "title": "Char var10 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var10_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
   "h": 128
  },
  {
@@ -1320,6 +2208,42 @@
   "h": 128
  },
  {
+  "id": "assets-sprites-glossy-people-char-var11-deskback-sheet-96x128",
+  "title": "Char var11 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var11_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var11-home2-sheet-96x128",
+  "title": "Char var11 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var11_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var11-home-sheet-96x128",
+  "title": "Char var11 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var11_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
+  "h": 128
+ },
+ {
   "id": "assets-sprites-glossy-people-char-var11-sheet-96x128",
   "title": "Char var11 96x128",
   "category": "Sprites",
@@ -1341,6 +2265,42 @@
   "small": false,
   "added": "2026-12-17T16:53:50-05:00",
   "w": 1536,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var12-deskback-sheet-96x128",
+  "title": "Char var12 deskback 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var12_deskback_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T20:59:37-05:00",
+  "w": 384,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var12-home2-sheet-96x128",
+  "title": "Char var12 home2 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var12_home2_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T23:09:48-05:00",
+  "w": 1920,
+  "h": 128
+ },
+ {
+  "id": "assets-sprites-glossy-people-char-var12-home-sheet-96x128",
+  "title": "Char var12 home 96x128",
+  "category": "Sprites",
+  "sub": "Sprites",
+  "src": "assets/sprites/glossy/people/char_var12_home_sheet_96x128.png",
+  "ext": "webp",
+  "small": false,
+  "added": "2026-12-17T22:33:58-05:00",
+  "w": 1152,
   "h": 128
  },
  {

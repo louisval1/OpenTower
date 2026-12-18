@@ -36,7 +36,8 @@
 		"lit_b": {"from": 0.60, "to": 0.95},
 		"zoom_factor": 0.5
 	},
+	"bloom": {"_comment": "CPU-built soft halo drawn under each glow mask (additive). strength = max halo alpha, night_floor = fraction of strength at darkness 0, scale = halo stretch about the room centre, divisor = downscale of the mask, gain = brightness baked into the blurred texture.", "strength": 0.55, "night_floor": 0.3, "scale": 1.1, "blur_passes": 4, "radius": 3, "divisor": 4, "gain": 2.2},
 	"redraw": {
-		"sky_minute_step": 5
+		"sky_minute_step": 1
 	}
 }

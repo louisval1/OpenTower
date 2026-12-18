@@ -29,6 +29,7 @@ var _lift_view: LiftView
 var _day_night: DayNight
 var _sky: SkyBackdrop
 var _glow: GlowLayer
+var _detail_layer: DetailLayer
 var _events_ui: EventsUi
 var _events_overlay: EventsOverlay
 var _tutorial: TutorialHost  ## Guide; starts on Help (or on launch when `tutorial/auto_start` is set).
@@ -128,6 +129,7 @@ func _ready() -> void:
 	ceremony.setup(sim, save_session)
 	save_session.finished.connect(_on_save_finished)
 	_setup_day_night()
+	_setup_details()
 	_controller.shaft_selected.connect(_hud.show_shaft)
 
 	_hud.item_chosen.connect(func(id: String) -> void: _controller.select_tool(BuildController.Tool.PLACE, id))
@@ -186,7 +188,7 @@ func _ready() -> void:
 			_camera.set_zoom_index(1)
 			_camera.center_on(Vector2(lcx, 0.16 * TowerGrid.FLOOR_H))
 		print("[evidence] lobby run, %d lobby cells" % _count_structure("lobby"))
-	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-anim") and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices") and not args.has("--evidence-food") and not args.has("--evidence-home"):
+	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-anim") and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices") and not args.has("--evidence-details") and not args.has("--evidence-details-food") and not args.has("--evidence-food") and not args.has("--evidence-home"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_fast_forward_to_rush(_evidence_daynight_minute(args))
@@ -206,6 +208,20 @@ func _ready() -> void:
 		_controller.select_tool(BuildController.Tool.PLACE, "floor")
 		_controller.set_hover_cell(EVIDENCE_HOVER)
 		print("[evidence] tower")
+	elif args.has("--evidence-move") or args.has("--evidence-move-rail"):
+		# MOVE tool: rail with the Move button active; --evidence-move also carries an office (ghost shown).
+		_camera.edge_scroll_enabled = false
+		_build_evidence_tower()
+		_camera.frame_rect(Rect2(
+			float(catalog.start_lobby_x * TowerGrid.CELL_W) - 96.0 * TowerGrid.LEGACY_SCALE, float(-12 * TowerGrid.FLOOR_H),
+			float(catalog.start_lobby_width * TowerGrid.CELL_W) + 192.0 * TowerGrid.LEGACY_SCALE, float(12 * TowerGrid.FLOOR_H)))
+		_camera.center_on(Vector2(_camera.position.x, -800.0 * TowerGrid.LEGACY_SCALE))
+		_controller.select_tool(BuildController.Tool.MOVE)
+		if args.has("--evidence-move"):
+			var src_cell := Vector2i(catalog.start_lobby_x + 2, 3)
+			_controller.call("_pick_up_at", src_cell)  # pick up the office on floor 3 (_left_pressed would re-read the mouse)
+			_controller.set_hover_cell(Vector2i(EVIDENCE_HOVER.x, 9))  # ghost over a different floor
+		print("[evidence] move, moving uid %d" % _controller.moving_uid())
 	elif args.has("--evidence-anim"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
@@ -355,6 +371,84 @@ func _ready() -> void:
 		_camera.set_zoom_index(0)
 		_camera.center_on(Vector2(hx, -2.2 * TowerGrid.FLOOR_H))
 		print("[evidence] hotel, %s, population %d, dirty %d, cleaners %d" % [sim.clock.time_text(), sim.population(), sim.dirty_count(), sim.cleaner_ids().size()])
+	elif args.has("--evidence-visit-shops"):
+		# Visit shops (boutique, bistro) with visitors drawn inside during their dwell. Sim is paused at a busy moment.
+		_camera.edge_scroll_enabled = false
+		sim.tier_state.current = 3
+		model.tier = 3
+		model.funds = model.funds * 10
+		var vx_lo := catalog.start_lobby_x
+		var vx_hi := vx_lo + catalog.start_lobby_width - 1
+		for vf in range(1, 3):
+			var vcells: Array[Vector2i] = []
+			for vx in range(vx_lo, vx_hi + 1):
+				vcells.append(Vector2i(vx, vf))
+			model.place_many("floor", vcells)
+		model.place("stairs", Vector2i(56, 0))
+		model.place("stairs", Vector2i(62, 1))
+		model.place("bistro", Vector2i(vx_lo, 1))
+		model.place("boutique", Vector2i(vx_lo + 22, 1))
+		model.place("boutique", Vector2i(vx_lo + 10, 2))
+		for vf in range(1, 3):  # offices fill the free floor cells so the census (visit demand) is not zero
+			var ox := vx_lo
+			while ox <= vx_hi - 8:
+				if model.placement_at(Vector2i(ox, vf)) != null:
+					var ex := model.placement_at(Vector2i(ox, vf))
+					ox = ex.cell.x + ex.width
+				elif model.place("office", Vector2i(ox, vf)) == TowerModel.Result.OK:
+					ox += catalog.get_def("office").width
+				else:
+					ox += 1
+		sim.sync_with_model()
+		var vguard := sim.config.minutes_per_day * 6
+		while vguard > 0:
+			sim.step_minute()
+			vguard -= 1
+			var inside := 0
+			for pv in sim.people_views():
+				if pv.role == "visitor" and pv.state == Person.State.USING:
+					inside += 1
+			if inside >= 2:
+				break
+		sim.set_speed(0)
+		var vcx := float(catalog.start_lobby_x * TowerGrid.CELL_W + catalog.start_lobby_width * TowerGrid.CELL_W / 2)
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(vcx - 6.0 * TowerGrid.CELL_W, -1.8 * TowerGrid.FLOOR_H))
+		print("[evidence] visit shops, %s, population %d, drawn %d" % [sim.clock.time_text(), sim.population(), sim.people_views().size()])
+	elif args.has("--evidence-shop-staff"):
+		# Shop clerks: snack bar, bistro and boutique on floor 1, staffed at about 12:00. Sim is paused.
+		_camera.edge_scroll_enabled = false
+		sim.tier_state.current = 3
+		model.tier = 3
+		model.funds = model.funds * 10
+		var sx_lo := catalog.start_lobby_x
+		var sx_hi := sx_lo + catalog.start_lobby_width - 1
+		var scells: Array[Vector2i] = []
+		for sx in range(sx_lo, sx_hi + 1):
+			scells.append(Vector2i(sx, 1))
+		model.place_many("floor", scells)
+		model.place("stairs", Vector2i(sx_lo + 46, 0))
+		var shop_x := sx_lo
+		for shop_id: String in ["snack_bar", "bistro", "boutique"]:
+			model.place(shop_id, Vector2i(shop_x, 1))
+			shop_x += catalog.get_def(shop_id).width
+		sim.sync_with_model()
+		var sguard := sim.config.minutes_per_day * 3
+		while sguard > 0 and not (sim.clock.minute_of_day() >= 12 * 60 and sim.clock.minute_of_day() < 13 * 60):
+			sim.step_minute()
+			sguard -= 1
+		for _i in range(10):  # let the clerks finish their walk-in
+			sim.step_minute()
+		sim.set_speed(0)
+		var scx := float((sx_lo + 22) * TowerGrid.CELL_W)  # centre of the three shops (x 30..74)
+		_camera.set_zoom_index(0)  # 0.25x: all three shops (44 cells) fit the 1280 px frame
+		_camera.center_on(Vector2(scx, -1.0 * TowerGrid.FLOOR_H))
+		var clerks := 0
+		for cuid in sim.person_ids():
+			if sim.person(cuid).role == "clerk":
+				clerks += 1
+				print("[evidence] clerk x=%.1f loc=%d" % [sim.person(cuid).home_x, sim.person(cuid).loc])
+		print("[evidence] shop staff, %s, clerks %d (shops at x %d..%d)" % [sim.clock.time_text(), clerks, sx_lo, shop_x])
 	elif args.has("--evidence-m4-rooms") or args.has("--evidence-m4-rooms-wide"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_m4_rooms_tower()
@@ -395,6 +489,25 @@ func _ready() -> void:
 			_fast_forward_to_rush(_evidence_daynight_minute(args))
 		_camera.set_zoom_index(1)
 		_camera.center_on(Vector2(float((catalog.start_lobby_x + 14) * TowerGrid.CELL_W), -2.5 * TowerGrid.FLOOR_H))
+	elif args.has("--evidence-details"):
+		# Room details (clocks, monitors) on one office floor at 1.0x; time from --evidence-daynight=HH:MM (default 10:10).
+		_camera.edge_scroll_enabled = false
+		_build_evidence_offices_tower()
+		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 610)
+		_detail_layer.debug_boxes = args.has("--evidence-details-debug")
+		_camera.set_zoom_index(2)
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + 9) * TowerGrid.CELL_W), -2.5 * TowerGrid.FLOOR_H))
+		print("[evidence] details, %s, population %d" % [sim.clock.time_text(), sim.population()])
+	elif args.has("--evidence-details-food"):
+		# Wave 2 details (steam, LEDs, neon, clocks) on the food tower; `--evidence-food-right` frames the bistros;
+		# time from --evidence-daynight=HH:MM (default 12:30); zoom 2 (1.0x).
+		_camera.edge_scroll_enabled = false
+		_build_evidence_food_tower()
+		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 750)
+		_detail_layer.debug_boxes = args.has("--evidence-details-debug")
+		_camera.set_zoom_index(2)
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + _evidence_arg_int(args, "--evidence-cx=", 30)) * TowerGrid.CELL_W), -(float(_evidence_arg_int(args, "--evidence-fl=", 3)) + 0.5) * TowerGrid.FLOOR_H))
+		print("[evidence] details-food, %s" % sim.clock.time_text())
 	elif args.has("--evidence-food"):
 		# Food rooms: 4 floors of 3 snack bars + 2 bistros + offices, stairs at the left end, run at lunch (`--evidence-food-right` frames the bistros).
 		_camera.edge_scroll_enabled = false
@@ -704,6 +817,7 @@ func _process(delta: float) -> void:
 	# while paused the time is constant, so the tint is frozen.
 	if _day_night != null and sim.clock.time_minutes() != _ambient_minute:
 		_apply_ambient()
+		_update_sky(_ambient_minute)  # per frame, not per minute tick: the sky never trails the clock
 
 
 ## Loads the day/night curve and builds the sky backdrop. A bad data file leaves the flat SKY colour.
@@ -724,6 +838,22 @@ func _setup_day_night() -> void:
 	_on_minute_ticked(sim.clock.minute)
 
 
+## Room details (wall clocks, monitors): DetailLayer sibling after TowerView, before GlowLayer so glow still lights it.
+func _setup_details() -> void:
+	_detail_layer = DetailLayer.new()
+	_detail_layer.name = "DetailLayer"
+	var parent := _view.get_parent()
+	parent.add_child(_detail_layer)
+	parent.move_child(_detail_layer, (_glow.get_index() if _glow != null else _view.get_index() + 1))
+	_detail_layer.setup(model, RoomDetails.load_file(), _camera, func() -> float: return sim.clock.time_minutes(),
+			func(p: TowerModel.Placement) -> int:
+				# Evidence only: --evidence-details fills every seat (population is 0 in the capture tower).
+				return 99 if OS.get_cmdline_user_args().has("--evidence-details") or OS.get_cmdline_user_args().has("--evidence-details-food") else sim.present_count(p.uid),
+			# Evidence only: screen content follows game minutes so a 10:10 and a 14:40 capture differ.
+			(func() -> float: return sim.clock.time_minutes() * 1.7) if OS.get_cmdline_user_args().has("--evidence-details") or OS.get_cmdline_user_args().has("--evidence-details-food") else Callable(),
+			(func() -> float: return _day_night.sample(sim.clock.time_minutes()).darkness) if _day_night != null else Callable())
+
+
 ## Live occupancy for the glow gate: Vector2i(people inside now, 1 if leased). People come from the sim's
 ## per-minute cached present counts; hotel rooms count the checked-in guest (guests are not drawn in the room).
 func _glow_occupied(p: TowerModel.Placement) -> Vector2i:
@@ -737,9 +867,16 @@ func _glow_occupied(p: TowerModel.Placement) -> Vector2i:
 	return Vector2i(sim.present_count(p.uid), leased)
 
 
-## Sky and clear colour update on quantised steps (5 game minutes or a new 1/32 darkness step).
+## Sky and clear colour update on quantised steps (sky_minute_step game minutes, 1 in the data, or a new
+## 1/32 darkness step). Driven from _process with the smooth clock time, so the sky trails the clock by at
+## most one step at every speed; minute ticks (and loads/jumps) also call it.
 func _on_minute_ticked(_minute: int) -> void:
-	var t := sim.clock.time_minutes()
+	_update_sky(sim.clock.time_minutes())
+	_apply_ambient()
+
+
+## Redraws the sky only when the quantised minute or the quantised darkness changed.
+func _update_sky(t: float) -> void:
 	var q := DayNight.quantize_minute(t, _day_night.sky_minute_step)
 	var sample := _day_night.sample(q)
 	if q != _sky_step_minute or sample.darkness != _sky_step_dark:
@@ -747,7 +884,6 @@ func _on_minute_ticked(_minute: int) -> void:
 		_sky_step_dark = sample.darkness
 		RenderingServer.set_default_clear_color(sample.sky_horizon)
 		_sky.apply(sample, q)
-	_apply_ambient()
 
 
 ## Structure tint from the smooth (unquantised) clock time; skipped jumps snap because it is a pure function.
