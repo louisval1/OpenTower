@@ -72,10 +72,29 @@ func _run_to_mid_trip(sim: Simulation) -> bool:
 	return false
 
 
-## Ticks run inside the current minute; a finished minute (ticks_done == ticks_per_minute) is saved as 0
-## (SimClock.to_dict), the same state, so it is compared as 0.
+## Ticks run inside the current minute. A finished minute (== ticks_per_minute) must round-trip as is:
+## time_minutes() reads it as minute + 1, so people views depend on it.
 func _ticks(sim: Simulation) -> int:
-	return sim.clock.ticks_done if sim.clock.ticks_done < sim.clock.ticks_per_minute else 0
+	return sim.clock.ticks_done
+
+
+## Save files write floats at full precision, but Godot's JSON number parser is not correctly rounded and can
+## land one ulp off (e.g. 1.7090637709544279 reads back as 1.709063770954428), so floats are compared on a
+## 1e-9 grid. Every integer, id, state and order is still compared exactly.
+func _canon(v: Variant) -> Variant:
+	if v is Dictionary:
+		var out: Dictionary = {}
+		for k: Variant in (v as Dictionary):
+			out[k] = _canon((v as Dictionary)[k])
+		return out
+	if v is Array:
+		var arr: Array = []
+		for e: Variant in (v as Array):
+			arr.append(_canon(e))
+		return arr
+	if v is float:
+		return snappedf(v as float, 1e-9)
+	return v
 
 
 func _digest(sim: Simulation) -> String:
@@ -84,7 +103,7 @@ func _digest(sim: Simulation) -> String:
 			"ticks_done": _ticks(sim)}
 	if d.has("supply_demand"):  # fill_s table, only when utilities stage B supply is on and has data
 		dig["supply_demand"] = d["supply_demand"]
-	return JSON.stringify(dig, "", true)
+	return JSON.stringify(_canon(dig), "", true, true)
 
 
 func _riders(sim: Simulation) -> Array:
@@ -103,6 +122,7 @@ func test_mid_trip_save_load_keeps_riders_and_clock() -> void:
 	assert_bool(_run_to_mid_trip(sim)).is_true()
 	var minute: int = sim.clock.minute
 	var ticks: int = _ticks(sim)
+	var time: float = sim.clock.time_minutes()
 	var riders: Array = _riders(sim)
 	var before: String = _digest(sim)
 	assert_array(riders).is_not_empty()
@@ -111,6 +131,7 @@ func test_mid_trip_save_load_keeps_riders_and_clock() -> void:
 	assert_int(ses.load_slot("pace")).is_equal(SaveSystem.Result.OK)
 	assert_int(sim.clock.minute).is_equal(minute)
 	assert_int(_ticks(sim)).is_equal(ticks)
+	assert_float(sim.clock.time_minutes()).is_equal_approx(time, 0.0001)
 	assert_array(_riders(sim)).is_equal(riders)
 	assert_str(_digest(sim)).is_equal(before)
 

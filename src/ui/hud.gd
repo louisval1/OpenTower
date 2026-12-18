@@ -479,6 +479,7 @@ func _build_touch_ui() -> void:
 	_cluster.visible = false
 	_cluster.theme = _theme
 	add_child(_cluster)
+	_cluster.layout_changed.connect(_on_cluster_layout_changed, CONNECT_DEFERRED)
 	_cluster.cancel_pressed.connect(func() -> void: cancel_pressed.emit())
 	_cluster.undo_pressed.connect(func() -> void: undo_pressed.emit())
 	_cluster.confirm_pressed.connect(func() -> void: confirm_pressed.emit())
@@ -520,6 +521,7 @@ func _layout_touch() -> void:
 		var off := LayoutMetrics.bar_offsets(LayoutMetrics.display_insets())
 		_bottom_bar.offset_left = off["left"]
 		_bottom_bar.offset_right = off["right"]
+	_layout_inspect_card()  # the card must stay clear of the zoom buttons
 
 
 ## Folds the left Attention dock when open (build mode started). No-op before it is attached.
@@ -2999,9 +3001,23 @@ func _layout_inspect_card() -> void:
 	var top_y := maxf(_top_bar_height(), LayoutMetrics.TOP_BAR_MIN)
 	var reserve := _bottom_bar.size.y if _bottom_bar != null and _bottom_bar.visible else 0.0
 	var r := InspectCard.card_rect(vp, LayoutMetrics.display_insets(), top_y, reserve,
-			_card.desired_height(), _ruler_reserve())
+			_card.desired_height(), _ruler_reserve(), _card_blocked_rects())
 	_card.position = r.position
 	_card.size = r.size
+
+
+## Cluster moved or re-sorted: re-fit an open pop-up so it stays clear of the Zoom buttons.
+func _on_cluster_layout_changed() -> void:
+	if _card != null and _card.visible:
+		_layout_inspect_card()
+
+
+## Real rects of the floating touch Zoom buttons (empty when the cluster is hidden); the card stays clear of them.
+func _card_blocked_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if _cluster != null and _cluster.is_visible_in_tree():
+		out.assign(_cluster.zoom_rects())
+	return out
 
 
 ## The pop-up and a centred report window never overlap: when they would, the window closes.

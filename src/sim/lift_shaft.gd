@@ -287,10 +287,17 @@ func is_active() -> bool:
 	return false
 
 
-## Planning round trip in seconds (FL1): 2*H*floor_s + 2*(S-1)*t_stop.
+## Expected stops a car makes per one-way trip: both terminals plus `wait_stop_frac` of the intermediate stops.
+func expected_stops_per_leg() -> float:
+	var inner: int = maxi(stops.size() - 2, 0)
+	return minf(1.0 + _cfg.wait_stop_frac * inner, float(maxi(stops.size() - 1, 1)))
+
+
+## Planning round trip in seconds (FL1): 2*H*floor_s + 2*K*t_stop, K = expected_stops_per_leg() (a car stops only
+## where someone calls or rides, not at every served floor). K = S-1 when wait_stop_frac is 1 (legacy formula).
 func round_trip_s() -> float:
 	var h: int = stops[stops.size() - 1] - stops[0]
-	return 2.0 * h * floor_s() + 2.0 * (stops.size() - 1) * _t_stop_s()
+	return 2.0 * h * floor_s() + 2.0 * expected_stops_per_leg() * _t_stop_s()
 
 
 ## Planning mean wait at a stop in seconds (FL1): RT / (2N).
