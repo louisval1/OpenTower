@@ -17,6 +17,8 @@ var _anim: Dictionary = {}  ## def id -> {"fps": float, "frames": Array[String]}
 var _sky: Dictionary = {}  ## sky lobby art: tiles, tile_px, endcaps, endcap_px
 var _seats: Dictionary = {}  ## def id -> Array (per variant) of PackedFloat32Array chair centre x in px from the room left
 var _seat_dirs: Dictionary = {}  ## def id -> Array (per variant) of PackedInt32Array, 1 = seat faces right, -1 = left
+var _seat_kinds: Dictionary = {}  ## def id -> Array (per variant) of PackedStringArray furniture kind per chair, parallel to _seats
+var _seat_lift: Dictionary = {}  ## furniture kind -> px a seated figure is drawn above floor depth
 var _lobby_run: Dictionary = {}  ## ground lobby run art: tiles, tile_px, endcaps [left, right], endcap_px, entrance_tile
 
 
@@ -74,6 +76,18 @@ static func from_dict(d: Dictionary) -> RoomVariants:
 				dirs.append(-1 if int(v) < 0 else 1)
 			dirs_per_variant.append(dirs)
 		rv._seat_dirs[str(id)] = dirs_per_variant
+	var kinds: Dictionary = d.get("seat_kind", {}) as Dictionary
+	for id: Variant in kinds:
+		var kinds_per_variant: Array = []
+		for lst: Variant in kinds[id] as Array:
+			var ks := PackedStringArray()
+			for v: Variant in lst as Array:
+				ks.append(str(v))
+			kinds_per_variant.append(ks)
+		rv._seat_kinds[str(id)] = kinds_per_variant
+	var lifts: Dictionary = d.get("seat_lift_px", {}) as Dictionary
+	for kind: Variant in lifts:
+		rv._seat_lift[str(kind)] = float(lifts[kind])
 	var sk: Dictionary = d.get("sky_lobby", {}) as Dictionary
 	if not sk.is_empty():
 		var tl: Array[String] = []
@@ -114,6 +128,28 @@ func seat_facings(def_id: String, variant: int) -> PackedInt32Array:
 	if variant < 0 or variant >= per_variant.size():
 		return PackedInt32Array()
 	return per_variant[variant] as PackedInt32Array
+
+
+## Furniture kind of each chair of a variant, parallel to `seat_anchors`; empty when none are listed.
+func seat_kinds(def_id: String, variant: int) -> PackedStringArray:
+	var per_variant: Array = _seat_kinds.get(def_id, []) as Array
+	if variant < 0 or variant >= per_variant.size():
+		return PackedStringArray()
+	return per_variant[variant] as PackedStringArray
+
+
+## Px a figure seated on chair `index` is drawn above floor depth so its hips meet the furniture's seat.
+## 0 when the variant lists no kind for that chair or the kind has no lift entry (`seat_lift_for_kind`).
+func seat_lift(def_id: String, variant: int, index: int) -> float:
+	var ks := seat_kinds(def_id, variant)
+	if index < 0 or index >= ks.size():
+		return 0.0
+	return seat_lift_for_kind(ks[index])
+
+
+## Lift (px) of a furniture kind; -1 when the kind is unknown (tests use this to catch typos).
+func seat_lift_for_kind(kind: String) -> float:
+	return float(_seat_lift.get(kind, -1.0))
 
 
 ## True when the person on chair `index` faces left. False (face right, or keep movement facing) when the
