@@ -185,7 +185,7 @@ func _ready() -> void:
 			_camera.set_zoom_index(1)
 			_camera.center_on(Vector2(lcx, 0.16 * TowerGrid.FLOOR_H))
 		print("[evidence] lobby run, %d lobby cells" % _count_structure("lobby"))
-	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-anim") and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices") and not args.has("--evidence-food"):
+	elif _evidence_daynight_minute(args) >= 0 and not args.has("--evidence-anim") and not args.has("--evidence-m5-rooms-wide") and not args.has("--evidence-critic-transit") and not args.has("--evidence-skygarden") and not args.has("--evidence-offices") and not args.has("--evidence-food") and not args.has("--evidence-home"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_fast_forward_to_rush(_evidence_daynight_minute(args))
@@ -402,6 +402,14 @@ func _ready() -> void:
 		_camera.set_zoom_index(1)
 		_camera.center_on(Vector2(float((catalog.start_lobby_x + (78 if args.has("--evidence-food-right") else 36)) * TowerGrid.CELL_W), -2.5 * TowerGrid.FLOOR_H))
 		print("[evidence] food, %s, population %d" % [sim.clock.time_text(), sim.population()])
+	elif args.has("--evidence-home"):
+		# Home life (AR-021): floors 1-4 of apartments and condos, run in the evening so residents are home.
+		_camera.edge_scroll_enabled = false
+		_build_evidence_home_tower()
+		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 1200)
+		_camera.set_zoom_index(1)
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + 20) * TowerGrid.CELL_W), -2.5 * TowerGrid.FLOOR_H))
+		print("[evidence] home, %s, population %d" % [sim.clock.time_text(), sim.population()])
 	elif args.has("--evidence-skygarden"):
 		# Two Sky Gardens (landmark, floor 50+) on a bare floor-50 slab.
 		_camera.edge_scroll_enabled = false
@@ -1050,6 +1058,30 @@ func _build_evidence_food_tower() -> void:
 		var x := x_lo + 12
 		for i in plan.size():
 			var id := plan[plan.size() - 1 - i] if f % 2 == 0 else plan[i]
+			if model.place(id, Vector2i(x, f)) == TowerModel.Result.OK:
+				x += catalog.get_def(id).width
+	model.funds = saved_funds
+	model.funds_changed.emit(model.funds)
+
+
+## Home-life evidence tower (tier 3 forced): floors 1-4 of apartments with a condo at the end, stairs at the left.
+func _build_evidence_home_tower() -> void:
+	sim.tier_state.current = 3
+	model.tier = 3
+	var saved_funds := model.funds
+	model.funds = saved_funds * 1000
+	var x_lo := catalog.start_lobby_x
+	for f in range(1, 5):
+		var cells: Array[Vector2i] = []
+		for x in range(x_lo, x_lo + 60):
+			cells.append(Vector2i(x, f))
+		model.place_many("floor", cells)
+	for f in range(0, 4):
+		model.place("stairs", Vector2i(x_lo + (0 if f % 2 == 0 else 6), f))
+	var plan: Array[String] = ["apartment", "apartment", "condo", "condo"]
+	for f in range(1, 5):
+		var x := x_lo + 12
+		for id in plan:
 			if model.place(id, Vector2i(x, f)) == TowerModel.Result.OK:
 				x += catalog.get_def(id).width
 	model.funds = saved_funds
