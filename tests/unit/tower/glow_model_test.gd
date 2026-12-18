@@ -45,10 +45,20 @@ func test_lobby_fixed_threshold_lights_first() -> void:
 
 func test_never_lit_rooms() -> void:
 	assert_float(GlowModel.glow_level(1, C, "emptyfloor", 1, 1300, 1.0)).is_equal(0.0)
-	assert_float(GlowModel.glow_level(1, C, "floor", 1, 1300, 1.0)).is_equal(0.0)
 	assert_float(GlowModel.glow_level(1, C, "office", 0, 1000, 1.0)).is_equal(0.0)  # vacant
 	assert_float(GlowModel.glow_level(1, C, "apartment", 0, 1300, 1.0)).is_equal(0.0)
 	assert_float(GlowModel.glow_level(1, C, "hotel_single", 0, 1300, 1.0)).is_equal(0.0)
+
+
+func test_floor_escalator_hub_garden_rules() -> void:
+	for id in ["floor", "escalator", "transit_hub", "sky_garden"]:
+		assert_bool(GlowModel.has_glow(id)).is_true()
+		assert_float(GlowModel.glow_level(1, C, id, 0, 600, 0.0)).is_equal(0.0)  # day: off
+		assert_float(GlowModel.glow_level(1, C, id, 0, 0, 1.0)).is_greater(0.0)  # night: on even when empty
+	assert_float(GlowModel.glow_level(1, C, "floor", 0, 0, 1.0)).is_equal_approx(0.3, 0.0001)  # subtle
+	assert_float(GlowModel.glow_level(1, C, "escalator", 0, 0, 1.0)).is_equal_approx(0.8, 0.0001)
+	assert_float(GlowModel.glow_level(1, C, "transit_hub", 0, 0, 1.0)).is_equal_approx(0.9, 0.0001)
+	assert_float(GlowModel.glow_level(1, C, "sky_garden", 0, 0, 1.0)).is_equal_approx(0.9, 0.0001)
 
 
 func test_always_rooms_levels() -> void:
@@ -120,7 +130,7 @@ func test_rules_cover_every_room_family() -> void:
 			"boutique", "event_hall", "cinema", "clinic", "recycling_plant", "car_park", "cleaning_crew",
 			"security_post", "sky_lobby", "lobby", "stairs"]:
 		assert_bool(GlowModel.has_glow(id)).is_true()
-	assert_bool(GlowModel.has_glow("floor")).is_false()
+	assert_bool(GlowModel.has_glow("slab_unknown")).is_false()
 
 
 func test_presence_lights_empty_goes_dark_for_occupied_families() -> void:

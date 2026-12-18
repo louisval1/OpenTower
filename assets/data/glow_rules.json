@@ -19,6 +19,10 @@
 		"security_post": {"use": "always", "level": 0.8, "th_min": 0.4, "th_max": 0.7, "tint": "#E6F0FF"},
 		"sky_lobby": {"use": "always", "level": 0.9, "th": 0.35, "tint": "#FFD08A"},
 		"lobby": {"use": "always", "level": 1.0, "day_level": 0.25, "th": 0.35, "tint": "#FFD08A"},
-		"stairs": {"use": "always", "level": 0.7, "th_min": 0.4, "th_max": 0.7}
+		"stairs": {"use": "always", "level": 0.7, "th_min": 0.4, "th_max": 0.7},
+		"floor": {"use": "always", "level": 0.3, "th": 0.5},
+		"escalator": {"use": "always", "level": 0.8, "th": 0.35},
+		"transit_hub": {"use": "always", "level": 0.9, "th": 0.35, "tint": "#E6F0FF"},
+		"sky_garden": {"use": "always", "level": 0.9, "th": 0.35, "tint": "#FFD08A"}
 	}
 }
