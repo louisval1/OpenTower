@@ -5,7 +5,7 @@ extends RefCounted
 ## under additive blend so lamp pools and window light bleed onto nearby walls and floor.
 
 ## Defaults, overridden by the `bloom` block of assets/data/day_night.json.
-const DEFAULT_CONFIG := {"strength": 0.5, "scale": 1.08, "blur_passes": 3, "divisor": 4, "radius": 2, "gain": 1.6, "night_floor": 0.35}
+const DEFAULT_CONFIG := {"strength": 0.5, "scale": 1.08, "blur_passes": 3, "divisor": 4, "radius": 2, "gain": 1.6, "night_floor": 0.35, "ref_luma": 0.05, "min_norm": 0.35, "night_gain": 4.0, "night_alpha": 1.0}
 
 
 ## Merges the `bloom` dictionary from day_night.json over DEFAULT_CONFIG.
@@ -94,3 +94,28 @@ static func build(src: Image, divisor: int, passes: int, radius: int, pad: int, 
 ## Padding (small-image px) used for room blooms: the blur reach.
 static func pad_for(passes: int, radius: int) -> int:
 	return passes * radius
+
+
+## Mean Rec.709 luminance (0..1) of a mask image, alpha-weighted. Used to normalise bloom strength.
+static func mean_luminance(src: Image) -> float:
+	var img: Image = src.duplicate()
+	if img.is_compressed():
+		img.decompress()
+	img.convert(Image.FORMAT_RGBA8)
+	img.resize(maxi(1, img.get_width() / 8), maxi(1, img.get_height() / 8), Image.INTERPOLATE_BILINEAR)
+	var d: PackedByteArray = img.get_data()
+	var n: int = d.size() / 4
+	if n == 0:
+		return 0.0
+	var acc: float = 0.0
+	for i in n:
+		acc += (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) * d[i * 4 + 3]
+	return acc / (255.0 * 255.0 * float(n))
+
+
+## Bloom strength factor: 1 for masks at or under `ref_luma`, else ref/mean, never below `min_norm`.
+## Example: norm_factor(0.4, 0.2, 0.35) = 0.5.
+static func norm_factor(mean: float, ref_luma: float, min_norm: float) -> float:
+	if mean <= ref_luma or mean <= 0.0:
+		return 1.0
+	return clampf(ref_luma / mean, min_norm, 1.0)

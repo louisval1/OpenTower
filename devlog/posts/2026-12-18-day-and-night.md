@@ -26,4 +26,16 @@ screenshots, and these are three of them.
 
 ![Lamp bloom lighting the rooms around it](day-night-bloom.jpg "Real build screenshot: lamp bloom at 21:00")
 
+## Homes at night
+
+We redrew the apartments and condos, and their lights now keep a daily rhythm. By day they stay off. Through the evening
+they switch on one by one, and as residents go to bed they go dark. Late at night, only a bedside lamp or the glow of a
+TV stays on in a few rooms.
+
+![Apartments and condos at 21:00, lights coming on one by one](day-night-homes.jpg "Real build screenshot: homes at 21:00")
+
+
+We also tamed the lamp bloom, so kitchen light strips read as warm light instead of blown-out white. The sky and the
+window lights now follow the clock with less lag.
+
 Next time you build a tower, leave it running past sundown and watch it come alive.

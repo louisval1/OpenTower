@@ -29,7 +29,7 @@ func test_hashes_differ_per_index() -> void:
 func test_thresholds_spread_windows_light_one_by_one() -> void:
 	var lit := 0
 	for uid in 200:
-		if GlowModel.glow_level(uid, C, "apartment", 1, 1200, 0.45) > 0.0:
+		if GlowModel.glow_level(uid, C, "apartment", 1, 1200, 0.6) > 0.0:
 			lit += 1
 	assert_int(lit).is_between(40, 190)
 	for uid in 50:
@@ -38,8 +38,8 @@ func test_thresholds_spread_windows_light_one_by_one() -> void:
 
 
 func test_lobby_fixed_threshold_lights_first() -> void:
-	assert_float(GlowModel.threshold(7, C, "lobby")).is_equal(0.15)
-	assert_float(GlowModel.glow_level(7, C, "lobby", 0, 1100, 0.2)).is_greater(0.0)
+	assert_float(GlowModel.threshold(7, C, "lobby")).is_equal(0.35)
+	assert_float(GlowModel.glow_level(7, C, "lobby", 0, 1100, 0.4)).is_greater(0.0)
 	assert_float(GlowModel.glow_level(7, C, "lobby", 0, 1300, 1.0)).is_equal(1.0)
 
 
@@ -65,7 +65,7 @@ func test_bedtime_apartment() -> void:
 		assert_bool(GlowModel.is_asleep(h3, int(bed) % 1440 + 1)).is_true()
 		assert_bool(GlowModel.is_asleep(h3, 180)).is_true()  # 03:00 always asleep
 		assert_bool(GlowModel.is_asleep(h3, int(wake) + 1)).is_false()
-		if GlowModel.hash01(4, uid, C) >= 0.12:  # outside the TV / bedside-lamp subset: lights out
+		if GlowModel.hash01(4, uid, C) >= 0.35:  # outside the TV / bedside-lamp subset: lights out
 			assert_float(GlowModel.glow_level(uid, C, "apartment", 1, 180, 1.0)).is_equal(0.0)
 
 
@@ -163,11 +163,11 @@ func test_apartment_tv_flicker_subset_after_bedtime() -> void:
 		var asleep := GlowModel.glow_level(uid, C, "apartment", 2, 180, 1.0)  # 03:00, residents home asleep
 		if asleep > 0.0:
 			tv += 1
-			assert_float(asleep).is_between(0.2 - 0.07, 0.2 + 0.07)
-			assert_bool(GlowModel.hash01(4, uid, C) < 0.12).is_true()
+			assert_float(asleep).is_between(0.9 - 0.1, 0.9 + 0.1)  # night_lamp level 0.9, flicker 0.2 => +-0.1
+			assert_bool(GlowModel.hash01(4, uid, C) < 0.35).is_true()
 			seen[snappedf(asleep, 0.001)] = true
 		assert_float(GlowModel.glow_level(uid, C, "apartment", 0, 180, 1.0)).is_equal(0.0)  # out
-	assert_int(tv).is_between(25, 75)
+	assert_int(tv).is_between(100, 180)
 	assert_int(seen.size()).is_greater(5)
 
 
@@ -240,9 +240,11 @@ func test_homes_dark_by_day_lit_when_home_at_dusk() -> void:
 
 func test_apartment_wake_window_lit_while_dark_then_off() -> void:
 	for uid in 50:
-		var wake := int(330.0 + 60.0 * GlowModel.hash01(3, uid, C)) + 1
+		var wake := int(345.0 + 45.0 * GlowModel.hash01(3, uid, C)) + 1
+		assert_int(wake).is_less(406)
 		assert_float(GlowModel.glow_level(uid, C, "apartment", 1, wake, 1.0)).is_equal(1.0)  # still dark
-		assert_float(GlowModel.glow_level(uid, C, "apartment", 1, wake + 120, 0.0)).is_equal(0.0)  # day came
+		assert_float(GlowModel.glow_level(uid, C, "apartment", 1, 435, 0.35)).is_equal(0.0)  # 06:45 dawn d
+		assert_float(GlowModel.glow_level(uid, C, "apartment", 1, 420, 0.3)).is_equal(0.0)  # 07:00
 
 
 func test_staffed_workplaces_light_by_day_lobby_mild() -> void:
@@ -251,3 +253,50 @@ func test_staffed_workplaces_light_by_day_lobby_mild() -> void:
 		assert_float(GlowModel.glow_level(1, C, id, 0, 720, 0.0, true, 1.0e9)).is_equal(0.0)
 	assert_float(GlowModel.glow_level(1, C, "lobby", 0, 720, 0.0)).is_equal_approx(0.25, 0.0001)
 	assert_float(GlowModel.glow_level(1, C, "stairs", 0, 720, 0.0)).is_equal(0.0)
+
+
+func test_homes_dark_at_morning_and_noon_lit_evening_staggered() -> void:
+	for id in ["apartment", "condo"]:
+		assert_bool(GlowModel.has_glow(id)).is_true()
+		var on_early := 0
+		for uid in 100:
+			assert_float(GlowModel.glow_level(uid, C, id, 1, 420, 0.3)).is_equal(0.0)  # 07:00
+			assert_float(GlowModel.glow_level(uid, C, id, 1, 720, 0.0)).is_equal(0.0)  # 12:00
+			assert_float(GlowModel.glow_level(uid, C, id, 1, 405, 0.35)).is_equal(0.0)  # 06:45
+			assert_float(GlowModel.glow_level(uid, C, id, 1, 1260, 1.0)).is_equal(1.0)  # 21:00
+			if GlowModel.glow_level(uid, C, id, 1, 1170, 0.55) > 0.0:  # 19:30
+				on_early += 1
+		assert_int(on_early).is_between(20, 80)
+
+
+func test_wake_window_lit_at_0600_off_by_0645() -> void:
+	for id in ["apartment", "condo"]:
+		for uid in 100:
+			var h3 := GlowModel.hash01(3, uid, C)
+			var shift := 30.0 if id == "condo" else 0.0  # condo bed_shift moves bedtime and wake
+			var lamp_fraction := 0.4 if id == "condo" else 0.35  # night_lamp.fraction per rule
+			var wake := 345.0 + 45.0 * h3 + shift
+			if wake > 361.0 and GlowModel.hash01(4, uid, C) >= lamp_fraction:  # still asleep at 06:00: lights out
+				assert_float(GlowModel.glow_level(uid, C, id, 1, 360, 0.55)).is_equal(0.0)
+			elif wake < 359.0:
+				assert_float(GlowModel.glow_level(uid, C, id, 1, 360, 1.0)).is_equal(1.0)  # awake in the dark
+			assert_float(GlowModel.glow_level(uid, C, id, 1, 405, 0.35)).is_equal(0.0)
+
+
+func test_stairs_off_by_day_on_at_night() -> void:
+	for uid in 50:
+		assert_float(GlowModel.glow_level(uid, C, "stairs", 0, 420, 0.3)).is_equal(0.0)
+		assert_float(GlowModel.glow_level(uid, C, "stairs", 0, 720, 0.0)).is_equal(0.0)
+		assert_float(GlowModel.glow_level(uid, C, "stairs", 0, 1260, 1.0)).is_equal_approx(0.7, 0.0001)
+
+
+func test_night_lamp_active_after_bedtime_subset_only() -> void:
+	var on := 0
+	for uid in 300:
+		var in_subset := GlowModel.hash01(4, uid, C) < 0.35
+		var active := GlowModel.night_lamp_active(uid, C, "apartment", 180, 1.0)
+		assert_bool(active).is_equal(in_subset)
+		on += 1 if active else 0
+		assert_bool(GlowModel.night_lamp_active(uid, C, "apartment", 1200, 1.0)).is_false()  # evening
+		assert_bool(GlowModel.night_lamp_active(uid, C, "office", 180, 1.0)).is_false()
+	assert_int(on).is_between(80, 130)
