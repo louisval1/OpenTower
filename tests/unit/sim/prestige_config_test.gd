@@ -13,7 +13,7 @@ func test_defaults_load_and_rows_ascend() -> void:
 	assert_int(c.row_for(2).grant).is_equal(150000)
 	assert_int(c.row_for(3).grant).is_equal(400000)
 	assert_float(c.row_for(2).wait).is_equal(PrestigeConfig.NA)
-	assert_float(c.row_for(3).wait).is_equal(60.0)
+	assert_float(c.row_for(3).wait).is_equal(1150.0)
 	assert_float(c.row_for(5).mix).is_equal(0.5)
 	assert_that(c.row_for(9)).is_null()
 	var last: int = 0
@@ -24,12 +24,12 @@ func test_defaults_load_and_rows_ascend() -> void:
 
 func test_gates_are_inclusive() -> void:
 	var r: PrestigeConfig.Row = PrestigeConfig.load_from_file().row_for(3)
-	assert_bool(PrestigeConfig.qualifies(r, 250.0, 0.60, 60.0, 0.9)).is_true()
-	assert_bool(PrestigeConfig.qualifies(r, 249.9, 0.60, 60.0, 0.9)).is_false()
-	assert_bool(PrestigeConfig.qualifies(r, 250.0, 0.5999, 60.0, 0.9)).is_false()
-	assert_bool(PrestigeConfig.qualifies(r, 250.0, 0.60, 60.1, 0.9)).is_false()
-	assert_bool(PrestigeConfig.qualifies(r, 250.0, 0.60, PrestigeConfig.NA, 0.9)).is_false()
-	assert_bool(PrestigeConfig.qualifies(r, 250.0, PrestigeConfig.NA, 10.0, 0.9)).is_false()
+	assert_bool(PrestigeConfig.qualifies(r, 85.0, 0.60, 1150.0, 0.9)).is_true()
+	assert_bool(PrestigeConfig.qualifies(r, 84.9, 0.60, 1150.0, 0.9)).is_false()
+	assert_bool(PrestigeConfig.qualifies(r, 85.0, 0.5999, 1150.0, 0.9)).is_false()
+	assert_bool(PrestigeConfig.qualifies(r, 85.0, 0.60, 1150.1, 0.9)).is_false()
+	assert_bool(PrestigeConfig.qualifies(r, 85.0, 0.60, PrestigeConfig.NA, 0.9)).is_false()
+	assert_bool(PrestigeConfig.qualifies(r, 85.0, PrestigeConfig.NA, 10.0, 0.9)).is_false()
 
 
 func test_shipped_data_has_start_funds_1m_and_tier_field() -> void:

@@ -1737,7 +1737,7 @@ func _refresh_report(prog: Dictionary) -> void:
 	else:  # Top tier: no "-> max" header, the status line follows directly.
 		t += "\n[url=tab:requirements][b]%s[/b][/url]\n" % (tr(HudFormat.tier_badge(int(prog["tier"]))) + " - " + tr("Top tier reached"))
 	for r: Dictionary in prog["rows"]:
-		var line := tr(HudFormat.requirement_line(r))
+		var line := tr(HudFormat.requirement_line(r, _sim.config.pace_g if _sim.config.pace_active else 1.0))
 		if String(r["id"]) == String(prog["nearest_unmet"]):
 			line = "> " + line
 		t += "[url=row:%s][color=%s]%s[/color][/url]\n" % [String(r["id"]),

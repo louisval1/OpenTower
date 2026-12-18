@@ -95,8 +95,8 @@ func test_visit_hash_slot_is_17_and_data_driven() -> void:
 func test_garden_is_a_visit_facility_with_evening_windows() -> void:
 	var fs: FacilitySim = FacilitySim.from_def(FacilityCatalog.load_from_file("res://assets/data/facilities.json").get_def("sky_garden"))
 	assert_bool(fs.is_visit_facility()).is_true()
-	assert_int(fs.spaces).is_equal(80)
-	assert_int(fs.fee_per_visit).is_equal(15)
+	assert_int(fs.spaces).is_equal(40)
+	assert_int(fs.fee_per_visit).is_equal(30)
 	assert_int(fs.group.length()).is_greater(0)
 
 

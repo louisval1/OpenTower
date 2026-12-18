@@ -31,7 +31,7 @@ func _q(sim: Simulation, q: int, size: int, green: int) -> void:
 
 func test_config_reads_landmark_block_and_legacy_alias() -> void:
 	var c: PrestigeConfig = PrestigeConfig.load_from_file()
-	assert_float(c.landmark_size).is_equal(1800.0)
+	assert_float(c.landmark_size).is_equal(640.0)
 	assert_float(c.landmark_content).is_equal(0.80)
 	assert_int(c.landmark_hold_quarters).is_equal(4)
 	assert_int(c.landmark_sky_lobbies).is_equal(3)
@@ -52,11 +52,11 @@ func test_fl1_example_counter_reaches_four_and_equality_passes() -> void:
 	assert_int(sim.tier_state.landmark_quarter).is_equal(43)
 
 
-func test_size_equality_1800_qualifies_and_1799_does_not() -> void:
+func test_size_equality_640_qualifies_and_639_does_not() -> void:
 	var sim: StubSim = _sim()
-	_q(sim, 0, 1800, 80)
+	_q(sim, 0, 640, 80)
 	assert_int(sim.tier_state.landmark_count).is_equal(1)
-	_q(sim, 1, 1799, 80)
+	_q(sim, 1, 639, 80)
 	assert_int(sim.tier_state.landmark_count).is_equal(0)
 
 

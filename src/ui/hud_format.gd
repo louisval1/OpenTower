@@ -325,19 +325,24 @@ static func status_mark(status: String) -> String:
 
 ## Value text for a requirement row: size as a count, content and mix as percent, wait in seconds,
 ## build items as "built" / "missing". `value` is a row's current or target; `na` shows "n/a".
-static func requirement_value(row_id: String, value: float, na: bool = false) -> String:
+## `pace_g` is game seconds per screen second (SimConfig.pace_g when pace is active, else 1): the wait gate is
+## stored in game seconds and shown in screen seconds (one decimal) when pace_g > 1 (quick-spec D1d).
+static func requirement_value(row_id: String, value: float, na: bool = false, pace_g: float = 1.0) -> String:
 	if na:
 		return "n/a"
 	if row_id.begins_with("build:"):
 		return "built" if value >= 1.0 else "missing"
 	match row_id:
 		"content", "mix": return "%d%%" % roundi(value * 100.0)
-		"wait": return "%d s" % roundi(value)
+		"wait":
+			if pace_g > 1.0:
+				return "%.1f s" % (value / pace_g)
+			return "%d s" % roundi(value)
 	return "%d" % roundi(value)
 
 
 ## One requirement line: "[OK] Population 120 / 100" ("<=" for lower-is-better rows).
-static func requirement_line(row: Dictionary) -> String:
+static func requirement_line(row: Dictionary, pace_g: float = 1.0) -> String:
 	var id: String = String(row["id"])
 	var label: String = String(row["label"])
 	if id.begins_with("build:"):
@@ -345,8 +350,8 @@ static func requirement_line(row: Dictionary) -> String:
 				requirement_value(id, float(row["current"]))]
 	var cmp: String = "/" if bool(row["higher_is_better"]) else "max"
 	return "[%s] %s %s %s %s" % [status_mark(String(row["status"])), label,
-			requirement_value(id, float(row["current"]), bool(row["na"])), cmp,
-			requirement_value(id, float(row["target"]))]
+			requirement_value(id, float(row["current"]), bool(row["na"]), pace_g), cmp,
+			requirement_value(id, float(row["target"]), false, pace_g)]
 
 
 ## Hint naming the nearest unmet row, or "" when none: "Nearest: Peak wait (s)".

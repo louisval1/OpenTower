@@ -31,7 +31,7 @@ func test_condo_loads_with_expected_values() -> void:
 func test_condo_sim_block_counts_as_resident() -> void:
 	var fsim: FacilitySim = FacilitySim.from_def(_catalog().get_def("condo"))
 	assert_str(fsim.role).is_equal("resident")
-	assert_int(fsim.occupants).is_equal(3)
+	assert_int(fsim.occupants).is_equal(1)
 	assert_int(fsim.sale_price).is_equal(45000)
 	assert_int(fsim.upkeep_per_quarter).is_equal(450)
 	assert_bool(fsim.has_tenants()).is_true()
@@ -50,7 +50,7 @@ func test_condo_density_beats_apartment() -> void:
 	var apt: FacilitySim = FacilitySim.from_def(cat.get_def("apartment"))
 	var condo_density: float = float(condo.occupants) / cat.get_def("condo").width
 	var apt_density: float = float(apt.occupants) / cat.get_def("apartment").width
-	assert_float(condo_density).is_equal_approx(3.0 / 8.0, 0.0001)
+	assert_float(condo_density).is_equal_approx(1.0 / 8.0, 0.0001)
 	assert_float(condo_density).is_greater(apt_density)
 
 
@@ -63,9 +63,9 @@ func test_condo_locked_until_tier_three() -> void:
 	assert_int(m.check_place("condo", Vector2i(CONDO_X, 1))).is_equal(TowerModel.Result.OK)
 
 
-func test_landmark_population_gate_is_1800() -> void:
+func test_landmark_population_gate_is_640() -> void:
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/data/prestige_tiers.json")) as Dictionary
-	assert_int(int(d.get("landmark_population", 0))).is_equal(1800)
+	assert_int(int(d.get("landmark_population", 0))).is_equal(640)
 	assert_array(PrestigeConfig.load_from_file().validate()).is_empty()
 
 

@@ -37,6 +37,16 @@ func test_requirement_lines() -> void:
 	assert_str(HudFormat.requirement_line(rows[3])).is_equal("[NO] Content n/a / 60%")
 
 
+func test_wait_gate_shown_in_screen_seconds_under_pace() -> void:
+	var g: float = SimConfig.new().pace_g  # default 1.0; use a representative pace explicitly below
+	assert_float(g).is_equal(1.0)
+	var row: Dictionary = {"id": "wait", "label": "Peak wait (s)", "current": 1344.0, "target": 1152.0,
+			"status": "amber", "met": false, "na": false, "higher_is_better": false}
+	assert_str(HudFormat.requirement_line(row, 19.2)).is_equal("[NEAR] Peak wait (s) 70.0 s max 60.0 s")
+	assert_str(HudFormat.requirement_value("wait", 1150.0, false, 19.2)).is_equal("59.9 s")
+	assert_str(HudFormat.requirement_value("wait", 60.0)).is_equal("60 s")  # pace off: unchanged
+
+
 func test_nearest_and_population_and_banner() -> void:
 	assert_str(HudFormat.nearest_unmet_text(_progress())).is_equal("Nearest: Peak wait (s)")
 	assert_str(HudFormat.nearest_unmet_text({"nearest_unmet": ""})).is_equal("")

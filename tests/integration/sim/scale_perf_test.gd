@@ -6,10 +6,11 @@ extends GdUnitTestSuite
 ## Story type: Integration (BLOCKING).
 
 const ENDGAME_PATH: String = "res://assets/data/endgame.json"
-## Population the fixture must hold: 13 condos x 100 floors x 3 occupants less the sky-lobby gaps = 3,891 at the
-## shipping density. endgame.json "people_target" (10,000) predates the density change and is not used here; the
+## Population the fixture must hold: 13 condos x 100 floors x 3 occupants (test-only condo override; shipping condo is 1) less the sky-lobby gaps = 3,891. endgame.json "people_target" (10,000) predates the density change and is not used here; the
 ## perf budgets (step_ms_mean, step_ms_p99, rows_ms) are unchanged and still read from endgame.json.
 const PEOPLE_TARGET: int = 3800
+## Test-only condo occupancy (the pre-R6 shipping value) so the fixture keeps its ~3.9k-person worst case.
+const STRESS_CONDO_OCCUPANTS: int = 3
 const MEASURE_MINUTES: int = 1440
 const CI_SLACK: float = 3.0
 ## Upper bound on warm-up days spent waiting for the route cache to fill (the loop stops earlier once a whole
@@ -31,7 +32,7 @@ func before() -> void:
 		return
 	var f: FileAccess = FileAccess.open(ENDGAME_PATH, FileAccess.READ)
 	_perf = (JSON.parse_string(f.get_as_text()) as Dictionary).get("perf", {}) as Dictionary
-	var model := TowerModel.new(FacilityCatalog.load_from_file(ScaleFixture.CATALOG_PATH))
+	var model := TowerModel.new(_stress_catalog())
 	var cfg: SimConfig = SimConfig.load_from_file(ScaleFixture.SIM_PATH)
 	# Stay inside quarter 0 for the whole warm-up and measured day: the first settlement evicts the fixture.
 	# Quarter length is a bench knob here (the shipping 2-day quarter leaves no room to warm the cache).
@@ -61,6 +62,17 @@ func before() -> void:
 		_sim.step_minute()
 		_steps.append(float(Time.get_ticks_usec() - t0) / 1000.0)
 		_max_cold_per_minute = maxi(_max_cold_per_minute, _sim.planner.cold_plan_count - c0)
+
+
+## Worst-case stress catalog: the shipping catalog with a test-only condo override of STRESS_CONDO_OCCUPANTS
+## (two-clock R6 cut the shipped condo to 1 occupant, which leaves this fixture at ~1,300 people). Perf budgets are unchanged.
+func _stress_catalog() -> FacilityCatalog:
+	var f: FileAccess = FileAccess.open(ScaleFixture.CATALOG_PATH, FileAccess.READ)
+	var d: Dictionary = JSON.parse_string(f.get_as_text()) as Dictionary
+	for fac: Variant in d["facilities"]:
+		if (fac as Dictionary).get("id", "") == "condo":
+			((fac as Dictionary)["sim"] as Dictionary)["occupants"] = STRESS_CONDO_OCCUPANTS
+	return FacilityCatalog.from_dict(d)
 
 
 func _rows_ms(rect: Rect2) -> float:
