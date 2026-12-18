@@ -226,3 +226,61 @@ func test_tv_and_laptop_never_over_a_seat_anchor() -> void:
 				for a in SIT_ANCHORS:
 					assert_float(absf(float(p["x"]) - (ORIGIN + a))).is_greater_equal(PeopleView.HOME_SEAT_CLEAR_PX - 0.01)
 	assert_int(checked).is_greater(0)
+
+
+# --- People audit fixes 3 and 6 (design: production/polish/audit-people.md) ---
+
+func test_hotel_guest_never_sweeps_or_waters_plants() -> void:
+	for uid in range(1, 40):
+		for k in 400:
+			var act := PeopleView.home_effective_act(uid, k, SIT_ANCHORS, false, true)
+			assert_bool(act != PeopleView.HomeAct.SWEEP and act != PeopleView.HomeAct.WATER_PLANTS).is_true()
+
+
+func test_household_room_still_gets_sweep() -> void:
+	var seen := false
+	for uid in range(1, 40):
+		for k in 400:
+			if PeopleView.home_effective_act(uid, k, SIT_ANCHORS, true, true) == PeopleView.HomeAct.SWEEP:
+				seen = true
+	assert_bool(seen).is_true()
+
+
+func test_staff_guard_critic_skip_home_life_and_staff_guard_skip_seats() -> void:
+	for r in ["staff", "guard", "critic"]:
+		assert_bool(PeopleView.role_skips_home_life(r)).is_true()
+	for r in ["", "guest", "visitor", "worker", "resident"]:
+		assert_bool(PeopleView.role_skips_home_life(r)).is_false()
+		assert_bool(PeopleView.role_skips_seats(r)).is_false()
+	assert_bool(PeopleView.role_skips_seats("staff")).is_true()
+	assert_bool(PeopleView.role_skips_seats("guard")).is_true()
+	assert_bool(PeopleView.role_skips_seats("critic")).is_false()
+
+
+func test_walk_phase_offset_is_per_uid_and_in_one_cycle() -> void:
+	var distinct := {}
+	for uid in range(1, 30):
+		var o := PeopleView.walk_phase_offset_px(uid)
+		assert_float(o).is_between(0.0, PeopleView.anim_walk_cycle_px)
+		assert_float(PeopleView.walk_phase_offset_px(uid)).is_equal(o)
+		distinct[o] = true
+	assert_int(distinct.size()).is_greater(10)
+
+
+func test_walkers_at_same_x_do_not_all_share_a_frame() -> void:
+	var frames := {}
+	for uid in range(1, 30):
+		frames[PeopleView.anim_cell(Person.State.WALKING, 0, 500.0, 0.0, uid)] = true
+	assert_int(frames.size()).is_greater(3)
+
+
+func test_office_variant_six_has_meeting_room_chairs_sorted() -> void:
+	var rv := RoomVariants.load_from_file(VARIANTS_PATH)
+	var a := rv.seat_anchors("office", 6)
+	assert_int(a.size()).is_equal(5)
+	for i in range(1, a.size()):
+		assert_float(a[i]).is_greater(a[i - 1])
+
+
+func before_test() -> void:
+	PeopleView.apply_cadence(null)

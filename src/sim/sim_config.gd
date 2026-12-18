@@ -118,6 +118,8 @@ var default_speed: int = 1
 var pace_active: bool = false
 ## G: game seconds per real second at the default speed (1 on today's data, 288 after the R3 flip).
 var pace_g: float = 1.0
+## Optional "cadence" block (People audit fix 2): animation rates in screen seconds at the default speed; empty = legacy constants.
+var cadence: Dictionary = {}
 var _schedules: Dictionary = {}  ## role -> {"weekday": Array[ScheduleEntry], "weekend": Array[ScheduleEntry]}
 var _problems: Array[String] = []
 
@@ -179,6 +181,7 @@ static func from_dict(d: Dictionary) -> SimConfig:
 				c._problems.append("missing key '%s.%s'" % [section, key])
 	var t: Dictionary = _sec(d, "time")
 	var pace: Dictionary = _sec(d, "pace")
+	c.cadence = _sec(d, "cadence").duplicate()
 	c.default_speed = maxi(1, int(t.get("default_speed", 1)))
 	c.pace_active = not pace.is_empty() and bool(pace.get("active", true))
 	c.pace_g = game_seconds_per_real_second(float(t.get("real_seconds_per_day", 0.0)),

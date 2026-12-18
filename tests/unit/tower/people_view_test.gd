@@ -229,8 +229,8 @@ func test_visitor_sheet_paths_and_files_exist() -> void:
 
 func test_anim_walk_frame_covers_eight_frames_by_distance() -> void:
 	assert_int(PeopleView.anim_walk_frame(0.0)).is_equal(0)
-	assert_int(PeopleView.anim_walk_frame(PeopleView.ANIM_WALK_CYCLE_PX * 0.5)).is_equal(4)
-	assert_int(PeopleView.anim_walk_frame(PeopleView.ANIM_WALK_CYCLE_PX * 0.99)).is_equal(7)
+	assert_int(PeopleView.anim_walk_frame(PeopleView.anim_walk_cycle_px * 0.5)).is_equal(4)
+	assert_int(PeopleView.anim_walk_frame(PeopleView.anim_walk_cycle_px * 0.99)).is_equal(7)
 	assert_int(PeopleView.anim_walk_frame(-1.0)).is_equal(7)
 
 
@@ -302,3 +302,7 @@ func test_cull_rect_keeps_off_lot_street_approach_x() -> void:
 	assert_bool(cells.has_point(Vector2(-8.0, 0.5))).is_true()
 	var right := Rect2(float(TowerGrid.LOT_CELLS - 3) * cw, vis.position.y, 12.0 * cw, vis.size.y)
 	assert_bool(PeopleView.cull_rect_cells(right).has_point(Vector2(float(TowerGrid.LOT_CELLS + 8), 0.5))).is_true()
+
+
+func before_test() -> void:
+	PeopleView.apply_cadence(null)

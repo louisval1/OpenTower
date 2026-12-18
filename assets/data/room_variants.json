@@ -8,7 +8,7 @@
 			[88, 185, 277, 365, 455],
 			[487],
 			[118],
-			[245, 374, 504],
+			[62, 133, 245, 374, 504],
 			[64, 152, 245, 334, 430, 515]
 		],
 		"snack_bar": [
@@ -102,7 +102,7 @@
 			[1]
 		]
 	},
-	"sleep": {"bed_minute": 1380, "wake_minute": 390, "offset_minutes": 45, "bed_lift_px": 22, "bed_side_px": 70},
+	"sleep": {"bed_minute": 1380, "wake_minute": 390, "offset_minutes": 45, "bed_lift_px": 58, "bed_side_px": 70},
 	"bed_anchors": {
 		"apartment": [100, 800, -1, -1, -1, -1],
 		"condo": [-1, -1, -1, -1],
@@ -259,6 +259,11 @@
 		"transit_hub": [
 			"env_transithub_l4p1",
 			"env_transithub_l4p2"
+		],
+		"floor": [
+			"env_emptyfloor_t1",
+			"env_emptyfloor_t2",
+			"env_emptyfloor_t3"
 		]
 	},
 	"size_suffix": {
