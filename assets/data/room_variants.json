@@ -334,11 +334,11 @@
 	},
 	"stand_life": {"segment_min": 40, "travel_frac": 0.2},
  "stand_spots": {
-  "clinic":[[230,700,1000,1330],[260,500,800,1200]],
+  "clinic":[[230,700,1000,1330],[260,500,800,1200],[240,610,1050,1400]],
   "security_post":[[230,420,640],[250,480,650]],
   "plant_room":[[180,480,800,1000],[250,450,880,1080]],
-  "recycling_plant":[[330,620,900,1200],[330,620,950,1150]],
-  "cinema":[[330,500,1000,1300,1550],[300,560,1300,1560]]},
+  "recycling_plant":[[330,620,900,1200],[330,620,950,1150],[330,485,1051,1206]],
+  "cinema":[[330,500,1000,1300,1550],[300,560,1300,1560],[190,340,470,770,910]]},
  "browse_spots": {
 		"boutique": [
 			[200, 300, 420, 520],
@@ -534,15 +534,18 @@
 		],
 		"event_hall": [
 			"env_eventhall_l3p1",
-			"env_eventhall_l3p2"
+			"env_eventhall_l3p2",
+			"env_eventhall_l3p3"
 		],
 		"cinema": [
 			"env_cinema_l3p1",
-			"env_cinema_l3p2"
+			"env_cinema_l3p2",
+			"env_cinema_l3p3"
 		],
 		"clinic": [
 			"env_clinic_l3p1",
-			"env_clinic_l3p2"
+			"env_clinic_l3p2",
+			"env_clinic_l3p3"
 		],
 		"car_park": [
 			"env_carpark_l3p1",
@@ -550,7 +553,8 @@
 		],
 		"recycling_plant": [
 			"env_recycling_l3p1",
-			"env_recycling_l3p2"
+			"env_recycling_l3p2",
+			"env_recycling_l3p3"
 		],
 		"escalator": [
 			"env_escalator_main",
@@ -569,7 +573,8 @@
 		],
 		"sky_garden": [
 			"env_skygarden_l5p1",
-			"env_skygarden_l5p2"
+			"env_skygarden_l5p2",
+			"env_skygarden_l5p3"
 		],
 		"plant_room": [
 			"env_plant_room_l3p1",
@@ -582,7 +587,8 @@
 		],
 		"transit_hub": [
 			"env_transithub_l4p1",
-			"env_transithub_l4p2"
+			"env_transithub_l4p2",
+			"env_transithub_l4p3"
 		],
 		"floor": [
 			"env_emptyfloor_t1",
