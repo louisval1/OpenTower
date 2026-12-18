@@ -56,6 +56,25 @@ The audits found more than we fixed. Things we know are not done:
 - Much of the audit work came from reading code, not from running the game. We want to confirm the
   fixes by watching the build, especially on tablets.
 
+## Offices, stairs and escalators: less of the same
+
+Tsuda's playtest feedback was blunt: offices, apartments and shops all look alike. Offices are the
+first to get a fix. Six new corporate layouts now join the eight we had:
+
+- an open-plan office with a shared bench,
+- two desk pods with lockers,
+- a glass meeting room,
+- an executive suite,
+- headset booths for a call centre,
+- a studio with a server rack.
+
+Stairs got two new looks and escalators got two more, and every new piece has a night glow, so it
+lights up after dark like the rest of the tower.
+
+Apartments and shops are not done. Apartments are waiting on the home-layout rework, which puts a
+bed, shower, kitchen and couch in every home, so we would rather draw them once. Shops are being
+drawn now, with spots for staff to stand and work, to match the staff work already in the game.
+
 ## Next: new room art
 
 The biggest gap is the rooms. Stairs and escalators have one look each, and the widest rooms have

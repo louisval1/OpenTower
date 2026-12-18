@@ -10,9 +10,9 @@ const SHAFT_X: int = 30
 const SKY_X: int = 30
 const SKY_W: int = 20
 ## The shipping express_floor_s is 0.8; allow rounding of the integer milli-floor step.
-## Express floor time in game seconds: 0.8 s legacy x 19.2 (two-clock pace R3a), read from data below.
+## Express floor time in game seconds: 0.8 s legacy x 28.8 (two-clock pace R3a, f = 1.5), read from data below.
 const TOLERANCE_S: float = 1.0
-const MAX_STEPS: int = 600
+const MAX_STEPS: int = 900  ## bound only: f = 1.5 trips take 1.5x longer
 
 var _model: TowerModel
 var _lifts: LiftSystem

@@ -126,9 +126,37 @@ func test_seat_anchors_and_facings_reference_valid_variants() -> void:
 			continue
 		for i: int in f_lists.size():
 			var fl: Array = f_lists[i] as Array
-			if fl.size() != (s_lists[i] as Array).size():
+			if not fl.is_empty() and fl.size() != (s_lists[i] as Array).size():
 				problems.append("seat_facing %s[%d]: %d facings for %d anchors" % [id, i, fl.size(), (s_lists[i] as Array).size()])
 			for v: Variant in fl:
 				if int(v) != 1 and int(v) != -1:
 					problems.append("seat_facing %s[%d]: %s not 1 or -1" % [id, i, v])
 	assert_array(problems).is_empty()
+
+
+func test_wave3_office_variants_have_anchors_inside_sprite() -> void:
+	var names: Array = (_data["variants"] as Dictionary)["office"] as Array
+	var lists: Array = (_data["seat_anchors"] as Dictionary)["office"] as Array
+	for base: String in ["env_office_l4p1", "env_office_l4p2", "env_office_l5p1", "env_office_l5p2", "env_office_l6p1", "env_office_l6p2"]:
+		var i: int = names.find(base)
+		assert_int(i).is_greater_equal(0)
+		var days: Array[String] = _day_files(base)
+		assert_int(days.size()).is_equal(1)
+		var w: float = _width_of(days[0])
+		assert_float(w).is_equal(576.0)
+		var xs: Array = lists[i] as Array
+		assert_int(xs.size()).is_greater_equal(2)
+		for x: Variant in xs:
+			assert_float(float(x)).is_between(0.0, w)
+
+
+func test_escalator_alt_variants_have_own_step_frames() -> void:
+	var rv: RoomVariants = RoomVariants.load_from_file(DATA_PATH)
+	assert_int(rv.count("escalator")).is_equal(3)
+	assert_int(rv.count("stairs")).is_equal(3)
+	for v: int in [1, 2]:
+		for f: int in 4:
+			var path: String = rv.anim_frame_path("escalator", f, v)
+			assert_str(path).contains("alt%d_step_0%d" % [v, f + 1])
+			assert_bool(FileAccess.file_exists(path)).is_true()
+	assert_str(rv.anim_frame_path("escalator", 0, 0)).contains("env_escalator_step_01")

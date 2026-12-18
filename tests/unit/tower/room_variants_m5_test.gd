@@ -5,7 +5,7 @@ extends GdUnitTestSuite
 
 const VARIANTS_PATH := "res://assets/data/room_variants.json"
 const CATALOG_PATH := "res://assets/data/facilities.json"
-const COUNTS := {"bistro": 3, "boutique": 3, "event_hall": 2, "cinema": 2, "clinic": 2, "car_park": 2, "recycling_plant": 2, "escalator": 1}
+const COUNTS := {"bistro": 3, "boutique": 3, "event_hall": 2, "cinema": 2, "clinic": 2, "car_park": 2, "recycling_plant": 2, "escalator": 3}
 
 
 func _rv() -> RoomVariants:

@@ -13,10 +13,12 @@ var _names: Dictionary = {}  ## def id -> Array[String] sprite basenames (varian
 var _dirty: Dictionary = {}  ## def id -> String infix of the dirty twin ("dirty"); absent = no dirty art
 var _tiles: Dictionary = {}  ## structure id -> {"sprite": String, "width_px": int}
 var _size_suffix: Dictionary = {}  ## def id -> "WxH": one image over the whole footprint (cinema, escalator)
-var _anim: Dictionary = {}  ## def id -> {"fps": float, "frames": Array[String]}
+var _anim: Dictionary = {}  ## def id -> {"fps": float, "frames": Array[String], "variant_frames": {variant int: Array[String]}}
 var _sky: Dictionary = {}  ## sky lobby art: tiles, tile_px, endcaps, endcap_px
 var _seats: Dictionary = {}  ## def id -> Array (per variant) of PackedFloat32Array chair centre x in px from the room left
 var _seat_dirs: Dictionary = {}  ## def id -> Array (per variant) of PackedInt32Array, 1 = seat faces right, -1 = left
+var _seat_kinds: Dictionary = {}  ## def id -> Array (per variant) of PackedStringArray furniture kind per chair, parallel to _seats
+var _seat_lift: Dictionary = {}  ## furniture kind -> px a seated figure is drawn above floor depth
 var _beds: Dictionary = {}  ## def id -> PackedFloat32Array (per variant) bed centre x in px from the room left; < 0 = no floor bed
 var _bed_dirs: Dictionary = {}  ## def id -> PackedInt32Array (per variant), head side: -1 left, 1 right
 var _zones: Dictionary = {}  ## def id -> Array (per variant) of {bed, bed_facing, couch, couch_facing, kitchen, shower, sink} (home_zones)
@@ -59,7 +61,14 @@ static func from_dict(d: Dictionary) -> RoomVariants:
 		var frames: Array[String] = []
 		for n: Variant in a.get("frames", []) as Array:
 			frames.append(str(n))
-		rv._anim[str(id)] = {"fps": float(a.get("fps", 6.0)), "frames": frames}
+		var vframes: Dictionary = {}
+		var vf: Dictionary = a.get("variant_frames", {}) as Dictionary
+		for vk: Variant in vf:
+			var vl: Array[String] = []
+			for n: Variant in vf[vk] as Array:
+				vl.append(str(n))
+			vframes[int(str(vk))] = vl
+		rv._anim[str(id)] = {"fps": float(a.get("fps", 6.0)), "frames": frames, "variant_frames": vframes}
 	var st: Dictionary = d.get("seat_anchors", {}) as Dictionary
 	for id: Variant in st:
 		var per_variant: Array = []
@@ -79,6 +88,18 @@ static func from_dict(d: Dictionary) -> RoomVariants:
 				dirs.append(-1 if int(v) < 0 else 1)
 			dirs_per_variant.append(dirs)
 		rv._seat_dirs[str(id)] = dirs_per_variant
+	var kinds: Dictionary = d.get("seat_kind", {}) as Dictionary
+	for id: Variant in kinds:
+		var kinds_per_variant: Array = []
+		for lst: Variant in kinds[id] as Array:
+			var ks := PackedStringArray()
+			for v: Variant in lst as Array:
+				ks.append(str(v))
+			kinds_per_variant.append(ks)
+		rv._seat_kinds[str(id)] = kinds_per_variant
+	var lifts: Dictionary = d.get("seat_lift_px", {}) as Dictionary
+	for kind: Variant in lifts:
+		rv._seat_lift[str(kind)] = float(lifts[kind])
 	var ba: Dictionary = d.get("bed_anchors", {}) as Dictionary
 	for id: Variant in ba:
 		var xs := PackedFloat32Array()
@@ -197,6 +218,28 @@ func seat_facings(def_id: String, variant: int) -> PackedInt32Array:
 	return per_variant[variant] as PackedInt32Array
 
 
+## Furniture kind of each chair of a variant, parallel to `seat_anchors`; empty when none are listed.
+func seat_kinds(def_id: String, variant: int) -> PackedStringArray:
+	var per_variant: Array = _seat_kinds.get(def_id, []) as Array
+	if variant < 0 or variant >= per_variant.size():
+		return PackedStringArray()
+	return per_variant[variant] as PackedStringArray
+
+
+## Px a figure seated on chair `index` is drawn above floor depth so its hips meet the furniture's seat.
+## 0 when the variant lists no kind for that chair or the kind has no lift entry (`seat_lift_for_kind`).
+func seat_lift(def_id: String, variant: int, index: int) -> float:
+	var ks := seat_kinds(def_id, variant)
+	if index < 0 or index >= ks.size():
+		return 0.0
+	return seat_lift_for_kind(ks[index])
+
+
+## Lift (px) of a furniture kind; -1 when the kind is unknown (tests use this to catch typos).
+func seat_lift_for_kind(kind: String) -> float:
+	return float(_seat_lift.get(kind, -1.0))
+
+
 ## True when the person on chair `index` faces left. False (face right, or keep movement facing) when the
 ## room lists no facing or `index` is out of range; use `has_seat_facing` to tell those apart.
 static func seat_faces_left(facings: PackedInt32Array, index: int) -> bool:
@@ -291,9 +334,14 @@ func anim_fps(def_id: String) -> float:
 	return float((_anim.get(def_id, {}) as Dictionary).get("fps", 0.0))
 
 
-## res:// path of animation frame `frame` ("" when out of range or not animated).
-func anim_frame_path(def_id: String, frame: int) -> String:
-	var frames: Array = (_anim.get(def_id, {}) as Dictionary).get("frames", []) as Array
+## res:// path of animation frame `frame` ("" when out of range or not animated). `variant` picks that
+## variant's own frame set when the data lists one (animation.<id>.variant_frames), else the default set.
+func anim_frame_path(def_id: String, frame: int, variant: int = 0) -> String:
+	var a: Dictionary = _anim.get(def_id, {}) as Dictionary
+	var frames: Array = a.get("frames", []) as Array
+	var vf: Dictionary = a.get("variant_frames", {}) as Dictionary
+	if vf.has(variant):
+		frames = vf[variant] as Array
 	if frame < 0 or frame >= frames.size():
 		return ""
 	return "%s%s_%s.png" % [SPRITE_DIR, frames[frame], _size_suffix.get(def_id, "")]

@@ -6,7 +6,7 @@ extends GdUnitTestSuite
 const CATALOG_PATH: String = "res://assets/data/facilities.json"
 const SIM_PATH: String = "res://assets/data/simulation.json"
 const PRESTIGE_PATH: String = "res://assets/data/prestige_tiers.json"
-const QUIET_MINUTE: int = 300  ## 05:00, everyone is at home or offsite
+const QUIET_MINUTE: int = 240  ## 04:00, everyone is at home or offsite (first arrivals walk in from about 05:00)
 
 
 func _build() -> Simulation:
@@ -49,9 +49,14 @@ func test_crowd_counts_match_buckets_held_after_several_days() -> void:
 	var sim: Simulation = _build()
 	var mpd: int = sim.config.minutes_per_day
 	var peak_pop: int = 0
-	for i: int in range(5 * mpd + QUIET_MINUTE + 1):
+	# The clock starts at start_minute_of_day (06:00), not 00:00, so sample on the clock's own minute of
+	# day: indexing by loop counter landed at 11:01, when lunch walkers are legitimately mid-leg.
+	var last_quiet_minute: int = 5 * mpd + QUIET_MINUTE
+	var steps: int = 0
+	while sim.clock.minute < last_quiet_minute or steps == 0:
 		sim.step_minute()
-		if i % mpd == QUIET_MINUTE and i > mpd:
+		steps += 1
+		if sim.clock.minute % mpd == QUIET_MINUTE and sim.clock.minute > mpd:
 			peak_pop = maxi(peak_pop, sim.population())
 			assert_int(_counted(sim)).is_equal(_held(sim))
 	assert_int(peak_pop).is_greater(0)

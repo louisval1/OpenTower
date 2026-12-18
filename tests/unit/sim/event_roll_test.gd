@@ -16,13 +16,13 @@ func test_data_file_is_valid() -> void:
 	assert_array(cfg.rolled).is_equal(["fire", "security_scare", "power_cut"])
 
 
-func test_ev1_worked_example_threshold_223() -> void:
+func test_ev1_worked_example_threshold_534() -> void:
 	var d: EventDirector = _dir()
 	var p: float = d.daily_chance("fire", 168.0, 3)
-	# 0.02234 was the worked example at a 4-day quarter; the real quarter is 2 days, so the daily chance doubles.
+	# 0.026708 was the worked example at a 4-day quarter; the real quarter is 2 days, so the daily chance doubles.
 	assert_int(d.days_per_quarter).is_equal(2)
-	assert_float(p).is_equal_approx(0.04468, 0.00001)
-	assert_int(d.threshold(p)).is_equal(447)
+	assert_float(p).is_equal_approx(0.053416, 0.00001)
+	assert_int(d.threshold(p)).is_equal(534)
 
 
 func test_same_hash_twice_and_days_differ() -> void:

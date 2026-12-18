@@ -195,6 +195,7 @@ var _lane_start := PackedInt32Array()  ## scratch: write cursor per lane/sheet b
 var _lane_of := PackedInt32Array()  ## scratch: lane per row (reused); seated-in-anchored-room rows hold lane_count (drawn first)
 var _seat_x := PackedFloat32Array()  ## scratch: drawn x per row (seat anchor for seated rows)
 var _seat_keys := PackedInt64Array()  ## scratch: (placement uid << 32 | person uid) of seated rows, sorted per draw
+var _seat_lift := PackedFloat32Array()  ## scratch: per row px the seated figure is drawn above floor depth (stool/bench seat height)
 var _seat_left := PackedInt32Array()  ## scratch: per row 1 = seat faces left, 0 = seat faces right, -1 = no seat facing (use movement)
 var _stand := PackedByteArray()  ## scratch: per row 1 = overflow person standing in an anchored room (no chair left)
 var _clerk_rank: Dictionary = {}  ## scratch: room uid -> clerks placed so far this draw
@@ -641,8 +642,8 @@ static func _home_end_spot(uid: int, k: int, lo: float, span: float, origin: flo
 	return e
 
 
-## Writes the home-life pose of a resident into `out` (PackedFloat64Array, resized to 4):
-## [x px, HomeKind, frame in that kind's sheet, flip (1 = faces left)]. Pure and allocation-free; `has_home_sheet` false
+## Writes the home-life pose of a resident into `out` (PackedFloat64Array, resized to 5):
+## [x px, HomeKind, frame in that kind's sheet, flip (1 = faces left), seat anchor index or -1]. Pure and allocation-free; `has_home_sheet` false
 ## replaces the five home activities with anim idle cells 8-9. Not residential: centred standing idle.
 ## `anchors`/`facings` are the variant's seat anchors (px from the room's left edge) and facings (1 right, -1 left):
 ## the seated pose is drawn only at an anchor; with no anchors a REST_SIT segment is a standing idle instead.
@@ -651,7 +652,8 @@ static func home_life(uid: int, game_minutes: float, origin_px: float, width_px:
 		anchors: PackedFloat32Array = PackedFloat32Array(), facings: PackedInt32Array = PackedInt32Array(),
 		household: bool = true, has_home2: bool = false, zones: PackedFloat32Array = PackedFloat32Array(),
 		rhythm: PackedFloat32Array = PackedFloat32Array(), has_bath: bool = false) -> void:
-	out.resize(4)
+	out.resize(5)
+	out[4] = -1.0
 	if not residential:
 		out[0] = origin_px + width_px * 0.5
 		out[1] = HomeKind.ANIM_SHEET
@@ -720,6 +722,7 @@ static func home_life(uid: int, game_minutes: float, origin_px: float, width_px:
 			out[1] = HomeKind.OLD_SHEET
 			out[2] = F_SIT
 			var si := home_seat_index(uid, k, anchors.size())
+			out[4] = float(si)
 			if RoomVariants.has_seat_facing(facings, si):
 				out[3] = 1.0 if RoomVariants.seat_faces_left(facings, si) else 0.0
 		HomeAct.TEA, HomeAct.READ, HomeAct.WATER_PLANTS, HomeAct.STRETCH, HomeAct.SWEEP:
@@ -972,6 +975,7 @@ func _draw() -> void:
 	_seat_x.resize(n)
 	_lane_q.resize(n)
 	_seat_left.resize(n)
+	_seat_lift.resize(n)
 	_stand.resize(n)
 	_assign_seats(n)
 	_assign_queue(n)
@@ -1013,6 +1017,9 @@ func _draw() -> void:
 						_rhythm_for(sim.model.variants), bsheet != null)
 				_seat_x[i] = float(_home_out[0]) / float(TowerGrid.CELL_W)
 				_seat_left[i] = int(_home_out[3])
+				_seat_lift[i] = 0.0
+				if int(_home_out[4]) >= 0:
+					_seat_lift[i] = sim.model.variants.seat_lift(hp.def_id, hp.variant, int(_home_out[4]))
 				_lane_of[i] = lc
 				var hkind := int(_home_out[1])
 				_cell_of[i] = int(_home_out[2]) if hkind != HomeKind.OLD_SHEET else -1
@@ -1068,12 +1075,13 @@ func _draw() -> void:
 		var flip := bool(_facing_left.get(uid, false))
 		if _seat_left[_order[k]] >= 0:
 			flip = _seat_left[_order[k]] == 1  # seated: face the chair's direction, not the last walk direction
+		var drawn := Vector2(foot.x, foot.y - _seat_lift[_order[k]])  # hips on the stool/bench seat, not on the floor
 		if deskback:
-			_draw_sprite(tex, Vector2(foot.x, foot.y - DESKBACK_LIFT_PX), frame, false, li)  # back view: never mirrored
+			_draw_sprite(tex, Vector2(drawn.x, drawn.y - DESKBACK_LIFT_PX), frame, false, li)  # back view: never mirrored
 		else:
-			_draw_sprite(tex, foot, frame, flip, li)
+			_draw_sprite(tex, drawn, frame, flip, li)
 		if level >= 3 and cell < 0:
-			_pend_foot.append(foot)
+			_pend_foot.append(drawn)
 			_pend_info.append(_head_top(sidx, tex, frame))
 			_pend_info.append(level)
 	# Second pass: every stress overlay after all sprites, so a nearer figure never hides another's overlay.
@@ -1229,6 +1237,7 @@ func _assign_seats(n: int) -> void:
 	for i in n:
 		_lane_of[i] = -1
 		_seat_left[i] = -1
+		_seat_lift[i] = 0.0
 		_stand[i] = 0
 		_seat_x[i] = _rows[i * stride]
 		if _clerk_placement(i * stride) != null:
@@ -1268,6 +1277,7 @@ func _assign_seats(n: int) -> void:
 		else:
 			var facings := sim.model.variants.seat_facings(pl.def_id, pl.variant)
 			var idx := int(plan["index"])
+			_seat_lift[i] = sim.model.variants.seat_lift(pl.def_id, pl.variant, idx)
 			if RoomVariants.has_seat_facing(facings, idx):
 				_seat_left[i] = 1 if RoomVariants.seat_faces_left(facings, idx) else 0
 		_lane_of[i] = lc
