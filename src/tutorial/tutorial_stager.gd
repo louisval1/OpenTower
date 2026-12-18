@@ -74,6 +74,9 @@ func seed_start() -> bool:
 	if _seeded or seed_def.is_empty() or _model == null or not _is_pristine():
 		return false
 	_seeded = true
+	var ucfg: UtilityConfig = _sim.utilities.cfg if _sim != null and _sim.get("utilities") != null else UtilityConfig.load_default()
+	if StarterCore.apply(_model, ucfg):  # pre-wired tutorial tower; funds are untouched, the seed below sets them
+		scripted_log.append({"kind": "stage", "scripted": true, "need": "starter_core"})
 	var funds: int = int(_cfg.globals.get(str(seed_def.get("funds_key", "")), _model.funds))
 	var rng: Array = _cfg.globals_array("tutorial_start_funds_range", [])
 	if rng.size() == 2:
@@ -106,10 +109,13 @@ func forget_seed() -> void:
 
 
 func _is_pristine() -> bool:
-	if not _model.placements().is_empty():
-		return false
-	for def_id: Variant in _model.structure_cells().values():
-		if str(def_id) != "lobby":
+	for pl: TowerModel.Placement in _model.placements():
+		if not StarterCore.is_core_def(pl.def_id):
+			return false
+	var structs: Dictionary = _model.structure_cells()
+	for cell: Variant in structs:
+		var def_id: String = str(structs[cell])
+		if def_id != "lobby" and not (def_id == "floor" and (cell as Vector2i).y == StarterCore.BASEMENT):
 			return false
 	return _sim == null or int(_sim.clock.minute) < int(_sim.config.minutes_per_day)
 

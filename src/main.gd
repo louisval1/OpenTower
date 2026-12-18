@@ -158,6 +158,8 @@ func _ready() -> void:
 	_setup_pause_menu()
 	_hud.menu_requested.connect(_pause.open_menu)  # top bar menu button, same as Esc with nothing to cancel
 	_frame_start()
+	if SaveSession.pending_load_slot == "" and not big["enabled"]:
+		StarterCore.apply(model, sim.utilities.cfg)  # new game only (01 s12); a loaded save never gets it
 	_tutorial.start_if_auto()
 	if SaveSession.pending_load_slot != "":
 		save_session.load_pending()  # the menu asked for a saved tower

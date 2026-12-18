@@ -486,6 +486,11 @@ func destroy_placement(uid: int) -> bool:
 	return true
 
 
+## Forgets the undo history (the starter core is not undoable).
+func clear_undo_history() -> void:
+	_undo_stack.clear()
+
+
 func can_undo() -> bool:
 	return not _undo_stack.is_empty()
 
