@@ -1,6 +1,6 @@
 # Utilities, Services, Security and Shops: the master design
 
-Status: DRAFT for Tsuda (producer, 2026-12-18). Design only, nothing is built. Detail docs: [BRIEF](BRIEF.md), [00 supply and demand](00-supply-demand-web.md), [01 utility lines](01-systems.md), [02 maintenance](02-maintenance.md), [03 economy](03-economy.md), [04 interface](04-ux.md), [05 art](05-art.md), [06 services](06-services.md), [07 security](07-security.md), [08 retail and food](08-retail-and-food.md) and [09 build plan](09-build-plan.md). Every number is a tunable starting value in a data file.
+Status: DRAFT for Tsuda (producer, 2026-12-18). Design only, nothing is built. Detail docs: [BRIEF](BRIEF.md), [00 supply and demand](00-supply-demand-web.md), [01 utility lines](01-systems.md), [02 maintenance](02-maintenance.md), [03 economy](03-economy.md), [04 interface](04-ux.md), [05 art](05-art.md), [06 services](06-services.md), [07 security](07-security.md), [08 retail and food](08-retail-and-food.md), [09 build plan](09-build-plan.md) and [10 opening loan](10-loan-system.md) (start funds, repayment, credit rating, losing the building). Every number is a tunable starting value in a data file.
 
 ## The vision
 
