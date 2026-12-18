@@ -103,3 +103,60 @@ func test_second_shaft_adds_riser_capacity() -> void:
 	assert_int(_state(two, 1)).is_equal(SERVED)
 	assert_int(_state(two, 2)).is_equal(SERVED)
 	assert_int(two["plants"][1]["load"]).is_equal(400)
+
+
+# --- Overflow to other plants (ADR-0001 addendum "Overflow") ---
+
+func test_overflow_serves_room_via_second_plant_when_nearest_is_full() -> void:
+	# Plant 1 at x=0 (cap 40) is nearest to all three rooms; plant 2 at x=10 has spare capacity.
+	var rooms: Array = [_room(1, Vector2i(1, 0), 20), _room(2, Vector2i(2, 0), 20), _room(3, Vector2i(3, 0), 20)]
+	var res: Dictionary = _solve([_plant(1, Vector2i(0, 0), 40), _plant(2, Vector2i(10, 0), 40)], _row(0, 10, 0), [], rooms)
+	assert_int(_state(res, 1)).is_equal(SERVED)
+	assert_int(_state(res, 2)).is_equal(SERVED)
+	assert_int(_state(res, 3)).is_equal(SERVED)
+	assert_int(res["rooms"][3]["plant"]).is_equal(2)
+
+
+func test_overflow_shares_load_between_plants() -> void:
+	var rooms: Array = [_room(1, Vector2i(1, 0), 20), _room(2, Vector2i(2, 0), 20), _room(3, Vector2i(3, 0), 20)]
+	var res: Dictionary = _solve([_plant(1, Vector2i(0, 0), 40), _plant(2, Vector2i(10, 0), 40)], _row(0, 10, 0), [], rooms)
+	assert_int(res["plants"][1]["load"]).is_equal(40)
+	assert_int(res["plants"][2]["load"]).is_equal(20)
+	assert_int(_state(res, 3)).is_equal(SERVED)
+
+
+func test_overflow_leaves_room_shed_when_every_plant_is_full() -> void:
+	var rooms: Array = [_room(1, Vector2i(1, 0), 20), _room(2, Vector2i(9, 0), 20), _room(3, Vector2i(2, 0), 20)]
+	var res: Dictionary = _solve([_plant(1, Vector2i(0, 0), 20), _plant(2, Vector2i(10, 0), 20)], _row(0, 10, 0), [], rooms)
+	assert_int(_state(res, 1)).is_equal(SERVED)
+	assert_int(_state(res, 2)).is_equal(SERVED)
+	assert_int(_state(res, 3)).is_equal(SHED)
+
+
+func test_overflow_still_reports_unconnected_room() -> void:
+	var rooms: Array = [_room(1, Vector2i(1, 0), 10), _room(2, Vector2i(5, 3), 10)]
+	var res: Dictionary = _solve([_plant(1, Vector2i(0, 0)), _plant(2, Vector2i(10, 0))], _row(0, 10, 0), [], rooms)
+	assert_int(_state(res, 1)).is_equal(SERVED)
+	assert_int(_state(res, 2)).is_equal(UtilitySolver.UNCONNECTED)
+
+
+func test_overflow_is_deterministic_with_three_plants_shuffled() -> void:
+	var plants: Array = [_plant(1, Vector2i(0, 0), 40), _plant(2, Vector2i(6, 0), 40), _plant(3, Vector2i(12, 0), 40)]
+	var rooms: Array = []
+	for i: int in 12:
+		rooms.append(_room(i + 1, Vector2i(i, 0), 20))
+	var branch: Array = _row(0, 12, 0)
+	var base: String = var_to_str(_solve(plants, branch, [], rooms))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for n: int in 100:
+		var p: Array = plants.duplicate()
+		var r: Array = rooms.duplicate()
+		var b: Array = branch.duplicate()
+		for arr: Array in [p, r, b]:
+			for i: int in range(arr.size() - 1, 0, -1):
+				var j: int = rng.randi_range(0, i)
+				var t: Variant = arr[i]
+				arr[i] = arr[j]
+				arr[j] = t
+		assert_str(var_to_str(_solve(p, b, [], r))).is_equal(base)
