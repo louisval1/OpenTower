@@ -157,3 +157,18 @@ static func money(v: int) -> String:
 		out = "," + s.substr(s.length() - 3) + out
 		s = s.substr(0, s.length() - 3)
 	return "%s$%s%s" % ["-" if v < 0 else "", s, out]
+
+
+## Touch finger-offset rule (04-ux 2.3): the point whose cell the stroke uses is `offset_px` above the contact, so the
+## fat finger never hides the end cell.
+static func offset_pos(screen: Vector2, offset_px: float) -> Vector2:
+	return screen - Vector2(0.0, offset_px)
+
+
+## Confirm-bar info for an `evaluate` result, same shape as BuildController.pending_info:
+## {valid, reason (only when nothing can be built), cost, count (cells that would be built)}.
+static func pending_info_of(ev: Dictionary) -> Dictionary:
+	var valid: bool = bool(ev.get("valid", false))
+	var ok: Array = ev.get("ok", [])
+	return {"valid": valid, "reason": "" if valid else String(ev.get("reason", "")),
+		"cost": int(ev.get("cost", 0)), "count": ok.size()}

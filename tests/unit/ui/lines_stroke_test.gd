@@ -113,3 +113,26 @@ func test_existing_cells_are_skipped_free() -> void:
 	var ev: Dictionary = LinesStroke.evaluate(m, P, B, cells)
 	assert_int((ev["ok"] as Array).size()).is_equal(2)
 	assert_str(ev["reason"]).is_equal("")
+
+
+func test_offset_pos_floats_the_stroke_point_above_the_finger() -> void:
+	assert_vector(LinesStroke.offset_pos(Vector2(300, 400), 64.0)).is_equal(Vector2(300, 336))
+
+
+func test_pending_info_valid_carries_cost_and_count_without_reason() -> void:
+	var m := _model()
+	var cells: Array[Vector2i] = LinesStroke.cells_of(Vector2i(_lx, 2), Vector2i(_lx + 3, 2), LinesStroke.Axis.HORIZONTAL)
+	var info: Dictionary = LinesStroke.pending_info_of(LinesStroke.evaluate(m, P, B, cells))
+	assert_bool(info["valid"]).is_true()
+	assert_int(info["count"]).is_equal(4)
+	assert_int(info["cost"]).is_equal(4 * m.lines.cost_of(P, B))
+	assert_str(info["reason"]).is_equal("")
+
+
+func test_pending_info_invalid_gives_reason_text() -> void:
+	var m := _model()
+	var cells: Array[Vector2i] = LinesStroke.cells_of(Vector2i(_lx, 9), Vector2i(_lx + 2, 9), LinesStroke.Axis.HORIZONTAL)
+	var info: Dictionary = LinesStroke.pending_info_of(LinesStroke.evaluate(m, P, B, cells))
+	assert_bool(info["valid"]).is_false()
+	assert_int(info["count"]).is_equal(0)
+	assert_str(info["reason"]).is_equal("No floor here")

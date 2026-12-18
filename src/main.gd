@@ -261,6 +261,26 @@ func _ready() -> void:
 			float(catalog.start_lobby_width * TowerGrid.CELL_W) + 192.0 * TowerGrid.LEGACY_SCALE, float(14 * TowerGrid.FLOOR_H)))
 		_controller.stage_lines_stroke("power", Vector2i(shaft_x, 4), Vector2i(shaft_x + 7, 4), Vector2(120.0, 3.0))
 		print("[evidence] lines, shaft x %d, power cells %d" % [shaft_x, model.lines.cell_count("power", LineNetwork.RISER) + model.lines.cell_count("power", LineNetwork.BRANCH)])
+	elif args.has("--evidence-lines-touch"):
+		# LINES tool on touch: starter core, a painted power branch left as a pending ghost, Confirm bar visible.
+		_camera.edge_scroll_enabled = false
+		var tcfg: UtilityConfig = model.lines.config
+		tcfg.enforce = true
+		tcfg.starter_core = true
+		StarterCore.apply(model, tcfg)
+		_build_evidence_tower()
+		tcfg.enforce = false
+		var tshaft_x := catalog.start_lobby_x + 20
+		for pl: TowerModel.Placement in model.placements():
+			if pl.def_id == "utility_shaft":
+				tshaft_x = pl.cell.x
+		_camera.frame_rect(Rect2(
+			float(catalog.start_lobby_x * TowerGrid.CELL_W) - 96.0 * TowerGrid.LEGACY_SCALE, float(-12 * TowerGrid.FLOOR_H),
+			float(catalog.start_lobby_width * TowerGrid.CELL_W) + 192.0 * TowerGrid.LEGACY_SCALE, float(14 * TowerGrid.FLOOR_H)))
+		_hud.set_touch_mode(true)
+		_controller.select_tool(BuildController.Tool.LINES)
+		_controller.stage_lines_touch_stroke("power", Vector2i(tshaft_x, 4), Vector2i(tshaft_x + 7, 4))
+		print("[evidence] lines-touch, shaft x %d, pending %s" % [tshaft_x, _controller.has_pending()])
 	elif args.has("--evidence-anim"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()

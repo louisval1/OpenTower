@@ -78,7 +78,8 @@ var _selected: TowerModel.Placement
 var _move_uid: int = 0  ## Placement carried by the MOVE tool, 0 when none.
 ## LINES tool: utility the next stroke draws.
 var lines_utility: String = "power"
-var _lines: LinesStroke = null  ## Stroke in progress (mouse), null when none.
+var _lines: LinesStroke = null  ## Stroke in progress (mouse or one finger), null when none.
+var _pending_lines: LinesStroke = null  ## Touch stroke left as a ghost, waiting for Confirm / Cancel.
 ## Quick build (spec section 3): on touch, build on release without Confirm. Mouse is always quick.
 var quick_build: bool = false
 ## Screen px the ghost floats above a finger that is dragging a facility (data: touch_input.json ghost_offset_px).
@@ -153,7 +154,8 @@ func select_tool(t: int, id: String = "") -> void:
 		Tool.MOVE:
 			status_changed.emit("Move: tap a facility to pick it up." if _touch() else "Move: click a facility to pick it up.")
 		Tool.LINES:
-			status_changed.emit("Utilities: drag from a floor or shaft cell. Vertical is a riser, horizontal a branch.")
+			status_changed.emit("Utilities: paint a stroke from a floor or shaft cell, then Confirm. Vertical is a riser, horizontal a branch." if _touch() \
+					else "Utilities: drag from a floor or shaft cell. Vertical is a riser, horizontal a branch.")
 		_:
 			status_changed.emit("Inspect: tap a facility." if _touch() else "Inspect: click a facility.")
 	_refresh_preview()
@@ -208,6 +210,8 @@ func confirm() -> bool:
 		applied = true
 	elif tool == Tool.MOVE and _move_uid != 0:
 		applied = _try_move()
+	elif tool == Tool.LINES and _pending_lines != null:
+		applied = _build_stroke(_pending_lines)
 	if applied:
 		_clear_pending()
 	_refresh_preview()
@@ -246,6 +250,9 @@ func pending_info() -> Dictionary:
 			info["cost"] = def.cost
 			info["valid"] = r == TowerModel.Result.OK
 			info["reason"] = "" if r == TowerModel.Result.OK else TowerModel.result_text(r)
+	elif tool == Tool.LINES and _pending_lines != null:
+		var s: LinesStroke = _pending_lines
+		return LinesStroke.pending_info_of(LinesStroke.evaluate(model, s.utility, s.layer(), s.cells()))
 	elif tool == Tool.MOVE and _move_uid != 0:
 		var mr := model.check_move(_move_uid, _move_cell())
 		info["count"] = 1 if mr == TowerModel.Result.OK else 0
@@ -357,6 +364,8 @@ func _touch_paints() -> bool:
 		return true
 	if tool == Tool.PLACE:
 		return catalog != null and catalog.get_def(def_id) != null
+	if tool == Tool.LINES:
+		return true  # one finger paints a stroke, two pan / zoom (04-ux 2.3)
 	return tool == Tool.MOVE and _move_uid != 0  # a finger drags the carried ghost
 
 
@@ -381,13 +390,16 @@ func _load_edge_pan_config() -> void:
 func _edge_pan_step(delta: float) -> void:
 	if camera == null or view == null or not camera.input_mode.is_touch():
 		return
-	if not (_dragging or _finger_ghosting):
+	if not (_dragging or _finger_ghosting or _lines != null):
 		return
 	var v := EdgePan.velocity(_drag_pointer, camera.get_viewport_rect(), edge_pan_band, edge_pan_speed)
 	if v == Vector2.ZERO:
 		return
 	camera.pan_by_screen(v * delta)
 	var prev := _hover
+	if _lines != null:
+		_lines_touch_move(_drag_pointer)
+		return
 	_touch_world_pos(_drag_pointer if _dragging else _touch_ghost_pos(_drag_pointer))
 	if _hover != prev:
 		_refresh_preview(true)
@@ -410,6 +422,10 @@ func _on_touch_tap(pos: Vector2) -> void:
 		return
 	if _handle_at(pos) != RunHandles.Handle.NONE:
 		return  # a tap on a handle is not a new ghost
+	if tool == Tool.LINES and _touch_paints():
+		_lines_touch_begin(pos)
+		_lines_touch_end()  # a tap is a one-cell stroke
+		return
 	_touch_world_pos(pos)
 	if _over_ui:
 		return
@@ -464,6 +480,9 @@ func _on_touch_drag_started(start: Vector2) -> void:
 		_handle_grab = (edges[0] if h == RunHandles.Handle.LEFT else edges[1]) - start
 		return
 	_finger_ghosting = false
+	if tool == Tool.LINES:
+		_lines_touch_begin(start)
+		return
 	var def := _ghost_def()
 	if tool == Tool.BULLDOZE or (def != null and def.is_structure()):
 		_set_pending(false)  # a new run replaces the pending one
@@ -483,6 +502,9 @@ func _on_touch_drag_moved(pos: Vector2) -> void:
 	if _handle_drag != RunHandles.Handle.NONE:
 		_drag_handle_to(pos)
 		return
+	if _lines != null:
+		_lines_touch_move(pos)
+		return
 	var prev := _hover
 	_touch_world_pos(pos if _dragging else _touch_ghost_pos(pos))
 	if _hover != prev:
@@ -495,6 +517,9 @@ func _on_touch_drag_ended(_pos: Vector2) -> void:
 		_handle_snapshot = []
 		return
 	_finger_ghosting = false
+	if _lines != null:
+		_lines_touch_end()
+		return
 	if _dragging:
 		_finish_drag()
 
@@ -506,6 +531,12 @@ func _on_touch_paint_cancelled() -> void:
 		_pending_cells = _handle_snapshot.duplicate()  # a cancelled resize keeps the run as it was
 		_handle_snapshot = []
 		_refresh_preview(true)
+		return
+	if _lines != null:
+		_lines = null
+		_clear_pending()
+		_refresh_preview()
+		status_changed.emit("Cancelled.")
 		return
 	if _dragging or _finger_ghosting:
 		_finger_ghosting = false
@@ -548,7 +579,7 @@ func _left_pressed(screen_pos: Vector2) -> void:
 			_drag_start = _hover
 			_refresh_preview()
 		Tool.LINES:
-			if not _touch():  # mouse path only; touch drawing is a later slice
+			if not _touch():  # mouse path; touch strokes start in _on_touch_drag_started
 				_lines = LinesStroke.new()
 				_lines.begin(lines_utility, _hover, screen_pos)
 				_refresh_preview(true)
@@ -680,6 +711,7 @@ func _set_pending(on: bool) -> void:
 	_pending = on
 	if not on:
 		_pending_cells = []
+		_pending_lines = null
 		_handle_drag = RunHandles.Handle.NONE
 	_emit_pending()
 
@@ -877,16 +909,26 @@ func stage_lines_stroke(u: String, from: Vector2i, to: Vector2i, screen_delta: V
 	set_hover_cell(to)
 
 
+## Evidence staging: paints a touch stroke from `from` to `to` and lifts the finger (pending ghost, Confirm bar).
+func stage_lines_touch_stroke(u: String, from: Vector2i, to: Vector2i) -> void:
+	set_lines_utility(u)
+	_lines = LinesStroke.new()
+	_lines.begin(u, from, Vector2.ZERO)
+	_lines.update(to, Vector2(float(absi(to.x - from.x)) * 96.0, 0.0))
+	_lines_touch_end()
+
+
 ## Ghost rects for the Lines tool: the stroke (or the hovered cell), red where refused, cost tag and reason on the end cell.
 func _lines_rects(report: bool) -> Array[Dictionary]:
 	var rects: Array[Dictionary] = []
 	var cells: Array[Vector2i] = [_hover]
 	var lyr: String = LineNetwork.BRANCH
 	var u: String = lines_utility
-	if _lines != null:
-		cells = _lines.cells()
-		lyr = _lines.layer()
-		u = _lines.utility
+	var live: LinesStroke = _lines if _lines != null else _pending_lines
+	if live != null:
+		cells = live.cells()
+		lyr = live.layer()
+		u = live.utility
 	var ev: Dictionary = LinesStroke.evaluate(model, u, lyr, cells)
 	var bad: Dictionary = ev["bad"]
 	var tag: String = String(ev["text"])
@@ -906,6 +948,12 @@ func _finish_lines() -> void:
 	_lines = null
 	if s == null:
 		return
+	_build_stroke(s)
+	_refresh_preview()
+
+
+## Builds a stroke's valid cells as one undo step; reports the cost tag, or why nothing was built. True when built.
+func _build_stroke(s: LinesStroke) -> bool:
 	var lyr: String = s.layer()
 	var ev: Dictionary = LinesStroke.evaluate(model, s.utility, lyr, s.cells())
 	if bool(ev["valid"]):
@@ -915,9 +963,41 @@ func _finish_lines() -> void:
 		if n > 0:
 			lines_built.emit(s.utility, lyr, n)
 			status_changed.emit(String(ev["text"]))
+			return true
 	else:
 		status_changed.emit(String(ev["reason"]))
-	_refresh_preview()
+	return false
+
+
+## Touch: one finger lands on `pos`. The stroke follows the point `ghost_offset_px` above the contact (04-ux 2.3).
+## A new stroke replaces a pending one.
+func _lines_touch_begin(pos: Vector2) -> void:
+	_over_ui = false
+	_set_pending(false)
+	var at: Vector2 = LinesStroke.offset_pos(pos, ghost_offset_px)
+	_drag_pointer = pos
+	_touch_world_pos(at)
+	_lines = LinesStroke.new()
+	_lines.begin(lines_utility, _hover, pos)
+	_refresh_preview(true)
+
+
+func _lines_touch_move(pos: Vector2) -> void:
+	_drag_pointer = pos
+	_touch_world_pos(LinesStroke.offset_pos(pos, ghost_offset_px))
+	_lines.update(_hover, pos)
+	_refresh_preview(true)
+
+
+## Touch: the finger lifts. Quick build builds now; otherwise the stroke stays as a pending ghost for Confirm.
+func _lines_touch_end() -> void:
+	if quick_build:
+		_finish_lines()
+		return
+	_pending_lines = _lines
+	_lines = null
+	_set_pending(true)
+	_refresh_preview(true)
 
 
 func _cancel_or_exit() -> void:
@@ -966,7 +1046,7 @@ func _refresh_preview(report: bool = false) -> void:
 		view.clear_preview()
 		return
 	# Touch has no hover: outside a pending ghost or a live drag nothing is previewed (spec section 3, IDLE).
-	if camera != null and camera.input_mode.is_touch() and not _pending and not _dragging and not _hover_pinned:
+	if camera != null and camera.input_mode.is_touch() and not _pending and not _dragging and _lines == null and not _hover_pinned:
 		view.clear_preview()
 		return
 	var rects: Array[Dictionary] = []
