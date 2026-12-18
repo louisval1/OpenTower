@@ -63,16 +63,20 @@ func test_bed_variants_sleep_at_the_bed_anchor() -> void:
 				assert_float(out[0]).is_equal(origin + bed)
 
 
-func test_variants_without_a_bed_never_lie() -> void:
-	var rv := _variants()
+func test_a_variant_without_a_bed_never_lies() -> void:
+	# No home variant lacks a bed any more (AR-024); an absent bed (< 0) still means standing, never lying.
 	var out := PackedFloat64Array()
-	assert_float(rv.bed_anchor("apartment", 2)).is_less(0.0)  # sofa flat
-	assert_float(rv.bed_anchor("apartment", 4)).is_less(0.0)  # loft bunk
-	assert_float(rv.bed_anchor("condo", 3)).is_less(0.0)
 	for uid in UIDS:
-		var mode := PeopleView.sleep_life(uid, 120.0, MPD, 0.0, 896.0, rv.bed_anchor("apartment", 2), -1, out)
+		var mode := PeopleView.sleep_life(uid, 120.0, MPD, 0.0, 896.0, -1.0, -1, out)
 		assert_int(mode).is_equal(PeopleView.SleepMode.STANDING)
 		assert_float(out[0]).is_equal(448.0)
+
+
+func test_every_apartment_and_condo_variant_has_a_bed() -> void:
+	var rv := _variants()
+	for id: String in ["apartment", "condo"]:
+		for v in rv.count(id):
+			assert_float(rv.bed_anchor(id, v)).is_greater(0.0)
 
 
 func test_outside_the_window_is_awake() -> void:
