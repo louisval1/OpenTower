@@ -184,6 +184,9 @@ var _tier_bar: ProgressBar
 var _report_button: Button
 var _report: PanelContainer
 var _report_label: RichTextLabel
+var _touch_mode_applied: bool = false  ## False until set_touch_mode ran once.
+var _report_last_bbcode: String = ""  ## Last BBCode assigned to _report_label (skip identical re-assigns).
+var _report_text_assigns: int = 0  ## Count of real _report_label.text assignments (test hook).
 var _banner: PanelContainer
 var _banner_label: Label
 var _toast_stack: VBoxContainer
@@ -380,6 +383,9 @@ func _blocks(c: Control, pos: Vector2) -> bool:
 
 ## Switches touch presentation: floating cluster, 48 px targets, portrait/landscape layout.
 func set_touch_mode(on: bool) -> void:
+	if _touch_mode_applied and on == _touch:
+		return  # unchanged: do not re-layout (and shift the report) during a press
+	_touch_mode_applied = true
 	_touch = on
 	_cluster.visible = on
 	_refresh_touch_px()
@@ -1760,6 +1766,11 @@ func _refresh_report(prog: Dictionary) -> void:
 	var hint := HudFormat.nearest_unmet_text(prog)
 	if hint != "":
 		t += tr(hint) + "\n"
+	# Re-assigning identical text re-parses the label and can drop an in-flight press on a [url] link.
+	if t == _report_last_bbcode:
+		return
+	_report_last_bbcode = t
+	_report_text_assigns += 1
 	_report_label.text = t
 
 
