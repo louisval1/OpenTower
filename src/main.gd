@@ -135,6 +135,12 @@ func _ready() -> void:
 	_hud.item_chosen.connect(func(id: String) -> void: _controller.select_tool(BuildController.Tool.PLACE, id))
 	_hud.tool_chosen.connect(func(t: int) -> void: _controller.select_tool(t))
 	_hud.undo_pressed.connect(_controller.undo)
+	_hud.lines_utility_chosen.connect(_controller.set_lines_utility)
+	_controller.lines_utility_changed.connect(_hud.set_lines_utility)
+	var lines_overlay := LinesOverlay.new()
+	lines_overlay.name = "LinesOverlay"
+	_view.add_child(lines_overlay)  # utility lines of the chosen utility, only while the Lines tool is armed
+	lines_overlay.setup(model, _controller, _camera)
 	_controller.handle_limit_provider = _hud.right_dock_left_edge
 	_hud.pointer_over_ui_changed.connect(_controller.set_pointer_over_ui)
 	_controller.status_changed.connect(_on_controller_status)
@@ -237,6 +243,24 @@ func _ready() -> void:
 			_controller.call("_pick_up_at", src_cell)  # pick up the office on floor 3 (_left_pressed would re-read the mouse)
 			_controller.set_hover_cell(Vector2i(EVIDENCE_HOVER.x, 9))  # ghost over a different floor
 		print("[evidence] move, moving uid %d" % _controller.moving_uid())
+	elif args.has("--evidence-lines"):
+		# LINES tool: starter-core plants, shaft and risers, a tower above, and a mid-drag power branch ghost.
+		_camera.edge_scroll_enabled = false
+		var ucfg: UtilityConfig = model.lines.config
+		ucfg.enforce = true
+		ucfg.starter_core = true
+		StarterCore.apply(model, ucfg)
+		_build_evidence_tower()
+		ucfg.enforce = false
+		var shaft_x := catalog.start_lobby_x + 20
+		for pl: TowerModel.Placement in model.placements():
+			if pl.def_id == "utility_shaft":
+				shaft_x = pl.cell.x
+		_camera.frame_rect(Rect2(
+			float(catalog.start_lobby_x * TowerGrid.CELL_W) - 96.0 * TowerGrid.LEGACY_SCALE, float(-12 * TowerGrid.FLOOR_H),
+			float(catalog.start_lobby_width * TowerGrid.CELL_W) + 192.0 * TowerGrid.LEGACY_SCALE, float(14 * TowerGrid.FLOOR_H)))
+		_controller.stage_lines_stroke("power", Vector2i(shaft_x, 4), Vector2i(shaft_x + 7, 4), Vector2(120.0, 3.0))
+		print("[evidence] lines, shaft x %d, power cells %d" % [shaft_x, model.lines.cell_count("power", LineNetwork.RISER) + model.lines.cell_count("power", LineNetwork.BRANCH)])
 	elif args.has("--evidence-anim"):
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()

@@ -14,6 +14,7 @@
 		{"id": "toggle_report", "label": "Tower report", "category": "Windows", "primary": "T", "secondary": "", "rebindable": true, "physical": false},
 		{"id": "toggle_finance", "label": "Finance report", "category": "Windows", "primary": "F", "secondary": "", "rebindable": true, "physical": false},
 		{"id": "toggle_lift_overlay", "label": "Lift wait overlay", "category": "Windows", "primary": "L", "secondary": "", "rebindable": true, "physical": false},
+		{"id": "toggle_lines", "label": "Utilities view (Lines tool)", "category": "Building", "primary": "U", "secondary": "", "rebindable": true, "physical": false},
 		{"id": "show_help", "label": "Help", "category": "Windows", "primary": "F1", "secondary": "", "rebindable": true, "physical": false},
 		{"id": "quick_save", "label": "Quick save", "category": "Game", "primary": "F5", "secondary": "", "rebindable": true, "physical": false},
 		{"id": "quick_load", "label": "Quick load", "category": "Game", "primary": "F9", "secondary": "", "rebindable": true, "physical": false}

@@ -8,7 +8,8 @@ extends Node
 ## active drag; with no drag active it returns to the inspect tool.
 
 ## MOVE (appended, = 4): click a facility to pick it up, click a free spot to put it down for free.
-enum Tool { INSPECT, PLACE, BULLDOZE, PAN, MOVE }
+## LINES (appended, = 5): press, drag axis-locked (vertical riser, horizontal branch), release builds utility lines.
+enum Tool { INSPECT, PLACE, BULLDOZE, PAN, MOVE, LINES }
 
 signal tool_changed(tool: int, def_id: String)
 signal status_changed(text: String)
@@ -33,6 +34,10 @@ signal move_picked_up(uid: int)
 signal moved(uid: int, from_cell: Vector2i, to_cell: Vector2i)
 ## MOVE tool: carrying was abandoned (Esc, right click, tool change, or the placement vanished).
 signal move_cancelled(uid: int)
+## LINES tool: the utility being drawn changed ("power" or "water").
+signal lines_utility_changed(utility: String)
+## LINES tool: a stroke built `count` cells of `layer` for `utility`.
+signal lines_built(utility: String, layer: String, count: int)
 
 ## The hovered floor changed (feeds the HUD: `below` items are offered only on basement floors, spec m7 11 B1).
 signal hover_floor_changed(floor: int)
@@ -71,6 +76,9 @@ var _last_cam_pos: Vector2 = Vector2.INF
 var _last_zoom: Vector2 = Vector2.ZERO
 var _selected: TowerModel.Placement
 var _move_uid: int = 0  ## Placement carried by the MOVE tool, 0 when none.
+## LINES tool: utility the next stroke draws.
+var lines_utility: String = "power"
+var _lines: LinesStroke = null  ## Stroke in progress (mouse), null when none.
 ## Quick build (spec section 3): on touch, build on release without Confirm. Mouse is always quick.
 var quick_build: bool = false
 ## Screen px the ghost floats above a finger that is dragging a facility (data: touch_input.json ghost_offset_px).
@@ -144,6 +152,8 @@ func select_tool(t: int, id: String = "") -> void:
 			status_changed.emit("Drag to pan the view.")
 		Tool.MOVE:
 			status_changed.emit("Move: tap a facility to pick it up." if _touch() else "Move: click a facility to pick it up.")
+		Tool.LINES:
+			status_changed.emit("Utilities: drag from a floor or shaft cell. Vertical is a riser, horizontal a branch.")
 		_:
 			status_changed.emit("Inspect: tap a facility." if _touch() else "Inspect: click a facility.")
 	_refresh_preview()
@@ -295,6 +305,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _panning:
 			camera.pan_by_screen(-(event as InputEventMouseMotion).relative)
 			return
+		if _lines != null:
+			var mpos: Vector2 = (event as InputEventMouseMotion).position
+			_update_hover_from_mouse(mpos)
+			_lines.update(_hover, mpos)
+			_refresh_preview(true)
+			return
 		if not _over_ui:
 			var prev := _hover
 			_update_hover_from_mouse((event as InputEventMouseMotion).position)
@@ -327,6 +343,8 @@ func _input(event: InputEvent) -> void:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
 			_panning = false
+			if _lines != null:
+				_finish_lines()
 			if _dragging:
 				_finish_drag()
 
@@ -529,6 +547,11 @@ func _left_pressed(screen_pos: Vector2) -> void:
 			_dragging = true
 			_drag_start = _hover
 			_refresh_preview()
+		Tool.LINES:
+			if not _touch():  # mouse path only; touch drawing is a later slice
+				_lines = LinesStroke.new()
+				_lines.begin(lines_utility, _hover, screen_pos)
+				_refresh_preview(true)
 
 
 func _finish_drag() -> void:
@@ -801,6 +824,11 @@ func esc_would_consume() -> bool:
 ## Esc step: cancel pending placement > cancel drag > back to INSPECT tool > clear selection.
 ## Returns true if it consumed the press (so the pause menu must not open).
 func handle_escape() -> bool:
+	if _lines != null:  # a stroke in progress: Esc / right click drops it and keeps the Lines tool
+		_lines = null
+		status_changed.emit("Cancelled.")
+		_refresh_preview()
+		return true
 	if _move_uid != 0:  # carrying: Esc puts the facility back and keeps the MOVE tool
 		_cancel_move()
 		status_changed.emit("Cancelled.")
@@ -825,12 +853,80 @@ func handle_escape() -> bool:
 	return false
 
 
+## LINES tool: chooses the utility the next stroke draws ("power" or "water").
+func set_lines_utility(u: String) -> void:
+	if not LinesStroke.UTILITIES.has(u) or u == lines_utility:
+		return
+	lines_utility = u
+	lines_utility_changed.emit(u)
+	_refresh_preview()
+
+
+## True while a Lines stroke is being dragged.
+func is_lines_stroking() -> bool:
+	return _lines != null
+
+
+## Evidence staging: arms the Lines tool with a stroke from `from` to `to` as if dragged by `screen_delta` px.
+func stage_lines_stroke(u: String, from: Vector2i, to: Vector2i, screen_delta: Vector2) -> void:
+	select_tool(Tool.LINES)
+	set_lines_utility(u)
+	_lines = LinesStroke.new()
+	_lines.begin(u, from, Vector2.ZERO)
+	_lines.update(to, screen_delta)
+	set_hover_cell(to)
+
+
+## Ghost rects for the Lines tool: the stroke (or the hovered cell), red where refused, cost tag and reason on the end cell.
+func _lines_rects(report: bool) -> Array[Dictionary]:
+	var rects: Array[Dictionary] = []
+	var cells: Array[Vector2i] = [_hover]
+	var lyr: String = LineNetwork.BRANCH
+	var u: String = lines_utility
+	if _lines != null:
+		cells = _lines.cells()
+		lyr = _lines.layer()
+		u = _lines.utility
+	var ev: Dictionary = LinesStroke.evaluate(model, u, lyr, cells)
+	var bad: Dictionary = ev["bad"]
+	var tag: String = String(ev["text"])
+	if String(ev["reason"]) != "":
+		tag = "%s - %s" % [tag, ev["reason"]]
+	for i in cells.size():
+		rects.append({"cell": cells[i], "size": Vector2i(1, 1), "valid": not bad.has(cells[i]),
+			"label": tag if i == cells.size() - 1 else ""})
+	if report:
+		status_changed.emit(tag)
+	return rects
+
+
+## Release: builds the stroke's valid cells as ONE undo step, or reports why nothing was built.
+func _finish_lines() -> void:
+	var s: LinesStroke = _lines
+	_lines = null
+	if s == null:
+		return
+	var lyr: String = s.layer()
+	var ev: Dictionary = LinesStroke.evaluate(model, s.utility, lyr, s.cells())
+	if bool(ev["valid"]):
+		var ok: Array[Vector2i] = []
+		ok.assign(ev["ok"])
+		var n: int = model.add_line_cells(s.utility, lyr, ok)
+		if n > 0:
+			lines_built.emit(s.utility, lyr, n)
+			status_changed.emit(String(ev["text"]))
+	else:
+		status_changed.emit(String(ev["reason"]))
+	_refresh_preview()
+
+
 func _cancel_or_exit() -> void:
 	handle_escape()
 
 
 func _cancel_drag() -> void:
 	_dragging = false
+	_lines = null
 	_panning = false
 	_refresh_preview()
 
@@ -913,6 +1009,8 @@ func _refresh_preview(report: bool = false) -> void:
 				"label": def.name if r == TowerModel.Result.OK else "%s - %s" % [def.name, EndgameUi.ghost_reason(def, r)]})
 			if report:
 				status_changed.emit(def.name + (": ok" if r == TowerModel.Result.OK else ": " + EndgameUi.ghost_reason(def, r)))
+	elif tool == Tool.LINES:
+		rects = _lines_rects(report)
 	elif tool == Tool.BULLDOZE:
 		var cells: Array[Vector2i] = [_hover]
 		if _dragging:
