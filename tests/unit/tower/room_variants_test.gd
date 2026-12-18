@@ -104,7 +104,12 @@ func test_seat_anchors_listed_sorted_and_in_room() -> void:
 				assert_float(a[i]).is_greater_equal(a[i - 1])
 	assert_int(rv.seat_anchors("office", 99).size()).is_equal(0)
 	assert_int(rv.seat_anchors("snack_bar", 99).size()).is_equal(0)
-	assert_int(rv.seat_anchors("apartment", 0).size()).is_equal(0)
+	assert_int(rv.seat_anchors("apartment", 99).size()).is_equal(0)
+	# Home rooms: anchors exist and stay inside the room.
+	for id: String in ["apartment", "condo", "hotel_single", "hotel_double"]:
+		for v: int in rv.count(id):
+			for x: float in rv.seat_anchors(id, v):
+				assert_float(x).is_between(0.0, 896.0)
 
 
 func test_food_room_seat_tables_well_formed() -> void:
