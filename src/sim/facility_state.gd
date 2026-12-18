@@ -13,6 +13,7 @@ var occupied: bool = false
 var sold: bool = false  ## Apartments are sold once per placement.
 var vacancy: Vacancy = Vacancy.NOT_CHECKED
 var relet_day: int = 0  ## Earliest day a move-in may happen.
+var move_in_minute: int = -1  ## Absolute minute the first tenants arrive (-1 not scheduled: unbuilt-reach or unreachable).
 var red_streak: int = 0
 var grade: Grade = Grade.GREY
 var last_score: float = 0.0
@@ -86,13 +87,18 @@ func causes() -> Dictionary:
 
 
 ## Inspector line explaining why a tenant facility has nobody in it ("" when occupied).
-func status_text() -> String:
+## `now_minute` (absolute sim minute, -1 unknown) lets a scheduled first move-in show its real remaining wait.
+func status_text(now_minute: int = -1) -> String:
 	if occupied:
 		return ""
 	match vacancy:
 		Vacancy.UNREACHABLE: return "No tenants: unreachable"
 		Vacancy.RELET_WAIT: return "No tenants: being re-let"
-		Vacancy.NOT_CHECKED: return "No tenants yet: arrive at the next 06:00"
+		Vacancy.NOT_CHECKED:
+			if move_in_minute >= 0 and now_minute >= 0:
+				var left: int = maxi(move_in_minute - now_minute, 1)
+				return "No tenants yet: arriving in about %d min" % left
+			return "No tenants yet: moving in soon"
 	return ""
 
 
@@ -110,6 +116,7 @@ func to_dict() -> Dictionary:
 	for k: String in _INT_KEYS + _FLOAT_KEYS + _BOOL_KEYS:
 		var v: Variant = get(k)
 		out[k] = int(v) if k in ["vacancy", "grade", "room"] else v
+	out["move_in_minute"] = move_in_minute
 	return out
 
 
@@ -142,6 +149,7 @@ func load_dict(d: Dictionary) -> bool:
 		set(k, float(d[k]))
 	for k: String in _BOOL_KEYS:
 		set(k, bool(d[k]))
+	move_in_minute = int(d["move_in_minute"]) if StateIO.is_num(d.get("move_in_minute", null)) else -1
 	vacancy = int(d["vacancy"]) as Vacancy
 	grade = int(d["grade"]) as Grade
 	room = int(d["room"]) as Room

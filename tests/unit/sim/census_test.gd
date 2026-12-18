@@ -14,7 +14,7 @@ func _tower() -> TowerModel:
 func test_counts_workers_and_residents_at_2200() -> void:
 	var sim: Simulation = PrestigeFixtures.make_sim(_tower())
 	SimFixtures.run_to(sim, 1, 1319)
-	assert_int(sim.last_census()["total"]).is_equal(0)  # day 0 census: nobody has moved in yet
+	assert_int(sim.last_census()["total"]).is_equal(14)  # day 0 census: first tenants move in 10-30 min after the build
 	assert_int(sim.last_census()["day"]).is_equal(0)
 	SimFixtures.run_to(sim, 1, 1321)
 	var c: Dictionary = sim.last_census()

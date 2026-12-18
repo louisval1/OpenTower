@@ -56,7 +56,10 @@ var red_quarters_to_leave: int = 0
 var relet_days: int = 0
 # schedules
 var rng_seed: int = 0
-var tenant_check_minute: int = 0
+var tenant_check_minute: int = 0  ## Minute of day of the daily re-let check (RELET_WAIT facilities).
+var move_in_min_minutes: int = 0  ## First tenants arrive this many game minutes after a facility is built or reachable...
+var move_in_max_minutes: int = 0  ## ...up to this many (inclusive); per-facility deterministic jitter.
+var move_in_check_minutes: int = 1  ## Pending (never occupied) facilities are checked every this many game minutes.
 var lunch_minutes: float = 0.0
 var seat_wait_max: float = 0.0
 
@@ -123,7 +126,8 @@ const _REQUIRED: Dictionary = {
 			"idle_decay_per_hour", "lunch_relief", "no_lunch_stress", "tint_uneasy", "tint_angry"],
 	"evaluation": ["w_stress", "w_service", "green_min", "amber_min", "min_samples",
 			"red_quarters_to_leave", "relet_days"],
-	"schedules": ["rng_seed", "tenant_check_minute", "lunch_minutes", "seat_wait_max"],
+	"schedules": ["rng_seed", "tenant_check_minute", "move_in_min_minutes", "move_in_max_minutes",
+			"move_in_check_minutes", "lunch_minutes", "seat_wait_max"],
 }
 
 
@@ -288,6 +292,9 @@ static func from_dict(d: Dictionary) -> SimConfig:
 	var sch: Dictionary = _sec(d, "schedules")
 	c.rng_seed = int(sch.get("rng_seed", 0))
 	c.tenant_check_minute = int(sch.get("tenant_check_minute", 0))
+	c.move_in_min_minutes = int(sch.get("move_in_min_minutes", 0))
+	c.move_in_max_minutes = maxi(int(sch.get("move_in_max_minutes", 0)), c.move_in_min_minutes)
+	c.move_in_check_minutes = maxi(int(sch.get("move_in_check_minutes", 1)), 1)
 	c.lunch_minutes = float(sch.get("lunch_minutes", 0.0))
 	c.seat_wait_max = float(sch.get("seat_wait_max", 0.0))
 	for role: String in sch:
