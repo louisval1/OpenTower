@@ -421,6 +421,13 @@ func _headline(row: Dictionary) -> String:
 	return tr(k)
 
 
+## Pure: icon id of a feed severity (1 info, 2 warning, 3 urgent).
+static func severity_icon_id(severity: int) -> String:
+	if severity >= 3:
+		return "alert"
+	return "warning" if severity == 2 else "info"
+
+
 func _make_row(row: Dictionary, now: int) -> Control:
 	var sev: int = int(row.get("severity", 1))
 	var plate := PanelContainer.new()
@@ -433,7 +440,21 @@ func _make_row(row: Dictionary, now: int) -> Control:
 	tag.theme_type_variation = ThemeBuilder.HUD_ROW_META
 	tag.text = HudFormat.severity_tag(sev)
 	tag.add_theme_color_override("font_color", ThemeTokens.severity_color(sev))
-	box.add_child(tag)
+	var tag_row := HBoxContainer.new()  # severity icon (shape) + the word; colour only reinforces
+	tag_row.add_theme_constant_override("separation", 6)
+	box.add_child(tag_row)
+	var sev_tex := UiIcons.texture(severity_icon_id(sev), 24)
+	if sev_tex != null:
+		var sev_icon := TextureRect.new()
+		sev_icon.name = "SeverityIcon"
+		sev_icon.texture = sev_tex
+		sev_icon.custom_minimum_size = Vector2(24, 24)
+		sev_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		sev_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		sev_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tag_row.add_child(sev_icon)
+	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tag_row.add_child(tag)
 	var line := Label.new()
 	line.theme_type_variation = ThemeBuilder.HUD_ROW_TEXT
 	line.text = HudFormat.feed_row_body(row, now, _headline(row))

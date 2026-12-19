@@ -99,6 +99,7 @@ const HINT_TEXT_TOUCH := "Tap place | Drag paint | Two fingers pan and zoom | Ho
 ## Status colours readable on the cream report paper (the bright set above is for dark plates).
 const PAPER_STATUS_COLORS := {"green": "#2A7448", "amber": "#8A6100", "red": "#B03A36"}
 const TOOL_ICON_PX := 24
+const SPEED_ICON_PX := 20
 const CARD_WIDTH := 320.0
 const TOOL_RAIL_W := 60.0
 
@@ -836,6 +837,16 @@ func _stat_plate(caption: String, value: Label, min_w: float) -> Control:
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 6)
 	plate.add_child(line)
+	var plate_icon := UiIcons.texture(caption.to_lower(), SPEED_ICON_PX)
+	if plate_icon != null:
+		var tr_icon := TextureRect.new()
+		tr_icon.texture = plate_icon
+		tr_icon.custom_minimum_size = Vector2(SPEED_ICON_PX, SPEED_ICON_PX)
+		tr_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tr_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		line.add_child(tr_icon)
 	var cap := Label.new()
 	cap.text = tr(caption).to_upper()
 	cap.theme_type_variation = ThemeBuilder.HUD_CAPTION
@@ -895,7 +906,8 @@ func _build_bottom_bar() -> void:
 		tab_no += 1
 		var id := String(t["id"])
 		var defs := _catalog.defs_in_tab(id)
-		b.setup(tr(String(t["name"])), _item_icon(String(defs[0].id), "normal") if not defs.is_empty() else null, tab_no)
+		var old_icon: Texture2D = _item_icon(String(defs[0].id), "normal") if not defs.is_empty() else null
+		b.setup(tr(String(t["name"])), UiIcons.texture("tab_" + id, TOOL_ICON_PX, old_icon), tab_no)
 		b.pressed.connect(_on_tab_pressed.bind(id))
 		_tab_row.add_child(b)
 		_tab_buttons[id] = b
@@ -1009,8 +1021,33 @@ func _add_tool(parent: Control, label: String, tool: int, tooltip: String = "") 
 	_tool_buttons[tool] = b
 
 
+## Gives a text button its Glossy chrome icon (the text stays); no-op when the file is missing.
+func _set_chrome_icon(b: Button, id: String, px: int = SPEED_ICON_PX) -> void:
+	var t := UiIcons.texture(id, px)
+	if t != null:
+		b.icon = t
+		b.add_theme_constant_override("icon_max_width", px)
+
+
+## Pure: icon id for a speed button: pause, play (the default speed), fast (above it), faster (twice that or more);
+## "" for slower-than-default speeds (text only).
+static func _speed_icon_id(speed: int, default_speed: int) -> String:
+	if speed <= 0:
+		return "pause"
+	if speed == default_speed:
+		return "play"
+	if speed >= default_speed * 4:
+		return "faster"
+	if speed > default_speed:
+		return "fast"
+	return ""
+
+
 ## Returns the Codex icon for an id (state "normal" or "locked"), or null when none exists.
 func _icon(id: String, locked: bool = false) -> Texture2D:
+	var glossy := UiIcons.texture(id, TOOL_ICON_PX) if UiIcons.has_id(id) else null
+	if glossy != null:
+		return glossy
 	var path := "%s%s_%s.png" % [ICON_DIR, id, "locked" if locked else "normal"]
 	return load(path) as Texture2D if ResourceLoader.exists(path) else null
 
@@ -1272,6 +1309,10 @@ func bind_simulation(sim: Simulation) -> void:
 		b.focus_mode = Control.FOCUS_NONE  # keep Space for the pause shortcut
 		b.tooltip_text = tr(HudFormat.speed_tooltip(s, sim.config.real_seconds_per_day, sim.config.default_speed))
 		b.pressed.connect(_choose_speed.bind(s))
+		var sp_icon := UiIcons.texture(_speed_icon_id(s, sim.config.default_speed), SPEED_ICON_PX)
+		if sp_icon != null:  # the text stays: shape and word both carry the speed
+			b.icon = sp_icon
+			b.add_theme_constant_override("icon_max_width", SPEED_ICON_PX)
 		speeds.add_child(b)
 		_speed_buttons[s] = b
 	_speed_cycle = Button.new()
@@ -1763,6 +1804,7 @@ func _build_tier_ui() -> void:
 	_report_button.theme_type_variation = ThemeBuilder.HUD_BUTTON
 	_report_button.text = tr("Tower report")
 	_report_button.toggle_mode = true
+	_set_chrome_icon(_report_button, "report")
 	_report_button.focus_mode = Control.FOCUS_NONE
 	_report_button.tooltip_text = tr("Population and tier progress (T)")
 	_report_button.pressed.connect(_on_report_pressed)
@@ -1797,6 +1839,7 @@ func _build_tier_ui() -> void:
 		tb.theme_type_variation = ThemeBuilder.HUD_BUTTON
 		tb.text = tr("Overview") if tid == "overview" else tr("Shortages")
 		tb.toggle_mode = true
+		_set_chrome_icon(tb, tid)
 		tb.focus_mode = Control.FOCUS_NONE
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.custom_minimum_size.y = maxf(36.0, _touch_px if _touch else 0.0)
