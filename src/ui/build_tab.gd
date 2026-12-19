@@ -24,7 +24,10 @@ const GLOW_S := 0.12
 const CAP_SLIDE_S := 0.14
 const HOVER_LIFT := 1.0
 const GLOW_PX := 6.0
+## Hover plate fill: halfway between rest (CHARCOAL_LO) and selected (CHARCOAL_HI) so hover reads at a glance.
+const HOVER_FILL := Color("#3B4250")
 
+var _held: bool = false  ## Mouse or touch is down on the tab (before the toggle lands).
 var _glow: float = 0.0  ## 0..1 brass glow ring strength (fades in over GLOW_S when active).
 var _cap_off: float = 0.0  ## Horizontal offset of the underline cap while it slides in from the old tab.
 var _press_tw: Tween
@@ -37,6 +40,19 @@ static func lock_reason_for(min_tier: int, tier: int) -> String:
 	if min_tier > tier and min_tier < 99:
 		return HudFormat.tier_badge(min_tier)
 	return ""
+
+
+## Pure: the plate look of a tab for its state. Keys: bg, border, border_w, text. `held` is the mouse
+## or touch pressed on an unselected tab (button_down before the toggle lands); `on` is the selected tab.
+## Selected beats held beats hover beats rest, so each step is a visible step up from the one before.
+static func plate_colors(on: bool, held: bool, hover: bool) -> Dictionary:
+	if on:
+		return {"bg": ThemeBuilder.CHARCOAL_HI, "border": ThemeBuilder.BRASS_HI, "border_w": 2, "text": ThemeBuilder.CREAM}
+	if held:
+		return {"bg": ThemeBuilder.CHARCOAL_HI, "border": ThemeBuilder.BRASS_HI, "border_w": 2, "text": ThemeBuilder.CREAM}
+	if hover:
+		return {"bg": HOVER_FILL, "border": ThemeBuilder.BRASS_HI, "border_w": 2, "text": ThemeBuilder.TEXT}
+	return {"bg": ThemeBuilder.CHARCOAL_LO, "border": ThemeBuilder.BRASS_LO, "border_w": 1, "text": ThemeBuilder.TEXT_DIM}
 
 
 ## Binds label, icon and digit. Call once after creation.
@@ -55,8 +71,14 @@ func setup(text_label: String, icon_tex: Texture2D, hotkey_digit: int) -> void:
 		_refit()
 		_set_glow(on)
 		queue_redraw())
-	button_down.connect(func() -> void: _press(true))
-	button_up.connect(func() -> void: _press(false))
+	button_down.connect(func() -> void:
+		_held = true
+		_press(true)
+		queue_redraw())
+	button_up.connect(func() -> void:
+		_held = false
+		_press(false)
+		queue_redraw())
 	resized.connect(func() -> void: pivot_offset = size * 0.5)
 	_refit()
 
@@ -154,14 +176,16 @@ func _draw() -> void:
 	var sb := StyleBoxFlat.new()
 	sb.corner_radius_top_left = 8
 	sb.corner_radius_top_right = 8
-	sb.bg_color = ThemeBuilder.CHARCOAL_HI if on else (ThemeBuilder.CHARCOAL if hover else ThemeBuilder.CHARCOAL_LO)
-	sb.border_color = ThemeBuilder.BRASS_HI if on else (ThemeBuilder.BRASS if hover else ThemeBuilder.BRASS_LO)
-	sb.set_border_width_all(2 if on else 1)
+	var held := _held and not on
+	var look := plate_colors(on, held, hover)
+	sb.bg_color = look["bg"]
+	sb.border_color = look["border"]
+	sb.set_border_width_all(int(look["border_w"]))
 	sb.border_width_bottom = 0
 	draw_style_box(sb, Rect2(Vector2.ZERO, size))
 	if on:
 		draw_rect(Rect2(8.0 + _cap_off, size.y - 4.0, size.x - 16.0, 4.0), ThemeBuilder.BRASS_HI)
-	var col: Color = ThemeBuilder.CREAM if on else (ThemeBuilder.TEXT if hover else ThemeBuilder.TEXT_DIM)
+	var col: Color = look["text"]
 	var x := 10.0
 	if tab_icon != null:
 		draw_texture_rect(tab_icon, Rect2(x, (size.y - ICON_PX) * 0.5, ICON_PX, ICON_PX), false,
