@@ -35,7 +35,7 @@ func _uid(sim: Simulation, cell: Vector2i) -> int:
 
 
 func _wire_office2(sim: Simulation) -> void:
-	sim.model.add_line_cells(P, B, UtilityStateTest._row(SX + 2, SX + 3, 2))
+	sim.model.add_line_cells(P, B, UtilityStateTest._row(SX + 1, SX + 3, 2))
 	sim.model.add_line_cells(W, B, UtilityStateTest._row(SX, SX + 3, 2))
 
 
