@@ -2203,7 +2203,7 @@ func refresh_reachability() -> void:
 		var def: FacilityDef = model.catalog.get_def(pl.def_id)
 		if def == null or def.is_shaft():
 			continue
-		var ok: bool = planner.is_reachable_from_street(pl)
+		var ok: bool = _build_reached(pl)
 		seen[pl.uid] = ok
 		if bool(_reach.get(pl.uid, false)) != ok:
 			changed.append(Vector2i(pl.uid, int(ok)))
@@ -3126,7 +3126,7 @@ func _roll_visits(day: int) -> void:
 	var fee_weighted: int = 0
 	for pl: TowerModel.Placement in model.placements():
 		var cs: FacilitySim = _fsim(pl.def_id)
-		if cs.spaces > 0 and planner.is_reachable_from_street(pl):
+		if cs.spaces > 0 and _build_reached(pl):
 			spaces_total += cs.spaces
 			fee_weighted += roundi(float(cs.spaces * cs.fee_per_visit) * rent_income(pl.uid))
 	_park_mult = VisitModel.park_mult(spaces_total, config)

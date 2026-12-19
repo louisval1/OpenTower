@@ -121,3 +121,36 @@ func test_transit_hub_visits_happen_and_book_income() -> void:
 	assert_int(served).is_greater(0)
 	assert_int(peak).is_greater(0)
 	assert_int(visit_sales[0]).is_greater(0)
+
+
+func _hub_tower(with_stairs: bool) -> Simulation:
+	var m := TowerModel.new(FacilityCatalog.load_from_file(CATALOG_PATH))
+	m.tier = 4
+	m.funds = 100000000
+	for f: int in range(-1, -4, -1):
+		m.place_many("floor", TowerFixtures.row(30, f, 60))
+	m.place_many("floor", TowerFixtures.row(30, 1, 60))
+	if with_stairs:
+		assert_int(m.place("stairs", Vector2i(32, -1))).is_equal(R.OK)
+	assert_int(m.place("transit_hub", Vector2i(60, -1))).is_equal(R.OK)
+	return UtilityOff.apply(Simulation.new(m, SimConfig.load_from_file(SIM_PATH), PrestigeConfig.load_from_file(PRESTIGE_PATH)))
+
+
+## A reached Transit Hub (base floor -3, top floor -1) counts its parking spaces; an unreached one does not.
+## The reach rule is _build_reached (top floor for hubs), not the base-cell check.
+func test_reached_hub_spaces_raise_park_multiplier_and_fee() -> void:
+	var reached: Simulation = _hub_tower(true)
+	var cut_off: Simulation = _hub_tower(false)
+	assert_int(reached.reached_hubs().size()).is_equal(1)
+	assert_int(cut_off.reached_hubs().size()).is_equal(0)
+	reached._roll_visits(0)
+	cut_off._roll_visits(0)
+	assert_float(cut_off._park_mult).is_equal(1.0)
+	assert_int(cut_off._park_fee).is_equal(0)
+	assert_float(reached._park_mult).is_greater(1.0)
+	assert_int(reached._park_fee).is_greater(0)
+	var hub: TowerModel.Placement = reached.reached_hubs()[0]
+	reached.refresh_reachability()
+	cut_off.refresh_reachability()
+	assert_bool(reached.is_facility_reachable(hub.uid)).is_true()
+	assert_bool(cut_off.is_facility_reachable(cut_off.model.placements()[-1].uid)).is_false()
