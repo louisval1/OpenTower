@@ -513,6 +513,7 @@ func _ready() -> void:
 		sim.tier_state.current = 3
 		model.tier = 3
 		model.funds = model.funds * 10
+		model.lines.config.enforce = false  # evidence only: the starter core does not supply this tower
 		var vx_lo := catalog.start_lobby_x
 		var vx_hi := vx_lo + catalog.start_lobby_width - 1
 		for vf in range(1, 3):
@@ -934,8 +935,7 @@ func _ready() -> void:
 		_camera.edge_scroll_enabled = false
 		_build_evidence_skygarden_tower()
 		sim.set_speed(0)
-		if _evidence_daynight_minute(args) >= 0:
-			_fast_forward_to_rush(_evidence_daynight_minute(args))
+		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 600)  # visitors arrive
 		_camera.set_zoom_index(0)
 		_camera.center_on(Vector2(float((catalog.start_lobby_x + 28) * TowerGrid.CELL_W), -52.0 * TowerGrid.FLOOR_H))
 	elif args.has("--evidence-critic-transit"):
@@ -952,6 +952,7 @@ func _ready() -> void:
 		_camera.edge_scroll_enabled = false
 		_build_evidence_tower()
 		_build_evidence_m7_hub()
+		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 600)  # people use the hub
 		sim.set_speed(0)
 		if _evidence_tab(args) != "":
 			_hud.show_tab(_evidence_tab(args))  # e.g. --evidence-tab=visitors for the Transit Hub card
@@ -1812,10 +1813,10 @@ func _build_evidence_shopdetails_tower(def_id: String, page: int) -> void:
 			cells.append(Vector2i(x, f))
 		model.place_many("floor", cells)
 	for f in range(0, top):
-		model.place("stairs", Vector2i(x_lo + (0 if f % 2 == 0 else 6), f))
+		model.place("stairs", Vector2i(x_lo + (22 if f % 2 == 0 else 28), f))  # right of the starter utility shaft (x_lo+20..21)
 	for f in range(1, top + 1 if only_variant < 0 else 2):
 		var slot := page * 4 + f - 1 if only_variant < 0 else only_variant
-		var cell := Vector2i(x_lo + 12, f)
+		var cell := Vector2i(x_lo + 34, f)  # clear of the utility shaft and the stairs; 24-wide rooms still fit in the slab
 		if model.place(def_id, cell) == TowerModel.Result.OK:
 			model.placement_at(cell).variant = slot
 	model.funds = saved_funds
@@ -1879,14 +1880,36 @@ func _build_evidence_skygarden_tower() -> void:
 	var saved_funds := model.funds
 	model.funds = saved_funds * 1000
 	var x_lo := catalog.start_lobby_x
-	for f in range(1, 55):
+	for f in range(1, 60):
 		var cells: Array[Vector2i] = []
 		for x in range(x_lo, x_lo + 60):
 			cells.append(Vector2i(x, f))
 		model.place_many("floor", cells)
 	var results := {}
 	for i in range(2):
-		results["garden%d" % i] = TowerModel.result_text(model.place("sky_garden", Vector2i(x_lo + i * 30, 50)))
+		results["garden%d" % i] = TowerModel.result_text(model.place("sky_garden", Vector2i(x_lo, 50 + i * 4)))
+	# Offices on floors 1-8 give the census (visitors), a lift reaches floor 50 so people can get to the garden.
+	model.lines.config.enforce = false  # evidence only: no power/water hatching or line gating
+	for of in range(1, 9):
+		for ox in [x_lo, x_lo + 9]:
+			model.place("office", Vector2i(ox, of))
+	for f in range(0, 8):
+		model.place("stairs", Vector2i(x_lo + 24 + (0 if f % 2 == 0 else 6), f))
+	var lift_x := x_lo + 31  # gardens take x_lo..+29, so the lifts stand in the free columns beside them  # right of the starter utility shaft; two local lifts share a sky lobby at floor 30
+	var sky30: Array[Vector2i] = []
+	for x in range(x_lo, x_lo + 60):
+		sky30.append(Vector2i(x, 30))
+	model.place_many("sky_lobby", sky30)
+	for seg: Array in [[0, 30], [30, 21]]:
+		var lr := TowerModel.Result.OCCUPIED
+		var lx := lift_x
+		while lr != TowerModel.Result.OK and lx < x_lo + 56:  # first free column (the gardens and the utility shaft take some)
+			lr = model.place_shaft("lift", Vector2i(lx, seg[0] as int), seg[1] as int)
+			if lr != TowerModel.Result.OK:
+				lx += 1
+		if lr == TowerModel.Result.OK:
+			model.set_shaft_cars(model.placement_at(Vector2i(lx, seg[0] as int)).uid, 4)
+		results["lift%d" % (seg[0] as int)] = "%s x=%d" % [TowerModel.result_text(lr), lx]
 	print("[evidence] sky garden place results %s" % results)
 	model.funds = saved_funds
 	model.funds_changed.emit(model.funds)
@@ -1937,12 +1960,19 @@ func _build_evidence_m7_hub() -> void:
 	model.tier = 4
 	var saved_funds := model.funds
 	model.funds = saved_funds * 1000
+	model.lines.config.enforce = false  # evidence only: removing the starter water plant must not hatch the tower
+	# The starter core fills floor -1 (power x_lo..+19, utility shaft +20..21, water pumphouse +22..37): the hub goes
+	# where the pumphouse stood, right of the shaft, with stairs up to the lobby floor.
+	var hub_x := catalog.start_lobby_x + 22
+	print("[evidence] m7 starter water plant bulldozed: ", TowerModel.result_text(model.bulldoze(Vector2i(hub_x, -1))))
 	for f in [-1, -2, -3]:
 		var bcells: Array[Vector2i] = []
-		for x in range(catalog.start_lobby_x, catalog.start_lobby_x + 30):
+		for x in range(hub_x, hub_x + 40):
 			bcells.append(Vector2i(x, f))
 		print("[evidence] m7 basement slab %d: %d" % [f, model.place_many("floor", bcells)])
-	print("[evidence] m7 hub place result ", TowerModel.result_text(model.place("transit_hub", Vector2i(catalog.start_lobby_x, -1))))
+	print("[evidence] m7 hub place result ", TowerModel.result_text(model.place("transit_hub", Vector2i(hub_x, -1))))
+	print("[evidence] m7 hub stairs ", TowerModel.result_text(model.place("stairs", Vector2i(hub_x + 31, -1))))
+	sim.sync_with_model()
 	model.funds = saved_funds
 	model.funds_changed.emit(model.funds)
 
@@ -2025,6 +2055,7 @@ func _build_evidence_sky_tower(express_only_upper: bool = false) -> void:
 	var saved_funds := model.funds
 	model.funds = saved_funds * 1000
 	model.tier = 5
+	model.lines.config.enforce = false  # evidence only: the starter core does not supply this tower, so visitors would stay at 0
 	var x_lo := catalog.start_lobby_x
 	var x_hi := x_lo + catalog.start_lobby_width - 1
 	for f in range(1, SKY_EVIDENCE_FLOORS + 1):
