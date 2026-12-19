@@ -187,6 +187,7 @@
 		]
 	},
 	"seat_lift_px": {"chair": 0, "stool": 40, "bench": 25},
+	"couch_floor": {"_note": "AR-029 couch sheets: room baseline y and, per room type, the y of the floor under the couch in the room art. The couch figure is drawn (baseline - couch floor) px above floor depth; no seat lift (hips are baked into the sheet). Room types absent here have no couch pose.", "room_floor_y_px": 224, "couch_floor_y_px": {"apartment": 193, "condo": 197}},
 	"seat_facing": {
 		"office": [
 			[], [], [], [], [], [], [], [],
