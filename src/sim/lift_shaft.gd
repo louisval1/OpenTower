@@ -5,6 +5,9 @@ extends RefCounted
 
 const UP: int = 1
 const DOWN: int = -1
+## Each extra car shortens the travel part of the idle wait by about this fraction (fitted: 1/2/4 cars measured 531/511/
+## 434 s on the shipping shaft; parked cars cluster, so the gain is far below the 1/N of a cycling shaft).
+const IDLE_CAR_SPREAD: float = 0.1
 
 var uid: int = 0
 var bottom: int = 0  ## Lowest shaft floor.
@@ -300,13 +303,21 @@ func round_trip_s() -> float:
 	return 2.0 * h * floor_s() + 2.0 * expected_stops_per_leg() * _t_stop_s()
 
 
-## Planning mean wait at a stop in seconds (FL1): RT / (2N).
+## Planning mean wait at a stop in seconds (FL1): RT / (2N), capped by the idle-lift wait. RT/(2N) is the wait of a
+## shaft whose cars cycle without a break; a car with no calls parks, and a caller then waits only for the nearest
+## car: a uniform car-to-caller distance averages H/3 floors, plus one door cycle.
+## Measured on the shipping 20-stop shaft at midday (60 calls, 1/2/4 cars): 531/511/434 s wait plus a 625 s one-floor
+## ride against RT/(2N) of 3939/1970/985 s; the capped estimate is 571/530/466 s (BUG-6.1).
 func w_est_s() -> float:
 	var n: int = maxi(_living_cars(), 1)
-	return round_trip_s() / (2.0 * n)
+	var h: int = stops[stops.size() - 1] - stops[0]
+	var idle_s: float = h * floor_s() / 3.0 / (1.0 + IDLE_CAR_SPREAD * (n - 1)) + _cfg.door_s()
+	return minf(round_trip_s() / (2.0 * n), idle_s)
 
 
-## Planning ride time between two stops in seconds (FL1).
+## Planning ride time between two stops in seconds (FL1): travel, intermediate stops, plus one door open/close cycle
+## for the boarding itself (a one-floor ride measured 625 s against 72 s of pure travel, BUG-6.1; the departure dwell
+## is left out so the estimate stays under the lunch trip limit for high offices).
 func r_est_s(a: int, b: int) -> float:
 	var lo: int = mini(a, b)
 	var hi: int = maxi(a, b)
@@ -314,7 +325,7 @@ func r_est_s(a: int, b: int) -> float:
 	for s: int in stops:
 		if s > lo and s < hi:
 			mid += 1
-	return absi(a - b) * floor_s() + mid * _t_stop_s() * _cfg.stop_prob
+	return absi(a - b) * floor_s() + 2.0 * _cfg.door_s() + mid * _t_stop_s() * _cfg.stop_prob
 
 
 ## Seconds one floor of travel takes in this shaft type (express: express_floor_s, else floor_s / speed_mult).
