@@ -93,10 +93,19 @@ static func extend_riser(s: BalanceSession, top: int) -> bool:
 			var slab: bool = aff and s.ensure_slab(f, x, def.width)
 			var res: int = m.place_shaft(SHAFT, cells[0], 1) if slab else -1
 			if res == TowerModel.Result.TOO_TALL:  # a Utility Shaft stack tops out at floors_max: continue in an upper shaft
-				if _upper_reaches(s, top):
-					break
-				if _build_upper(s, x, ytop, top, utils):
-					break
+				if _has_base(s, x):
+					# Every base stack gets its own upper stack, so rooms above the cap draw from a riser near them
+					# instead of overflowing through one branch tie row (cap_branch per row) to a single upper stack.
+					if s.util_uppers.has(x):
+						break
+					if _build_upper(s, x, ytop, top, utils):
+						s.util_uppers[x] = true
+						break
+				else:
+					if _upper_reaches(s, top):
+						break
+					if _build_upper(s, x, ytop, top, utils):
+						break
 				all_ok = false
 				break
 			if res != TowerModel.Result.OK:
