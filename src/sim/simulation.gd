@@ -1667,7 +1667,9 @@ func _street_trip(p: Person, t: float, to_home: bool) -> void:
 	var route: RoutePlanner.Route
 	if to_home:
 		route = null
-		var hub: TowerModel.Placement = _pick_hub(p, int(t) / config.minutes_per_day, int(t))
+		var hub: TowerModel.Placement = null
+		if p.role != "visitor" or not _is_hub_visitor(p):  # a hub visitor's destination is the hub itself
+			hub = _pick_hub(p, int(t) / config.minutes_per_day, int(t))
 		if hub != null:
 			route = planner.plan(hub_top_floor(hub), hub.cell.x + hub.width * 0.5, p.home_floor, p.home_x)
 			if not route.ok:
@@ -1691,6 +1693,12 @@ func _street_trip(p: Person, t: float, to_home: bool) -> void:
 	if trip.segs.is_empty():
 		trip.add(Person.State.WALKING, t, t, route.start_floor, route.start_x, route.end_x)
 	_emit_phase(p, ph, t, ph.t_end, true, to_home)
+
+
+## True for a visitor whose destination is a Transit Hub (it walks to the hub's top floor, never via _pick_hub).
+func _is_hub_visitor(p: Person) -> bool:
+	var fs: FacilityState = facility_state(p.home_uid)
+	return fs != null and _fsim(fs.def_id).group == "transit_hub"
 
 
 func _lunch(p: Person, t: float) -> void:
@@ -3145,18 +3153,26 @@ func _roll_visits(day: int) -> void:
 			fs.wanted += n
 
 
+## Concurrent visitor cap: visitors_max_concurrent at or below the reference population, growing with the
+## same pull factor that scales V_day (so a big tower's extra demand is not all deferred behind a fixed cap;
+## QA7 BUG-H3: at pop 600 every sky garden visit was deferred until after its window).
+func visitor_cap() -> int:
+	var size: float = float(_last_census.get("total", 0))
+	return roundi(float(config.visitors_max_concurrent) * maxf(1.0, VisitModel.pull(size, config)))
+
+
 func _on_visit_arrive(ev: Ev) -> void:
 	var pl: TowerModel.Placement = _live.get(ev.fac_uid, null) as TowerModel.Placement
 	var fs: FacilityState = facility_state(ev.fac_uid)
 	if pl == null or fs == null:
 		return  # bulldozed before the visit
-	if _visitor_count >= config.visitors_max_concurrent:
+	if _visitor_count >= visitor_cap():
 		if not ev.failed:
 			fs.visits_deferred += 1
 			ev.failed = true  # counted once
 		_enqueue(_now + 1, ev)
 		return
-	if not planner.is_reachable_from_street(pl):
+	if not _build_reached(pl):  # a Transit Hub is reached at its top floor (-1), not at its basement anchor
 		fs.visits_lost += 1
 		return
 	if utility_blocked(pl.uid):
@@ -3167,7 +3183,7 @@ func _on_visit_arrive(ev: Ev) -> void:
 	_next_person_uid += 1
 	p.role = "visitor"
 	p.home_uid = pl.uid
-	p.home_floor = pl.cell.y
+	p.home_floor = hub_top_floor(pl) if _fsim(pl.def_id).group == "transit_hub" else pl.cell.y  # hub visitors enter at its top floor
 	p.home_x = pl.cell.x + pl.width * 0.5
 	p.lane = p.uid % config.lane_count
 	p.loc = Person.Loc.OFFSITE
