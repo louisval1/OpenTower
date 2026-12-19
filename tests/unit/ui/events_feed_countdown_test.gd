@@ -6,7 +6,8 @@ extends GdUnitTestSuite
 func _feed_text(ui: EventsUi) -> String:
 	var rows: VBoxContainer = ui._rows
 	assert_int(rows.get_child_count()).is_greater(0)
-	return (rows.get_child(0).get_child(0) as Label).text
+	# Row layout: severity tag, then the body line (kept as the plate's feed_label meta); the tag carries no countdown.
+	return (rows.get_child(0).get_meta("feed_label") as Label).text
 
 
 func test_feed_countdown_ticks_down_each_minute_during_outage() -> void:
