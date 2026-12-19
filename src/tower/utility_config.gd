@@ -23,6 +23,9 @@ var plant_cap: Dictionary = {"power": 800, "water": 500}
 var cap_riser: Dictionary = {"power": 1600, "water": 1100}
 var cap_branch: Dictionary = {"power": 400, "water": 300}
 var strain_pct: float = 0.9
+## Solver: residual searches per solve that may re-route a room which would otherwise be shed around full edges
+## (0 = off, the old single-tree behaviour). Bounds the extra cost of a saturated tower.
+var reroute_budget: int = 64
 ## Days of grace for rooms present when a save gains `lines`.
 var grandfather_days: int = 6
 var starter_riser_floors: int = 8
@@ -71,6 +74,7 @@ static func from_dict(d: Dictionary) -> UtilityConfig:
 	c.plant_cap = d.get("plant_cap", c.plant_cap)
 	c.cap_riser = d.get("cap_riser", c.cap_riser)
 	c.cap_branch = d.get("cap_branch", c.cap_branch)
+	c.reroute_budget = maxi(0, int(d.get("reroute_budget", c.reroute_budget)))
 	c.strain_pct = float(d.get("strain_pct", c.strain_pct))
 	c.grandfather_days = int(d.get("grandfather_days", c.grandfather_days))
 	c.starter_riser_floors = int(d.get("starter_riser_floors", c.starter_riser_floors))

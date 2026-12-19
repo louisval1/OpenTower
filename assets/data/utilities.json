@@ -10,6 +10,8 @@
 	"cap_riser": {"power": 1600, "water": 1100},
 	"cap_branch": {"power": 400, "water": 300},
 	"strain_pct": 0.9,
+	"_doc_reroute_budget": "Max residual searches per solve that re-route a would-be-shed room around full edges (0 = off).",
+	"reroute_budget": 64,
 	"grandfather_days": 6,
 	"starter_riser_floors": 14,
 	"auto_branch_reach": 12,
