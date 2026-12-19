@@ -11,8 +11,17 @@ extends RefCounted
 const SHAFT: String = "utility_shaft"
 const PLANT_DEF: Dictionary = {"power": "power_station", "water": "water_pumphouse"}
 const BASEMENT: int = -1
-const DEFAULT_MAX_PLANTS: int = 12  ## per utility, core plant included (config `util_max_plants`)
-const PLANTS_PER_SHAFT: int = 2  ## plants of one utility a shaft carries (riser cap 600/400 vs plant cap 400/300)
+const DEFAULT_MAX_PLANTS: int = 24  ## per utility, core plant included (config `util_max_plants`)
+const FALLBACK_PLANTS_PER_SHAFT: int = 2  ## used only when the data lacks a riser or plant capacity
+
+
+## Plants of `utility` one shaft can carry: floor(cap_riser / plant_cap), both read from data (min 1).
+static func plants_per_shaft(s: BalanceSession, utility: String) -> int:
+	var def: FacilityDef = s.model.catalog.get_def(PLANT_DEF.get(utility, ""))
+	var riser: int = int(s.model.lines.config.cap_riser.get(utility, 0))
+	if def == null or not def.sim.has("plant_cap") or riser <= 0 or int(def.sim["plant_cap"]) <= 0:
+		return FALLBACK_PLANTS_PER_SHAFT
+	return maxi(1, riser / int(def.sim["plant_cap"]))
 
 
 ## Top floor the core's risers reach, and the shaft's left column x; Vector2i(-1, -1) when there is no riser.
@@ -446,7 +455,7 @@ static func _uids(v: Variant) -> Array[int]:
 	return out
 
 
-## Shaft x (nearest `cx`) that carries fewer than PLANTS_PER_SHAFT plants of `utility` (at least one); -1 if none.
+## Shaft x (nearest `cx`) that carries fewer than plants_per_shaft() plants of `utility` (at least one); -1 if none.
 ## True when the shaft at x stands in the basement (floor -1), i.e. a plant can join it. Upper stacks do not.
 static func _has_base(s: BalanceSession, x: int) -> bool:
 	var pl: TowerModel.Placement = s.model.placement_at(Vector2i(x, BASEMENT))
@@ -473,7 +482,7 @@ static func _shaft_with_room(s: BalanceSession, utility: String, cx: int) -> int
 		if not _has_base(s, x):
 			continue  # an upper stack has no basement column: no plant can ever join it
 		var d: Dictionary = reg.get(x, {}) as Dictionary
-		if not d.has(utility) or _uids(d[utility]).size() >= PLANTS_PER_SHAFT:
+		if not d.has(utility) or _uids(d[utility]).size() >= plants_per_shaft(s, utility):
 			continue
 		if best < 0 or absi(x - cx) < absi(best - cx):
 			best = x

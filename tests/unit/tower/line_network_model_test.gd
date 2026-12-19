@@ -33,10 +33,10 @@ func _cells(utility_cells: Array) -> Array[Vector2i]:
 
 func test_config_defaults_from_json() -> void:
 	var c: UtilityConfig = UtilityConfig.load_default()
-	assert_int(c.branch_cost_per_cell).is_equal(30)
-	assert_int(int(c.riser_cost_per_floor[P])).is_equal(200)
-	assert_int(int(c.plant_cap[P])).is_equal(800)
-	assert_int(int(c.plant_cap[W])).is_equal(500)
+	assert_int(c.branch_cost_per_cell).is_equal(20)
+	assert_int(int(c.riser_cost_per_floor[P])).is_equal(140)
+	assert_int(int(c.plant_cap[P])).is_equal(1000)
+	assert_int(int(c.plant_cap[W])).is_equal(625)
 	assert_int(int(c.cap_riser[P])).is_equal(1600)
 	assert_int(int(c.cap_riser[W])).is_equal(1100)
 	assert_int(c.grandfather_days).is_equal(6)
@@ -75,22 +75,22 @@ func test_cost_per_cell_and_duplicates() -> void:
 	var before: int = m.funds
 	var n: int = m.add_line_cells(P, B, _cells([Vector2i(_lx, 1), Vector2i(_lx + 1, 1), Vector2i(_lx, 1)]))
 	assert_int(n).is_equal(2)
-	assert_int(m.funds).is_equal(before - 60)
+	assert_int(m.funds).is_equal(before - 40)
 	m.place("utility_shaft", Vector2i(_lx, 1))
 	before = m.funds
 	assert_int(m.add_line_cells(P, RS, _cells([Vector2i(_lx, 1)]))).is_equal(1)
-	assert_int(m.funds).is_equal(before - 200)
+	assert_int(m.funds).is_equal(before - 140)
 	before = m.funds
 	assert_int(m.add_line_cells(W, RS, _cells([Vector2i(_lx, 1)]))).is_equal(1)
-	assert_int(m.funds).is_equal(before - 160)
+	assert_int(m.funds).is_equal(before - 110)
 	assert_int(m.add_line_cells(W, RS, _cells([Vector2i(_lx, 1)]))).is_equal(0)  # already drawn
 
 
 func test_unaffordable_cells_are_skipped() -> void:
 	var m: TowerModel = _model()
-	m.funds = 45
+	m.funds = 30
 	assert_int(m.add_line_cells(P, B, _cells([Vector2i(_lx, 1), Vector2i(_lx + 1, 1)]))).is_equal(1)
-	assert_int(m.funds).is_equal(15)
+	assert_int(m.funds).is_equal(10)
 	assert_int(m.check_line(P, B, Vector2i(_lx + 2, 1))).is_equal(R.NO_FUNDS)
 
 
@@ -128,9 +128,9 @@ func test_remove_refunds_half_floored_and_clears_undo() -> void:
 	var funds: int = m.funds
 	var v: int = m.version
 	assert_int(m.remove_line_cells(P, B, _cells([Vector2i(_lx, 1), Vector2i(_lx, 1), Vector2i(_lx + 3, 1)]))).is_equal(1)
-	assert_int(m.funds).is_equal(funds + 15)
+	assert_int(m.funds).is_equal(funds + 10)
 	assert_int(m.remove_line_cells(W, RS, _cells([Vector2i(_lx + 4, 1)]))).is_equal(1)
-	assert_int(m.funds).is_equal(funds + 15 + 80)
+	assert_int(m.funds).is_equal(funds + 10 + 55)
 	assert_bool(m.can_undo()).is_false()
 	assert_int(m.version).is_equal(v)
 
