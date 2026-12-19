@@ -911,6 +911,10 @@ func _ready() -> void:
 			sd_cx = (22.0 if sd_def.id == "transit_hub" else 0.0) + float(sd_def.width) / 2.0
 		_camera.center_on(Vector2((float(catalog.start_lobby_x) + sd_cx) * TowerGrid.CELL_W, -(sd_fl + 0.5) * TowerGrid.FLOOR_H))
 		print("[evidence] shopdetails, %s" % sim.clock.time_text())
+		for sdp in model.placements():  # why is the room empty? visit counters of the public rooms
+			if sdp.def_id == "transit_hub" or sdp.def_id == "sky_garden":
+				var sdfs := sim.facility_state(sdp.uid)
+				print("[evidence] shopdetails %s uid %d visit demand: wanted %d served %d lost %d reachable %s population %d" % [sdp.def_id, sdp.uid, sdfs.wanted if sdfs != null else -1, sdfs.visits_served if sdfs != null else -1, sdfs.visits_lost if sdfs != null else -1, sim.planner.is_reachable_from_street(sdp), sim.population()])
 	elif args.has("--evidence-standrooms"):
 		# People audit fix 4: chairless rooms (clinic, security post, plant room, recycling plant, cinema) at midday.
 		_camera.edge_scroll_enabled = false
@@ -1941,9 +1945,9 @@ func _build_evidence_skygarden_tower(garden_count: int = 2, garden_variant: int 
 	var lift_x := x_lo + 31  # gardens take x_lo..+29, so the lifts stand in the free columns beside them  # right of the starter utility shaft; two local lifts share a sky lobby at floor 30
 	var sky30: Array[Vector2i] = []
 	for x in range(x_lo, x_lo + 60):
-		sky30.append(Vector2i(x, 30))
+		sky30.append(Vector2i(x, 29))
 	model.place_many("sky_lobby", sky30)
-	for seg: Array in [[0, 30], [30, 21]]:
+	for seg: Array in [[0, 30], [29, 22]]:
 		var lr := TowerModel.Result.OCCUPIED
 		var lx := lift_x
 		while lr != TowerModel.Result.OK and lx < x_lo + 56:  # first free column (the gardens and the utility shaft take some)

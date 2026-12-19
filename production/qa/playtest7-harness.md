@@ -16,3 +16,11 @@ BUG-H1 is no longer reproducible on this tree: the main-branch fixes already mov
 - Who enters public rooms: only visit facilities (`FacilitySim.is_visit_facility()` = `v_day > 0 and dwell_min > 0 and windows` non-empty); `Simulation._roll_visits` queues VISIT_ARRIVE events from those windows.
 - `transit_hub` (facilities.json): sim has only `hub`, `spaces`, `fee_per_visit` -- no `v_day`, `dwell_min`, `windows`. It is NOT a visit facility, so the sim never sends anyone in. Population is not the cause; there is no visit demand at all for it. (Gameplay data/code, out of scope for a harness-only fix.)
 - `sky_garden`: is a visit facility (v_day 24, dwell 90) but windows are weekday 17:00-21:00 / weekend 10:00-12:00, 15:00-17:00, 18:00-20:00. `--evidence-skygarden` fast-forwards to 10:00 default (before weekday windows), and also needs the garden reachable (lift/stairs) and census > 0 (offices exist).
+
+## Hub and sky garden
+
+- Native capture on origin/main merge (already up to date) with the uncommitted main.gd diff, 1280x720 lavapipe, 12:00 paused; PNGs 604 KB and 452 KB, over the 300 KB limit, so not kept.
+- `--evidence-skygarden --evidence-variant=2`: both gardens placed OK (population 32), but no person is drawn seated on a garden bench, and none is visible in frame at all. Note: `--evidence-variant` is not wired into the two-garden build (only the single-garden seat harness passes `seat_variant`), so variant 2 was not applied; default variants shown.
+- Framing: the view shows gardens but the ruler reads about floors 10-25 with a lift at the bottom, so the camera or slab may not sit on floors 50-57 as the code comment says; not investigated.
+- `--evidence-critic-transit` (hub): hub, critic suites and plant rooms placed OK, but population is 0 and no person is drawn anywhere (Day 1 12:00, no fast-forward without `--evidence-daynight`), so the hub shows no people either.
+- Conclusion: seated yes/no unproven for the garden (no one visible); hub has nobody because population is 0. Next: wire the variant arg and pass `--evidence-daynight=HH:MM` for the hub.
