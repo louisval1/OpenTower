@@ -50,3 +50,43 @@ func test_home_life_reports_seat_index() -> void:
 		else:
 			assert_int(int(out[4])).is_equal(-1)
 	assert_bool(found).is_true()
+
+
+## Public-room seating (cinema l3p3, transit_hub l4p3, sky_garden l5p3): only the third variant has measured seats;
+## variants 0 and 1 list none so visitors there keep standing (people_view falls through to stand spots / none).
+func test_public_room_seats_only_on_third_variant() -> void:
+	var rv := _rv()
+	var expect := {
+		"cinema": {"n": 8, "kind": "chair", "face": [1, 1, 1, 1, 1, 1, 1, 1], "first": 986.0, "last": 1606.0},
+		"transit_hub": {"n": 6, "kind": "bench", "face": [1, 1, 1, -1, -1, -1], "first": 248.0, "last": 1712.0},
+		"sky_garden": {"n": 5, "kind": "bench", "face": [1, 1, -1, -1, -1], "first": 204.0, "last": 1562.0},
+	}
+	for id: String in expect:
+		var e: Dictionary = expect[id]
+		for v in [0, 1]:
+			assert_bool(rv.seat_anchors(id, v).is_empty()).override_failure_message("%s v%d should have no seats" % [id, v]).is_true()
+			assert_bool(rv.seat_kinds(id, v).is_empty()).is_true()
+			assert_bool(rv.seat_facings(id, v).is_empty()).is_true()
+		var a := rv.seat_anchors(id, 2)
+		assert_int(a.size()).is_equal(int(e["n"]))
+		assert_float(a[0]).is_equal(float(e["first"]))
+		assert_float(a[a.size() - 1]).is_equal(float(e["last"]))
+		assert_int(rv.seat_kinds(id, 2).size()).is_equal(a.size())
+		assert_str(rv.seat_kinds(id, 2)[0]).is_equal(str(e["kind"]))
+		var f := rv.seat_facings(id, 2)
+		assert_int(f.size()).is_equal(a.size())
+		for i in f.size():
+			assert_int(f[i]).is_equal(int((e["face"] as Array)[i]))
+	# Empty-seat variants still plan as standing: no anchors, so no seat index is chosen.
+	assert_bool(rv.seat_anchors("cinema", 0).is_empty()).is_true()
+
+
+func test_transit_and_sky_garden_stand_spots_on_third_variant_only() -> void:
+	var rv := _rv()
+	assert_int(rv.stand_spots("transit_hub", 2).size()).is_equal(6)
+	assert_int(rv.stand_spots("sky_garden", 2).size()).is_equal(5)
+	for id in ["transit_hub", "sky_garden"]:
+		assert_bool(rv.stand_spots(id, 0).is_empty()).is_true()
+		assert_bool(rv.stand_spots(id, 1).is_empty()).is_true()
+		for x in rv.stand_spots(id, 2):
+			assert_float(x).is_between(0.0, 1920.0)
