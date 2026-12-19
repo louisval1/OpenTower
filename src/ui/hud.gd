@@ -67,6 +67,8 @@ signal tower_report_tab(tab_id: StringName)
 signal requirement_row_inspected(row_id: StringName)
 ## The tutorial's Continue control was pressed (notify_continue_pressed; the coach panel has no such control yet).
 signal continue_pressed
+## Shortage Report Show button: Main enters the utility view for `utility` and pans to its first down room.
+signal show_in_utility_view(utility: String)
 
 const COST_OK := Color("#E9E1D3")
 const COST_SHORT := Color("#D9534F")
@@ -134,6 +136,7 @@ var _focus_floor: int = 0  ## floor in focus (hover or camera); `below` cards sh
 var _last_cam_floor: int = 0
 var _endgame_card: EndgameCard  ## Transit Hub / Sky Garden info card
 var _active_tool: int = BuildController.Tool.INSPECT
+var _utility_view: bool = false
 var _over_count: int = 0
 
 var _funds_label: Label
@@ -342,6 +345,12 @@ func _nav_problems() -> Dictionary:
 func set_status(text: String) -> void:
 	_status_base = text
 	_update_footer()
+
+
+## Mirrors BuildController.utility_view (chips and the second-tap exit read it).
+func set_utility_view(on: bool) -> void:
+	_utility_view = on
+	_update_lines_chips()
 
 
 ## Highlights the active tool and item (and switches to the item's tab).
@@ -967,7 +976,14 @@ func _build_lines_chips() -> void:
 		b.tooltip_text = tr("%s lines (%s)" % [LinesStroke.label_of(u), "dashed" if LinesStroke.is_dashed(u) else "solid"])
 		b.custom_minimum_size = Vector2(96.0, LayoutMetrics.TOUCH_TARGET_PX)
 		b.add_theme_color_override("font_color", LinesStroke.color_of(u))
-		b.add_theme_color_override("font_pressed_color", LinesStroke.color_of(u))
+		b.add_theme_color_override("font_pressed_color", ThemeTokens.INK)  # dark ink on the lit fill
+		b.add_theme_color_override("font_hover_pressed_color", ThemeTokens.INK)
+		for st: String in ["pressed", "hover_pressed"]:
+			var sb := _theme.get_stylebox(st, ThemeBuilder.HUD_BUTTON).duplicate() as StyleBoxFlat
+			if sb != null:  # utility colour stays as the border of the lit chip
+				sb.border_color = LinesStroke.color_of(u)
+				sb.set_border_width_all(3)
+				b.add_theme_stylebox_override(st, sb)
 		b.button_pressed = u == "power"
 		b.pressed.connect(func() -> void: lines_utility_chosen.emit(u))
 		row.add_child(b)
@@ -980,7 +996,7 @@ func _build_lines_chips() -> void:
 func _update_lines_chips() -> void:
 	if _lines_chips == null:
 		return
-	_lines_chips.visible = _active_tool == BuildController.Tool.LINES
+	_lines_chips.visible = _utility_view or _active_tool == BuildController.Tool.LINES
 	# Below the rail, clear of the attention badge that sits right of it at the top-left.
 	_lines_chips.position = Vector2(_rail.position.x, _rail.position.y + _rail.get_combined_minimum_size().y + 8.0)
 
@@ -1002,7 +1018,8 @@ func _add_tool(parent: Control, label: String, tool: int, tooltip: String = "") 
 	b.toggle_mode = true
 	b.pressed.connect(func() -> void:
 		if _allow(&"choose_tool", _tool_target_id(tool)):
-			tool_chosen.emit(tool)
+			# Second tap on Lines leaves the Utility view (Inspect disarms it).
+			tool_chosen.emit(BuildController.Tool.INSPECT if tool == BuildController.Tool.LINES and _utility_view else tool)
 		else:
 			_refresh_highlights())
 	parent.add_child(b)
@@ -1385,7 +1402,7 @@ func facility_info(p: TowerModel.Placement) -> Dictionary:
 ## Only when utilities.enforce is on or the Lines overlay is armed, so enforce=false towers are unchanged.
 func _add_utility_info(info: Dictionary, p: TowerModel.Placement, def: FacilityDef) -> void:
 	var svc: UtilityService = _sim.utilities
-	if not UtilityTags.should_show(svc.cfg.enforce, _active_tool == BuildController.Tool.LINES):
+	if not UtilityTags.should_show(svc.cfg.enforce, _utility_view or _active_tool == BuildController.Tool.LINES):
 		return
 	for u: String in svc.cfg.utilities:
 		if svc.draws(p.uid, u):
@@ -1514,7 +1531,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if k != null and k.pressed and not k.echo and InputActions.pressed(event, &"toggle_lines"):
-		var want: int = BuildController.Tool.INSPECT if _active_tool == BuildController.Tool.LINES else BuildController.Tool.LINES
+		var want: int = BuildController.Tool.INSPECT if (_utility_view or _active_tool == BuildController.Tool.LINES) else BuildController.Tool.LINES
 		if _allow(&"choose_tool", &"hud.tools.lines"):
 			tool_chosen.emit(want)
 		get_viewport().set_input_as_handled()
@@ -1944,7 +1961,21 @@ func _shortage_row(row: Dictionary, indent: bool) -> Control:
 		lab.custom_minimum_size.x = 280.0
 		lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		box.add_child(lab)
+	var need: String = String(row.get("need_id", ""))
+	if need == "power" or need == "water":
+		var show := Button.new()
+		show.text = tr("Show")
+		show.custom_minimum_size = Vector2(120.0, 48.0)
+		show.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		show.pressed.connect(_on_shortage_show.bind(need))
+		box.add_child(show)
 	return wrap
+
+
+## Show button: closes the Tower report and asks Main to enter the utility view for `utility`.
+func _on_shortage_show(utility: String) -> void:
+	set_tower_report(false)
+	show_in_utility_view.emit(utility)
 
 
 func _refresh_report(prog: Dictionary) -> void:

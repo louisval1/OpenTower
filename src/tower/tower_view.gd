@@ -47,6 +47,7 @@ var _textures: Dictionary = {}
 var _anim_frame: int = 0  ## current escalator tread frame (see RoomVariants.anim_frame)
 var _anim_clock: Callable = Callable()  ## optional `func() -> float` seconds; tests/evidence may override
 var _preview: Array[Dictionary] = []
+var _label_layer: Node2D  ## see _ghost_labels()
 var _selected: TowerModel.Placement
 ## Screen x the run handles must stay left of (floor ruler edge); INF = no limit. Set by BuildController.
 var handle_limit_x: float = INF
@@ -248,9 +249,8 @@ func _draw() -> void:
 		var ok: bool = r["valid"]
 		draw_rect(rect, GHOST_OK if ok else GHOST_BAD)
 		draw_rect(rect, Color(GHOST_OK.r, GHOST_OK.g, GHOST_OK.b, 1.0) if ok else Color(GHOST_BAD.r, GHOST_BAD.g, GHOST_BAD.b, 1.0), false, 2.0 / zoom_f)
-		var label: String = r.get("label", "")
-		if label != "":
-			_draw_ghost_label(font, rect.position, label, zoom_f)
+
+	_ghost_labels().queue_redraw()  # labels live on a raised layer so the utility-view dim never washes them out
 
 	if _handle_edges.size() == 2:
 		var px := RunHandles.HANDLE_PX / zoom_f
@@ -270,14 +270,39 @@ func _draw() -> void:
 				Color(0.1, 0.1, 0.12, 1.0))
 
 
+## Raised child layer (z above the utility-view dim) that draws the ghost labels; created on first use.
+func _ghost_labels() -> Node2D:
+	if _label_layer == null:
+		_label_layer = Node2D.new()
+		_label_layer.name = "GhostLabels"
+		_label_layer.z_index = 3
+		_label_layer.draw.connect(_draw_ghost_labels)
+		add_child(_label_layer)
+	return _label_layer
+
+
+func _draw_ghost_labels() -> void:
+	var zoom_f := camera.zoom.x if camera != null else 1.0
+	var font := ThemeDB.fallback_font
+	for r in _preview:
+		var label: String = r.get("label", "")
+		if label == "":
+			continue
+		var cell: Vector2i = r["cell"]
+		var sz: Vector2i = r["size"]
+		var pos := TowerGrid.cell_to_world(Vector2i(cell.x, cell.y + sz.y - 1))
+		_label_layer.draw_set_transform(Vector2.ZERO)
+		_draw_ghost_label(font, pos, label, zoom_f)
+
+
 ## Ghost reason label: at least GHOST_LABEL_MIN_PX on screen at any zoom, on a dark backing plate.
 func _draw_ghost_label(font: Font, rect_pos: Vector2, label: String, zoom_f: float) -> void:
 	var fs := maxi(1, ceili(GHOST_LABEL_MIN_PX / maxf(zoom_f, 0.01)))
 	var pad := 4.0 / maxf(zoom_f, 0.01)
 	var ts := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 	var plate := Rect2(rect_pos + Vector2(0.0, -ts.y - pad * 2.0), ts + Vector2(pad * 2.0, pad * 2.0))
-	draw_rect(plate, Color(0.08, 0.07, 0.1, 0.85))
-	draw_string(font, plate.position + Vector2(pad, pad + font.get_ascent(fs)), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+	_label_layer.draw_rect(plate, Color(0.08, 0.07, 0.1, 0.94))
+	_label_layer.draw_string(font, plate.position + Vector2(pad, pad + font.get_ascent(fs)), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
 
 
 func _floor_label(f: int) -> String:

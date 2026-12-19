@@ -40,7 +40,7 @@ static func make_model(wire_water: bool = true) -> TowerModel:
 	m.add_line_cells(P, B, _row(40, SX + 1, -1))
 	m.add_line_cells(P, RS, _cells([Vector2i(SX, -1), Vector2i(SX, 0), Vector2i(SX, 1), Vector2i(SX, 2)]))
 	m.add_line_cells(P, B, _row(SX, SX + 3, 1))
-	m.add_line_cells(P, B, _row(SX, SX + 1, 2))  # floor 2 branch stops short of the office (x42..)
+	m.add_line_cells(P, B, _row(SX, SX, 2))  # floor 2 branch stops at the riser; the office port (SX+1) has no line
 	if wire_water:
 		m.add_line_cells(W, B, _row(SX, 60, -1))
 		m.add_line_cells(W, RS, _cells([Vector2i(SX, -1), Vector2i(SX, 0), Vector2i(SX, 1), Vector2i(SX, 2)]))
@@ -61,7 +61,7 @@ func test_states_small_tower() -> void:
 	assert_int(svc.state(o1, P)).is_equal(UtilityService.OK)
 	assert_int(svc.state(o1, W)).is_equal(UtilityService.OK)
 	assert_bool(svc.is_served(o1)).is_true()
-	# Office 2: floor 2 branch reaches x41 only; no conduit under x42..: NONE.
+	# Office 2: floor 2 branch stops at the riser cell; no line on its ports (SX+1, SX+2): NONE.
 	assert_int(svc.state(o2, P)).is_equal(UtilityService.NONE)
 	assert_bool(svc.is_served(o2)).is_false()
 	assert_bool(svc.is_served(99999)).is_false()
@@ -76,7 +76,7 @@ func test_dead_when_conduit_without_path_and_water_missing() -> void:
 	assert_int(svc.state(o1, W)).is_equal(UtilityService.NONE)  # no water conduit at all
 	assert_bool(svc.is_served(o1)).is_false()  # both utilities required
 	# Conduit under the office on floor 2 but cut from the tree: DEAD.
-	m.add_line_cells(P, B, _row(SX + 2, SX + 3, 2))
+	m.add_line_cells(P, B, _row(SX + 1, SX + 3, 2))
 	svc.update(1)
 	var o2: int = _uid(m, Vector2i(SX + 2, 2))
 	assert_int(svc.state(o2, P)).is_equal(UtilityService.OK)  # joined via x41 on floor 2

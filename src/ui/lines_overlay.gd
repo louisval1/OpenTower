@@ -6,6 +6,13 @@ extends Node2D
 
 const FILL_ALPHA: float = 0.24
 const LINE_PX: float = 6.0
+const DIM := Color(0.04, 0.04, 0.06, 0.75)  # tower to ~25% in the Utility view
+const POWER_COPPER := Color(0.85, 0.47, 0.22)
+const WATER_SKY := Color(0.35, 0.72, 0.98)
+const LANE_POWER: float = 0.10  ## fraction of the cell height, just under the ceiling
+const LANE_WATER: float = 0.22  ## the adjacent sub-lane below it
+const RISER_X := {"power": 0.35, "water": 0.65}
+const SOCKET_PX: float = 8.0  ## socket ring radius in screen px (~16 px diameter)
 const OUTLINE := Color(0.08, 0.06, 0.06, 0.9)
 
 var _model: TowerModel
@@ -16,13 +23,15 @@ var _sim: Simulation
 
 ## Binds the model, the controller (tool and utility) and the camera (visible rect, zoom).
 func setup(model: TowerModel, controller: BuildController, camera: CameraRig) -> void:
+	z_index = 1  # above people and facilities (tags and sockets must not be crossed by person dots); the HUD is a CanvasLayer
 	_model = model
 	_controller = controller
 	_camera = camera
 	controller.tool_changed.connect(func(_t: int, _d: String) -> void: queue_redraw())
+	controller.utility_view_changed.connect(func(_on: bool) -> void: queue_redraw())
 	controller.lines_utility_changed.connect(func(_u: String) -> void: queue_redraw())
 	model.changed.connect(queue_redraw)
-	camera.moved.connect(func() -> void: if _controller.tool == BuildController.Tool.LINES: queue_redraw())
+	camera.moved.connect(func() -> void: if _controller.utility_view: queue_redraw())
 	queue_redraw()
 
 
@@ -35,25 +44,122 @@ func bind_simulation(sim: Simulation) -> void:
 
 
 func _tags_visible() -> bool:
-	return _sim != null and UtilityTags.should_show(_sim.utilities.cfg.enforce, _controller.tool == BuildController.Tool.LINES)
+	return _sim != null and UtilityTags.should_show(_sim.utilities.cfg.enforce, _controller.utility_view)
+
+
+## True when line cells are drawn: only in the Utility view. Normal view draws no branch/riser cells.
+static func draws_lines(view_on: bool) -> bool:
+	return view_on
+
+
+## Glossy stroke colour of the Utility view (copper power, sky-blue water).
+static func stroke_color(u: String) -> Color:
+	return WATER_SKY if u == "water" else POWER_COPPER
+
+
+## Ceiling-lane position (fraction of the cell height) of a utility's branch line.
+static func lane_frac(u: String) -> float:
+	return LANE_WATER if u == "water" else LANE_POWER
+
+
+## Socket look for a port: {"filled": bool, "stub": bool, "alert": bool}. Lit ports are filled with a stub to the
+## line; unlit ports are an empty ring, drawn with a red rim when the room is unserved (NONE, DEAD, FAULT).
+static func socket_style(lit: bool, state: int) -> Dictionary:
+	var down: bool = state == UtilityService.NONE or state == UtilityService.DEAD or state == UtilityService.FAULT
+	return {"filled": lit, "stub": lit, "alert": (not lit) and down}
+
+
+## Normal-view badge shape for a room state: "" (served, none), "slashed_bolt", "slashed_drop" or "overload".
+static func badge_for_state(state: int, utility: String = "power") -> String:
+	match UtilityTags.kind_of(state):
+		UtilityTags.Kind.SERVED:
+			return ""
+		UtilityTags.Kind.SHED:
+			return "overload"
+	return "slashed_drop" if utility == "water" else "slashed_bolt"
+
+
+## True when the room tint is dimmed in the normal view (no service at all).
+static func dims_room(state: int) -> bool:
+	return badge_for_state(state) in ["slashed_bolt", "slashed_drop"]
+
+
+## Socket rings and stubs for the rooms on screen that draw utility `u`.
+func _draw_sockets(u: String, vis: Rect2, zoom_f: float, lane: float) -> void:
+	if _sim == null:
+		return
+	var svc: UtilityService = _sim.utilities
+	var inv: float = 1.0 / zoom_f
+	var cw: float = float(TowerGrid.CELL_W)
+	var fh: float = float(TowerGrid.FLOOR_H)
+	var col: Color = stroke_color(u)
+	var red := Color(0.85, 0.2, 0.18)
+	for p: TowerModel.Placement in _model.placements_cached():
+		if not svc.draws(p.uid, u):
+			continue
+		var tl: Vector2 = TowerGrid.cell_to_world(Vector2i(p.cell.x, p.cell.y + p.floors_tall - 1))
+		if not vis.intersects(Rect2(tl, Vector2(float(p.width) * cw, float(p.floors_tall) * fh))):
+			continue
+		var pr: Dictionary = svc.ports(p.uid, u)
+		var lit: Array = pr["lit"]
+		var st: int = int(pr["state"])
+		for c: Vector2i in pr["cells"]:
+			var o: Vector2 = TowerGrid.cell_to_world(c)
+			if not vis.has_point(o):
+				continue
+			var style: Dictionary = socket_style(lit.has(c), st)
+			var y: float = o.y + fh * lane
+			var x: float = o.x + cw * 0.5
+			if c.x < p.cell.x:
+				x = o.x + cw  # wall edge facing the room
+			elif c.x >= p.cell.x + p.width:
+				x = o.x
+			var pos := Vector2(x, y)
+			if bool(style["stub"]):
+				draw_line(pos, Vector2(o.x + cw * 0.5, y), col, 3.0 * inv)
+			var r: float = SOCKET_PX * inv
+			if bool(style["filled"]):
+				draw_circle(pos, r, col)
+				draw_arc(pos, r, 0.0, TAU, 16, OUTLINE, 1.5 * inv)
+			else:
+				draw_circle(pos, r, Color(0.04, 0.04, 0.06, 0.8))
+				draw_arc(pos, r, 0.0, TAU, 16, red if bool(style["alert"]) else col, 2.0 * inv)
+
+
+## Open end caps: a small flat cap with a ring, so a line that stops mid-room visibly does not connect.
+func _draw_end_caps(u: String, vis: Rect2, zoom_f: float, lane: float) -> void:
+	if _sim == null:
+		return
+	var inv: float = 1.0 / zoom_f
+	var col: Color = stroke_color(u)
+	for c: Vector2i in _sim.utilities.open_ends(u):
+		var o: Vector2 = TowerGrid.cell_to_world(c)
+		if not vis.has_point(o):
+			continue
+		var pos := Vector2(o.x + float(TowerGrid.CELL_W) * 0.5, o.y + float(TowerGrid.FLOOR_H) * lane)
+		draw_arc(pos, 5.0 * inv, 0.0, TAU, 12, col, 2.0 * inv)
+		draw_line(pos + Vector2(0.0, -7.0 * inv), pos + Vector2(0.0, 7.0 * inv), OUTLINE, 3.0 * inv)
+		draw_line(pos + Vector2(0.0, -6.0 * inv), pos + Vector2(0.0, 6.0 * inv), col, 1.5 * inv)
 
 
 func _draw() -> void:
 	if _model == null:
 		return
-	var armed: bool = _controller.tool == BuildController.Tool.LINES
-	if not armed:
+	if not draws_lines(_controller.utility_view):
 		_draw_tags(false)  # enforce on, overlay off: problem badges only
 		return
+	var dim_rect: Rect2 = _camera.get_visible_world_rect().grow(float(TowerGrid.CELL_W)) if _camera != null else Rect2(-1e6, -1e6, 2e6, 2e6)
+	draw_rect(dim_rect, DIM)  # flat X-ray backdrop; room nodes are untouched
 	var u: String = _controller.lines_utility
-	var col: Color = LinesStroke.color_of(u)
-	var frac: float = 0.65 if u == "water" else 0.35  # the two utilities sit on different sub-lanes of a cell
+	var col: Color = stroke_color(u)
+	var lane: float = lane_frac(u)
 	var segs: Array[Vector2] = LinesStroke.segments(LinesStroke.is_dashed(u))
 	var zoom_f: float = _camera.zoom.x if _camera != null else 1.0
 	var w: float = LINE_PX / zoom_f
 	var vis: Rect2 = _camera.get_visible_world_rect().grow(float(TowerGrid.CELL_W)) if _camera != null else Rect2(-1e6, -1e6, 2e6, 2e6)
 	var cw: float = float(TowerGrid.CELL_W)
 	var fh: float = float(TowerGrid.FLOOR_H)
+	var shine: Color = col.lightened(0.55)
 	for lyr: String in [LineNetwork.BRANCH, LineNetwork.RISER]:
 		for c: Vector2i in _model.lines.cells(u, lyr):
 			var o: Vector2 = TowerGrid.cell_to_world(c)
@@ -64,14 +170,16 @@ func _draw() -> void:
 				var a: Vector2
 				var b: Vector2
 				if lyr == LineNetwork.RISER:
-					a = o + Vector2(cw * frac, fh * s.x)
-					b = o + Vector2(cw * frac, fh * s.y)
+					a = o + Vector2(cw * RISER_X.get(u, 0.35), fh * s.x)
+					b = o + Vector2(cw * RISER_X.get(u, 0.35), fh * s.y)
 				else:
-					a = o + Vector2(cw * s.x, fh * frac)
-					b = o + Vector2(cw * s.y, fh * frac)
+					a = o + Vector2(cw * s.x, fh * lane)
+					b = o + Vector2(cw * s.y, fh * lane)
 				draw_line(a, b, OUTLINE, w + 2.0 / zoom_f)
 				draw_line(a, b, col, w)
-
+				draw_line(a + Vector2(0.0, -w * 0.22), b + Vector2(0.0, -w * 0.22), shine, w * 0.28)  # gloss streak
+	_draw_sockets(u, vis, zoom_f, lane)
+	_draw_end_caps(u, vis, zoom_f, lane)
 	_draw_tags(true)
 
 
@@ -149,3 +257,25 @@ func _draw_glyph(glyph: String, c: Vector2, col: Color) -> void:
 		UtilityTags.GLYPH_SLASH:
 			draw_arc(c, 5.5, 0.0, TAU, 14, col, 2.0)
 			draw_line(c + Vector2(-5, 5), c + Vector2(5, -5), col, 2.2)
+
+
+## Normal-view badge at `c` (screen-pixel units): shape carries the meaning, no text. No service is a slashed bolt or
+## drop with a red rim; overloaded is a triangle with a bar in warm white with a copper edge.
+func _draw_badge(kind: String, c: Vector2) -> void:
+	var red := Color(0.85, 0.2, 0.18)
+	var warm := Color(1.0, 0.96, 0.86)
+	match kind:
+		"slashed_bolt", "slashed_drop":
+			draw_circle(c, 11.0, Color(0.08, 0.06, 0.06, 0.92))
+			draw_arc(c, 11.0, 0.0, TAU, 20, red, 2.5)
+			if kind == "slashed_bolt":
+				draw_colored_polygon(PackedVector2Array([c + Vector2(1, -7), c + Vector2(-4, 1), c + Vector2(0, 1), c + Vector2(-1, 7), c + Vector2(4, -1), c + Vector2(0, -1)]), warm)
+			else:
+				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -7), c + Vector2(-4.5, 1), c + Vector2(-3, 5), c + Vector2(0, 6.5), c + Vector2(3, 5), c + Vector2(4.5, 1)]), warm)
+			draw_line(c + Vector2(-7, 7), c + Vector2(7, -7), red, 2.4)
+		"overload":
+			var tri := PackedVector2Array([c + Vector2(0, -10), c + Vector2(10, 8), c + Vector2(-10, 8)])
+			draw_colored_polygon(tri, warm)
+			draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), POWER_COPPER, 2.4)
+			draw_line(c + Vector2(0, -4), c + Vector2(0, 1.5), Color(0.25, 0.12, 0.06), 2.2)
+			draw_circle(c + Vector2(0, 4.6), 1.2, Color(0.25, 0.12, 0.06))

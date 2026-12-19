@@ -46,9 +46,13 @@ func test_office_gets_branches_and_is_served_with_cost() -> void:
 	var f0: int = m.funds
 	var cost: int = m.catalog.get_def("office").cost
 	assert_int(m.place("office", Vector2i(SX + 4, 1))).is_equal(TowerModel.Result.OK)
-	# x50..x54 (riser x to the footprint's left edge): 5 cells x 2 utilities at 30.
-	assert_int(f0 - m.funds).is_equal(cost + 10 * m.lines.config.branch_cost_per_cell)
-	assert_bool(m.lines.has_cell(P, B, Vector2i(SX + 4, 1))).is_true()
+	# Port rule (12 s2): route from the riser (x50) to the nearest port, the cell just outside the room's left end
+	# (x53), so x50..x53 = 4 cells per utility; the room's own edge cell (x54) is not drawn.
+	var cells_per_utility: int = (SX + 4 - 1) - SX + 1
+	var utilities: int = 2
+	assert_int(f0 - m.funds).is_equal(cost + utilities * cells_per_utility * m.lines.config.branch_cost_per_cell)
+	assert_bool(m.lines.has_cell(P, B, Vector2i(SX + 3, 1))).is_true()
+	assert_bool(m.lines.has_cell(P, B, Vector2i(SX + 4, 1))).is_false()
 	assert_bool(m.lines.has_cell(W, B, Vector2i(SX, 1))).is_true()
 	var svc := UtilityService.new(m, m.lines.config)
 	svc.update(1)

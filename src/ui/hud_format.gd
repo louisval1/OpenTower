@@ -676,9 +676,11 @@ static func quarter_of_minute(minute: int, days_per_quarter: int) -> int:
 # English source strings go through TranslationServer (the same path as Hud.complaints_bbcode); the
 # feed.shortage.<need> keys are registered by ShortageStrings. Wording is placeholder, writer may polish.
 
-const SHORTAGE_NEED_NAMES: Dictionary = {"meals": "Lunch", "lift": "Lift trips", "clean": "Room cleaning"}
-const SHORTAGE_KIND_NAMES: Dictionary = {"office": "Offices", "apartment": "Apartments", "condo": "Condos", "hotel": "Hotel rooms"}
-const SHORTAGE_FIX_NAMES: Dictionary = {"snack_bar": "Snack Bar", "lift": "Lift", "cleaning_crew": "Cleaning Crew"}
+const SHORTAGE_NEED_NAMES: Dictionary = {"meals": "Lunch", "lift": "Lift trips", "clean": "Room cleaning",
+		"power": "Power", "water": "Water"}
+const SHORTAGE_KIND_NAMES: Dictionary = {"office": "Offices", "apartment": "Apartments", "condo": "Condos", "hotel": "Hotel rooms", "rooms": "Rooms"}
+const SHORTAGE_FIX_NAMES: Dictionary = {"snack_bar": "Snack Bar", "lift": "Lift", "cleaning_crew": "Cleaning Crew",
+		"power_station": "Power Station", "water_pumphouse": "Water Pumphouse"}
 const SHORTAGE_SEVERITY_NAMES: Array[String] = ["OK", "Watch", "Short", "Critical"]
 
 
@@ -695,6 +697,9 @@ static func shortage_need_name(need_id: String) -> String:
 ## "N wanted, M served, K unmet" (the row's amount.unit is not repeated: the need name carries it).
 static func shortage_amount_line(row: Dictionary) -> String:
 	var a: Dictionary = row.get("amount", {}) as Dictionary
+	if String(row.get("class", "")) == "rooms":
+		return TranslationServer.translate("shortage.utility.rooms") % [
+				shortage_need_name(String(row.get("need_id", ""))), int(a.get("unmet", 0))]
 	return TranslationServer.translate("%d wanted, %d served, %d unmet") % [
 			int(a.get("demand", 0)), int(a.get("capacity", 0)), int(a.get("unmet", 0))]
 

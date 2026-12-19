@@ -823,6 +823,7 @@ func load_dict(d: Dictionary) -> bool:
 	min_build_floor = int(d.get("min_build_floor", min_build_floor))
 	_next_uid = maxi(int(d.get("next_uid", 1)), max_uid + 1)
 	_undo_stack.clear()
+	extend_mid_room_stubs()
 	changed.emit()
 	funds_changed.emit(funds)
 	return true
@@ -929,18 +930,28 @@ func auto_branch_cells(def_id: String, cell: Vector2i, entry: Dictionary) -> int
 				best = r
 		if best_d > cfg.auto_branch_reach:
 			continue
-		var run: Array[Vector2i] = []
-		var from_x: int = best.x if best.x < p.cell.x else mini(x1, best.x)
-		var to_x: int = p.cell.x if best.x < p.cell.x else best.x
 		if best.x >= p.cell.x and best.x <= x1:
 			continue  # a riser inside the footprint cannot happen (the shaft owns its cell)
-		for x: int in range(from_x, to_x + 1):
-			run.append(Vector2i(x, best.y))
-		var ok: bool = true
-		for c: Vector2i in run:
-			if not lines.has_cell(u, LineNetwork.BRANCH, c) and not _structures.has(c) and not _owner.has(c):
-				ok = false
+		# Route to the nearest port (12 s2): the cell just outside the end, else the edge cell when the outside has no floor.
+		var left: bool = best.x < p.cell.x
+		var targets: Array[int] = []
+		targets.assign([p.cell.x - 1, p.cell.x] if left else [x1 + 1, x1])
+		var run: Array[Vector2i] = []
+		var ok: bool = false
+		for tx: int in targets:
+			run = []
+			for x: int in range(mini(best.x, tx), maxi(best.x, tx) + 1):
+				run.append(Vector2i(x, best.y))
+			ok = true
+			for c: Vector2i in run:
+				if c != best and not lines.has_cell(u, LineNetwork.BRANCH, c) and not _structures.has(c) and not _owner.has(c):
+					ok = false
+					break
+			if ok:
 				break
+		# A riser sitting on the port connects by itself (zero-length stub): nothing to draw.
+		if ok and run.size() == 1:
+			continue
 		if not ok:
 			continue
 		for c: Vector2i in run:
@@ -957,6 +968,50 @@ func auto_branch_cells(def_id: String, cell: Vector2i, entry: Dictionary) -> int
 	entry["spent"] = int(entry["spent"]) + total
 	entry["lines"] = added
 	return plan.size()
+
+
+## One-time load pass (design/utilities/12 s2): a room whose only branch under it is a mid-room dead end (no branch or
+## riser on a port) gets that branch free-extended along its floor to the nearest edge cell, so old towers keep their rooms.
+## Returns the number of cells added. Idempotent. No cost, no undo entry, save format unchanged.
+func extend_mid_room_stubs() -> int:
+	var cfg: UtilityConfig = lines.config
+	var added: int = 0
+	var ids: Array = _placements.keys()
+	ids.sort()
+	for uid: int in ids:
+		var p: Placement = _placements[uid]
+		if not cfg.loads.has(p.def_id) or p.width < 3:
+			continue
+		var x1: int = p.cell.x + p.width - 1
+		for u: String in cfg.utilities:
+			if cfg.load_of(p.def_id, u) <= 0:
+				continue
+			var foot: Array = []
+			for f: int in range(p.cell.y, p.cell.y + p.floors_tall):
+				for x: int in range(p.cell.x, x1 + 1):
+					foot.append(Vector2i(x, f))
+			var on_port: bool = false
+			for c: Vector2i in UtilitySolver.port_cells(foot, cfg.tap_reach):
+				if lines.has_cell(u, LineNetwork.BRANCH, c) or lines.has_cell(u, LineNetwork.RISER, c):
+					on_port = true
+					break
+			if on_port:
+				continue
+			var best: Vector2i = Vector2i.ZERO
+			var best_d: int = 1 << 30
+			for c: Vector2i in foot:  # floor-major, x ascending: ties go to the lowest floor, then the left end
+				if lines.has_cell(u, LineNetwork.BRANCH, c):
+					var d: int = mini(c.x - p.cell.x, x1 - c.x)
+					if d < best_d:
+						best_d = d
+						best = c
+			if best_d == 1 << 30:
+				continue
+			var to_x: int = p.cell.x if best.x - p.cell.x <= x1 - best.x else x1
+			for x: int in range(mini(best.x, to_x), maxi(best.x, to_x) + 1):
+				if lines.add_cell(u, LineNetwork.BRANCH, Vector2i(x, best.y)):
+					added += 1
+	return added
 
 
 ## Queues a basement floor for `basement_floor_built` when it has no structure yet.

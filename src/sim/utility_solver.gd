@@ -144,13 +144,17 @@ static func solve_utility(utility: String, block: Dictionary, cfg: UtilityConfig
 		var best: int = 1 << 40
 		var ids: Array[int] = []
 		for c: Vector2i in (r["cells"] as Array):
+			if nodes.has(LineNetwork.cell_id(c)):
+				conduit = true  # some line under the footprint (UI hint only; it does not connect)
+		# Port rule (design/utilities/12 s2): only the end cells, the cell outside each end and tap_reach more connect.
+		for c: Vector2i in port_cells(r["cells"] as Array, int(cfg.tap_reach)):
 			var id: int = LineNetwork.cell_id(c)
 			ids.append(id)
-			if nodes.has(id):
-				conduit = true
 			if dist.has(id):
 				var dd: int = int(dist[id])
-				if dd < best or (dd == best and id < entry):
+				# Equal path length: lower plant uid, then lower cell id (keeps the "ties go to the lower uid" rule across ports).
+				if dd < best or (dd == best and (int(root[id]) < int(root[entry])
+						or (int(root[id]) == int(root[entry]) and id < entry))):
 					best = dd
 					entry = id
 		rooms.append({"uid": uid, "load": maxi(0, int(r.get("load", 0))), "entry": entry, "ids": ids, "conduit": conduit,
@@ -282,6 +286,32 @@ static func solve_utility(utility: String, block: Dictionary, cfg: UtilityConfig
 				"cap": _edge_cap(int(key), cap_branch, cap_riser, trunk)}
 	var digest: String = "%s|shed:%s|none:%s;" % [utility, ",".join(_strs(shed_ids)), ",".join(_strs(unconnected_ids))]
 	return {"rooms": rooms_out, "plants": plants_out, "edges": edges_out, "digest": digest}
+
+
+## Port cells of a room footprint: per occupied floor the leftmost and rightmost footprint cell, the cell just outside
+## each end, and `reach` further cells beyond each of those (tap_reach). Sorted by floor then x, no duplicates.
+static func port_cells(footprint: Array, reach: int = 0) -> Array[Vector2i]:
+	var lo: Dictionary = {}
+	var hi: Dictionary = {}
+	for c: Vector2i in footprint:
+		lo[c.y] = mini(int(lo.get(c.y, c.x)), c.x)
+		hi[c.y] = maxi(int(hi.get(c.y, c.x)), c.x)
+	var floors: Array = lo.keys()
+	floors.sort()
+	var out: Array[Vector2i] = []
+	for f: int in floors:
+		var x0: int = int(lo[f])
+		var x1: int = int(hi[f])
+		var seen: Dictionary = {}
+		for x: int in range(x0 - 1 - reach, x0 + 1):
+			seen[x] = true
+		for x: int in range(x1, x1 + 2 + reach):
+			seen[x] = true
+		var xs: Array = seen.keys()
+		xs.sort()
+		for x: int in xs:
+			out.append(Vector2i(x, f))
+	return out
 
 
 ## Single-source BFS from one plant cell: {dist, parent}. Equal-length parents keep the lowest cell id.
