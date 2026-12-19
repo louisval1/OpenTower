@@ -289,6 +289,45 @@ func tooltip_text_for(tier: int) -> String:
 
 
 ## The normal-state art, for the detail popup header.
+## Pure: procedural glyph name for a def with no delivered art: "power", "water", "shaft" or
+## "generic" (never ""), so a card is never blank. Missing art is listed in production/qa/missing-icons.md.
+static func fallback_glyph(def: FacilityDef) -> String:
+	var util := str(def.sim.get("utility", ""))
+	if util == "power" or util == "water":
+		return util
+	if def.kind == "utility_shaft" or def.kind == "shaft":
+		return "shaft"
+	return "generic"
+
+
+## True when the card has real art; false means the procedural glyph is drawn instead.
+func has_art() -> bool:
+	return _icon_normal != null
+
+
+## Draws the fallback glyph centred in `r` (flat vector shapes, no art).
+func _draw_fallback_glyph(r: Rect2, col: Color) -> void:
+	var c := r.get_center()
+	var u := minf(r.size.x, r.size.y) * 0.5
+	match fallback_glyph(def):
+		"power":
+			draw_colored_polygon(PackedVector2Array([
+				c + Vector2(0.15, -1.0) * u, c + Vector2(-0.55, 0.1) * u, c + Vector2(-0.05, 0.1) * u,
+				c + Vector2(-0.2, 1.0) * u, c + Vector2(0.55, -0.15) * u, c + Vector2(0.05, -0.15) * u]), col)
+		"water":
+			var pts := PackedVector2Array([c + Vector2(0, -1.0) * u])
+			for i in range(0, 21):
+				var a := PI * 0.2 + (TAU - PI * 0.4) * float(i) / 20.0 - PI * 0.5 + PI
+				pts.append(c + Vector2(0, 0.25) * u + Vector2(cos(a), -sin(a)) * 0.7 * u)
+			draw_colored_polygon(pts, col)
+		"shaft":
+			draw_rect(Rect2(c + Vector2(-0.45, -1.0) * u, Vector2(0.9, 2.0) * u), col, false, 3.0)
+			for k in 3:
+				draw_line(c + Vector2(-0.45, -0.5 + 0.5 * k) * u, c + Vector2(0.45, -0.5 + 0.5 * k) * u, col, 2.0)
+		_:
+			draw_rect(Rect2(c - Vector2(0.7, 0.7) * u, Vector2(1.4, 1.4) * u), col, false, 3.0)
+
+
 func icon_normal() -> Texture2D:
 	return _icon_normal
 
@@ -403,6 +442,10 @@ func _draw() -> void:
 		var isz := tile.size.y - 6.0
 		draw_texture_rect(art, Rect2(tile.get_center() - Vector2(isz, isz) * 0.5, Vector2(isz, isz)), false,
 			Color(1, 1, 1, 0.75) if locked else Color.WHITE)
+	else:
+		var gs := tile.size.y - 18.0
+		_draw_fallback_glyph(Rect2(tile.get_center() - Vector2(gs, gs) * 0.5, Vector2(gs, gs)),
+			Color(1, 1, 1, 0.55) if locked else Color(0.97, 0.95, 0.88))
 	if locked:
 		_hatch(tile, Color(0, 0, 0, 0.28), 9.0)
 	# Number badge (hidden in touch mode).
