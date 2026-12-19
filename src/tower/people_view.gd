@@ -1780,6 +1780,7 @@ func _assign_seats(n: int) -> void:
 		if bool(plan["standing"]):
 			_stand[i] = 1
 			_seat_left[i] = 1 if bool(plan["faces_left"]) else 0
+			continue  # overflow stands at the room: `_lane_of` stays -1 (row lane), so no seated pose without a seat
 		else:
 			var facings := sim.model.variants.seat_facings(pl.def_id, pl.variant)
 			var idx := int(plan["index"])
