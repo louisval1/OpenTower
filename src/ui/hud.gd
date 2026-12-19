@@ -853,6 +853,8 @@ func _stat_plate(caption: String, value: Label, min_w: float) -> Control:
 	cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	line.add_child(cap)
 	plate.set_meta("caption", cap)
+	if plate_icon != null:
+		plate.set_meta("plate_icon", line.get_child(0))
 	value.theme_type_variation = ThemeBuilder.HUD_VALUE_SM
 	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1312,6 +1314,7 @@ func bind_simulation(sim: Simulation) -> void:
 		var sp_icon := UiIcons.texture(_speed_icon_id(s, sim.config.default_speed), SPEED_ICON_PX)
 		if sp_icon != null:  # the text stays: shape and word both carry the speed
 			b.icon = sp_icon
+			b.set_meta("chrome_icon", sp_icon)
 			b.add_theme_constant_override("icon_max_width", SPEED_ICON_PX)
 		speeds.add_child(b)
 		_speed_buttons[s] = b
@@ -2306,6 +2309,9 @@ func _tighten_speed_buttons(on: bool) -> void:
 	var states: Array[StringName] = [&"normal", &"hover", &"pressed", &"hover_pressed", &"disabled"]
 	for s: int in _speed_buttons:
 		var b := _speed_buttons[s] as Button
+		# Tight bar: the speed icons go (the word stays) before the report words do.
+		if b.has_meta("chrome_icon") and b.text != "":
+			b.icon = null if on else b.get_meta("chrome_icon")
 		for st: StringName in states:
 			if on:
 				var sb := b.get_theme_stylebox(st).duplicate() as StyleBox
@@ -2435,9 +2441,13 @@ func _layout_rail() -> void:
 func _set_report_buttons_compact(compact: bool, letters: bool = false) -> void:
 	# Compact keeps a readable one-word label ("Tower", "Finance"); the old "T"/"F" letters were cryptic.
 	# `letters` is the last-resort squeeze step, used only when the row cannot fit with the words.
+	# The icon goes first: the word survives at 1280 and wider, letters only on tablet widths (< 1100).
+	letters = letters and get_viewport().get_visible_rect().size.x < 1100.0
 	var pairs: Array = [[_report_button, "Tower report", "T" if letters else "Tower"], [_fin_button, "Finance report", "F" if letters else "Finance"]]
 	for p: Array in pairs:
 		var b := p[0] as Button
+		if b.has_meta("chrome_icon"):
+			b.icon = null if compact else b.get_meta("chrome_icon")
 		b.text = tr(p[2]) if compact else tr(p[1])
 		b.theme_type_variation = ThemeBuilder.HUD_BUTTON
 		var floor_px := maxf(_touch_px if _touch else 0.0, LayoutMetrics.TOP_CONTROL_H)
