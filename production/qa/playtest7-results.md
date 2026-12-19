@@ -6,6 +6,8 @@ Worktree /tmp/wt-r7 (origin/main 2813b03, Godot 4.8, lavapipe 1280x720, xvfb). D
 |---|------|--------|-------|
 | 1 | Cinema audience on new upstairs anchors (PR 240) | PARTIAL: v0 PASS, v1 PASS (both facings), v2 upstairs NOT VERIFIED | See below. |
 | 2 | Shop details: boutique, bistro v2 and v6, clerks with a visitor | PARTIAL: bistro v2 PASS, bistro v6 PASS, boutique NOT VERIFIED | See below. |
+| 3 | Transit hub and sky garden with people seated | NOT VERIFIED | No visitor is ever drawn in either room in the evidence harnesses. |
+| 4 | Wide-room night glow | PASS (event hall 24 wide occupied; clinic idle) | See below. |
 | 5 | Cinema in the evidence camera (PR 241) | PASS | `--evidence-shopdetails --evidence-type=cinema --evidence-variant=N` frames the whole 30x2 room with no flags: cinema-v1-evidence-camera-wide.png (zoom 0.5x, full auditorium, balcony and foyer, HUD clear of it). |
 
 ## 1. Cinema seating detail
@@ -25,3 +27,19 @@ Worktree /tmp/wt-r7 (origin/main 2813b03, Godot 4.8, lavapipe 1280x720, xvfb). D
 ## Defects
 
 BUG-H2 (evidence tooling, S3): `--evidence-visit-shops` and `--evidence-shop-staff-close` still silently drop the boutique and snack bar on main 2813b03 (PR 239 fixed only the shopdetails builder). Log of `--evidence-visit-shops` shows only the bistro placed; the `--evidence-shop-staff-close` run ends at Day 6 06:00 without ever meeting its stop condition (3 clerks, a visitor in bistro and boutique). Cause (inferred from the code, not confirmed by a placement result): boutique at x_lo+22 / x_lo+10, and bistro width 20 plus boutique at x_lo+20 (50..61), collide with the utility shaft at x_lo+20..21 or the stairs at x_lo+26 and x_lo+46. Hints: src/main.gd `--evidence-visit-shops` (about line 510-525) and `--evidence-shop-staff-close` (about line 651-670); place right of the shaft as `_evidence_shopdetails_x` does.
+
+## 3. Transit hub and sky garden seating
+
+NOT VERIFIED. `--evidence-critic-transit` (hub, population 0 at 08:30, 09:00, 12:30, 17:30, 18:00: transit-hub-no-people.png) and `--evidence-skygarden` (population 32, driver forced variant 2 on both gardens, 15 captures 10:00-19:30 and 12:00-15:50: sky-garden-v2-no-people.png) never show a person in either room, so seat anchors (variant 2: hub 6 benches, garden 5 benches) were not exercised. Note the harness driver set `variant = 2` itself (outside the repo); the stock builders do not choose a seat-bearing variant. `--evidence-shopdetails --evidence-type=transit_hub|sky_garden --evidence-variant=2` cannot place either room: log "did not place at floor 1: Not unlocked yet" (the builder fixes tier 3).
+
+BUG-H3 (evidence tooling, S3): `_build_evidence_shopdetails_tower` (src/main.gd about line 1818) sets tier 3 only, so transit_hub and sky_garden (tier 4-5) never place, though the flag comment advertises tall rooms "cinema, sky garden, transit hub". Also the critic-transit and skygarden harnesses spawn no hub passengers or garden visitors. Fix: raise tier for those ids and place offices or residents so the census is non-zero.
+
+## 4. Wide-room night glow
+
+- Event hall (24 wide, 5 people, 21:00): wide-room-night-event-hall-occupied.png. The whole room is lit evenly end to end, warm stage spotlights, neighbouring empty rooms stay dark. PASS.
+- Clinic (24 wide, empty, 21:00): wide-room-night-clinic-idle.png. Dim cool idle glow (idle level 0.2, tint #E6F0FF) across the full width, no hard cut mid-room. PASS.
+- Cinema (30 wide) at 21:05 is also evenly lit (see item 1 captures).
+
+## Summary
+
+1 PARTIAL (v0 and v1 PASS, v2 upstairs tiers NOT VERIFIED), 2 PARTIAL (bistro v2 and v6 PASS, boutique NOT VERIFIED), 3 NOT VERIFIED, 4 PASS, 5 PASS. Defects: BUG-H2, BUG-H3 (both tooling, not filed under production/qa/bugs).
