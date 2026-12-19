@@ -88,9 +88,9 @@
 			[180, 250, 320, 520]
 		],
 		"cinema": [
-			[],
-			[],
-			[986, 1058, 1130, 1202, 1390, 1462, 1534, 1606]
+			[736, 834, 906, 977, 1040, 1108, 1169, 1309, 1381, 1455, 1522, 1587, 1659],
+			[200, 267, 334, 401, 468, 1588, 1655, 1712, 1775, 1832],
+			[259, 323, 387, 451, 515, 589, 653, 717, 781, 953, 986, 1017, 1058, 1081, 1130, 1202, 1390, 1462, 1534, 1606]
 		],
 		"transit_hub": [
 			[],
@@ -196,9 +196,9 @@
 			["chair", "chair", "chair", "chair"]
 		],
 		"cinema": [
-			[],
-			[],
-			["chair", "chair", "chair", "chair", "chair", "chair", "chair", "chair"]
+			["cinema_deck", "cinema_deck", "cinema_deck", "cinema_deck", "cinema_deck", "cinema_deck", "cinema_deck", "cinema_deck", "cinema_deck", "cinema_deck", "cinema_deck", "cinema_deck", "cinema_deck"],
+			["cinema_balcony", "cinema_balcony", "cinema_balcony", "cinema_balcony", "cinema_balcony", "cinema_balcony", "cinema_balcony", "cinema_balcony", "cinema_balcony", "cinema_balcony"],
+			["cinema_tier1", "cinema_tier1", "cinema_tier1", "cinema_tier1", "cinema_tier1", "cinema_tier2", "cinema_tier2", "cinema_tier2", "cinema_tier2", "cinema_tier3", "cinema_lobby", "cinema_tier3", "cinema_lobby", "cinema_tier3", "cinema_lobby", "cinema_lobby", "cinema_lobby", "cinema_lobby", "cinema_lobby", "cinema_lobby"]
 		],
 		"transit_hub": [
 			[],
@@ -216,7 +216,7 @@
 			["chair"]
 		]
 	},
-	"seat_lift_px": {"chair": 0, "stool": 40, "bench": 25},
+	"seat_lift_px": {"chair": 0, "stool": 40, "bench": 25, "cinema_lobby": 50, "cinema_deck": 285, "cinema_balcony": 273, "cinema_tier1": 290, "cinema_tier2": 260, "cinema_tier3": 230},
 	"couch_floor": {"_note": "AR-029 couch sheets: room baseline y and, per room type, the y of the floor under the couch in the room art. The couch figure is drawn (baseline - couch floor) px above floor depth; no seat lift (hips are baked into the sheet). Room types absent here have no couch pose.", "room_floor_y_px": 224, "couch_floor_y_px": {"apartment": 193, "condo": 197}},
 	"seat_facing": {
 		"office": [
@@ -294,9 +294,9 @@
 			[1, 1, -1, 1]
 		],
 		"cinema": [
-			[],
-			[],
-			[1, 1, 1, 1, 1, 1, 1, 1]
+			[-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+			[1, 1, 1, 1, 1, -1, -1, -1, -1, -1],
+			[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
 		],
 		"transit_hub": [
 			[],
