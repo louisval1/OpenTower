@@ -331,7 +331,7 @@ static func sweep(s: BalanceSession) -> void:
 		return
 	extend_riser(s, s.model.top_floor())
 	tie_upper_stacks(s)
-	step_expansion(s)
+	complete_expansions(s)
 	for pl: TowerModel.Placement in s.model.placements():
 		if s.model.lines.config.loads.has(pl.def_id) and not s.sim.utilities.is_served(pl.uid):
 			connect_room(s, pl.cell)
@@ -349,7 +349,7 @@ static func shed_rooms(s: BalanceSession, utility: String) -> Array[TowerModel.P
 ## One expansion step per call. Continues the pending expansion, else starts one for the first utility with SHED rooms
 ## and fewer than `util_max_plants` plants. Every step goes through the TowerModel API; a refused or unaffordable step
 ## is retried on the next call. Counts `util_expansions` when plant, shaft, risers and trunk are all in place.
-static func step_expansion(s: BalanceSession) -> void:
+static func step_expansion(s: BalanceSession, extra: Dictionary = {}) -> void:
 	var m: TowerModel = s.model
 	if not m.lines.config.enforce or m.catalog.get_def(SHAFT) == null:
 		return
@@ -358,7 +358,7 @@ static func step_expansion(s: BalanceSession) -> void:
 		if reg.is_empty():
 			return
 		for u: String in m.lines.config.utilities:
-			if not _wants_plant(s, u) or _plant_count(s, u) >= int(s.cfg.get("util_max_plants", DEFAULT_MAX_PLANTS)):
+			if not _wants_plant(s, u, extra) or _plant_count(s, u) >= int(s.cfg.get("util_max_plants", DEFAULT_MAX_PLANTS)):
 				continue
 			var cx: int = 0
 			var shed: Array[TowerModel.Placement] = shed_rooms(s, u)
@@ -415,10 +415,13 @@ static func step_expansion(s: BalanceSession) -> void:
 
 ## True when rooms of `utility` are SHED, or a plant of it is loaded past `util_expand_frac` (default 0.7) of its
 ## capacity: the bot expands before rooms are shed, as a player watching the plant meter would.
-static func _wants_plant(s: BalanceSession, utility: String) -> bool:
+static func _wants_plant(s: BalanceSession, utility: String, extra: Dictionary = {}) -> bool:
 	if not shed_rooms(s, utility).is_empty():
 		return true
-	var frac: float = float(s.cfg.get("util_expand_frac", 0.7))
+	var frac: float = float(s.cfg.get("util_expand_frac", 0.6))
+	var cap: int = total_capacity(s, utility)
+	if cap > 0 and float(projected_demand(s, utility) + int(extra.get(utility, 0))) > frac * float(cap):
+		return true
 	for pl: TowerModel.Placement in s.model.placements():
 		if pl.def_id != PLANT_DEF.get(utility, ""):
 			continue
@@ -426,6 +429,46 @@ static func _wants_plant(s: BalanceSession, utility: String) -> bool:
 		if not use.is_empty() and float(use["load"]) >= frac * float(use["capacity"]):
 			return true
 	return false
+
+
+## Sum of `utility` loads of every placed room, served or not, including rooms placed since the last solve.
+static func projected_demand(s: BalanceSession, utility: String) -> int:
+	var n: int = 0
+	var loads: Dictionary = s.model.lines.config.loads
+	for pl: TowerModel.Placement in s.model.placements():
+		if loads.has(pl.def_id):
+			n += int((loads[pl.def_id] as Dictionary).get(utility, 0))
+	return n
+
+
+## Total plant capacity of `utility` (all built plants).
+static func total_capacity(s: BalanceSession, utility: String) -> int:
+	var n: int = 0
+	var def: FacilityDef = s.model.catalog.get_def(PLANT_DEF.get(utility, ""))
+	if def == null:
+		return 0
+	return _plant_count(s, utility) * int(def.sim.get("plant_cap", 0))
+
+
+## Runs expansions (shaft base, risers, plant, trunk) back to back in one call, up to 3 plants, stopping at the first
+## step that cannot finish (funds or refusal).
+static func complete_expansions(s: BalanceSession, extra: Dictionary = {}) -> void:
+	for _i: int in 3:
+		var before: int = s.util_expansions
+		step_expansion(s, extra)
+		if s.util_expansions == before:
+			return
+
+
+## Called before a room with utility loads is placed: when the projected demand incl. the new room passes the expand
+## fraction, expansion runs first so the plant exists before the room does.
+static func ensure_headroom(s: BalanceSession, def_id: String) -> void:
+	if not s.model.lines.config.enforce or not s.model.lines.config.loads.has(def_id):
+		return
+	var extra: Dictionary = {}
+	for u: String in s.model.lines.config.utilities:
+		extra[u] = int((s.model.lines.config.loads[def_id] as Dictionary).get(u, 0))
+	complete_expansions(s, extra)
 
 
 ## Reserved utility shaft columns (config `util_cols`, left x of a 2-wide column kept free of rooms on every floor).
@@ -554,6 +597,9 @@ static func _in_lane(s: BalanceSession, x: int) -> bool:
 		lanes.append([int(lx) - 1, int(lx) + 7])
 	if s.cfg.has("service_lift_x"):
 		lanes.append([int(s.cfg["service_lift_x"]) - 1, int(s.cfg["service_lift_x"]) + 5])
+	if int(s.cfg.get("h_max_sky", 0)) > 0:  # express columns (built from the sky lobby step on) with a 1-cell margin
+		for ex: int in s.express_xs():
+			lanes.append([ex - 1, ex + int(s.cfg.get("express_w", 6)) + 1])
 	for l: Variant in lanes:
 		if x + 2 > int((l as Array)[0]) and x < int((l as Array)[1]):
 			return true

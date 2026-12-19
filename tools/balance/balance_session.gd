@@ -213,6 +213,9 @@ func place(def_id: String, cell: Vector2i) -> bool:
 	if lift_hold and def_id != "security_post":
 		return false
 	if model.lines.config.loads.has(def_id):
+		BalanceUtilities.ensure_headroom(self, def_id)
+		if not _afford(def.cost):
+			return false
 		BalanceUtilities.extend_riser(self, cell.y + def.floors_tall - 1)  # the riser must reach the room first
 	if model.place(def_id, cell) != TowerModel.Result.OK:
 		return false
