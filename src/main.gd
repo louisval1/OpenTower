@@ -1939,6 +1939,9 @@ func _build_evidence_skygarden_tower(garden_count: int = 2, garden_variant: int 
 	for of in range(1, 9):
 		for ox in [x_lo, x_lo + 9]:
 			model.place("office", Vector2i(ox, of))
+	for of in range(1, 9):  # a second block right of the lifts' columns doubles the census (40 garden seats need ~25+ evening visitors)
+		for ox in [x_lo + 36, x_lo + 45]:
+			model.place("office", Vector2i(ox, of))
 	for f in range(0, 8):
 		model.place("stairs", Vector2i(x_lo + 24 + (0 if f % 2 == 0 else 6), f))
 	var lift_x := x_lo + 31  # gardens take x_lo..+29, so the lifts stand in the free columns beside them  # right of the starter utility shaft; two local lifts share a sky lobby at floor 30
@@ -1980,6 +1983,17 @@ func _build_evidence_critic_transit_tower() -> void:
 		results["critic%d" % i] = TowerModel.result_text(model.place("penthouse_critic", Vector2i(x_lo + (0 if i == 0 else 22 + (i - 1) * 12), 5)))
 	for i in range(2):
 		results["plant%d" % i] = TowerModel.result_text(model.place("plant_room", Vector2i(x_lo + 31, 4 - i * 2)))
+	# Census for the PR 250 hub windows (10+ commuters): offices on floors 1-4 either side of the shaft/plant rooms, stairs up from the lobby.
+	var office_fail := 0
+	for f in range(1, 5):
+		for ox in [x_lo, x_lo + 9, x_lo + 34, x_lo + 43]:
+			if model.place("office", Vector2i(ox, f)) != TowerModel.Result.OK:
+				office_fail += 1
+	var stair_fail := 0
+	for f in range(0, 4):
+		if model.place("stairs", Vector2i(x_lo + (46 if f % 2 == 0 else 50), f)) != TowerModel.Result.OK:
+			stair_fail += 1
+	results["census"] = "office fails %d, stairs fails %d" % [office_fail, stair_fail]
 	print("[evidence] critic/transit place results %s" % results)
 	model.funds = saved_funds
 	model.funds_changed.emit(model.funds)
