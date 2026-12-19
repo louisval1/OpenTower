@@ -39,6 +39,11 @@ var show_number: bool = true:
 		if show_number != v:
 			show_number = v
 			queue_redraw()
+## True for a `below` facility offered while the pointer floor is above ground: the card is disabled and its chip reads
+## BASEMENT_ONLY_TEXT instead of vanishing (QA round 6).
+var basement_only: bool = false
+const BASEMENT_ONLY_TEXT := "Basement only"
+const BASEMENT_ONLY_TIP := "Plants must be built below ground. Select a basement floor."
 var state: Dictionary = {"locked": false, "unaffordable": false, "short_amount": 0, "reason": "", "is_new": false}
 var tab_name: String = ""
 var refund: int = 0
@@ -278,7 +283,13 @@ func setup(item: FacilityDef, index: int, icons: Array, theme_ref: Theme, tab_la
 ## Re-resolves the state for the current funds and tier and redraws.
 func refresh(funds: int, tier: int) -> void:
 	state = resolve_state(funds, tier, def)
+	if basement_only and not bool(state["locked"]):
+		state["locked"] = true
+		state["unaffordable"] = false
+		state["short_amount"] = 0
+		state["reason"] = tr(BASEMENT_ONLY_TEXT)
 	disabled = bool(state["locked"])
+	tooltip_text = tr(BASEMENT_ONLY_TIP) if basement_only else tooltip_text
 	accessibility_name = tooltip_text_for(tier).replace("\n", ". ")
 	queue_redraw()
 
