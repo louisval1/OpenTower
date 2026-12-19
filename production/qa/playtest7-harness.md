@@ -19,8 +19,8 @@ BUG-H1 is no longer reproducible on this tree: the main-branch fixes already mov
 
 ## Hub and sky garden
 
-- Native capture on origin/main merge (already up to date) with the uncommitted main.gd diff, 1280x720 lavapipe, 12:00 paused; PNGs 604 KB and 452 KB, over the 300 KB limit, so not kept.
-- `--evidence-skygarden --evidence-variant=2`: both gardens placed OK (population 32), but no person is drawn seated on a garden bench, and none is visible in frame at all. Note: `--evidence-variant` is not wired into the two-garden build (only the single-garden seat harness passes `seat_variant`), so variant 2 was not applied; default variants shown.
-- Framing: the view shows gardens but the ruler reads about floors 10-25 with a lift at the bottom, so the camera or slab may not sit on floors 50-57 as the code comment says; not investigated.
-- `--evidence-critic-transit` (hub): hub, critic suites and plant rooms placed OK, but population is 0 and no person is drawn anywhere (Day 1 12:00, no fast-forward without `--evidence-daynight`), so the hub shows no people either.
-- Conclusion: seated yes/no unproven for the garden (no one visible); hub has nobody because population is 0. Next: wire the variant arg and pass `--evidence-daynight=HH:MM` for the hub.
+Native capture (xvfb-run, lavapipe, 1280x720, Day 1 12:00 paused, crops 1000x560, 150 KB and 86 KB) after wiring `--evidence-variant` into the two-garden build and giving the hub harness the daytime fast-forward (default 10:00, `--evidence-daynight=HH:MM` overrides; same `_fast_forward_to_rush` call as `--evidence-skygarden`).
+
+- Sky garden, `--evidence-skygarden --evidence-variant=2`: **FAIL (nobody seated)**. Both gardens placed OK with variant 2 (benches visible, `evidence/playtest7/h8-sg.png`), but no person is drawn on any bench or anywhere in the frame at 12:00. Likely reason: weekday visit windows are 17:00-21:00 (`facilities.json`), so 12:00 is outside them; 10:00-12:00 only works on weekends, and the harness fast-forwards to a weekday. Re-shoot with `--evidence-daynight=17:30` before calling the seat poses broken. Not verified.
+- Hub, `--evidence-critic-transit` (default now 10:00 fast-forward, shot at 12:00): **FAIL (nobody drawn)**. Hub, critic suites and plant rooms place OK (`evidence/playtest7/h8-hub.png`), no person visible. Population was 0 in the earlier capture and the hub is not a visit facility (no `v_day`/`dwell_min`/`windows`, see step 1), so the sim never sends anyone in. This is a gameplay-data gap; gameplay code was not changed. Population was not re-printed in this run.
+- Earlier framing note (ruler about floors 10-25) not investigated; this capture frames the gardens at floors 50-57 as expected.
