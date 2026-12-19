@@ -31,6 +31,7 @@ const GARDEN_REPLACEABLE: Array[String] = ["office", "condo", "hotel_double", "h
 var util_plants: Dictionary = {}  ## shaft x -> {utility: plant uid} (BalanceUtilities registry, filled lazily).
 var util_expansions: int = 0  ## Finished utility expansions (column `util_expansions`).
 var util_bad_x: Array[int] = []  ## Shaft columns whose build was refused 3 times: never picked again.
+var util_uppers: Dictionary = {}  ## lower shaft x -> true once an upper stack was built above its riser cap.
 var util_ties: Dictionary = {}  ## "upper_lower" -> true once an upper stack is branch-tied to a lower stack.
 var util_pending: Dictionary = {}  ## Expansion in progress: {utility, x}; retried each day until done.
 var express_top: int = -1  ## Top floor of the express lift column, -1 = none.
