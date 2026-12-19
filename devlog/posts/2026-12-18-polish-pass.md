@@ -112,6 +112,14 @@ it, so each one still looks like themselves.
 **What we have not checked.** We have not looked closely at the couches in condos. Seats for the
 cinema, transit hub and sky garden are not wired in yet, so people there still stand.
 
+**A real icon set.** Thirty-three glossy icons now replace the placeholder glyphs in the menu, tool
+column, speed keys, top bar, report and build tabs, and the attention log. The four attention states
+differ by shape as well as colour, so they hold up for colour-blind players. The main menu backdrop
+moved to the same charcoal and brass, and the build tabs got clearer hover, pressed and locked states.
+One catch: the new icons made the top bar squeeze "Tower" and "Finance" down to "T" and "F" at 1280
+wide. We fixed it so the icons drop first and the words stay.
+
+
 ## Next
 
 The rooms were the biggest gap, and the wide rooms and escalators now look less stamped out. What
