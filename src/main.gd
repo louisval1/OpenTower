@@ -521,14 +521,14 @@ func _ready() -> void:
 			for vx in range(vx_lo, vx_hi + 1):
 				vcells.append(Vector2i(vx, vf))
 			model.place_many("floor", vcells)
-		model.place("stairs", Vector2i(56, 0))
-		model.place("stairs", Vector2i(62, 1))
+		model.place("stairs", Vector2i(vx_lo + 46, 0))  # clear of the boutique (x_lo+22..33) and the utility shaft (x_lo+20..21)
+		model.place("stairs", Vector2i(vx_lo + 50, 1))
 		model.place("bistro", Vector2i(vx_lo, 1))
 		var bv := _evidence_arg_int(args, "--evidence-bistro-variant=", -1)  # evidence-only: force the bistro's sprite variant (2 = blue velvet chairs)
 		if bv >= 0 and model.placement_at(Vector2i(vx_lo, 1)) != null:
 			model.placement_at(Vector2i(vx_lo, 1)).variant = bv
-		model.place("boutique", Vector2i(vx_lo + 22, 1))
-		model.place("boutique", Vector2i(vx_lo + 10, 2))
+		print("[evidence] visit-shops boutique f1 ", TowerModel.result_text(model.place("boutique", Vector2i(vx_lo + 22, 1))))
+		print("[evidence] visit-shops boutique f2 ", TowerModel.result_text(model.place("boutique", Vector2i(vx_lo + 22, 2))))
 		for vf in range(1, 3):  # offices fill the free floor cells so the census (visit demand) is not zero
 			var ox := vx_lo
 			while ox <= vx_hi - 8:
@@ -655,6 +655,7 @@ func _ready() -> void:
 		sim.tier_state.current = 3
 		model.tier = 3
 		model.funds = model.funds * 10
+		model.lines.config.enforce = false  # evidence only: the starter core does not supply this tower (no hatching, offices staffed)
 		var cx_lo := catalog.start_lobby_x
 		var cx_hi := cx_lo + catalog.start_lobby_width - 1
 		for cf in range(1, 3):
@@ -665,11 +666,11 @@ func _ready() -> void:
 		model.place("stairs", Vector2i(cx_lo + 46, 0))
 		model.place("stairs", Vector2i(cx_lo + 50, 1))
 		var bistro_x := cx_lo
-		var boutique_x := cx_lo + catalog.get_def("bistro").width
-		model.place("bistro", Vector2i(bistro_x, 1))
-		model.place("boutique", Vector2i(boutique_x, 1))
+		var boutique_x := cx_lo + catalog.get_def("bistro").width + 2  # skip the starter utility shaft (x_lo+20..21)
+		print("[evidence] close bistro ", TowerModel.result_text(model.place("bistro", Vector2i(bistro_x, 1))))
+		print("[evidence] close boutique ", TowerModel.result_text(model.place("boutique", Vector2i(boutique_x, 1))))
 		var snack_x := boutique_x + catalog.get_def("boutique").width
-		model.place("snack_bar", Vector2i(snack_x, 1))
+		print("[evidence] close snack ", TowerModel.result_text(model.place("snack_bar", Vector2i(snack_x, 1))))
 		for cf in range(1, 3):  # offices elsewhere so the census (visit demand) is not zero
 			var cox := cx_lo
 			while cox <= cx_hi - 8:
@@ -704,10 +705,10 @@ func _ready() -> void:
 				break
 		sim.set_speed(0)
 		_camera.set_zoom_index(1)
-		_camera.center_on(Vector2(float((bistro_x + (bw + tw) / 2.0) * TowerGrid.CELL_W), -1.0 * TowerGrid.FLOOR_H))
+		_camera.center_on(Vector2(float((bistro_x + (boutique_x + tw - bistro_x) / 2.0) * TowerGrid.CELL_W), -1.0 * TowerGrid.FLOOR_H))
 		for carg in args:  # --evidence-clerk-focus=snack|bistro|boutique, --evidence-clerk-cell=N (forced clerk cell, e.g. 17)
 			if carg.begins_with("--evidence-clerk-focus="):
-				var fx := {"bistro": 40.0, "boutique": 56.0, "snack": 68.0}  # clerk x of this scenario
+				var fx := {"bistro": float(bistro_x + 10), "boutique": float(boutique_x + 6), "snack": float(snack_x + 6)}  # clerk x of this scenario (shops sit either side of the utility shaft)
 				var fk := carg.substr("--evidence-clerk-focus=".length())
 				if fx.has(fk):
 					_camera.set_zoom_index(2)
