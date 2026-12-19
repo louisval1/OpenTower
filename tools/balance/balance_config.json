@@ -102,6 +102,8 @@
 	"apartment_office_ratio_pre_t3": 0.1,
 	"hotel_floor_frac_pre_t3": 0.1,
 	"residential_food_mult": 1.25,
+	"residential_rich_mult": 6.0,
+	"residential_rich_actions": 80,
 	"hotel_floor_frac": 0.6,
 	"rooms_per_crew": 20,
 	"penthouse_min_floor": 20,

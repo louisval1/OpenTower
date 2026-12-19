@@ -19,6 +19,7 @@ var actions_total: int = 0
 var rebuilds_q: int = 0
 var idle_rich_q: int = 0
 var actions_q: int = 0
+var action_bonus: int = 0  ## Extra daily actions a strategy grants itself (S2 only, when cash idles); 0 for every other bot.
 var service_x: int = -1  ## Service lift column x once planned (kept free of rooms from `service_from` up), -1 none.
 var service_from: int = 0
 var service_top: int = -1  ## Top floor of the service lift, -1 = none placed.
@@ -78,7 +79,7 @@ func set_event_rate_scale(scale: float) -> void:
 # --- small queries ---------------------------------------------------------------------
 
 func action_cap() -> int:
-	return int(cfg["actions_per_day"])
+	return int(cfg["actions_per_day"]) + action_bonus
 
 
 ## Top floor the bot may build now: `h_max` (29, the 30-floor limit of one lift) until the express lift is

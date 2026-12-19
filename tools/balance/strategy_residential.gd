@@ -16,6 +16,24 @@ func rebuildable_ids() -> Array[String]:
 	return [OFFICE, BAR]
 
 
+## Residential rooms are small (condo 1 occupant per 8 cells, apartment 1 per 14, office 2 per 9), so one floor takes
+## ~10 actions and the shared 40 actions/day cap (80 per 2-day quarter) paced the tower at ~8 floors/quarter with
+## ~2M idle. While cash is idle (funds > `residential_rich_mult` x reserve) the bot gets `residential_rich_actions`
+## extra actions a day; the lift/reserve rules still gate every purchase, so this only removes the artificial cap.
+func act(s: BalanceSession) -> void:
+	s.begin_day()
+	s.action_bonus = 0
+	if s.model.funds > float(s.cfg.get("residential_rich_mult", 6.0)) * float(s.reserve_cash()):
+		s.action_bonus = int(s.cfg.get("residential_rich_actions", 80))
+	s.run_rebuilds(rebuildable_ids())
+	s.lift_step()
+	var guard: int = 0
+	while s.actions_today < s.action_cap() and guard < 300:
+		guard += 1
+		if not _step(s):
+			break
+
+
 func _step(s: BalanceSession) -> bool:
 	if s.working_floor == 0:
 		return s.advance_floor()
