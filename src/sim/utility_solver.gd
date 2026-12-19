@@ -186,6 +186,7 @@ static func solve_utility(utility: String, block: Dictionary, cfg: UtilityConfig
 	for p: Dictionary in plant_rows:
 		plant_cell[int(p["uid"])] = LineNetwork.cell_id(p["cell"] as Vector2i)
 	var tree_cache: Dictionary = {}  ## plant uid -> {dist, parent}
+	var reroute_left: int = maxi(0, int(cfg.reroute_budget))  ## residual searches left in this solve
 	for r: Dictionary in order:
 		var load: int = r["load"]
 		var near: int = root[int(r["entry"])]
@@ -227,6 +228,27 @@ static func solve_utility(utility: String, block: Dictionary, cfg: UtilityConfig
 			if cpath != null:
 				_commit(cpath as Array, cp_uid, load, flow, plant_flow)
 				served[int(r["uid"])] = {"plant": cp_uid, "entry": int(c["entry"]), "len": int(c["len"]), "parent": cparent}
+				placed = true
+				break
+		if not placed and reroute_left > 0:
+			# Reroute: a room about to be shed gets one residual search per plant (near plant first, then the
+			# overflow candidates in order), over edges that still have room for its load. Bounded by reroute_budget.
+			var tries: Array[int] = [near]
+			for cc: Dictionary in cands:
+				tries.append(int(cc["plant"]))
+			for tp: int in tries:
+				if reroute_left <= 0:
+					break
+				if int(plant_flow.get(tp, 0)) + load > int(plant_cap[tp]):
+					continue  # no spare plant capacity: a search cannot help, and costs no budget
+				reroute_left -= 1
+				var rres: Dictionary = _residual_path(int(plant_cell[tp]), r["ids"] as Array, load, flow,
+						trunk_by.get(tp, {}), nodes, branch, riser, cap_branch, cap_riser)
+				if rres.is_empty():
+					continue
+				_commit(rres["path"] as Array, tp, load, flow, plant_flow)
+				served[int(r["uid"])] = {"plant": tp, "entry": int(rres["entry"]), "len": int(rres["len"]),
+						"parent": rres["parent"]}
 				placed = true
 				break
 		if not placed:
@@ -354,6 +376,52 @@ static func _try_path(entry: int, parent: Dictionary, plant: int, load: int, flo
 		path.append(key)
 		id = pid
 	return path
+
+
+## Residual search for a room that its BFS-tree paths could not admit: breadth-first from `plant_cell` over edges that
+## still have room for `load` (this plant's trunk caps, else branch/riser caps), to the nearest of the room's port cells
+## `ids`. Equal-length parents keep the lowest cell id, like `_bfs_from`, so the result is deterministic. Returns
+## {entry, len, parent, path} (path = edge keys, entry to plant) or {} when no port is reachable.
+## Example: `_residual_path(plant_id, room_ids, 3, flow, own_trunk, nodes, branch, riser, 400, 1600)`.
+static func _residual_path(plant_cell: int, ids: Array, load: int, flow: Dictionary, own_trunk: Dictionary,
+		nodes: Dictionary, branch: Dictionary, riser: Dictionary, cap_branch: int, cap_riser: int) -> Dictionary:
+	var targets: Dictionary = {}
+	for id: int in ids:
+		targets[id] = true
+	var dist: Dictionary = {plant_cell: 0}
+	var parent: Dictionary = {}
+	var frontier: Array[int] = [plant_cell]
+	var depth: int = 0
+	while not frontier.is_empty():
+		var next: Array[int] = []
+		for id: int in frontier:
+			for d: int in _DIRS:
+				var nb: int = id + d
+				if not nodes.has(nb) or not _linked(id, nb, branch, riser):
+					continue
+				var key: int = _edge_key(id, nb)
+				if int(flow.get(key, 0)) + load > _edge_cap(key, cap_branch, cap_riser, own_trunk):
+					continue
+				if not dist.has(nb):
+					dist[nb] = depth + 1
+					parent[nb] = id
+					next.append(nb)
+				elif int(dist[nb]) == depth + 1 and id < int(parent[nb]):
+					parent[nb] = id
+		var entry: int = -1
+		for id: int in next:
+			if targets.has(id) and (entry < 0 or id < entry):
+				entry = id
+		if entry >= 0:
+			var path: Array[int] = []
+			var cur: int = entry
+			while parent.has(cur):
+				path.append(_edge_key(cur, int(parent[cur])))
+				cur = parent[cur]
+			return {"entry": entry, "len": depth + 1, "parent": parent, "path": path}
+		frontier = next
+		depth += 1
+	return {}
 
 
 static func _commit(path: Array, plant: int, load: int, flow: Dictionary, plant_flow: Dictionary) -> void:
