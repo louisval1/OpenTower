@@ -33,6 +33,7 @@ var util_plants: Dictionary = {}  ## shaft x -> {utility: plant uid} (BalanceUti
 var util_expansions: int = 0  ## Finished utility expansions (column `util_expansions`).
 var util_bad_x: Array[int] = []  ## Shaft columns whose build was refused 3 times: never picked again.
 var util_uppers: Dictionary = {}  ## lower shaft x -> true once an upper stack was built above its riser cap.
+var util_blocked: Dictionary = {}  ## base stack x -> true once a non-removable room refused its riser.
 var util_ties: Dictionary = {}  ## "upper_lower" -> true once an upper stack is branch-tied to a lower stack.
 var util_pending: Dictionary = {}  ## Expansion in progress: {utility, x}; retried each day until done.
 var express_top: int = -1  ## Top floor of the express lift column, -1 = none.
@@ -277,6 +278,10 @@ func _slot_free(x: int, f: int, w: int, def_id: String = "") -> bool:
 	for uc: int in BalanceUtilities.util_cols(self):  # keep the reserved utility shaft columns free of rooms
 		if x < uc + 2 and x + w > uc:
 			return false
+	if f >= int(cfg.get("upper_from", 30)):  # future upper utility stack columns
+		for uc2: int in BalanceUtilities.upper_cols(self):
+			if x < uc2 + 2 and x + w > uc2:
+				return false
 	if int(cfg.get("h_max_sky", 0)) > 0 and f >= 1:
 		for ex: int in express_xs():
 			if x < ex + int(cfg["express_w"]) and x + w > ex:

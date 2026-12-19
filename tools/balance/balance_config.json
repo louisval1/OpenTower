@@ -15,6 +15,8 @@
 		96
 	],
 	"util_cols": [28, 94],
+	"upper_cols": [89, 92],
+	"upper_from": 30,
 	"service_lift_x": 110,
 	"h_max": 29,
 	"wait_add_car_frac": 0.5,

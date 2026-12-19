@@ -74,6 +74,8 @@ static func extend_riser(s: BalanceSession, top: int) -> bool:
 		return true
 	var all_ok: bool = true
 	for x: int in shaft_xs(s):
+		if s.util_blocked.has(x):
+			continue
 		var utils: Array[String] = []
 		var ytop: int = -(1 << 30)
 		for u: String in cfg.utilities:
@@ -109,6 +111,8 @@ static func extend_riser(s: BalanceSession, top: int) -> bool:
 				all_ok = false
 				break
 			if res != TowerModel.Result.OK:
+				if slab and m.placement_at(cells[0]) != null:  # refused by a room that stays: do not retry every sweep
+					s.util_blocked[x] = true
 				if OS.get_environment("BALANCE_UTIL_DEBUG") != "":
 					print("[dbg] extend_riser x=", x, " f=", f, " afford=", aff, " slab=", slab, " place=", res, " occ=", m.placement_at(cells[0]).def_id, " occ2=", m.placement_at(Vector2i(x + 1, f)), " cost=", cost, " funds=", m.funds)
 				all_ok = false
@@ -140,20 +144,20 @@ static func _build_upper(s: BalanceSession, x: int, ytop: int, top: int, utils: 
 	var cfg: UtilityConfig = m.lines.config
 	var def: FacilityDef = m.catalog.get_def(SHAFT)
 	var have: Array[int] = shaft_xs(s)
-	for back: int in range(0, 8):
+	for back: int in [25, 20, 15, 10, 5, 3, 0]:
 		var j: int = ytop - back
 		if j < 0:
 			break
 		var cols: Array[int] = []
-		for c: int in util_cols(s):
-			if not have.has(c):
+		for c: int in util_cols(s) + upper_cols(s):
+			if not have.has(c) and not cols.has(c):
 				cols.append(c)
 		for c: int in range(0, TowerGrid.LOT_CELLS - 1):
 			if not cols.has(c) and not have.has(c) and not _in_lane(s, c):
 				cols.append(c)
 		cols.sort_custom(func(a: int, b: int) -> bool: return absi(a - x) < absi(b - x) or (absi(a - x) == absi(b - x) and a < b))
 		for c: int in cols:
-			if absi(c - x) > 40 or not _span_clear(m, c, j, top):
+			if absi(c - x) > 45 or not _span_clear(m, c, j, top):
 				continue
 			var run: Array[Vector2i] = []
 			for xx: int in range(mini(x, c), maxi(x, c) + 1):
@@ -224,7 +228,11 @@ static func tie_upper_stacks(s: BalanceSession) -> void:
 			var hi: int = mini(hi_u, hi_l)
 			if hi < lo:
 				continue
+			var rows: int = 0
+			var next_ok: int = hi
 			for f: int in range(hi, maxi(lo, hi - 30) - 1, -1):
+				if f > next_ok:
+					continue
 				var run: Array[Vector2i] = []
 				for xx: int in range(mini(u, l), maxi(u, l) + 1):
 					run.append(Vector2i(xx, f))
@@ -258,8 +266,12 @@ static func tie_upper_stacks(s: BalanceSession) -> void:
 							fresh.append(cell)
 					if not fresh.is_empty():
 						m.add_line_cells(ut, LineNetwork.BRANCH, fresh)
+				rows += 1
+				next_ok = f - 4  # up to 6 tie rows, 4 floors apart
+				if rows >= 6:
+					break
+			if rows > 0:
 				s.util_ties[str(u, "_", l)] = true
-				break
 
 
 ## True when columns c and c+1 are free of rooms on every floor in [lo, hi] and no slab-less gap blocks them.
@@ -484,6 +496,14 @@ static func ensure_headroom(s: BalanceSession, def_id: String) -> void:
 static func util_cols(s: BalanceSession) -> Array[int]:
 	var out: Array[int] = []
 	for c: Variant in (s.cfg.get("util_cols", []) as Array):
+		out.append(int(c))
+	return out
+
+
+## Reserved upper-stack columns (config `upper_cols`), kept free of rooms from floor `upper_from` up.
+static func upper_cols(s: BalanceSession) -> Array[int]:
+	var out: Array[int] = []
+	for c: Variant in (s.cfg.get("upper_cols", []) as Array):
 		out.append(int(c))
 	return out
 
