@@ -29,7 +29,7 @@ func test_funds_unchanged_and_plants_present() -> void:
 	for pl: TowerModel.Placement in m.placements():
 		ids.append(pl.def_id)
 		if pl.def_id != "utility_shaft":
-			assert_int(pl.cell.y).is_equal(-1)
+			assert_bool(pl.cell.y == -1 or pl.cell.y == -2).is_true()  # power floor -1, pumphouse stacked on -2
 	assert_array(ids).contains(["power_station", "water_pumphouse", "utility_shaft"])
 
 
@@ -39,10 +39,10 @@ func test_riser_cells_valid_to_starter_floor_only() -> void:
 	StarterCore.apply(m, _cfg())
 	for u: String in [P, W]:
 		var risers: Array[Vector2i] = m.lines.cells(u, LineNetwork.RISER)
-		assert_int(risers.size()).is_equal(n + 2)  # floors -1..n
+		assert_int(risers.size()).is_equal(n + 3)  # floors -2..n
 		for c: Vector2i in risers:
 			assert_bool(m.is_riser_column(c)).is_true()
-			assert_bool(c.y >= -1 and c.y <= n).is_true()
+			assert_bool(c.y >= -2 and c.y <= n).is_true()
 		assert_int(m.lines.cell_count(u, LineNetwork.BRANCH)).is_greater(0)
 
 

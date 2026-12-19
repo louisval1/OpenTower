@@ -894,7 +894,17 @@ func _ready() -> void:
 		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 1260)
 		_detail_layer.debug_boxes = args.has("--evidence-details-debug")
 		_camera.set_zoom_index(_evidence_arg_int(args, "--evidence-zoom=", 1))
-		_camera.center_on(Vector2(float((catalog.start_lobby_x + _evidence_arg_int(args, "--evidence-cx=", 24)) * TowerGrid.CELL_W), -(float(_evidence_arg_int(args, "--evidence-fl=", 2)) + 0.5) * TowerGrid.FLOOR_H))
+		# Default framing follows the builder: rooms sit right of the utility shaft (cell 34, or 26 when wider than 24), so centre on
+		# the room's own width; a single tall variant is centred on its floors, a page of four on floors 1-4.
+		var sd_def := catalog.get_def(_evidence_arg_str(args, "--evidence-type=", "snack_bar"))
+		var sd_single := _evidence_arg_int(args, "--evidence-variant=", -1) >= 0
+		var sd_cx := float(_evidence_shopdetails_x(_evidence_arg_str(args, "--evidence-type=", "snack_bar"))) + (float(sd_def.width) / 2.0 if sd_def != null else 6.0)
+		var sd_fl := float(sd_def.floors_tall) / 2.0 if sd_single and sd_def != null else 2.0
+		if _evidence_arg_int(args, "--evidence-fl=", -999) != -999:
+			sd_fl = float(_evidence_arg_int(args, "--evidence-fl=", 2))
+		if _evidence_arg_int(args, "--evidence-cx=", -999) != -999:
+			sd_cx = float(_evidence_arg_int(args, "--evidence-cx=", 24))
+		_camera.center_on(Vector2((float(catalog.start_lobby_x) + sd_cx) * TowerGrid.CELL_W, -(sd_fl + 0.5) * TowerGrid.FLOOR_H))
 		print("[evidence] shopdetails, %s" % sim.clock.time_text())
 	elif args.has("--evidence-standrooms"):
 		# People audit fix 4: chairless rooms (clinic, security post, plant room, recycling plant, cinema) at midday.
@@ -937,7 +947,7 @@ func _ready() -> void:
 		sim.set_speed(0)
 		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 600)  # visitors arrive
 		_camera.set_zoom_index(0)
-		_camera.center_on(Vector2(float((catalog.start_lobby_x + 28) * TowerGrid.CELL_W), -52.0 * TowerGrid.FLOOR_H))
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + 14) * TowerGrid.CELL_W), -54.5 * TowerGrid.FLOOR_H))  # both gardens (x_lo..+27, floors 50-57)
 	elif args.has("--evidence-critic-transit"):
 		# Critic Suites (clean + one dirty) and a Transit Hub, from the glossy art.
 		_camera.edge_scroll_enabled = false
@@ -946,7 +956,7 @@ func _ready() -> void:
 		if _evidence_daynight_minute(args) >= 0:
 			_fast_forward_to_rush(_evidence_daynight_minute(args))
 		_camera.set_zoom_index(0)
-		_camera.center_on(Vector2(float((catalog.start_lobby_x + 20) * TowerGrid.CELL_W), -3.0 * TowerGrid.FLOOR_H))
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + 26) * TowerGrid.CELL_W), -1.6 * TowerGrid.FLOOR_H))  # hub floors -3..-1 up to the critic suites on floor 5
 	elif args.has("--evidence-m7-basement"):
 		# Transit Hub built at floor -1 (3 floors tall, floors -3..-1) under a small tower; camera on the basement.
 		_camera.edge_scroll_enabled = false
@@ -957,7 +967,7 @@ func _ready() -> void:
 		if _evidence_tab(args) != "":
 			_hud.show_tab(_evidence_tab(args))  # e.g. --evidence-tab=visitors for the Transit Hub card
 		_camera.set_zoom_index(0)
-		_camera.center_on(Vector2(float((catalog.start_lobby_x + 15) * TowerGrid.CELL_W), 2.0 * TowerGrid.FLOOR_H))
+		_camera.center_on(Vector2(float((catalog.start_lobby_x + 32) * TowerGrid.CELL_W), 1.5 * TowerGrid.FLOOR_H))  # hub at x_lo+22..51, floors -3..-1
 	elif args.has("--evidence-m7-garden-ok") or args.has("--evidence-m7-garden-bad"):
 		# Sky Garden ghost on floor 50 (valid) or floor 49 (invalid), slab floors 1-55, tier V.
 		_camera.edge_scroll_enabled = false
@@ -1799,6 +1809,13 @@ func _build_evidence_homes_tower() -> void:
 	model.funds_changed.emit(model.funds)
 
 
+## Cell (from the lobby start) where `--evidence-shopdetails` anchors its rooms: right of the starter utility shaft
+## (x_lo+20..21); the evidence slab ends near x_lo+58, so rooms wider than 24 (cinema) start further left.
+func _evidence_shopdetails_x(def_id: String) -> int:
+	var def := catalog.get_def(def_id)
+	return 34 if def == null or def.width <= 24 else 26
+
+
 func _build_evidence_shopdetails_tower(def_id: String, page: int) -> void:
 	sim.tier_state.current = 3
 	model.tier = 3
@@ -1813,12 +1830,16 @@ func _build_evidence_shopdetails_tower(def_id: String, page: int) -> void:
 			cells.append(Vector2i(x, f))
 		model.place_many("floor", cells)
 	for f in range(0, top):
-		model.place("stairs", Vector2i(x_lo + (22 if f % 2 == 0 else 28), f))  # right of the starter utility shaft (x_lo+20..21)
+		model.place("stairs", Vector2i(x_lo + (0 if f % 2 == 0 else 6), f))  # left of the starter utility shaft (x_lo+20..21), as the home details tower
 	for f in range(1, top + 1 if only_variant < 0 else 2):
 		var slot := page * 4 + f - 1 if only_variant < 0 else only_variant
-		var cell := Vector2i(x_lo + 34, f)  # clear of the utility shaft and the stairs; 24-wide rooms still fit in the slab
-		if model.place(def_id, cell) == TowerModel.Result.OK:
+		var cell := Vector2i(x_lo + _evidence_shopdetails_x(def_id), f)  # clear of the utility shaft and the stairs
+		var place_result := model.place(def_id, cell)
+		if place_result == TowerModel.Result.OK:
 			model.placement_at(cell).variant = slot
+		else:
+			print("[evidence] shopdetails: %s did not place at floor %d: %s" % [def_id, f, TowerModel.result_text(place_result)])
+	model.lines.config.enforce = false  # evidence towers are fully supplied: no power/water hatching over the rooms
 	model.funds = saved_funds
 	model.funds_changed.emit(model.funds)
 
@@ -1917,6 +1938,7 @@ func _build_evidence_skygarden_tower() -> void:
 
 ## Tier V evidence tower: a Transit Hub on floors 1-3 and three Critic Suites on floor 5.
 func _build_evidence_critic_transit_tower() -> void:
+	_build_evidence_m7_hub()  # the hub is a "below" facility: basement at floors -3..-1, right of the starter utility shaft
 	sim.tier_state.current = 5
 	model.tier = 5
 	var saved_funds := model.funds
@@ -1928,11 +1950,11 @@ func _build_evidence_critic_transit_tower() -> void:
 			cells.append(Vector2i(x, f))
 		model.place_many("floor", cells)
 	var results := {}
-	results["transit_hub"] = TowerModel.result_text(model.place("transit_hub", Vector2i(x_lo, 1)))
-	for i in range(3):
-		results["critic%d" % i] = TowerModel.result_text(model.place("penthouse_critic", Vector2i(x_lo + i * 13, 5)))
+	results["transit_hub"] = "hub at floor -1: %s" % ("placed" if model.placement_at(Vector2i(x_lo + 22, -1)) != null else "MISSING")
+	for i in range(3):  # x_lo+20..21 is the utility shaft, so the suites skip it
+		results["critic%d" % i] = TowerModel.result_text(model.place("penthouse_critic", Vector2i(x_lo + (0 if i == 0 else 22 + (i - 1) * 12), 5)))
 	for i in range(2):
-		results["plant%d" % i] = TowerModel.result_text(model.place("plant_room", Vector2i(x_lo + 31 + i * 0, 4 - i * 2)))
+		results["plant%d" % i] = TowerModel.result_text(model.place("plant_room", Vector2i(x_lo + 31, 4 - i * 2)))
 	print("[evidence] critic/transit place results %s" % results)
 	model.funds = saved_funds
 	model.funds_changed.emit(model.funds)
@@ -1961,7 +1983,7 @@ func _build_evidence_m7_hub() -> void:
 	var saved_funds := model.funds
 	model.funds = saved_funds * 1000
 	model.lines.config.enforce = false  # evidence only: removing the starter water plant must not hatch the tower
-	# The starter core fills floor -1 (power x_lo..+19, utility shaft +20..21, water pumphouse +22..37): the hub goes
+	# The starter core fills floor -1 (power x_lo..+19 on -1, utility shaft +20..21, water pumphouse x_lo..+15 on -2): the hub goes
 	# where the pumphouse stood, right of the shaft, with stairs up to the lobby floor.
 	var hub_x := catalog.start_lobby_x + 22
 	print("[evidence] m7 starter water plant bulldozed: ", TowerModel.result_text(model.bulldoze(Vector2i(hub_x, -1))))
