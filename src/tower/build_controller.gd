@@ -1081,7 +1081,7 @@ func _build_stroke(s: LinesStroke) -> bool:
 func _lines_touch_begin(pos: Vector2) -> void:
 	_over_ui = false
 	_set_pending(false)
-	var at: Vector2 = LinesStroke.offset_pos(pos, ghost_offset_px)
+	var at: Vector2 = pos  # the first cell is the one under the finger: an offset would build a floor up (QA round 6)
 	_drag_pointer = pos
 	_touch_world_pos(at)
 	_snap_hover_to_port(at)
@@ -1092,8 +1092,11 @@ func _lines_touch_begin(pos: Vector2) -> void:
 
 func _lines_touch_move(pos: Vector2) -> void:
 	_drag_pointer = pos
-	var at: Vector2 = LinesStroke.offset_pos(pos, ghost_offset_px)
+	var at: Vector2 = pos
 	_touch_world_pos(at)
+	if _hover.y != _lines.start.y:  # leaving the start floor (a riser): float the end above the finger
+		at = LinesStroke.offset_pos(pos, ghost_offset_px)
+		_touch_world_pos(at)
 	_snap_hover_to_port(at)
 	_lines.update(_hover, pos)
 	_refresh_preview(true)

@@ -421,6 +421,9 @@ func set_touch_mode(on: bool) -> void:
 	for c in sized:
 		if c != null:
 			c.custom_minimum_size = Vector2(floor_px, floor_px)
+	var lines_btn: Button = _tool_buttons.get(BuildController.Tool.LINES)
+	if lines_btn != null:  # the utility view entry is a 48 px target on every input mode (QA round 6)
+		lines_btn.custom_minimum_size = Vector2(maxf(floor_px, LayoutMetrics.TOUCH_TARGET_PX), maxf(floor_px, LayoutMetrics.TOUCH_TARGET_PX))
 	for id: String in _item_buttons:
 		(_item_buttons[id] as BuildCard).show_number = not on
 		(_item_buttons[id] as BuildCard).touch_mode = on
@@ -1030,6 +1033,8 @@ func _add_tool(parent: Control, label: String, tool: int, tooltip: String = "") 
 	if b.icon == null:
 		b.text = tr(label)  # pending art: a text label until the glossy icon lands
 	b.toggle_mode = true
+	if tool == BuildController.Tool.LINES:
+		b.custom_minimum_size = Vector2(LayoutMetrics.TOUCH_TARGET_PX, LayoutMetrics.TOUCH_TARGET_PX)
 	b.pressed.connect(func() -> void:
 		if _allow(&"choose_tool", _tool_target_id(tool)):
 			# Second tap on Lines leaves the Utility view (Inspect disarms it).
@@ -1141,14 +1146,14 @@ func _rebuild_cards() -> void:
 	_item_buttons.clear()
 	var index := 0
 	for def in _catalog.defs_in_tab(tab_id):
-		if not EndgameUi.offers_item(def, _focus_floor) and def.id != _active_item:
-			continue
+		var basement_only: bool = not EndgameUi.offers_item(def, _focus_floor) and def.id != _active_item
 		index += 1
 		var b := BuildCard.new()
 		b.setup(def, index, [_item_icon(def.id, "normal"), _item_icon(def.id, "hover"), _item_icon(def.id, "disabled")],
 				_theme, tr(_tab_name(tab_id)), _catalog.refund_for(def))
 		b.show_number = not _touch
 		b.touch_mode = _touch
+		b.basement_only = basement_only
 		b.refresh(_card_funds(), _card_tier())
 		var hover_def: FacilityDef = def
 		b.mouse_entered.connect(_on_card_hover.bind(hover_def))

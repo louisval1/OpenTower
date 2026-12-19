@@ -26,10 +26,11 @@ func before_test() -> void:
 	_ctl.select_tool(BuildController.Tool.LINES)
 
 
-## Contact point whose offset ghost lands on the centre of `cell` (finger 64 px below it).
+## Contact point on the centre of `cell`: a stroke starts under the finger (QA round 6); the 64 px offset applies only
+## once the stroke leaves its start floor.
 func _finger(cell: Vector2i) -> Vector2:
 	var world: Vector2 = TowerGrid.cell_to_world(cell) + Vector2(TowerGrid.CELL_W, TowerGrid.FLOOR_H) * 0.5
-	return _m.get_viewport().get_canvas_transform() * world + Vector2(0.0, _ctl.ghost_offset_px)
+	return _m.get_viewport().get_canvas_transform() * world
 
 
 func _paint(from: Vector2i, to: Vector2i) -> void:
