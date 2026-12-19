@@ -1,0 +1,86 @@
+MOVE walking frame pairs 1766, max step/frame 0.4167 (x30 = 12.50 cells/s), modal step 0.417 (x30 = 12.51), snap_bad 0 (at rollover 0)
+CLOCK real s at first frame of each game day { 0: 0.0, 1: 224.8, 2: 524.8, 3: 824.8 }
+MOVEIN cfg 10-30 ; scheduled move_in_minute (abs, n=1) min 375 max 375 list [375]
+MOVEIN first resident spawn minutes (abs minute: count) []
+HOME[resident] person-days with time at home 0; avg minutes per person-day per label {  }
+HOME[resident] person-days with >=1 min of label: {  } ; slept(bed/stand) 0
+HOME[resident] MORNING 05:00-12:00: steps seen (>=3 min each) histogram n_steps:person-days {  } ; all 5 steps seen 0/0 ; all 5 at >=90% of nominal length 0/0 ; person-days per step {  }
+HOME[resident] EVENING 17:00-bed: steps seen (COOK, TV/seat, DISHES, TEETH) histogram {  } ; all 4 seen 0/0 ; person-days per label {  }
+HOME[guest] person-days with time at home 0; avg minutes per person-day per label {  }
+HOME[guest] person-days with >=1 min of label: {  } ; slept(bed/stand) 0
+HOME sprite kinds used (act/HomeKind 0=old 1=anim 2=home 3=home2 4=bath) per role: {  }
+TIMES wake: none
+TIMES leave: none
+TIMES return(first non-away after 15:00): none
+TIMES bed: none
+LIGHTS asleep-in-main-lit by type|hour []
+LIGHTS hotel asleep-in-main-lit split: all occupants asleep 0 min ; mixed (another occupant awake) 0 min
+SNACK lunch_served by def|hour {  }
+GUEST in-room guest-days 0, total in-room minutes 0, mean 0.0 h per guest-day ; max guests in rooms by hour [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+STINTS bistro open_hours [] windows [{ "from": 690.0, "to": 840.0, "weight": 0.45 }, { "from": 1050.0, "to": 1290.0, "weight": 0.55 }] dwell 50 stints [(570, 905), (930, 1355)]
+STINTS snack_bar open_hours [{ "from": 630.0, "to": 900.0 }] windows [] dwell 0 stints [(510, 915)]
+STINTS boutique open_hours [] windows [{ "from": 600.0, "to": 1140.0, "weight": 1.0 }] dwell 25 stints [(480, 1180)]
+STINTS clinic open_hours [] windows [{ "from": 480.0, "to": 1020.0, "weight": 1.0 }] dwell 30 stints [(360, 1065)]
+STINTS event_hall open_hours [] windows [{ "from": 1080.0, "to": 1170.0, "weight": 1.0 }] dwell 120 stints [(960, 1305)]
+COUCH resident-days at home 0 ; with >=1 couch minute 0 ; total couch minutes 0 ; mean per using day 0.0 ; median - max -
+COUCH act/kind minutes {  }
+OCCDAY sky_garden|d1 person-minutes 0 peak 0
+OCCDAY sky_garden|d2 person-minutes 0 peak 0
+FAC sky_garden uid 3 f50 reachable false served 0 turned_away 0 completed 0
+UTIL d1 00:00 states {  }
+UTIL d1 01:00 states {  }
+UTIL d1 02:00 states {  }
+UTIL d1 03:00 states {  }
+UTIL d1 04:00 states {  }
+UTIL d1 05:00 states {  }
+UTIL d1 06:00 states {  }
+UTIL d1 07:00 states {  }
+UTIL d1 08:00 states {  }
+UTIL d1 09:00 states {  }
+UTIL d1 10:00 states {  }
+UTIL d1 11:00 states {  }
+UTIL d1 12:00 states {  }
+UTIL d1 13:00 states {  }
+UTIL d1 14:00 states {  }
+UTIL d1 15:00 states {  }
+UTIL d1 16:00 states {  }
+UTIL d1 17:00 states {  }
+UTIL d1 18:00 states {  }
+UTIL d1 19:00 states {  }
+UTIL d1 20:00 states {  }
+UTIL d1 21:00 states {  }
+UTIL d1 22:00 states {  }
+UTIL d1 23:00 states {  }
+UTIL d2 00:00 states {  }
+UTIL d2 01:00 states {  }
+UTIL d2 02:00 states {  }
+UTIL d2 03:00 states {  }
+UTIL d2 04:00 states {  }
+UTIL d2 05:00 states {  }
+UTIL d2 06:00 states {  }
+UTIL d2 07:00 states {  }
+UTIL d2 08:00 states {  }
+UTIL d2 09:00 states {  }
+UTIL d2 10:00 states {  }
+UTIL d2 11:00 states {  }
+UTIL d2 12:00 states {  }
+UTIL d2 13:00 states {  }
+UTIL d2 14:00 states {  }
+UTIL d2 15:00 states {  }
+UTIL d2 16:00 states {  }
+UTIL d2 17:00 states {  }
+UTIL d2 18:00 states {  }
+UTIL d2 19:00 states {  }
+UTIL d2 20:00 states {  }
+UTIL d2 21:00 states {  }
+UTIL d2 22:00 states {  }
+UTIL d2 23:00 states {  }
+UTIL solve_count 0
+SHORTAGE rows 0 : []
+DOWNMIN rooms with any down minutes 0
+TIMING day 0 frames 6744 mean 8.8 us/frame max 4.8 ms ; frames with a utility solve 0 (mean 0.0 ms)
+TIMING day 1 frames 9000 mean 8.8 us/frame max 1.7 ms ; frames with a utility solve 0 (mean 0.0 ms)
+TIMING day 2 frames 9000 mean 9.1 us/frame max 1.4 ms ; frames with a utility solve 0 (mean 0.0 ms)
+TIMING day 3 frames 2251 mean 8.2 us/frame max 1.0 ms ; frames with a utility solve 0 (mean 0.0 ms)
+HUB reached_hubs 0 ; hub arrivals total 0 ; per day-hour {  }
+POP people 2
