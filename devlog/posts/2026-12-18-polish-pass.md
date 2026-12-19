@@ -2,12 +2,9 @@
 title: A polish pass on people, menus and reports
 date: 2026-12-18 02:00
 tags: polish, people, ui, tablet
-summary: We audited rooms, people and screens, then fixed the worst of it. People no longer pop into their seats, cleaners clean, and reports, toasts and the tablet top bar got clearer.
+summary: We audited rooms, people and screens, then fixed the worst of it. People no longer pop into their seats, cleaners clean, and reports, toasts and the tablet top bar got clearer. Since then: bigger touch targets, six new wide-room layouts with night glow, and residents who sit on the couch.
 cover: polish-topbar-tablet-1024x600.jpg
 ---
-<!-- TODO(images): the README wants a real screenshot. Source is production/qa/evidence/polish/polish-topbar-tablet-1024x600.png.
-     Resize to about 1200 px wide JPG under 300 KB, save as devlog/images/polish-topbar-tablet-1024x600.jpg.
-     The cover and the figure below point at that file and will not render until it exists. -->
 Before adding more, we spent a day looking hard at what we already have. We wrote three audits, one
 each for the rooms, the people and the screens, and then worked through the worst items. This post
 covers what got fixed and what is still open.
@@ -91,14 +88,33 @@ after dark.
 **A regression, caught and fixed.** A test on main that checks seat heights started failing: the kinds of
 seat did not match their anchors. We caught it in review and fixed it.
 
-## Next: new room art
+## Since then: touch, wide rooms and couches
 
-The biggest gap is still the rooms. Stairs and escalators have one look each, and the widest rooms have
-only two layouts, so they start to look stamped out as a tower grows. Two requests are next:
+Three more changes have merged.
 
-- **AR-027:** fish tank and neon sign art. We asked for it so the room-detail animations have
-  something to show.
-- **AR-023, batch B:** third layouts for the wide rooms.
+**Interface leftovers (PR 218).**
+- Pagers, Dismiss, rent buttons and the footer links on the menu are now 48 px tall or wide, so they
+  are easier to hit with a finger.
+- Screens now share one set of colour tokens, so the same kind of thing looks the same everywhere.
+- Keyboard and controller focus now shows a cream-and-brass ring, so you can see where you are.
 
-AR-023 also covers stairs and escalator variants, vacant twins (the empty look for homes) and glow
-masks, so the new rooms light up at night.
+**Wide rooms and night glow (PR 220).** Six wide rooms now have a third layout: the cinema, transit
+hub, sky garden, event hall, clinic and recycling plant. The new layouts have a night glow. So do the
+empty floors, the escalators, the transit hub and the sky garden, which were dark after sunset before.
+On the empty floors the glow is faint, a thin line along the baseboard.
+
+**Residents sit on the couch (PR 230).** Before, a resident at home perched on a round pouf. Now they
+sit on the couch to watch TV, have a drink, read or use the phone. All 26 characters have new art for
+it, so each one still looks like themselves.
+
+![A resident on an apartment couch at 21:30](polish-couch-poses.jpg "A resident on an apartment couch at 21:30")
+
+**What we have not checked.** We have not looked closely at the couches in condos. Seats for the
+cinema, transit hub and sky garden are not wired in yet, so people there still stand.
+
+## Next
+
+The rooms were the biggest gap, and the wide rooms and escalators now look less stamped out. What
+is left is wiring: seats for the cinema, transit hub and sky garden, and a closer look at condo
+couches. The fish tank and neon sign art (AR-027) has landed in four rooms, so the room-detail
+animations have something to show.
