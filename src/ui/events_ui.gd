@@ -22,7 +22,7 @@ var _icon: Button  ## Folded form of the dock: open-problem badge, expands the d
 var _fold_btn: Button  ## Header chevron that folds the dock again
 var _user_collapsed: bool = true  ## Folded by default on every platform; OR-ed with the layout's collapsed result
 var _layout_collapsed: bool = false
-var _last_rect: Rect2 = Rect2(8.0, 68.0, DOCK_W, 190.0)
+var _last_rect: Rect2 = Rect2(8.0, 68.0, DOCK_W, LayoutMetrics.ATTENTION_H)
 var _icon_side: float = MIN_TOUCH
 var _open_rect: Rect2 = Rect2()  ## Overlay rect for a blocker-forced icon (empty: none).
 var _overlay_open: bool = false  ## Dock shown at _open_rect over the blockers after an icon tap.
@@ -70,12 +70,12 @@ func _now() -> int:
 func _build_dock() -> void:
 	_dock = PanelContainer.new()
 	_dock.theme = _theme_ref
-	_dock.theme_type_variation = ThemeBuilder.HUD_WINDOW
+	_dock.theme_type_variation = ThemeBuilder.HUD_DOCK
 	_dock.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_dock.offset_left = 8.0
 	_dock.offset_right = 8.0 + DOCK_W
 	_dock.offset_top = 68.0
-	_dock.offset_bottom = 68.0 + 190.0
+	_dock.offset_bottom = 68.0 + LayoutMetrics.ATTENTION_H
 	_dock.mouse_entered.connect(func() -> void: pointer_over_changed.emit(true))
 	_dock.mouse_exited.connect(func() -> void: pointer_over_changed.emit(false))
 	add_child(_dock)
@@ -89,13 +89,21 @@ func _build_dock() -> void:
 	add_child(_icon)
 	var col := VBoxContainer.new()
 	_dock.add_child(col)
+	var sheen := ColorRect.new()  # 1 px top highlight: the same sheen as the report window and toast
+	sheen.name = "Sheen"
+	sheen.color = Color(ThemeTokens.BRASS_HI, ThemeTokens.SHEEN_ALPHA)
+	sheen.custom_minimum_size.y = 1.0
+	sheen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(sheen)
 	var head := HBoxContainer.new()
 	col.add_child(head)
 	var title := Label.new()
+	title.theme_type_variation = ThemeBuilder.HUD_PANEL_TITLE
 	title.text = tr("Attention")
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	_badge = Label.new()
+	_badge.theme_type_variation = ThemeBuilder.HUD_ROW_META
 	head.add_child(_badge)
 	var log_btn := Button.new()
 	log_btn.text = tr("Log (E)")
@@ -113,9 +121,14 @@ func _build_dock() -> void:
 	col.add_child(scroll)
 	_rows = VBoxContainer.new()
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rows.add_theme_constant_override("separation", 6)
 	scroll.add_child(_rows)
 	_empty = Label.new()
-	_empty.text = tr("All quiet")
+	_empty.theme_type_variation = ThemeBuilder.HUD_ROW_TEXT
+	_empty.text = HudFormat.JEWEL_OK + " " + tr("All quiet")
+	_empty.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	col.add_child(_empty)
 
 
@@ -380,7 +393,7 @@ func refresh_feed() -> void:
 	for c: Node in _rows.get_children():
 		_rows.remove_child(c)
 		c.queue_free()
-	var ranked: Array[Dictionary] = _sim.problem_feed.ranked(now)
+	var ranked: Array[Dictionary] = ordered(_sim.problem_feed.ranked(now))
 	for row: Dictionary in ranked:
 		_rows.add_child(_make_row(row, now))
 	_empty.visible = ranked.is_empty()
@@ -395,10 +408,10 @@ func refresh_countdowns() -> void:
 		return
 	var now: int = _now()
 	for box: Node in _rows.get_children():
-		var line: Label = box.get_child(0) as Label if box.get_child_count() > 0 else null
-		if line != null and line.has_meta("feed_row"):
+		if box.has_meta("feed_label"):
+			var line: Label = box.get_meta("feed_label")
 			var row: Dictionary = line.get_meta("feed_row")
-			line.text = HudFormat.feed_row_text(row, now, _headline(row))
+			line.text = HudFormat.feed_row_body(row, now, _headline(row))
 
 
 func _headline(row: Dictionary) -> String:
@@ -409,25 +422,40 @@ func _headline(row: Dictionary) -> String:
 
 
 func _make_row(row: Dictionary, now: int) -> Control:
+	var sev: int = int(row.get("severity", 1))
+	var plate := PanelContainer.new()
+	plate.theme_type_variation = ThemeBuilder.HUD_ROW
+	plate.custom_minimum_size.x = DOCK_W - 40.0
 	var box := VBoxContainer.new()
+	plate.add_child(box)
+	var tag := Label.new()  # shaped jewel plus the word: the shape and text carry the status, colour reinforces it
+	tag.name = "Tag"
+	tag.theme_type_variation = ThemeBuilder.HUD_ROW_META
+	tag.text = HudFormat.severity_tag(sev)
+	tag.add_theme_color_override("font_color", ThemeTokens.severity_color(sev))
+	box.add_child(tag)
 	var line := Label.new()
-	line.text = HudFormat.feed_row_text(row, now, _headline(row))
+	line.theme_type_variation = ThemeBuilder.HUD_ROW_TEXT
+	line.text = HudFormat.feed_row_body(row, now, _headline(row))
 	line.set_meta("feed_row", row)
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	line.custom_minimum_size.x = DOCK_W - 24.0
+	line.custom_minimum_size.x = DOCK_W - 60.0
 	box.add_child(line)
+	plate.set_meta("feed_label", line)
 	var btns := HBoxContainer.new()
 	box.add_child(btns)
 	var src: Dictionary = row["source"]
 	var jump := Button.new()
+	jump.theme_type_variation = ThemeBuilder.HUD_BUTTON
 	jump.text = tr("Jump")
-	jump.custom_minimum_size.y = MIN_TOUCH
+	jump.custom_minimum_size = Vector2(MIN_TOUCH, MIN_TOUCH)
 	jump.pressed.connect(func() -> void: problem_jump_requested.emit(int(src["floor"]), int(src["x"])))
 	btns.add_child(jump)
-	if int(row["severity"]) < ProblemFeed.URGENT:  # urgent cannot be snoozed
+	if sev < ProblemFeed.URGENT:  # urgent cannot be snoozed
 		var snooze := Button.new()
+		snooze.theme_type_variation = ThemeBuilder.HUD_BUTTON
 		snooze.text = tr("Snooze")
-		snooze.custom_minimum_size.y = MIN_TOUCH
+		snooze.custom_minimum_size = Vector2(MIN_TOUCH, MIN_TOUCH)
 		var key: String = str(row["key"])
 		snooze.pressed.connect(func() -> void: _sim.problem_feed.snooze(key, _now()))
 		btns.add_child(snooze)
@@ -438,7 +466,22 @@ func _make_row(row: Dictionary, now: int) -> Control:
 	if rec != null and rec.is_active():
 		for b: Button in make_order_buttons(rec):
 			btns.add_child(b)
-	return box
+	return plate
+
+
+## Rows most severe first (urgent, warning, info); a stable sort keeps the feed's own rank within a severity.
+static func ordered(rows: Array[Dictionary]) -> Array[Dictionary]:
+	var idx: Array[int] = []
+	for i in rows.size():
+		idx.append(i)
+	idx.sort_custom(func(a: int, b: int) -> bool:
+		var sa: int = int(rows[a].get("severity", 1))
+		var sb: int = int(rows[b].get("severity", 1))
+		return sa > sb if sa != sb else a < b)
+	var out: Array[Dictionary] = []
+	for i: int in idx:
+		out.append(rows[i])
+	return out
 
 
 ## Order buttons for an active event record, with cost text and disabled state/tooltip when unaffordable
@@ -458,7 +501,8 @@ func make_order_buttons(rec: EventRecord) -> Array[Button]:
 		b.text = tr(HudFormat.order_button_text(d["label"], cost))
 		b.disabled = why != ""
 		b.tooltip_text = tr(why)
-		b.custom_minimum_size.y = MIN_TOUCH
+		b.theme_type_variation = ThemeBuilder.HUD_GOLD_BUTTON
+		b.custom_minimum_size = Vector2(MIN_TOUCH, MIN_TOUCH)
 		var uid: int = rec.uid
 		b.pressed.connect(func() -> void:
 			_sim.events.order(_sim, uid, id, _now())

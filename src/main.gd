@@ -1751,6 +1751,24 @@ func _build_evidence_standrooms_tower() -> void:
 	model.funds_changed.emit(model.funds)
 
 
+## Evidence builders: places `def_id` at the first cell in [x_from, x_end) on floor `f` that the model accepts
+## (clear of the lift/utility shafts and other obstructions), sets its variant and returns the cell x, or -1 with a warning.
+func _evidence_place_clear(def_id: String, x_from: int, x_end: int, f: int, variant: int) -> int:
+	var width: int = catalog.get_def(def_id).width
+	var last := TowerModel.Result.OK
+	var x := x_from
+	while x + width <= x_end:
+		var cell := Vector2i(x, f)
+		last = model.place(def_id, cell)
+		if last == TowerModel.Result.OK:
+			model.placement_at(cell).variant = variant
+			print("[evidence] %s floor %d placed at cell offset %d" % [def_id, f, x - catalog.start_lobby_x])
+			return x
+		x += 1
+	push_warning("evidence builder: %s not placed on floor %d in x %d..%d (last result %d)" % [def_id, f, x_from, x_end, last])
+	return -1
+
+
 func _build_evidence_homes_tower() -> void:
 	sim.tier_state.current = 3
 	model.tier = 3
@@ -1766,14 +1784,12 @@ func _build_evidence_homes_tower() -> void:
 		model.place("stairs", Vector2i(x_lo + (0 if f % 2 == 0 else 6), f))
 	for f in range(1, 7):
 		var x := x_lo + 12
-		var acell := Vector2i(x, f)
-		if model.place("apartment", acell) == TowerModel.Result.OK:
-			model.placement_at(acell).variant = 5 + f
-			x += catalog.get_def("apartment").width
+		var apt_x := _evidence_place_clear("apartment", x, x_lo + 60, f, 5 + f)
+		if apt_x >= 0:
+			x = apt_x + catalog.get_def("apartment").width
 		if f <= 4:
-			var ccell := Vector2i(x, f)
-			if model.place("condo", ccell) == TowerModel.Result.OK:
-				model.placement_at(ccell).variant = 3 + f
+			_evidence_place_clear("condo", x, x_lo + 60, f, 3 + f)
+	model.lines.config.enforce = false  # evidence towers are fully supplied: no power/water hatching, residents move in
 	model.funds = saved_funds
 	model.funds_changed.emit(model.funds)
 
@@ -1847,6 +1863,7 @@ func _build_evidence_home_tower(plan: Array[String] = ["apartment", "apartment",
 		for id in plan:
 			if model.place(id, Vector2i(x, f)) == TowerModel.Result.OK:
 				x += catalog.get_def(id).width
+	model.lines.config.enforce = false  # evidence towers are fully supplied: no power/water hatching, residents move in
 	model.funds = saved_funds
 	model.funds_changed.emit(model.funds)
 

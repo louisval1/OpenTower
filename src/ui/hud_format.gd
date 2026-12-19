@@ -617,7 +617,12 @@ static func age_text(created_min: int, now_min: int) -> String:
 ## One feed row (a `ProblemFeed.ranked()` row): "[!] URGENT  <text_key> x6  in 20m". The text key is
 ## returned untranslated inside the line; callers may pre-translate it via `headline`.
 static func feed_row_text(row: Dictionary, now_min: int, headline: String = "") -> String:
-	var parts: PackedStringArray = [severity_tag(int(row.get("severity", 1)))]
+	return severity_tag(int(row.get("severity", 1))) + "  " + feed_row_body(row, now_min, headline)
+
+
+## Feed row text without the severity tag ("Fire x2  in 20m"): the Attention dock shows the tag as a jewel.
+static func feed_row_body(row: Dictionary, now_min: int, headline: String = "") -> String:
+	var parts: PackedStringArray = []
 	var h: String = headline if headline != "" else str(row.get("text_key", ""))
 	var count: int = int(row.get("count", 1))
 	if count > 1:
