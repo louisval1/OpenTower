@@ -285,3 +285,17 @@ func test_route_leg_and_route_round_trip() -> void:
 	assert_object(r2).is_not_null()
 	assert_str(_canon(r2.to_dict())).is_equal(_canon(r.to_dict()))
 	assert_object(RoutePlanner.Route.from_dict({"ok": 1})).is_null()
+
+
+func test_home_since_round_trips_and_old_saves_default_to_unknown() -> void:
+	var p := Person.new()
+	p.uid = 5
+	p.home_since = 1234.0
+	var q := Person.new()
+	assert_bool(q.load_dict(_through_json(p.to_dict()))).is_true()
+	assert_float(q.home_since).is_equal(1234.0)
+	var old: Dictionary = _through_json(p.to_dict())
+	old.erase("home_since")
+	var r := Person.new()
+	assert_bool(r.load_dict(old)).is_true()
+	assert_float(r.home_since).is_equal(-1.0)

@@ -110,6 +110,7 @@ var job: int = 0  ## Staff: placement uid of the room being cleaned (0 none).
 var job_phase: int = 0  ## Staff: 1 walking to the room, 2 cleaning, 3 walking home.
 var at_floor: int = 0  ## Staff: where the person stands between trips.
 var at_x: float = 0.0
+var home_since: float = -1.0  ## Absolute game minute the last trip ended at home (-1 never). Feeds the late-arrival evening shrink (PeopleView.home_life arrive_min).
 ## Crowd buckets this person is currently counted in, as Vector2(floor, x). Consecutive walking legs
 ## overlap by up to a minute (a leg ends on the ceiling minute, the next starts on the floor), so
 ## there can be two; each LEG_END releases exactly its own leg's bucket.
@@ -130,7 +131,7 @@ func to_dict() -> Dictionary:
 			"lane": lane, "loc": int(loc), "stress": stress, "rest_since": rest_since,
 			"rest_rate_per_hour": rest_rate_per_hour, "trip": trip.to_dict() if trip != null else null,
 			"trip_id": trip_id, "day_peak": day_peak, "day_trips": day_trips, "guest_phase": guest_phase,
-			"job": job, "job_phase": job_phase, "at_floor": at_floor, "at_x": at_x, "buckets": bs}
+			"job": job, "job_phase": job_phase, "at_floor": at_floor, "at_x": at_x, "home_since": home_since, "buckets": bs}
 
 
 ## Replaces this person's state (run is cleared). False and unchanged when the data is malformed.
@@ -173,5 +174,6 @@ func load_dict(d: Dictionary) -> bool:
 	job_phase = int(d["job_phase"])
 	at_floor = int(d["at_floor"])
 	at_x = float(d["at_x"])
+	home_since = float(d["home_since"]) if d.has("home_since") and (d["home_since"] is float or d["home_since"] is int) else -1.0  # older saves: unknown
 	buckets = new_buckets
 	return true

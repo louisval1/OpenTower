@@ -16,8 +16,8 @@ const DAYS: int = 3
 ## re-recorded for last_causes counters (complaints)
 ## Re-recorded for move_in_check_minutes 5 -> 1 (QA-PLAYTEST4 BUG-A, first move-in within 10..30 min): intended.
 ## re-recorded for tenant_since_day (inspect panel): serialized shape only (state key added), no behaviour change
-## re-recorded: SimClock.to_dict now saves a finished minute (ticks_done == ticks_per_minute); the clock dict is part of the hash. Lift hash unchanged.
-const GOLDEN_SIM_HASH: int = 1709425161
+## re-recorded: Person.home_since joins Person.to_dict (late-arrival evening shrink, QA6 BUG-6.2); lift hash unchanged. Earlier: SimClock.to_dict now saves a finished minute (ticks_done == ticks_per_minute); the clock dict is part of the hash. Lift hash unchanged.
+const GOLDEN_SIM_HASH: int = 3132005589
 const GOLDEN_LIFT_HASH: int = 2544360618
 
 

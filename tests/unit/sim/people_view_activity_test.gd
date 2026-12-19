@@ -4,6 +4,7 @@ extends GdUnitTestSuite
 
 const FULL := Rect2(-1000.0, -1000.0, 4000.0, 4000.0)
 const ACTIVITY_INDEX := 6
+const ARRIVE_INDEX := 7
 
 
 func _add_facility(sim: Simulation, uid: int, def_id: String) -> void:
@@ -39,9 +40,9 @@ func _activity_of(sim: Simulation, uid: int) -> int:
 	return -1
 
 
-func test_stride_is_seven_and_activity_is_last() -> void:
-	assert_int(Simulation.VIEW_ROW_STRIDE).is_equal(7)
-	assert_int(ACTIVITY_INDEX).is_equal(Simulation.VIEW_ROW_STRIDE - 1)
+func test_stride_is_eight_and_activity_is_index_six() -> void:
+	assert_int(Simulation.VIEW_ROW_STRIDE).is_equal(8)
+	assert_int(ACTIVITY_INDEX).is_equal(6)
 
 
 func test_using_facility_maps_to_activity() -> void:
@@ -74,3 +75,23 @@ func test_walking_and_queuing_read_zero_even_at_a_facility() -> void:
 	_person(sim, 7, 100, false, Person.State.QUEUING)
 	assert_int(_activity_of(sim, 6)).is_equal(0)
 	assert_int(_activity_of(sim, 7)).is_equal(0)
+
+
+func _arrive_of(sim: Simulation, uid: int) -> float:
+	var rows := PackedFloat32Array()
+	var n := sim.people_view_rows(FULL, rows)
+	for i in n:
+		if int(rows[i * Simulation.VIEW_ROW_STRIDE + 5]) == uid:
+			return rows[i * Simulation.VIEW_ROW_STRIDE + ARRIVE_INDEX]
+	return -999.0
+
+
+func test_row_arrival_field_is_home_since_when_at_home_else_minus_one() -> void:
+	var sim := PeopleSynth.make_sim()
+	_add_facility(sim, 100, "apartment")
+	_person(sim, 1, 100, true, Person.State.USING)
+	_person(sim, 2, 100, false, Person.State.WALKING)
+	(sim._persons[1] as Person).home_since = 1250.0
+	(sim._persons[2] as Person).home_since = 1250.0
+	assert_float(_arrive_of(sim, 1)).is_equal(1250.0)
+	assert_float(_arrive_of(sim, 2)).is_equal(-1.0)
