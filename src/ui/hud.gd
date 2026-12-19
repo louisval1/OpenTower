@@ -2180,6 +2180,13 @@ func _fit_top_bar_zones() -> void:
 	_apply_compact_top_bar(LayoutMetrics.is_compact(get_viewport().get_visible_rect().size, _touch))
 	_set_report_buttons_compact(false)
 	_set_top_squeeze(0)
+	# Midline padding from the previous fit is stale here and _fit_top_bar re-centres afterwards: measure without it,
+	# or its leftover width can push a row that really fits into dropping a stat plate.
+	if _pad_l != null and _pad_r != null:
+		_pad_l.custom_minimum_size.x = 0.0
+		_pad_r.custom_minimum_size.x = 0.0
+		_pad_l.visible = false
+		_pad_r.visible = false
 	var avail := get_viewport().get_visible_rect().size.x - TOP_BAR_PAD
 	if _compact:
 		_fit_compact_top_bar(avail)
@@ -2278,6 +2285,10 @@ func _set_top_squeeze(level: int) -> void:
 	var pop_cap: Control = _pop_plate.get_meta("caption") if _pop_plate != null else null
 	if pop_cap != null:
 		pop_cap.visible = not (level >= 4 or _compact)
+	# Stat-plate icons are decoration next to the captions/values: they yield with the caption (step 4).
+	for pl: Control in [_funds_plate, _pop_plate, _tier_plate]:
+		if pl != null and pl.has_meta("plate_icon"):
+			(pl.get_meta("plate_icon") as Control).visible = not (level >= 4 or _compact)
 	if _pop_plate != null:
 		_pop_plate.custom_minimum_size.x = 60.0 if (level >= 4 or _compact) else 72.0
 	if not _compact:
