@@ -952,7 +952,7 @@ func _ready() -> void:
 	elif args.has("--evidence-skygarden"):
 		# Two Sky Gardens (landmark, floor 50+) on a bare floor-50 slab.
 		_camera.edge_scroll_enabled = false
-		_build_evidence_skygarden_tower()
+		_build_evidence_skygarden_tower(2, _evidence_arg_int(args, "--evidence-variant=", -1))  # --evidence-variant=2 gives both gardens the seated variant
 		sim.set_speed(0)
 		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 600)  # visitors arrive
 		_camera.set_zoom_index(0)
@@ -962,8 +962,7 @@ func _ready() -> void:
 		_camera.edge_scroll_enabled = false
 		_build_evidence_critic_transit_tower()
 		sim.set_speed(0)
-		if _evidence_daynight_minute(args) >= 0:
-			_fast_forward_to_rush(_evidence_daynight_minute(args))
+		_fast_forward_to_rush(_evidence_daynight_minute(args) if _evidence_daynight_minute(args) >= 0 else 600)  # daytime default (10:00), like --evidence-skygarden
 		_camera.set_zoom_index(0)
 		_camera.center_on(Vector2(float((catalog.start_lobby_x + 26) * TowerGrid.CELL_W), -1.6 * TowerGrid.FLOOR_H))  # hub floors -3..-1 up to the critic suites on floor 5
 	elif args.has("--evidence-m7-basement"):
