@@ -1464,7 +1464,8 @@ func _draw() -> void:
 						hsheet != null, _home_out, sim.config.walk_speed * float(TowerGrid.CELL_W),
 						sim.model.variants.zone_couch(hp.def_id, hp.variant), sim.model.variants.zone_couch_facing(hp.def_id, hp.variant),
 						is_household_room(hp.def_id), h2sheet != null, sim.model.variants.zone_pack(hp.def_id, hp.variant),
-						_rhythm_for(sim.model.variants), bsheet != null, -1.0,
+						_rhythm_for(sim.model.variants), bsheet != null,
+						float(_rows[ro + 7]) if Simulation.VIEW_ROW_STRIDE > 7 else -1.0,
 						sim.model.variants.has_couch_pose(hp.def_id) and _couch_sheet(sidx) != null)
 				_seat_x[i] = float(_home_out[0]) / float(TowerGrid.CELL_W)
 				_seat_left[i] = int(_home_out[3])

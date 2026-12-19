@@ -615,8 +615,8 @@ func people_views(include_offsite: bool = false) -> Array[PersonView]:
 	return out
 
 
-## Floats per person in people_view_rows output: x, floor_pos, lane, tint, state, uid, activity (index 6).
-const VIEW_ROW_STRIDE: int = 7
+## Floats per person in people_view_rows output: x, floor_pos, lane, tint, state, uid, activity (index 6), home arrival minute (index 7, absolute game minute, -1 unknown).
+const VIEW_ROW_STRIDE: int = 8
 
 
 ## Culled, allocation-free alternative to people_views() for drawing. Appends one row of VIEW_ROW_STRIDE
@@ -732,6 +732,7 @@ func _append_view_row(p: Person, t: float, rect_cells: Rect2, out: PackedFloat32
 		if pl != null:
 			activity = config.activity_for(pl.def_id)
 	out.append(float(activity))
+	out.append(p.home_since if p.trip == null and p.loc == Person.Loc.HOME else -1.0)
 	return 1
 
 
@@ -1899,6 +1900,8 @@ func _on_phase_end(p: Person, ev: Ev) -> void:
 		p.loc = Person.Loc.OFFSITE
 	elif ev.complete:
 		p.loc = Person.Loc.HOME if ev.end_home else Person.Loc.OFFSITE
+		if ev.end_home:
+			p.home_since = ev.at
 		if fs != null:
 			fs.completed += 1
 	else:
