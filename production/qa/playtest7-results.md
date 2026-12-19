@@ -5,6 +5,7 @@ Worktree /tmp/wt-r7 (origin/main 2813b03, Godot 4.8, lavapipe 1280x720, xvfb). D
 | # | Item | Status | Notes |
 |---|------|--------|-------|
 | 1 | Cinema audience on new upstairs anchors (PR 240) | PARTIAL: v0 PASS, v1 PASS (both facings), v2 upstairs NOT VERIFIED | See below. |
+| 2 | Shop details: boutique, bistro v2 and v6, clerks with a visitor | PARTIAL: bistro v2 PASS, bistro v6 PASS, boutique NOT VERIFIED | See below. |
 | 5 | Cinema in the evidence camera (PR 241) | PASS | `--evidence-shopdetails --evidence-type=cinema --evidence-variant=N` frames the whole 30x2 room with no flags: cinema-v1-evidence-camera-wide.png (zoom 0.5x, full auditorium, balcony and foyer, HUD clear of it). |
 
 ## 1. Cinema seating detail
@@ -14,3 +15,13 @@ Worktree /tmp/wt-r7 (origin/main 2813b03, Godot 4.8, lavapipe 1280x720, xvfb). D
 - v1 left-facing group (balcony, right end): cinema-v1-left-facing-balcony.png. Three visitors, hips on the cushions, facing left. PASS.
 - v2 (tiers, facing right): cinema-v2-right-facing-lobby-chairs.png shows four visitors seated on the lobby chairs (cinema_lobby), hips on the seats. The upstairs tier1/tier2/tier3 anchors were never used: cinema-v2-upstairs-empty-11-samples.png (11 captures over 8 simulated days, 20:50-22:00 and 12:40-20:55, population 4 in the harness tower). NOT VERIFIED for tier seats; only 4 visitors exist, so whether tier seats are ever chosen is unknown. Hint: seat choice in src/people (seat assignment) and `seat_anchors`/`seat_kind` in assets/data/room_variants.json (cinema v2); needs a probe with more visitors or a forced seat.
 - Minor, all variants: seated figures are drawn in front of the balcony railing (rail passes behind torso). Reads fine, not filed.
+
+## 2. Shop details and clerks with a visitor
+
+- Bistro v2 (`--evidence-visit-shops --evidence-bistro-variant=2 --evidence-bistro-ease --evidence-bistro-extra=6`, 12:56): bistro-v2-clerks-visitor.png. Two clerks in teal aprons standing on the floor, one visitor seated on a chair at the right table, hips on the seat, nothing floating. PASS.
+- Bistro v6 (same flags, variant 6, 15:02): bistro-v6-clerks-visitor.png. Two clerks standing in front of the window counter, one visitor seated at the right-hand table, hips on a chair seat, feet on the floor. PASS.
+- Boutique: NOT VERIFIED. The harnesses do not place a boutique (see BUG-H2), so no boutique clerk or boutique visitor could be framed. `--evidence-shopdetails --evidence-type=boutique` (pages 0 and 1) does place them, but with population 0 at 21:00-21:30 there is no clerk or visitor, only the empty rooms. Evidence: boutique-not-placed-shop-staff-close.png (06:00 to 19:00 sweep frame, floor 1 holds only the bistro).
+
+## Defects
+
+BUG-H2 (evidence tooling, S3): `--evidence-visit-shops` and `--evidence-shop-staff-close` still silently drop the boutique and snack bar on main 2813b03 (PR 239 fixed only the shopdetails builder). Log of `--evidence-visit-shops` shows only the bistro placed; the `--evidence-shop-staff-close` run ends at Day 6 06:00 without ever meeting its stop condition (3 clerks, a visitor in bistro and boutique). Cause (inferred from the code, not confirmed by a placement result): boutique at x_lo+22 / x_lo+10, and bistro width 20 plus boutique at x_lo+20 (50..61), collide with the utility shaft at x_lo+20..21 or the stairs at x_lo+26 and x_lo+46. Hints: src/main.gd `--evidence-visit-shops` (about line 510-525) and `--evidence-shop-staff-close` (about line 651-670); place right of the shaft as `_evidence_shopdetails_x` does.
