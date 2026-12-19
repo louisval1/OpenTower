@@ -21,3 +21,20 @@ Scenes: `--evidence-skygarden --evidence-variant=2` (gardens on floors 50-53 and
   It occurs at street level too, so it may predate PR 250 and be the visitor sprite's foot offset. Hint: person drawing in `src/` (people view / person sprite offset), not `simulation.gd`.
 - D2 (coverage): the evidence scenes are too small to exercise overflow or both bench sides. Hint: `_build_evidence_skygarden_tower` in `src/main.gd` (add more offices) and a census for `_build_evidence_critic_transit_tower`.
 - Note: floor ruler framing: `--fl=N.5` centres floor N; `--cx` is required, else the camera stays on the lobby.
+
+## Seating follow-up
+
+Build: branch claude/evidence-bigger-towers (523730a, bigger census). Native capture (lavapipe, 1280x720, zoom 2), driver /tmp/p7/p7v.gd.
+Sky garden: `--evidence-skygarden --evidence-variant=2 --evidence-daynight=17:30 -- --caps=19:30,20:30 --cx=14 --fl=50.5 --zoom=2` (pop 101 at 19:30, 111 at 20:30).
+Evidence: `production/qa/evidence/playtest8/garden_f50_benches_overflow_2030.png`, `garden_f50_middle_group_zoom_2030.png`, `garden_f54_empty_2030.png`.
+
+| Item | Verdict | Reason |
+|---|---|---|
+| Right (pink) bench occupied | PASS | At 20:30 two visitors sit on the pink bench (old man with cane, woman at the far edge); hips on cushion, feet on floor. |
+| Left- and right-facing seated | PASS | Left teal bench: seated visitor faces right. Right pink bench: both seated visitors face left. No floating seen. |
+| Standing overflow | FAIL (new finding S1) | 8 visitors sit in a row mid-floor between the tables with NO furniture under them: seated pose, hips at seat height, feet on floor, i.e. sitting on air. They are not standing, so overflow neither stands nor is bounded to seats. See `garden_f50_middle_group_zoom_2030.png`. |
+| Upper garden floor 54+ | NOT VERIFIED | Camera at fl=54.5 at 20:30 shows the floor-54 benches empty; all visitors stayed on floor 50. |
+| Hub benches, hips on seat | NOT VERIFIED | Hub runs (07:45-08:45, 17:30-18:30; pop 5-9) showed no visitor seated on a hub bench. Only walkers on street and stairs; fixed camera at `--fl=-1.5 --cx=14` framed the wrong room, no bench in frame. |
+| Hub, nothing floating | FAIL (D1 still reproduces) | 07:45 and 08:45 street walkers are drawn about 40 px above the ground line. Stair users at 18:00 look fine. |
+
+S1: overflow visitors in the sky garden take a seated pose with no seat; needs a decision (stand, or hide the pose when no seat is assigned).
