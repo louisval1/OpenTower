@@ -146,8 +146,8 @@
 	"condo_res_share": 0.56,
 	"condo_mix_margin": 0.04,
 	"mixed_resident_target": 0.45,
-	"hub_x": 70,
-	"hub_stairs_x": 100,
+	"hub_x": 60,
+	"hub_stairs_x": 54,
 	"mixed_v": {
 		"from_tier": 4,
 		"office_share_max": 0.46,
