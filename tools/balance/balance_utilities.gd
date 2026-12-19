@@ -705,6 +705,8 @@ static func _plan_plant(s: BalanceSession, utility: String, x: int) -> Dictionar
 					break
 			if not free:
 				continue
+			if _hub_reserved(s, x0, def.width, f):
+				continue  # keep the future Transit Hub box free of plants
 			for c: int in util_cols(s):  # keep reserved shaft columns free for later shafts
 				if c + 2 > x0 and c < x0 + def.width and c != x:
 					free = false
@@ -724,6 +726,32 @@ static func _plan_plant(s: BalanceSession, utility: String, x: int) -> Dictionar
 					row += "#" if m.placement_at(Vector2i(xx, f)) != null else "."
 				print("[dbg]   f", f, " clear=", _column_clear(m, x, f), " ", row)
 	return best
+
+
+## True while the Transit Hub is not built (tier III on) and cells x0..x0+w-1 on floor f fall in its box.
+static func _hub_reserved(s: BalanceSession, x0: int, w: int, f: int) -> bool:
+	if s.model.tier < 3 or s.count("transit_hub") > 0:
+		return false
+	var hdef: FacilityDef = s.model.catalog.get_def("transit_hub")
+	if hdef == null:
+		return false
+	var hx: int = int(s.cfg.get("hub_x", 6))
+	var top: int = s.model.endgame.hub_top_floor
+	return x0 < hx + hdef.width and x0 + w > hx and f <= top and f > top - hdef.floors_tall
+
+
+## Drops a bulldozed plant's uid from the registry so its shaft counts as lacking that utility and a plant is rebuilt.
+static func forget_plant(s: BalanceSession, uid: int) -> void:
+	for x: Variant in s.util_plants.keys():
+		var d: Dictionary = s.util_plants[x] as Dictionary
+		for u: Variant in d.keys():
+			var left: Array = _uids(d[u]).filter(func(v: int) -> bool: return v != uid)
+			if left.is_empty():
+				d.erase(u)
+			elif left.size() == 1:
+				d[u] = left[0]
+			else:
+				d[u] = left
 
 
 ## True when the shaft column at x is free (or already a shaft) on every floor from -2 down to `f`.

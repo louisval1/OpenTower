@@ -22,6 +22,7 @@ var actions_q: int = 0
 var service_x: int = -1  ## Service lift column x once planned (kept free of rooms from `service_from` up), -1 none.
 var service_from: int = 0
 var service_top: int = -1  ## Top floor of the service lift, -1 = none placed.
+var hub_hold: bool = false  ## Tier IV hub is wanted but unaffordable: other room purchases wait so funds can build up.
 var lift_hold: bool = false  ## Lift growth is wanted but unaffordable: room purchases wait (spec 2.1 rule 4).
 var lift_pressure: bool = false  ## A red facility sits on a floor with a long wait: force lift growth.
 
@@ -211,7 +212,7 @@ func place(def_id: String, cell: Vector2i) -> bool:
 	var def: FacilityDef = model.catalog.get_def(def_id)
 	if def == null or not _afford(def.cost):
 		return false
-	if lift_hold and def_id != "security_post":
+	if (lift_hold or hub_hold) and def_id != "security_post":
 		return false
 	if model.lines.config.loads.has(def_id):
 		BalanceUtilities.ensure_headroom(self, def_id)
@@ -332,17 +333,21 @@ func ensure_slab(f: int, x0: int, w: int) -> bool:
 func place_hub() -> bool:
 	var def: FacilityDef = model.catalog.get_def("transit_hub")
 	if def == null or count("transit_hub") > 0:
+		hub_hold = false
 		return false
 	var top: int = model.endgame.hub_top_floor
 	var x0: int = int(cfg.get("hub_x", 6))
 	var sx: int = int(cfg.get("hub_stairs_x", 0))
 	if model.check_place("transit_hub", Vector2i(x0, top)) == TowerModel.Result.LOCKED:
+		hub_hold = false
 		return false
 	var stairs: FacilityDef = model.catalog.get_def("stairs")
-	# Cost estimate with a x2 margin for the basement price slope; the hub itself is checked by `place`.
-	var est: int = 2 * (def.cost + stairs.cost + (def.width + stairs.width) * def.floors_tall * model.catalog.get_def("floor").cost)
+	# Cost estimate with a x1.4 margin for the basement price slope; the hub itself is checked by `place`.
+	var est: int = int(1.4 * (def.cost + stairs.cost + (def.width + stairs.width) * def.floors_tall * model.catalog.get_def("floor").cost))
 	if not _afford(est):
+		hub_hold = true  # save up: other room purchases wait until the hub is affordable
 		return false
+	hub_hold = false
 	for f: int in range(top, top - def.floors_tall, -1):
 		if not ensure_slab(f, x0, def.width):
 			return false
@@ -350,13 +355,22 @@ func place_hub() -> bool:
 		return false
 	if model.placement_at(Vector2i(sx, top)) == null and not place("stairs", Vector2i(sx, top)):
 		return false
-	return place("transit_hub", Vector2i(x0, top))
+	if model.check_place("transit_hub", Vector2i(x0, top)) == TowerModel.Result.OCCUPIED:
+		# Plants built before tier III sit in the hub box: bulldoze them; the utility code rebuilds elsewhere.
+		for pl: TowerModel.Placement in model.placements():
+			if (pl.def_id == "power_station" or pl.def_id == "water_pumphouse") and pl.cell.x < x0 + def.width \
+					and pl.cell.x + pl.width > x0 and pl.cell.y <= top and pl.cell.y + pl.floors_tall > top - def.floors_tall:
+				var uid: int = pl.uid
+				if model.bulldoze(pl.cell) == TowerModel.Result.OK:
+					BalanceUtilities.forget_plant(self, uid)
+	var okp: bool = place("transit_hub", Vector2i(x0, top))
+	return okp
 
 
 ## Starts the next floor: lifts first when it is above the stairs, then slab, then the stairs flight.
 func advance_floor() -> bool:
 	var f: int = working_floor + 1
-	if f > h_max() or lift_hold:
+	if f > h_max() or lift_hold or hub_hold:
 		return false
 	var stairs_top: int = int(cfg["stairs_top_floor"])
 	if f > stairs_top:
