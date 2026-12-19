@@ -329,6 +329,23 @@ static func foot_position(x_cells: float, floor_pos: float, lane: int, band_frac
 	return Vector2(x_cells * float(TowerGrid.CELL_W), slab_top - depth * band_h)
 
 
+## Extra drop (px, view only) so a walker's feet meet the painted surface: street walkers outside the building stand on the street ground (y 0), not on a
+## lobby slab top, and the Transit Hub's top deck is painted about `HUB_DECK_DROP_PX` below the sim slab line. `placement_at` is null on the street.
+const HUB_DECK_DROP_PX := 30.0
+static func ground_drop_px(model: TowerModel, x_cells: float, floor_pos: float) -> float:
+	if model == null:
+		return 0.0
+	var cell := Vector2i(floori(x_cells), roundi(floor_pos))
+	if absf(floor_pos) < 0.01:
+		if model.placement_at(cell) == null and model.structure_at(cell) == "":
+			return float(TowerGrid.SLAB_H)
+	elif absf(floor_pos + 1.0) < 0.01:
+		var pl := model.placement_at(cell)
+		if pl != null and pl.def_id == "transit_hub":
+			return HUB_DECK_DROP_PX
+	return 0.0
+
+
 ## Tint colour for a stress tint.
 static func tint_color(t: StressModel.Tint) -> Color:
 	match t:
@@ -1500,6 +1517,7 @@ func _draw() -> void:
 			lane = _lane_q[_order[k]]
 		var li := lane % lc
 		var foot := foot_position(_seat_x[_order[k]], _rows[o + 1], lane, cfg.band_height_frac, lc)
+		foot.y += ground_drop_px(sim.model, _seat_x[_order[k]], _rows[o + 1])
 		if not vis.has_point(foot):
 			continue
 		var tint := int(_rows[o + 3]) as StressModel.Tint
