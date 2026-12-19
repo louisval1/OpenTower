@@ -249,6 +249,12 @@ func find_slot(def_id: String, f: int) -> int:
 ## while none is built, else an empty Dictionary. Other rooms keep off it so the Critic Suite and its crew land on
 ## a floor <= `critic_max_floor` even after the low floors fill (run-010).
 func reserved_slot(def_id: String) -> Dictionary:
+	var br: Dictionary = cfg.get("build_reserve", {}) as Dictionary
+	if br.has(def_id):  ## Tier build-list rooms (clinic, recycling_plant) whose 24-wide slot the packed floors would eat
+		if count(def_id) > 0:
+			return {}
+		var e: Dictionary = br[def_id] as Dictionary
+		return {"floor": int(e["floor"]), "x": int(e["x"]), "w": int(e.get("w", model.catalog.get_def(def_id).width))}
 	var rc: Dictionary = cfg.get("critic_reserve", {}) as Dictionary
 	if rc.is_empty() or count(def_id) > 0:
 		return {}
@@ -259,7 +265,9 @@ func reserved_slot(def_id: String) -> Dictionary:
 
 
 func _slot_free(x: int, f: int, w: int, def_id: String = "") -> bool:
-	for rid: String in ["penthouse_critic", "cleaning_crew"]:
+	var rids: Array = ["penthouse_critic", "cleaning_crew"]
+	rids.append_array((cfg.get("build_reserve", {}) as Dictionary).keys())
+	for rid: String in rids:
 		if rid == def_id:
 			continue
 		var r: Dictionary = reserved_slot(rid)
