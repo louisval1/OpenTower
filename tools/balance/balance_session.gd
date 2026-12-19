@@ -19,6 +19,7 @@ var actions_total: int = 0
 var rebuilds_q: int = 0
 var idle_rich_q: int = 0
 var actions_q: int = 0
+var action_bonus: int = 0  ## Extra daily actions a strategy grants itself (S2 only, when cash idles); 0 for every other bot.
 var service_x: int = -1  ## Service lift column x once planned (kept free of rooms from `service_from` up), -1 none.
 var service_from: int = 0
 var service_top: int = -1  ## Top floor of the service lift, -1 = none placed.
@@ -79,7 +80,7 @@ func set_event_rate_scale(scale: float) -> void:
 # --- small queries ---------------------------------------------------------------------
 
 func action_cap() -> int:
-	return int(cfg["actions_per_day"])
+	return int(cfg["actions_per_day"]) + action_bonus
 
 
 ## Top floor the bot may build now: `h_max` (29, the 30-floor limit of one lift) until the express lift is
@@ -663,7 +664,7 @@ func lift_step() -> void:
 		var b: int = int(st["base"])
 		var sxs: Array = st["xs"] as Array
 		if bool(over_base.get(b, false)) and sxs.size() < xs_all.size() and bool(full_base.get(b, false)) and not bool(st.get("closed", false)):
-			if not _stack_open_shaft(st, int(xs_all[sxs.size()]) + _stack_dx(int(k)), int(st["top"])):
+			if not _stack_open_shaft(st, int(xs_all[sxs.size()]) + _stack_dx(int(k), int(xs_all[sxs.size()])), int(st["top"])):
 				# A refused (not unaffordable) column is closed for good: holding rooms and the climb on it stalls the tower.
 				lift_hold = not bool(st.get("closed", false))
 	lift_pressure = false
@@ -673,8 +674,18 @@ func lift_step() -> void:
 
 ## Local-lift x shift of stack k: odd stacks sit one cell right of the lower stack's columns, because a lift
 ## segment directly above a lift segment of the same x merges into one shaft and `floors_max` (30) rejects it.
-func _stack_dx(k: int) -> int:
-	return 1 if k % 2 == 1 else 0
+## Column offset of stack k's lifts from stack 0's (odd stacks shift one cell so the shaft does not merge with the
+## column below). The 4-wide lift must keep clear of the 2-wide utility riser columns (`util_cols`): shifted right it
+## ran into the riser at x=28 (shaft 24 -> 25..28), the sim refused stack 1 and the tower stalled at floor 30 with
+## millions in funds (gate run 8). Then shift left instead.
+func _stack_dx(k: int, x0: int = -1) -> int:
+	if k % 2 != 1:
+		return 0
+	if x0 >= 0:
+		for uc: int in BalanceUtilities.util_cols(self):
+			if x0 + 1 < uc + 2 and x0 + 1 + 4 > uc:
+				return -1
+	return 1
 
 
 ## Builds the sky lobby run over floor `f` (30, 60, 90) and extends the express lift to it (spec 2.0: sky lobby
@@ -737,12 +748,12 @@ func _ensure_stack_lift(k: int, f: int) -> bool:
 	var target: int = mini(mini(base + sky_every() - 1, h_max()), f + int(cfg["shaft_chunk_floors"]) - 1)
 	var xs: Array = st["xs"] as Array
 	if xs.is_empty():
-		if not _stack_open_shaft(st, int((cfg["shaft_xs"] as Array)[0]) + _stack_dx(k), target):
+		if not _stack_open_shaft(st, int((cfg["shaft_xs"] as Array)[0]) + _stack_dx(k, int((cfg["shaft_xs"] as Array)[0])), target):
 			return false
 		var xs_cfg: Array = cfg["shaft_xs"] as Array
 		var want: int = mini(int(cfg.get("stack_shafts_initial", 1)), xs_cfg.size())
 		while (st["xs"] as Array).size() < want:
-			if not _stack_open_shaft(st, int(xs_cfg[(st["xs"] as Array).size()]) + _stack_dx(k), target):
+			if not _stack_open_shaft(st, int(xs_cfg[(st["xs"] as Array).size()]) + _stack_dx(k, int(xs_cfg[(st["xs"] as Array).size()])), target):
 				break
 		return true
 	var def: FacilityDef = model.catalog.get_def("lift")
@@ -777,7 +788,10 @@ func _stack_open_shaft(st: Dictionary, x: int, top: int) -> bool:
 	if r != TowerModel.Result.OK:
 		if r == TowerModel.Result.OCCUPIED and not (st["xs"] as Array).is_empty():
 			st["closed"] = true  # rooms already stand in this column: keep the stack's existing shafts
-		sky_note = sky_note if sky_note != "" else "stack %d lift at x=%d refused (%d)" % [stack_k(base), x, r]
+		var cells: Array[Vector2i] = []
+		for ff: int in range(base, top + 1):
+			cells.append(Vector2i(x, ff))
+		sky_note = sky_note if sky_note != "" else "stack %d lift at x=%d refused: %s" % [stack_k(base), x, _refusal_detail(r, cells)]
 		return false
 	(st["xs"] as Array).append(x)
 	st["top"] = top
