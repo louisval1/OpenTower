@@ -1983,7 +1983,7 @@ func _build_evidence_m7_hub() -> void:
 	var saved_funds := model.funds
 	model.funds = saved_funds * 1000
 	model.lines.config.enforce = false  # evidence only: removing the starter water plant must not hatch the tower
-	# The starter core fills floor -1 (power x_lo..+19, utility shaft +20..21, water pumphouse +22..37): the hub goes
+	# The starter core fills floor -1 (power x_lo..+19 on -1, utility shaft +20..21, water pumphouse x_lo..+15 on -2): the hub goes
 	# where the pumphouse stood, right of the shaft, with stairs up to the lobby floor.
 	var hub_x := catalog.start_lobby_x + 22
 	print("[evidence] m7 starter water plant bulldozed: ", TowerModel.result_text(model.bulldoze(Vector2i(hub_x, -1))))
