@@ -54,3 +54,52 @@ func test_hotel_guest_never_gets_bath_stretch_or_yoga() -> void:
 			for anchors in [COUCH, PackedFloat32Array()]:
 				for h2 in [true, false]:
 					assert_bool(PeopleView.home_effective_act(uid, k, anchors, false, h2) in bad).is_false()
+
+
+func _evening_for(uid: int, minutes_before_bed: float) -> Dictionary:
+	var bed := PeopleView.sleep_bed_minute(uid, RHYTHM[1], RHYTHM[3])
+	var arrive := bed - minutes_before_bed
+	var nominal := PeopleView.home_chain_window(uid, PeopleView.Chain.EVENING, ZONES, RHYTHM, true)
+	var w := PeopleView.home_chain_window(uid, PeopleView.Chain.EVENING, ZONES, RHYTHM, true, true, arrive)
+	var acts := {}
+	var t := MPD + arrive
+	while t < MPD + bed - 0.5:
+		acts[_act(uid, t, MPD + arrive)] = true
+		t += 1.0
+	return {"bed": bed, "arrive": arrive, "nominal": nominal, "w": w, "acts": acts}
+
+
+func test_arrival_well_before_chain_is_nominal() -> void:
+	for uid in [1, 7, 42, 99]:
+		var r := _evening_for(uid, 400.0)
+		assert_float((r["w"] as Vector2).x).is_equal_approx((r["nominal"] as Vector2).x, 0.01)
+		assert_float((r["w"] as Vector2).y).is_equal_approx(r["bed"], 0.01)
+
+
+func test_arrival_90_min_before_bed_fits_chain_before_bed() -> void:
+	for uid in [1, 7, 42, 99]:
+		var r := _evening_for(uid, 90.0)
+		var w: Vector2 = r["w"]
+		assert_float(w.y).is_equal_approx(r["bed"], 0.01)
+		assert_float(w.x).is_greater_equal(r["arrive"] - 0.05)  # nothing drawn before the person is home
+		assert_float(w.x).is_greater_equal((r["nominal"] as Vector2).x)
+		assert_bool((r["acts"] as Dictionary).has(PeopleView.HomeAct.DISHES) or w.x == (r["nominal"] as Vector2).x).is_true()
+
+
+func test_arrival_40_min_before_bed_drops_dishes_and_still_has_steps() -> void:
+	for uid in [1, 7, 42, 99]:
+		var r := _evening_for(uid, 40.0)
+		var w: Vector2 = r["w"]
+		assert_float(w.y).is_equal_approx(r["bed"], 0.01)
+		# Spec floors (TV 30 min + cook + teeth) can exceed 40 min: the chain keeps its floor length, shrunk from nominal.
+		assert_float(w.y - w.x).is_greater(0.0)  # not zero steps before bed
+		assert_float(w.y - w.x).is_less((r["nominal"] as Vector2).y - (r["nominal"] as Vector2).x)
+		assert_bool((r["acts"] as Dictionary).is_empty()).is_false()
+		assert_bool((r["acts"] as Dictionary).has(PeopleView.HomeAct.DISHES)).is_false()
+
+
+func test_arrival_after_bed_time_leaves_window_unshrunk() -> void:
+	for uid in [1, 7, 42, 99]:
+		var r := _evening_for(uid, -30.0)
+		assert_float((r["w"] as Vector2).x).is_equal_approx((r["nominal"] as Vector2).x, 0.01)
+		assert_float((r["w"] as Vector2).y).is_equal_approx((r["nominal"] as Vector2).y, 0.01)

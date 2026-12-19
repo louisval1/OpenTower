@@ -64,8 +64,8 @@ func test_fx1_worked_numbers() -> void:
 	var sh: LiftShaft = w["shaft"] as LiftShaft
 	assert_int(sh.stops.size()).is_equal(5)
 	assert_float(sh.round_trip_s()).is_equal_approx(360.0, 0.001)
-	assert_float(sh.w_est_s()).is_equal_approx(30.0, 0.001)
-	assert_float(sh.r_est_s(0, 45)).is_equal_approx(95.0, 0.001)
+	assert_float(sh.w_est_s()).is_equal_approx(27.2222, 0.001)  # RT/(2N) 30 s, capped by the idle wait
+	assert_float(sh.r_est_s(0, 45)).is_equal_approx(105.0, 0.001)  # 95 s + one door open/close cycle (2 x 5 s)
 
 
 func test_speed_and_capacity_come_from_the_type() -> void:

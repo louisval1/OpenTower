@@ -17,8 +17,9 @@ const DAYS: int = 3
 ## Re-recorded for move_in_check_minutes 5 -> 1 (QA-PLAYTEST4 BUG-A, first move-in within 10..30 min): intended.
 ## re-recorded for tenant_since_day (inspect panel): serialized shape only (state key added), no behaviour change
 ## re-recorded: SimClock.to_dict now saves a finished minute (ticks_done == ticks_per_minute); the clock dict is part of the hash. Lift hash unchanged.
-const GOLDEN_SIM_HASH: int = 1709425161
-const GOLDEN_LIFT_HASH: int = 2544360618
+## re-recorded (merge of Person.home_since, QA6 BUG-6.2, and the lift estimate change) for the lift wait/ride estimate change (BUG-6.1, idle-wait cap, +2*door ride): routing moves, so both hashes move.
+const GOLDEN_SIM_HASH: int = 760465675
+const GOLDEN_LIFT_HASH: int = 611971826
 
 
 func _run() -> Array[int]:
