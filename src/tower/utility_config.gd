@@ -33,6 +33,8 @@ var tap_reach: int = 0
 var auto_branch: bool = true
 ## Starter core on a new game (free plants, shaft and risers, refund 0, plant upkeep waived at tier I). Needs enforce.
 var starter_core: bool = false
+## Highest tier at which starter_core still waives plant upkeep (1 = tier I only, the old behaviour).
+var plant_upkeep_waived_through_tier: int = 1
 ## 01 s4: outage stress per hour and its cap, per utility.
 var stress_per_hour: Dictionary = {"power": 3.0, "water": 2.0}
 var stress_cap: Dictionary = {"power": 40.0, "water": 40.0}
@@ -76,6 +78,7 @@ static func from_dict(d: Dictionary) -> UtilityConfig:
 	c.tap_reach = maxi(0, int(d.get("tap_reach", c.tap_reach)))
 	c.auto_branch = bool(d.get("auto_branch", c.auto_branch))
 	c.starter_core = bool(d.get("starter_core", c.starter_core))
+	c.plant_upkeep_waived_through_tier = maxi(1, int(d.get("plant_upkeep_waived_through_tier", c.plant_upkeep_waived_through_tier)))
 	c.stress_per_hour = d.get("stress_per_hour", c.stress_per_hour)
 	c.stress_cap = d.get("stress_cap", c.stress_cap)
 	c.loads = d.get("loads", c.loads)
