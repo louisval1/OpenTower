@@ -1,0 +1,16 @@
+# Playtest 7 native QA (round 7)
+
+Worktree /tmp/wt-r7 (origin/main 2813b03, Godot 4.8, lavapipe 1280x720, xvfb). Driver /tmp/p7/p7.gd (outside the repo: pauses, steps minutes, saves viewport frames) with the repo flags, e.g. `--evidence-shopdetails --evidence-type=cinema --evidence-variant=N`. No gameplay code changed. Evidence: production/qa/evidence/playtest7/.
+
+| # | Item | Status | Notes |
+|---|------|--------|-------|
+| 1 | Cinema audience on new upstairs anchors (PR 240) | PARTIAL: v0 PASS, v1 PASS (both facings), v2 upstairs NOT VERIFIED | See below. |
+| 5 | Cinema in the evidence camera (PR 241) | PASS | `--evidence-shopdetails --evidence-type=cinema --evidence-variant=N` frames the whole 30x2 room with no flags: cinema-v1-evidence-camera-wide.png (zoom 0.5x, full auditorium, balcony and foyer, HUD clear of it). |
+
+## 1. Cinema seating detail
+
+- v0 (deck, facing -1): cinema-v0-left-facing-deck.png. Four visitors on the upstairs deck, hips at the cushion height of the front row, feet over the slab edge, facing left (toward the screen). PASS.
+- v1 right-facing group (balcony, left end): cinema-v1-right-facing-balcony.png. Seated on the cushion, facing right. PASS.
+- v1 left-facing group (balcony, right end): cinema-v1-left-facing-balcony.png. Three visitors, hips on the cushions, facing left. PASS.
+- v2 (tiers, facing right): cinema-v2-right-facing-lobby-chairs.png shows four visitors seated on the lobby chairs (cinema_lobby), hips on the seats. The upstairs tier1/tier2/tier3 anchors were never used: cinema-v2-upstairs-empty-11-samples.png (11 captures over 8 simulated days, 20:50-22:00 and 12:40-20:55, population 4 in the harness tower). NOT VERIFIED for tier seats; only 4 visitors exist, so whether tier seats are ever chosen is unknown. Hint: seat choice in src/people (seat assignment) and `seat_anchors`/`seat_kind` in assets/data/room_variants.json (cinema v2); needs a probe with more visitors or a forced seat.
+- Minor, all variants: seated figures are drawn in front of the balcony railing (rail passes behind torso). Reads fine, not filed.
