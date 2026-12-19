@@ -37,6 +37,32 @@ func test_other_rooms_keep_off_the_reserved_slot() -> void:
 	assert_bool(s._slot_free(x, f, 12, "penthouse_critic")).is_true()  # its own slot is open to it
 
 
+func test_build_reserve_slots_come_from_config() -> void:
+	var s: BalanceSession = _session("")
+	for id: String in ["clinic", "recycling_plant"]:
+		var r: Dictionary = s.reserved_slot(id)
+		assert_bool(r.is_empty()).is_false()
+		assert_int(int(r["w"])).is_equal(24)
+		assert_int(int(r["floor"])).is_between(1, int(s.cfg["critic_max_floor"]))
+
+
+func test_build_reserve_refuses_others_allows_owner() -> void:
+	# Floor 16 is above the starter utility shaft (floors -2..14), so x 48..71 is an open 24-wide run there.
+	var cfg: Dictionary = BalanceRunner.load_config()
+	cfg["build_reserve"] = {"clinic": {"floor": 16, "x": 48}, "recycling_plant": {"floor": 17, "x": 48}}
+	var s: BalanceSession = BalanceSession.create(20261217, cfg)
+	s.model.funds = 20000000
+	for sf: int in range(0, 19):
+		assert_bool(s.ensure_slab(sf, 0, BalanceSession.LOT)).is_true()
+	for id: String in ["clinic", "recycling_plant"]:
+		var r: Dictionary = s.reserved_slot(id)
+		var f: int = int(r["floor"])
+		var x: int = int(r["x"])
+		assert_bool(s._slot_free(x, f, 9, "office")).is_false()
+		assert_bool(s._slot_free(x, f, 24, id)).is_true()
+		assert_int(s.find_slot(id, f)).is_equal(x)
+
+
 func test_no_24_wide_gap_under_l2_express_column_at_zero() -> void:
 	var s: BalanceSession = _session("L2")
 	var col_w: int = int(s.cfg["express_w"])
@@ -56,3 +82,12 @@ func test_no_24_wide_gap_under_l2_express_column_at_zero() -> void:
 		if overlaps:
 			widest_under_column = maxi(widest_under_column, usable)
 	assert_int(widest_under_column).is_less(24)
+
+
+func test_shaft_pick_avoids_build_reserve_slots() -> void:
+	var s: BalanceSession = _session("")
+	for id: String in ["clinic", "recycling_plant"]:
+		var r: Dictionary = s.reserved_slot(id)
+		for x: int in range(int(r["x"]) - 1, int(r["x"]) + int(r["w"])):
+			assert_bool(BalanceUtilities._on_build_reserve(s, x)).is_true()
+		assert_bool(BalanceUtilities._on_build_reserve(s, int(r["x"]) + int(r["w"]))).is_false() if int(r["x"]) + int(r["w"]) != 72 else null

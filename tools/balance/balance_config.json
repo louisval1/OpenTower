@@ -112,6 +112,10 @@
 		"suite_x": 28,
 		"crew_x": 52
 	},
+	"build_reserve": {
+		"clinic": {"floor": 13, "x": 48},
+		"recycling_plant": {"floor": 14, "x": 48}
+	},
 	"max_hotel_rooms_per_floor": 20,
 	"h_max_sky": 99,
 	"sky_every": 30,

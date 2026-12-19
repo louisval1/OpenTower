@@ -553,6 +553,16 @@ static func _shaft_lacking(s: BalanceSession, utility: String, cx: int) -> int:
 	return best
 
 
+## True when the 2-wide column at `x` would cut a still-unbuilt `build_reserve` slot (clinic / recycling plant) that
+## the shaft will reach (a riser is extended upward later), so the column is never picked there.
+static func _on_build_reserve(s: BalanceSession, x: int) -> bool:
+	for id: Variant in (s.cfg.get("build_reserve", {}) as Dictionary).keys():
+		var r: Dictionary = s.reserved_slot(str(id))
+		if not r.is_empty() and x < int(r["x"]) + int(r["w"]) and x + 2 > int(r["x"]):
+			return true
+	return false
+
+
 ## Left column of a clear 2-wide column from the basement to the top built floor, outside the bot's configured room
 ## gaps (above floor 0) and lift/stairs lanes where possible; nearest to `cx`. -1 when none.
 static func _pick_shaft_x(s: BalanceSession, cx: int) -> int:
@@ -588,7 +598,7 @@ static func _pick_shaft_x(s: BalanceSession, cx: int) -> int:
 			if m.placement_at(Vector2i(x, f)) != null or m.placement_at(Vector2i(x + 1, f)) != null:
 				clear = false
 				break
-		if not clear or _in_lane(s, x):
+		if not clear or _in_lane(s, x) or _on_build_reserve(s, x):
 			continue
 		var pen: int = 1000 if _in_gap(s, x) else 0
 		var key: int = pen + absi(x - cx)
