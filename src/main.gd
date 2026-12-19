@@ -136,6 +136,8 @@ func _ready() -> void:
 	_hud.tool_chosen.connect(func(t: int) -> void: _controller.select_tool(t))
 	_hud.undo_pressed.connect(_controller.undo)
 	_hud.lines_utility_chosen.connect(_controller.set_lines_utility)
+	_controller.utilities = sim.utilities
+	_hud.show_in_utility_view.connect(_on_show_in_utility_view)
 	_controller.lines_utility_changed.connect(_hud.set_lines_utility)
 	var lines_overlay := LinesOverlay.new()
 	lines_overlay.name = "LinesOverlay"
@@ -150,6 +152,7 @@ func _ready() -> void:
 			_controller.handle_escape())  # X on the pop-up clears the selection like Esc
 	_wire_touch_ui()
 	_controller.tool_changed.connect(_hud.set_active)
+	_controller.utility_view_changed.connect(_hud.set_utility_view)
 	_controller.selection_changed.connect(_on_selection_changed)
 
 	_hud.lift_overlay_toggled.connect(_lift_view.set_overlay)
@@ -262,7 +265,7 @@ func _ready() -> void:
 			float(catalog.start_lobby_width * TowerGrid.CELL_W) + 192.0 * TowerGrid.LEGACY_SCALE, float(14 * TowerGrid.FLOOR_H)))
 		_controller.stage_lines_stroke("power", Vector2i(shaft_x, 4), Vector2i(shaft_x + 7, 4), Vector2(120.0, 3.0))
 		print("[evidence] lines, shaft x %d, power cells %d" % [shaft_x, model.lines.cell_count("power", LineNetwork.RISER) + model.lines.cell_count("power", LineNetwork.BRANCH)])
-	elif args.has("--evidence-lines-tags"):
+	elif args.has("--evidence-lines-tags") or args.has("--evidence-utility-normal"):
 		# LINES tool with the overlay on: starter core auto-connects the rooms left of the shaft; the power plant is
 		# one load short (one room Overloaded) and the rooms right of the shaft stay unconnected (04-ux s3.2).
 		_camera.edge_scroll_enabled = false
@@ -286,8 +289,9 @@ func _ready() -> void:
 		_camera.frame_rect(Rect2(
 			float(gshaft_x * TowerGrid.CELL_W) - 100.0 * TowerGrid.LEGACY_SCALE, float(-6 * TowerGrid.FLOOR_H),
 			360.0 * TowerGrid.LEGACY_SCALE, float(6 * TowerGrid.FLOOR_H)))
-		_controller.select_tool(BuildController.Tool.LINES)
-		_controller.set_lines_utility("power")
+		if not args.has("--evidence-utility-normal"):  # normal view: same tower, Utility view left off
+			_controller.select_tool(BuildController.Tool.LINES)
+			_controller.set_lines_utility("power")
 		var counts := {}
 		for pl: TowerModel.Placement in model.placements():
 			if sim.utilities.draws(pl.uid, "power"):
@@ -2168,3 +2172,12 @@ func _force_evidence_stress() -> void:
 		p.rest_since = sim.clock.time_minutes()
 		p.rest_rate_per_hour = 0.0
 		i += 1
+
+
+## Shortage Report Show: enter the utility view for `utility` and pan to its first SHED/NONE room.
+func _on_show_in_utility_view(utility: String) -> void:
+	_controller.set_utility_view(true)
+	_controller.set_lines_utility(utility)
+	var cell: Variant = sim.utilities.first_down_room_cell(utility) if sim.utilities != null else null
+	if cell != null:
+		_camera.focus_cell(cell as Vector2i)
