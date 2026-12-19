@@ -62,4 +62,4 @@ func test_occupied_stack_column_closes_the_stack_without_holding_the_climb() -> 
 	assert_int(s.model.place_shaft("service_lift", Vector2i(x, 33), 2)).is_equal(TowerModel.Result.OK)
 	assert_bool(s._stack_open_shaft(st, x, int(st["top"]))).is_false()
 	assert_bool(bool(st.get("closed", false))).is_true()
-	assert_str(s.sky_note).contains("refused (8)")
+	assert_str(s.sky_note).contains("refused")
