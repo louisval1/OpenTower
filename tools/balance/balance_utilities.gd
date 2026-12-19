@@ -110,7 +110,7 @@ static func extend_riser(s: BalanceSession, top: int) -> bool:
 				break
 			if res != TowerModel.Result.OK:
 				if OS.get_environment("BALANCE_UTIL_DEBUG") != "":
-					print("[dbg] extend_riser x=", x, " f=", f, " afford=", aff, " slab=", slab, " place=", res, " occ=", m.placement_at(cells[0]), " occ2=", m.placement_at(Vector2i(x + 1, f)), " cost=", cost, " funds=", m.funds)
+					print("[dbg] extend_riser x=", x, " f=", f, " afford=", aff, " slab=", slab, " place=", res, " occ=", m.placement_at(cells[0]).def_id, " occ2=", m.placement_at(Vector2i(x + 1, f)), " cost=", cost, " funds=", m.funds)
 				all_ok = false
 				break
 			for u: String in utils:
@@ -609,6 +609,11 @@ static func _in_lane(s: BalanceSession, x: int) -> bool:
 	if int(s.cfg.get("h_max_sky", 0)) > 0:  # express columns (built from the sky lobby step on) with a 1-cell margin
 		for ex: int in s.express_xs():
 			lanes.append([ex - 1, ex + int(s.cfg.get("express_w", 6)) + 1])
+	var br: Dictionary = s.cfg.get("build_reserve", {}) as Dictionary
+	for rid: Variant in br.keys():  # unbuilt tier-room reserves (clinic, recycling plant): no utility shaft through them
+		var r: Dictionary = s.reserved_slot(str(rid))
+		if not r.is_empty():
+			lanes.append([int(r["x"]), int(r["x"]) + int(r["w"])])
 	for l: Variant in lanes:
 		if x + 2 > int((l as Array)[0]) and x < int((l as Array)[1]):
 			return true

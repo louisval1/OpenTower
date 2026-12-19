@@ -14,7 +14,7 @@ func test_reserved_slot_returned_while_unbuilt() -> void:
 		var r: Dictionary = s.reserved_slot(id)
 		assert_bool(r.is_empty()).is_false()
 		assert_int(int(r["w"])).is_equal(24)
-		assert_int(int(r["x"])).is_equal(96)
+		assert_int(int(r["x"])).is_equal(0)
 
 
 func test_other_rooms_refused_on_reserved_slot_until_built() -> void:
@@ -26,8 +26,7 @@ func test_other_rooms_refused_on_reserved_slot_until_built() -> void:
 		for sf: int in range(0, f + 1):
 			assert_bool(s.ensure_slab(sf, 0, BalanceSession.LOT)).is_true()
 		assert_bool(s._slot_free(int(r["x"]), f, 9, "office")).is_false()
-		# _slot_free refuses the express column (x114..119) on every floor, so probe the part left of it
-		assert_bool(s._slot_free(int(r["x"]), f, int(s.cfg["express_x"]) - int(r["x"]), id)).is_true()
+		assert_bool(s._slot_free(int(r["x"]), f, int(r["w"]), id)).is_true()
 
 
 func test_slot_released_after_build() -> void:
@@ -64,5 +63,10 @@ func test_reserved_range_clear_of_shafts_and_express() -> void:
 		assert_int(x1).is_less_equal(TowerGrid.LOT_CELLS)
 		for uc: int in BalanceUtilities.util_cols(s):
 			assert_bool(x0 < uc + 2 and x1 > uc).is_false()
-		# the express column ends at the first concourse (floor 30); the slot sits above it
+		for ex: int in s.express_xs():
+			assert_bool(x0 < ex + int(s.cfg["express_w"]) and x1 > ex).is_false()
+		assert_bool(x0 < int(s.cfg["service_lift_x"]) + 4 and x1 > int(s.cfg["service_lift_x"])).is_false()
+		for sx: Variant in (s.cfg["shaft_xs"] as Array):  # the reserve floor sits in an odd upper stack: lifts at x+1..x+4
+			assert_bool(x0 < int(sx) + 5 and x1 > int(sx) + 1).is_false()
 		assert_int(int(r["floor"])).is_greater(s.sky_first())
+		assert_bool(s.is_concourse(int(r["floor"]))).is_false()
