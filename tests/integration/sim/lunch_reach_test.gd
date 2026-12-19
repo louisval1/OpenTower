@@ -75,6 +75,38 @@ func test_high_offices_reach_the_low_venues_through_the_lift_at_lunch() -> void:
 	assert_int(peak).is_greater(0)               # diners are drawn using floors 1-2 rooms
 
 
+## QA tower shape (playtest 6, BUG-6.1): two lifts, 19 floors, the snack bar one floor from the offices. The planner
+## used to price the one-floor hop at over an hour (W = RT/(2N) = 3939 s) so nobody ever left the desk.
+func _qa_tower() -> TowerModel:
+	var m := TowerModel.new(FacilityCatalog.load_from_file(CATALOG_PATH))
+	m.funds = 100000000
+	for f: int in range(1, 20):
+		m.place_many("floor", TowerFixtures.row(30, f, 80))
+	for x: int in [40, 44]:
+		assert_int(m.place_shaft("lift", Vector2i(x, 0), 20)).is_equal(TowerModel.Result.OK)
+		m.set_shaft_cars(m.placement_at(Vector2i(x, 0)).uid, 1)
+	for f: int in [3, 5, 7, 9, 11]:
+		m.place("office", Vector2i(50, f))
+		m.place("office", Vector2i(62, f))
+	assert_int(m.place("snack_bar", Vector2i(75, 2))).is_equal(TowerModel.Result.OK)
+	return m
+
+
+func test_qa_tower_one_floor_lunch_trip_is_planned_realistically() -> void:
+	var m: TowerModel = _qa_tower()
+	var sim: Simulation = UtilityOff.apply(Simulation.new(m, SimConfig.load_from_file(SIM_PATH)))
+	var bar: TowerModel.Placement = m.placement_at(Vector2i(75, 2))
+	var r: RoutePlanner.Route = sim.planner.plan(2, 40.0, 1, RoutePlanner.anchor_x(bar))
+	print("QA6 plan minutes: ", r.minutes)
+	assert_float(r.minutes).is_greater(15.0)
+	assert_float(r.minutes).is_less(35.0)
+
+
+func test_qa_tower_serves_lunch() -> void:
+	_run(_qa_tower(), 3)
+	assert_int(_served).is_greater(0)
+
+
 func test_unreachable_venues_stay_a_desk_lunch() -> void:
 	_run(_tower(false), 3)  # no lift, no stairs: floors 3-12 cannot reach floors 1-2
 	assert_int(_served).is_equal(0)

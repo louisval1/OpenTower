@@ -79,14 +79,15 @@ func test_one_minute_steps_equal_ten_x_slices() -> void:
 func test_planning_estimates_match_spec_examples() -> void:
 	var w: Dictionary = LiftFixtures.world(25, 4)
 	var sh: LiftShaft = w["shaft"] as LiftShaft
-	assert_float(sh.w_est_s()).is_equal(150.0)
-	assert_float(sh.r_est_s(0, 12)).is_equal(170.0)
+	# 4 cars, 25 stops, floor 5 s, door 5 s: RT/(2N) = 150 s, capped by the idle wait 24*5/3/1.3 + 5
+	assert_float(sh.w_est_s()).is_equal_approx(40.0 / 1.3 + 5.0, 0.001)
+	assert_float(sh.r_est_s(0, 12)).is_equal(180.0)  # was 170 s: plus one door open/close cycle
 	var even: Array[int] = []
 	for f: int in range(0, 25, 2):
 		even.append(f)
 	(w["model"] as TowerModel).set_shaft_stops(w["uid"] as int, even)
 	(w["sys"] as LiftSystem).sync()
-	assert_float(sh.w_est_s()).is_equal(90.0)
+	assert_float(sh.w_est_s()).is_equal_approx(40.0 / 1.3 + 5.0, 0.001)  # RT/(2N) 90 s, capped
 	(w["model"] as TowerModel).set_shaft_cars(w["uid"] as int, 6)
 	(w["sys"] as LiftSystem).sync()
-	assert_float(sh.w_est_s()).is_equal(60.0)
+	assert_float(sh.w_est_s()).is_equal_approx(40.0 / 1.5 + 5.0, 0.001)  # RT/(2N) 60 s, capped
