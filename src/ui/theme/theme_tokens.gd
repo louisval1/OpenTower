@@ -31,6 +31,16 @@ const LEVEL_ORANGE := Color("#E8893A")
 const LINK_TEXT := Color("#F3EBDD")
 const LINK_HOVER := Color("#FFF1B8")
 
+## Panel elevation shared by the report window, toast and Attention dock: brass rim width, drop shadow
+## size and the 1 px inner sheen line along the top edge (BRASS_HI at SHEEN_ALPHA).
+const ELEVATION_RIM_W := 3
+const ELEVATION_SHADOW := 10
+const SHEEN_ALPHA := 0.35
+## Attention rows sit on CHARCOAL_LO plates: severity jewels (shape plus colour), 3:1 or better on the plate.
+const SEVERITY_URGENT := ALERT_RED
+const SEVERITY_WARNING := SIGNAL_AMBER
+const SEVERITY_INFO := JEWEL_TEAL
+
 ## Minimum contrast ratio for normal text (WCAG AA).
 const MIN_TEXT_CONTRAST := 4.5
 
@@ -49,3 +59,12 @@ static func contrast(a: Color, b: Color) -> float:
 	var la := luminance(a)
 	var lb := luminance(b)
 	return (maxf(la, lb) + 0.05) / (minf(la, lb) + 0.05)
+
+
+## Jewel colour for a problem-feed severity (3 urgent, 2 warning, else info).
+static func severity_color(severity: int) -> Color:
+	if severity >= 3:
+		return SEVERITY_URGENT
+	if severity == 2:
+		return SEVERITY_WARNING
+	return SEVERITY_INFO

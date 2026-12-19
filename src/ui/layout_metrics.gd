@@ -172,7 +172,7 @@ static func ruler_top(top_bar_bottom: float) -> float:
 
 ## Attention panel (problem feed dock) size wanted, and the icon form's size.
 const ATTENTION_W: float = 320.0
-const ATTENTION_H: float = 190.0
+const ATTENTION_H: float = 232.0
 const ATTENTION_MIN_W: float = 200.0
 
 

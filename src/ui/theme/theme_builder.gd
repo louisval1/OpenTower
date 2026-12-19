@@ -51,6 +51,11 @@ const HUD_ALERT_LABEL := &"HudAlertLabel"
 const ALERT_TEXT := Color("#9E2F2B")
 const HUD_STRIP := &"HudStrip"
 const HUD_BADGE := &"HudBadge"
+## Attention dock panel (same rim and shadow as the report window) and its row plates and labels.
+const HUD_DOCK := &"HudDock"
+const HUD_ROW := &"HudRow"
+const HUD_ROW_TEXT := &"HudRowTextLabel"
+const HUD_ROW_META := &"HudRowMetaLabel"
 const HUD_BUTTON := &"HudButton"
 const HUD_TAB := &"HudTab"
 const HUD_CARD := &"HudCard"
@@ -203,6 +208,16 @@ static func build_hud() -> Theme:
 	_panel_variation(t, HUD_BAR, _hud_box(CHARCOAL, BRASS, 12, 2, 14, 8, 8))
 	_panel_variation(t, HUD_TOPBAR, _hud_box(CHARCOAL, BRASS, 12, 2, 12, 4, 8))
 	_panel_variation(t, HUD_WINDOW, _hud_box(CHARCOAL, BRASS, 14, 3, 12, 10, 10))
+	_panel_variation(t, HUD_DOCK, _hud_box(CHARCOAL, BRASS, 14, ThemeTokens.ELEVATION_RIM_W, 10, 8, ThemeTokens.ELEVATION_SHADOW))
+	_panel_variation(t, HUD_ROW, _hud_box(CHARCOAL_LO, BRASS_LO, 8, 1, 8, 4, 0))
+	t.set_type_variation(HUD_ROW_TEXT, &"Label")
+	t.set_font(&"font", HUD_ROW_TEXT, ui_font())
+	t.set_font_size(&"font_size", HUD_ROW_TEXT, 14)
+	t.set_color(&"font_color", HUD_ROW_TEXT, ThemeTokens.TEXT_ON_CHARCOAL)
+	t.set_type_variation(HUD_ROW_META, &"Label")
+	t.set_font(&"font", HUD_ROW_META, ui_font())
+	t.set_font_size(&"font_size", HUD_ROW_META, 12)
+	t.set_color(&"font_color", HUD_ROW_META, BRASS_HI)
 	_panel_variation(t, HUD_PAPER, _hud_box(CREAM, CREAM_LINE, 10, 1, 14, 10, 0))
 	_panel_variation(t, HUD_PLATE, _hud_box(CHARCOAL_LO, BRASS_LO, 8, 2, 12, 2, 0))
 	_panel_variation(t, HUD_TOAST, _hud_box(CREAM, BRASS, 12, 3, 14, 10, 8))
