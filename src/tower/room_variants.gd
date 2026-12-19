@@ -24,6 +24,8 @@ var _stand: Dictionary = {}  ## def id -> Array (per variant) of PackedFloat32Ar
 var stand_segment_min := 40.0  ## game minutes an occupant stays on one stand spot
 var stand_travel_frac := 0.2  ## fraction of a segment spent walking to the next spot
 var _browse: Dictionary = {}  ## def id -> Array (per variant) of PackedFloat32Array customer browse spot x in px from the room left
+var _couch_floor: Dictionary = {}  ## room type -> y of the floor under the couch (AR-029)
+var _room_floor_y := 224.0  ## room baseline y the people are placed on
 var _seat_lift: Dictionary = {}  ## furniture kind -> px a seated figure is drawn above floor depth
 var _beds: Dictionary = {}  ## def id -> PackedFloat32Array (per variant) bed centre x in px from the room left; < 0 = no floor bed
 var _bed_lifts: Dictionary = {}  ## def id -> PackedFloat32Array (per variant) mattress top above the floor in px (loft beds are higher)
@@ -119,6 +121,11 @@ static func from_dict(d: Dictionary) -> RoomVariants:
 				sd.append(-1 if int(v) < 0 else 1)
 			sd_per_variant.append(sd)
 		rv._staff_dirs[str(id)] = sd_per_variant
+	var cf: Dictionary = d.get("couch_floor", {}) as Dictionary
+	rv._room_floor_y = float(cf.get("room_floor_y_px", 224.0))
+	var cfy: Dictionary = cf.get("couch_floor_y_px", {}) as Dictionary
+	for rt: Variant in cfy:
+		rv._couch_floor[str(rt)] = float(cfy[rt])
 	var lifts: Dictionary = d.get("seat_lift_px", {}) as Dictionary
 	for kind: Variant in lifts:
 		rv._seat_lift[str(kind)] = float(lifts[kind])
@@ -340,6 +347,17 @@ func seat_lift(def_id: String, variant: int, index: int) -> float:
 	if index < 0 or index >= ks.size():
 		return 0.0
 	return seat_lift_for_kind(ks[index])
+
+
+## True when room type `def_id` has a couch floor entry, i.e. its residents may use the couch sheets (AR-029).
+func has_couch_pose(def_id: String) -> bool:
+	return _couch_floor.has(def_id)
+
+
+## Px a couch-sheet figure is drawn above the room baseline so its feet meet the floor under the couch
+## (room baseline y minus couch floor y); 0 when the room type has no entry.
+func couch_lift(def_id: String) -> float:
+	return maxf(0.0, _room_floor_y - float(_couch_floor[def_id])) if _couch_floor.has(def_id) else 0.0
 
 
 ## Lift (px) of a furniture kind; -1 when the kind is unknown (tests use this to catch typos).

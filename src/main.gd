@@ -1778,6 +1778,7 @@ func _build_evidence_homes_tower() -> void:
 			var ccell := Vector2i(x, f)
 			if model.place("condo", ccell) == TowerModel.Result.OK:
 				model.placement_at(ccell).variant = 3 + f
+	model.lines.config.enforce = false  # evidence towers are fully supplied: no power/water hatching, residents move in
 	model.funds = saved_funds
 	model.funds_changed.emit(model.funds)
 
@@ -1851,6 +1852,7 @@ func _build_evidence_home_tower(plan: Array[String] = ["apartment", "apartment",
 		for id in plan:
 			if model.place(id, Vector2i(x, f)) == TowerModel.Result.OK:
 				x += catalog.get_def(id).width
+	model.lines.config.enforce = false  # evidence towers are fully supplied: no power/water hatching, residents move in
 	model.funds = saved_funds
 	model.funds_changed.emit(model.funds)
 
