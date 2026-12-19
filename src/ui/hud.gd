@@ -101,6 +101,7 @@ const HINT_TEXT_TOUCH := "Tap place | Drag paint | Two fingers pan and zoom | Ho
 ## Status colours readable on the cream report paper (the bright set above is for dark plates).
 const PAPER_STATUS_COLORS := {"green": "#2A7448", "amber": "#8A6100", "red": "#B03A36"}
 const TOOL_ICON_PX := 24
+const SPEED_ICON_PX := 20
 const CARD_WIDTH := 320.0
 const TOOL_RAIL_W := 60.0
 
@@ -845,12 +846,24 @@ func _stat_plate(caption: String, value: Label, min_w: float) -> Control:
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 6)
 	plate.add_child(line)
+	var plate_icon := UiIcons.texture(caption.to_lower(), SPEED_ICON_PX)
+	if plate_icon != null:
+		var tr_icon := TextureRect.new()
+		tr_icon.texture = plate_icon
+		tr_icon.custom_minimum_size = Vector2(SPEED_ICON_PX, SPEED_ICON_PX)
+		tr_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tr_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		line.add_child(tr_icon)
 	var cap := Label.new()
 	cap.text = tr(caption).to_upper()
 	cap.theme_type_variation = ThemeBuilder.HUD_CAPTION
 	cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	line.add_child(cap)
 	plate.set_meta("caption", cap)
+	if plate_icon != null:
+		plate.set_meta("plate_icon", line.get_child(0))
 	value.theme_type_variation = ThemeBuilder.HUD_VALUE_SM
 	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -904,7 +917,8 @@ func _build_bottom_bar() -> void:
 		tab_no += 1
 		var id := String(t["id"])
 		var defs := _catalog.defs_in_tab(id)
-		b.setup(tr(String(t["name"])), _item_icon(String(defs[0].id), "normal") if not defs.is_empty() else null, tab_no)
+		var old_icon: Texture2D = _item_icon(String(defs[0].id), "normal") if not defs.is_empty() else null
+		b.setup(tr(String(t["name"])), UiIcons.texture("tab_" + id, TOOL_ICON_PX, old_icon), tab_no)
 		b.pressed.connect(_on_tab_pressed.bind(id))
 		_tab_row.add_child(b)
 		_tab_buttons[id] = b
@@ -1026,8 +1040,33 @@ func _add_tool(parent: Control, label: String, tool: int, tooltip: String = "") 
 	_tool_buttons[tool] = b
 
 
+## Gives a text button its Glossy chrome icon (the text stays); no-op when the file is missing.
+func _set_chrome_icon(b: Button, id: String, px: int = SPEED_ICON_PX) -> void:
+	var t := UiIcons.texture(id, px)
+	if t != null:
+		b.icon = t
+		b.add_theme_constant_override("icon_max_width", px)
+
+
+## Pure: icon id for a speed button: pause, play (the default speed), fast (above it), faster (twice that or more);
+## "" for slower-than-default speeds (text only).
+static func _speed_icon_id(speed: int, default_speed: int) -> String:
+	if speed <= 0:
+		return "pause"
+	if speed == default_speed:
+		return "play"
+	if speed >= default_speed * 4:
+		return "faster"
+	if speed > default_speed:
+		return "fast"
+	return ""
+
+
 ## Returns the Codex icon for an id (state "normal" or "locked"), or null when none exists.
 func _icon(id: String, locked: bool = false) -> Texture2D:
+	var glossy := UiIcons.texture(id, TOOL_ICON_PX) if UiIcons.has_id(id) else null
+	if glossy != null:
+		return glossy
 	var path := "%s%s_%s.png" % [ICON_DIR, id, "locked" if locked else "normal"]
 	return load(path) as Texture2D if ResourceLoader.exists(path) else null
 
@@ -1289,6 +1328,11 @@ func bind_simulation(sim: Simulation) -> void:
 		b.focus_mode = Control.FOCUS_NONE  # keep Space for the pause shortcut
 		b.tooltip_text = tr(HudFormat.speed_tooltip(s, sim.config.real_seconds_per_day, sim.config.default_speed))
 		b.pressed.connect(_choose_speed.bind(s))
+		var sp_icon := UiIcons.texture(_speed_icon_id(s, sim.config.default_speed), SPEED_ICON_PX)
+		if sp_icon != null:  # the text stays: shape and word both carry the speed
+			b.icon = sp_icon
+			b.set_meta("chrome_icon", sp_icon)
+			b.add_theme_constant_override("icon_max_width", SPEED_ICON_PX)
 		speeds.add_child(b)
 		_speed_buttons[s] = b
 	_speed_cycle = Button.new()
@@ -1780,6 +1824,7 @@ func _build_tier_ui() -> void:
 	_report_button.theme_type_variation = ThemeBuilder.HUD_BUTTON
 	_report_button.text = tr("Tower report")
 	_report_button.toggle_mode = true
+	_set_chrome_icon(_report_button, "report")
 	_report_button.focus_mode = Control.FOCUS_NONE
 	_report_button.tooltip_text = tr("Population and tier progress (T)")
 	_report_button.pressed.connect(_on_report_pressed)
@@ -1814,6 +1859,7 @@ func _build_tier_ui() -> void:
 		tb.theme_type_variation = ThemeBuilder.HUD_BUTTON
 		tb.text = tr("Overview") if tid == "overview" else tr("Shortages")
 		tb.toggle_mode = true
+		_set_chrome_icon(tb, tid)
 		tb.focus_mode = Control.FOCUS_NONE
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.custom_minimum_size.y = maxf(36.0, _touch_px if _touch else 0.0)
@@ -2165,6 +2211,13 @@ func _fit_top_bar_zones() -> void:
 	_apply_compact_top_bar(LayoutMetrics.is_compact(get_viewport().get_visible_rect().size, _touch))
 	_set_report_buttons_compact(false)
 	_set_top_squeeze(0)
+	# Midline padding from the previous fit is stale here and _fit_top_bar re-centres afterwards: measure without it,
+	# or its leftover width can push a row that really fits into dropping a stat plate.
+	if _pad_l != null and _pad_r != null:
+		_pad_l.custom_minimum_size.x = 0.0
+		_pad_r.custom_minimum_size.x = 0.0
+		_pad_l.visible = false
+		_pad_r.visible = false
 	var avail := get_viewport().get_visible_rect().size.x - TOP_BAR_PAD
 	if _compact:
 		_fit_compact_top_bar(avail)
@@ -2263,6 +2316,10 @@ func _set_top_squeeze(level: int) -> void:
 	var pop_cap: Control = _pop_plate.get_meta("caption") if _pop_plate != null else null
 	if pop_cap != null:
 		pop_cap.visible = not (level >= 4 or _compact)
+	# Stat-plate icons are decoration next to the captions/values: they yield with the caption (step 4).
+	for pl: Control in [_funds_plate, _pop_plate, _tier_plate]:
+		if pl != null and pl.has_meta("plate_icon"):
+			(pl.get_meta("plate_icon") as Control).visible = not (level >= 4 or _compact)
 	if _pop_plate != null:
 		_pop_plate.custom_minimum_size.x = 60.0 if (level >= 4 or _compact) else 72.0
 	if not _compact:
@@ -2294,6 +2351,9 @@ func _tighten_speed_buttons(on: bool) -> void:
 	var states: Array[StringName] = [&"normal", &"hover", &"pressed", &"hover_pressed", &"disabled"]
 	for s: int in _speed_buttons:
 		var b := _speed_buttons[s] as Button
+		# Tight bar: the speed icons go (the word stays) before the report words do.
+		if b.has_meta("chrome_icon") and b.text != "":
+			b.icon = null if on else b.get_meta("chrome_icon")
 		for st: StringName in states:
 			if on:
 				var sb := b.get_theme_stylebox(st).duplicate() as StyleBox
@@ -2423,9 +2483,13 @@ func _layout_rail() -> void:
 func _set_report_buttons_compact(compact: bool, letters: bool = false) -> void:
 	# Compact keeps a readable one-word label ("Tower", "Finance"); the old "T"/"F" letters were cryptic.
 	# `letters` is the last-resort squeeze step, used only when the row cannot fit with the words.
+	# The icon goes first: the word survives at 1280 and wider, letters only on tablet widths (< 1100).
+	letters = letters and get_viewport().get_visible_rect().size.x < 1100.0
 	var pairs: Array = [[_report_button, "Tower report", "T" if letters else "Tower"], [_fin_button, "Finance report", "F" if letters else "Finance"]]
 	for p: Array in pairs:
 		var b := p[0] as Button
+		if b.has_meta("chrome_icon"):
+			b.icon = null if compact else b.get_meta("chrome_icon")
 		b.text = tr(p[2]) if compact else tr(p[1])
 		b.theme_type_variation = ThemeBuilder.HUD_BUTTON
 		var floor_px := maxf(_touch_px if _touch else 0.0, LayoutMetrics.TOP_CONTROL_H)

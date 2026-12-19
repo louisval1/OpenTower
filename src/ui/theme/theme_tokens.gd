@@ -31,6 +31,25 @@ const LEVEL_ORANGE := Color("#E8893A")
 const LINK_TEXT := Color("#F3EBDD")
 const LINK_HOVER := Color("#FFF1B8")
 
+## Main menu backdrop (neutral charcoal and brass, ui-glossy3d-alignment.md): sky gradient, clouds,
+## skyline, trees and street. Calm on purpose; the lit windows are the only brass accents.
+const MENU_SKY_TOP := CHARCOAL_LO
+const MENU_SKY_MID := CHARCOAL
+const MENU_SKY_LOW := Color("#6A6050")  ## warm horizon haze (desaturated brass)
+const MENU_CLOUD := Color("#586070")
+const MENU_CLOUD_SHADE := CHARCOAL_HI
+const MENU_BUILDINGS: Array[Color] = [Color("#343A47"), Color("#3E4552"), Color("#464D5B"), Color("#2F3541"), Color("#3B4250")]
+const MENU_WINDOW_LIT := BRASS
+const MENU_TREE_TRUNK := BRASS_LO
+const MENU_TREE_DARK := Color("#2F5A44")  ## jewel green, darkened
+const MENU_TREE_LIGHT := Color("#3A6E52")
+const MENU_PAVEMENT := Color("#5A5F6A")
+const MENU_PAVEMENT_EDGE := Color("#757A82")
+const MENU_ROAD := CHARCOAL_LO
+const MENU_ROAD_DASH := BRASS_LO
+const MENU_ROAD_FAR := Color("#262A33")  ## foreground gradient start
+const MENU_ROAD_NEAR := Color("#1C1F27")  ## foreground gradient end (near-black charcoal, not pure black)
+
 ## Panel elevation shared by the report window, toast and Attention dock: brass rim width, drop shadow
 ## size and the 1 px inner sheen line along the top edge (BRASS_HI at SHEEN_ALPHA).
 const ELEVATION_RIM_W := 3

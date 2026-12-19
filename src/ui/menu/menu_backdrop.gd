@@ -1,16 +1,16 @@
 class_name MenuBackdrop
 extends Control
-## Code-drawn menu scenery: sky gradient, clouds, pink city skyline, tree, pavement and road.
-## Placeholder art (static, no motion). `ground_ratio` is where the pavement starts.
+## Code-drawn menu scenery: sky gradient, clouds, city skyline, tree, pavement and road, all from the
+## neutral charcoal and brass tokens (ThemeTokens.MENU_*). Placeholder art (static, no motion).
+## `ground_ratio` is where the pavement starts.
 
 @export var ground_ratio: float = 0.735
 
-const SKY_TOP := Color("#5E8DB6")
-const SKY_MID := Color("#8FC0E4")
-const SKY_LOW := Color("#E9C9A8")
-const CLOUD := Color("#FBEBD0")
-const CLOUD_SHADE := Color("#E7CFAE")
-const BUILDING_COLORS: Array[Color] = [Color("#D88F8E"), Color("#E6A89C"), Color("#C97C86"), Color("#E9B79F"), Color("#D49A94")]
+const SKY_TOP := ThemeTokens.MENU_SKY_TOP
+const SKY_MID := ThemeTokens.MENU_SKY_MID
+const SKY_LOW := ThemeTokens.MENU_SKY_LOW
+const CLOUD := ThemeTokens.MENU_CLOUD
+const CLOUD_SHADE := ThemeTokens.MENU_CLOUD_SHADE
 
 
 func _init() -> void:
@@ -62,7 +62,7 @@ func _city(g: float) -> void:
 	while x < size.x:
 		var w := rng.randf_range(46.0, 90.0)
 		var h := rng.randf_range(g * 0.12, g * 0.42)
-		var col: Color = BUILDING_COLORS[rng.randi() % BUILDING_COLORS.size()]
+		var col: Color = ThemeTokens.MENU_BUILDINGS[rng.randi() % ThemeTokens.MENU_BUILDINGS.size()]
 		draw_rect(Rect2(x, g - h, w, h), col)
 		draw_rect(Rect2(x, g - h, w, 5), col.lightened(0.15))
 		var wy := g - h + 14.0
@@ -70,31 +70,41 @@ func _city(g: float) -> void:
 			var wx := x + 8.0
 			while wx < x + w - 10.0:
 				var lit := rng.randf() < 0.45
-				draw_rect(Rect2(wx, wy, 5, 7), Color("#F7D88C") if lit else col.darkened(0.12))
+				draw_rect(Rect2(wx, wy, 5, 7), ThemeTokens.MENU_WINDOW_LIT if lit else col.darkened(0.12))
 				wx += 13.0
 			wy += 16.0
 		x += w + rng.randf_range(-6.0, 4.0)
 
 
 func _tree(base: Vector2) -> void:
-	draw_rect(Rect2(base.x - 3, base.y - 50, 6, 50), Color("#6B4630"))
-	draw_circle(base + Vector2(0, -78), 32.0, Color("#3F7A4A"))
-	draw_circle(base + Vector2(-8, -86), 20.0, Color("#4E8F58"))
+	draw_rect(Rect2(base.x - 3, base.y - 50, 6, 50), ThemeTokens.MENU_TREE_TRUNK)
+	draw_circle(base + Vector2(0, -78), 32.0, ThemeTokens.MENU_TREE_DARK)
+	draw_circle(base + Vector2(-8, -86), 20.0, ThemeTokens.MENU_TREE_LIGHT)
 
 
 func _ground(g: float) -> void:
 	var h := size.y - g
-	draw_rect(Rect2(0, g, size.x, h * 0.28), Color("#D6B88A"))   # pavement
-	draw_rect(Rect2(0, g, size.x, 3), Color("#EAD3A8"))
+	draw_rect(Rect2(0, g, size.x, h * 0.28), ThemeTokens.MENU_PAVEMENT)   # pavement
+	draw_rect(Rect2(0, g, size.x, 3), ThemeTokens.MENU_PAVEMENT_EDGE)
 	var road_y := g + h * 0.28
-	draw_rect(Rect2(0, road_y, size.x, h * 0.2), Color("#A98763"))
+	draw_rect(Rect2(0, road_y, size.x, h * 0.2), ThemeTokens.MENU_ROAD)
 	var dash_y := road_y + h * 0.1
 	var x := 8.0
 	while x < size.x:
-		draw_rect(Rect2(x, dash_y, 30, 3), Color("#E2CFAE"))
+		draw_rect(Rect2(x, dash_y, 30, 3), ThemeTokens.MENU_ROAD_DASH)
 		x += 74.0
 	var y0 := road_y + h * 0.2
 	var steps := 24
 	for i in steps:   # darkening foreground
 		var t := float(i) / float(steps - 1)
-		draw_rect(Rect2(0, y0 + (size.y - y0) * i / steps, size.x, (size.y - y0) / steps + 1.0), Color("#A58260").lerp(Color("#5E4128"), t))
+		draw_rect(Rect2(0, y0 + (size.y - y0) * i / steps, size.x, (size.y - y0) / steps + 1.0), ThemeTokens.MENU_ROAD_FAR.lerp(ThemeTokens.MENU_ROAD_NEAR, t))
+
+
+## Every colour the backdrop draws with (for the neutral-palette test).
+static func palette() -> Array[Color]:
+	var out: Array[Color] = [SKY_TOP, SKY_MID, SKY_LOW, CLOUD, CLOUD_SHADE, ThemeTokens.MENU_WINDOW_LIT,
+			ThemeTokens.MENU_TREE_TRUNK, ThemeTokens.MENU_TREE_DARK, ThemeTokens.MENU_TREE_LIGHT,
+			ThemeTokens.MENU_PAVEMENT, ThemeTokens.MENU_PAVEMENT_EDGE, ThemeTokens.MENU_ROAD,
+			ThemeTokens.MENU_ROAD_DASH, ThemeTokens.MENU_ROAD_FAR, ThemeTokens.MENU_ROAD_NEAR]
+	out.append_array(ThemeTokens.MENU_BUILDINGS)
+	return out

@@ -1,7 +1,7 @@
 class_name GlyphIcon
 extends Control
 ## Code-drawn interim menu icon: a dark disc with a gold ring and a simple glyph.
-## Placeholder until the art pipeline supplies the real icon set.
+## Draws the Glossy icon via UiIcons; falls back to the drawn glyph when the file is missing.
 
 var glyph: String = "play"
 var tint: Color = Color("#F6C860")
@@ -15,6 +15,11 @@ func _init(kind: String = "play") -> void:
 
 
 func _draw() -> void:
+	# Glossy icon (AR-030) carries its own brass disc; the code-drawn glyph below is the fallback.
+	var tex := UiIcons.texture(glyph, minf(size.x, size.y))
+	if tex != null:
+		draw_texture_rect(tex, Rect2(Vector2.ZERO, size), false)
+		return
 	var c := size / 2.0
 	var r := minf(size.x, size.y) / 2.0 - 1.0
 	draw_circle(c, r, disc)
