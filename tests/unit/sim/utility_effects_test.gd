@@ -153,6 +153,14 @@ func test_plant_upkeep_waived_only_tier_one_with_starter_core() -> void:
 	assert_bool(sim._plant_upkeep_waived("power_station")).is_false()
 
 
+static func _plant_upkeep(id: String) -> int:
+	var rows: Array = (JSON.parse_string(FileAccess.get_file_as_string("res://assets/data/facilities.json")) as Dictionary).get("facilities", [])
+	for r: Dictionary in rows:
+		if r.get("id", "") == id:
+			return int((r["sim"] as Dictionary)["upkeep_per_quarter"])
+	return -1
+
+
 func test_plant_upkeep_waiver_changes_quarter_upkeep() -> void:
 	var waived: Simulation = _sim()
 	waived.utilities.cfg = _cfg(true, true)
@@ -164,4 +172,4 @@ func test_plant_upkeep_waiver_changes_quarter_upkeep() -> void:
 	SimFixtures.run(waived, q)
 	SimFixtures.run(paid, q)
 	# Same tower, same seed: funds differ by exactly the two plants' quarterly upkeep.
-	assert_int((waived.model.funds - f0) - (paid.model.funds - f1)).is_equal(1800 + 1500)
+	assert_int((waived.model.funds - f0) - (paid.model.funds - f1)).is_equal(_plant_upkeep("power_station") + _plant_upkeep("water_pumphouse"))
