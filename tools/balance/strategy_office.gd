@@ -110,6 +110,10 @@ func _build_step(s: BalanceSession) -> bool:
 ## Places one tier build-list id; the office bot puts it on the first floor with a free slot. Overridden by bots
 ## that know rooms `place_anywhere` cannot reach (the mixed bot's underground Transit Hub).
 func _place_build_id(s: BalanceSession, id: String) -> bool:
+	var rs: Dictionary = s.reserved_slot(id)
+	if not rs.is_empty() and int(rs["floor"]) <= s.working_floor and s.ensure_slab(int(rs["floor"]), int(rs["x"]), int(rs["w"])) \
+			and s.place(id, Vector2i(int(rs["x"]), int(rs["floor"]))):
+		return true
 	return s.place_anywhere(id)
 
 
