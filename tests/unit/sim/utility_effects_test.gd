@@ -145,11 +145,21 @@ func test_plant_upkeep_waived_only_tier_one_with_starter_core() -> void:
 	assert_bool(sim._plant_upkeep_waived("water_pumphouse")).is_true()
 	assert_bool(sim._plant_upkeep_waived("office")).is_false()  # not a plant
 	sim.tier_state.current = 2
-	assert_bool(sim._plant_upkeep_waived("power_station")).is_false()
+	assert_bool(sim._plant_upkeep_waived("power_station")).is_false()  # default: through tier I only
 	sim.tier_state.current = 1
 	sim.utilities.cfg = _cfg(true, false)
 	assert_bool(sim._plant_upkeep_waived("power_station")).is_false()
 	sim.utilities.cfg = _cfg(false, true)
+	assert_bool(sim._plant_upkeep_waived("power_station")).is_false()
+
+
+func test_plant_upkeep_waived_through_tier_two_when_configured() -> void:
+	var sim: Simulation = _sim()
+	sim.utilities.cfg = _cfg(true, true)
+	sim.utilities.cfg.plant_upkeep_waived_through_tier = 2
+	sim.tier_state.current = 2
+	assert_bool(sim._plant_upkeep_waived("power_station")).is_true()
+	sim.tier_state.current = 3
 	assert_bool(sim._plant_upkeep_waived("power_station")).is_false()
 
 

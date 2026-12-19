@@ -1100,10 +1100,10 @@ func _utility_stress_add(fs: FacilityState) -> float:
 	return add
 
 
-## Plants cost nothing to run while the tower is tier I and the starter core is on (01 s12).
+## Plants cost nothing to run through cfg.plant_upkeep_waived_through_tier (default tier I) and the starter core is on (01 s12).
 func _plant_upkeep_waived(def_id: String) -> bool:
 	var cfg: UtilityConfig = utilities.cfg
-	if not cfg.enforce or not cfg.starter_core or tier() > 1:
+	if not cfg.enforce or not cfg.starter_core or tier() > cfg.plant_upkeep_waived_through_tier:
 		return false
 	var def: FacilityDef = model.catalog.get_def(def_id)
 	return def != null and def.sim.has("plant_cap")
