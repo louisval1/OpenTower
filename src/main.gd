@@ -521,14 +521,14 @@ func _ready() -> void:
 			for vx in range(vx_lo, vx_hi + 1):
 				vcells.append(Vector2i(vx, vf))
 			model.place_many("floor", vcells)
-		model.place("stairs", Vector2i(56, 0))
-		model.place("stairs", Vector2i(62, 1))
+		model.place("stairs", Vector2i(vx_lo + 46, 0))  # clear of the boutique (x_lo+22..33) and the utility shaft (x_lo+20..21)
+		model.place("stairs", Vector2i(vx_lo + 50, 1))
 		model.place("bistro", Vector2i(vx_lo, 1))
 		var bv := _evidence_arg_int(args, "--evidence-bistro-variant=", -1)  # evidence-only: force the bistro's sprite variant (2 = blue velvet chairs)
 		if bv >= 0 and model.placement_at(Vector2i(vx_lo, 1)) != null:
 			model.placement_at(Vector2i(vx_lo, 1)).variant = bv
-		model.place("boutique", Vector2i(vx_lo + 22, 1))
-		model.place("boutique", Vector2i(vx_lo + 10, 2))
+		print("[evidence] visit-shops boutique f1 ", TowerModel.result_text(model.place("boutique", Vector2i(vx_lo + 22, 1))))
+		print("[evidence] visit-shops boutique f2 ", TowerModel.result_text(model.place("boutique", Vector2i(vx_lo + 22, 2))))
 		for vf in range(1, 3):  # offices fill the free floor cells so the census (visit demand) is not zero
 			var ox := vx_lo
 			while ox <= vx_hi - 8:
@@ -655,6 +655,7 @@ func _ready() -> void:
 		sim.tier_state.current = 3
 		model.tier = 3
 		model.funds = model.funds * 10
+		model.lines.config.enforce = false  # evidence only: the starter core does not supply this tower (no hatching, offices staffed)
 		var cx_lo := catalog.start_lobby_x
 		var cx_hi := cx_lo + catalog.start_lobby_width - 1
 		for cf in range(1, 3):
@@ -665,11 +666,11 @@ func _ready() -> void:
 		model.place("stairs", Vector2i(cx_lo + 46, 0))
 		model.place("stairs", Vector2i(cx_lo + 50, 1))
 		var bistro_x := cx_lo
-		var boutique_x := cx_lo + catalog.get_def("bistro").width
-		model.place("bistro", Vector2i(bistro_x, 1))
-		model.place("boutique", Vector2i(boutique_x, 1))
+		var boutique_x := cx_lo + catalog.get_def("bistro").width + 2  # skip the starter utility shaft (x_lo+20..21)
+		print("[evidence] close bistro ", TowerModel.result_text(model.place("bistro", Vector2i(bistro_x, 1))))
+		print("[evidence] close boutique ", TowerModel.result_text(model.place("boutique", Vector2i(boutique_x, 1))))
 		var snack_x := boutique_x + catalog.get_def("boutique").width
-		model.place("snack_bar", Vector2i(snack_x, 1))
+		print("[evidence] close snack ", TowerModel.result_text(model.place("snack_bar", Vector2i(snack_x, 1))))
 		for cf in range(1, 3):  # offices elsewhere so the census (visit demand) is not zero
 			var cox := cx_lo
 			while cox <= cx_hi - 8:
@@ -704,10 +705,10 @@ func _ready() -> void:
 				break
 		sim.set_speed(0)
 		_camera.set_zoom_index(1)
-		_camera.center_on(Vector2(float((bistro_x + (bw + tw) / 2.0) * TowerGrid.CELL_W), -1.0 * TowerGrid.FLOOR_H))
+		_camera.center_on(Vector2(float((bistro_x + (boutique_x + tw - bistro_x) / 2.0) * TowerGrid.CELL_W), -1.0 * TowerGrid.FLOOR_H))
 		for carg in args:  # --evidence-clerk-focus=snack|bistro|boutique, --evidence-clerk-cell=N (forced clerk cell, e.g. 17)
 			if carg.begins_with("--evidence-clerk-focus="):
-				var fx := {"bistro": 40.0, "boutique": 56.0, "snack": 68.0}  # clerk x of this scenario
+				var fx := {"bistro": float(bistro_x + 10), "boutique": float(boutique_x + 6), "snack": float(snack_x + 6)}  # clerk x of this scenario (shops sit either side of the utility shaft)
 				var fk := carg.substr("--evidence-clerk-focus=".length())
 				if fx.has(fk):
 					_camera.set_zoom_index(2)
@@ -898,12 +899,16 @@ func _ready() -> void:
 		# the room's own width; a single tall variant is centred on its floors, a page of four on floors 1-4.
 		var sd_def := catalog.get_def(_evidence_arg_str(args, "--evidence-type=", "snack_bar"))
 		var sd_single := _evidence_arg_int(args, "--evidence-variant=", -1) >= 0
+		var sd_tall := sd_def != null and (sd_def.id == "transit_hub" or sd_def.id == "sky_garden")
 		var sd_cx := float(_evidence_shopdetails_x(_evidence_arg_str(args, "--evidence-type=", "snack_bar"))) + (float(sd_def.width) / 2.0 if sd_def != null else 6.0)
 		var sd_fl := float(sd_def.floors_tall) / 2.0 if sd_single and sd_def != null else 2.0
 		if _evidence_arg_int(args, "--evidence-fl=", -999) != -999:
 			sd_fl = float(_evidence_arg_int(args, "--evidence-fl=", 2))
 		if _evidence_arg_int(args, "--evidence-cx=", -999) != -999:
 			sd_cx = float(_evidence_arg_int(args, "--evidence-cx=", 24))
+		if sd_tall and _evidence_arg_int(args, "--evidence-fl=", -999) == -999:  # hub: floors -3..-1 at x_lo+22; garden: floors 50-53 at x_lo
+			sd_fl = -2.0 if sd_def.id == "transit_hub" else 52.0
+			sd_cx = (22.0 if sd_def.id == "transit_hub" else 0.0) + float(sd_def.width) / 2.0
 		_camera.center_on(Vector2((float(catalog.start_lobby_x) + sd_cx) * TowerGrid.CELL_W, -(sd_fl + 0.5) * TowerGrid.FLOOR_H))
 		print("[evidence] shopdetails, %s" % sim.clock.time_text())
 	elif args.has("--evidence-standrooms"):
@@ -1817,8 +1822,23 @@ func _evidence_shopdetails_x(def_id: String) -> int:
 
 
 func _build_evidence_shopdetails_tower(def_id: String, page: int) -> void:
-	sim.tier_state.current = 3
-	model.tier = 3
+	# Tall late-tier rooms need their own unlock tier and site: the Transit Hub (tier IV) sits below ground, the Sky Garden (tier V)
+	# on floor 50+. Both default to variant 2, the one with seats, and get a census (offices) so visitors arrive and sit.
+	var seat_variant: int = _evidence_arg_int(OS.get_cmdline_user_args(), "--evidence-variant=", 2)
+	if def_id == "transit_hub":
+		_build_evidence_tower()
+		_build_evidence_m7_hub()
+		var hub := model.placement_at(Vector2i(catalog.start_lobby_x + 22, -1))
+		if hub != null:
+			hub.variant = seat_variant
+		else:
+			print("[evidence] shopdetails: transit_hub did not place at floor -1")
+		return
+	if def_id == "sky_garden":
+		_build_evidence_skygarden_tower(1, seat_variant)
+		return
+	sim.tier_state.current = maxi(3, catalog.get_def(def_id).tier if catalog.get_def(def_id) != null else 3)
+	model.tier = sim.tier_state.current
 	var saved_funds := model.funds
 	model.funds = saved_funds * 1000
 	var x_lo := catalog.start_lobby_x
@@ -1895,7 +1915,7 @@ func _build_evidence_home_tower(plan: Array[String] = ["apartment", "apartment",
 
 
 ## Tier V evidence tower: two Sky Gardens side by side starting on floor 50.
-func _build_evidence_skygarden_tower() -> void:
+func _build_evidence_skygarden_tower(garden_count: int = 2, garden_variant: int = -1) -> void:
 	sim.tier_state.current = 5
 	model.tier = 5
 	var saved_funds := model.funds
@@ -1907,8 +1927,10 @@ func _build_evidence_skygarden_tower() -> void:
 			cells.append(Vector2i(x, f))
 		model.place_many("floor", cells)
 	var results := {}
-	for i in range(2):
+	for i in range(garden_count):
 		results["garden%d" % i] = TowerModel.result_text(model.place("sky_garden", Vector2i(x_lo, 50 + i * 4)))
+		if garden_variant >= 0 and model.placement_at(Vector2i(x_lo, 50 + i * 4)) != null:
+			model.placement_at(Vector2i(x_lo, 50 + i * 4)).variant = garden_variant
 	# Offices on floors 1-8 give the census (visitors), a lift reaches floor 50 so people can get to the garden.
 	model.lines.config.enforce = false  # evidence only: no power/water hatching or line gating
 	for of in range(1, 9):
